@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test"
-import { ApiError } from "../../api/request"
-import { appChoices, appFilesHref, fromOf, profileOf, refusedBy, savedFile } from "./model"
+import { appChoices, appFilesHref, fromOf, profileOf, savedFile } from "./model"
 
 const saved = {
   id: 1,
@@ -38,11 +37,4 @@ test("a copy of an app keeps its files in its own profile", () => {
   expect(profileOf("com.example.shop@10")).toBe(10)
   expect(profileOf("com.example.shop")).toBe(0)
   expect(profileOf(undefined)).toBe(0)
-})
-
-test("an app that is off is told apart from one that failed", () => {
-  expect(refusedBy(new ApiError(409, "", [], { code: "state" }))).toEqual({ state: "off" })
-  expect(refusedBy(new ApiError(500, ""))).toEqual({ state: "failed", why: undefined })
-  expect(refusedBy(new ApiError(409, "", [], { code: "takes-none" })).why).toContain("no folder")
-  expect(refusedBy(new TypeError("offline")).state).toBe("failed")
 })

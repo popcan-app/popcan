@@ -14,8 +14,9 @@ import { filesSend, filesTakers, serverAppsList, type ServerAppTaker } from "../
 import { t } from "../../i18n"
 import { useQuery } from "../../lib/use-query"
 import { nameOf } from "../files-model"
+import { refusal } from "../server-apps/model"
 import { serverAppPath } from "../server-apps/paths"
-import { refusedBy, type Sending } from "./model"
+import type { Sending } from "./model"
 
 export interface Sender {
   takers: readonly ServerAppTaker[]
@@ -42,7 +43,7 @@ export function useSender(profile: number): Sender {
     show({ state: "sending" })
     filesSend({ path, app: taker.app, ...(profile > 0 && { profile }) })
       .then(() => arrived(taker.app))
-      .then(show, (e: unknown) => show(refusedBy(e)))
+      .then(show, (e: unknown) => show({ state: "failed", why: refusal(e) }))
   }
   return { takers, last: last?.profile === profile ? last : undefined, send }
 }
@@ -88,7 +89,7 @@ export function SendButton({ sender, path }: { sender: Sender; path: string }) {
   )
 }
 
-const tones = { sending: "neutral", sent: "success", waits: "warn", off: "warn", failed: "danger" } as const
+const tones = { sending: "neutral", sent: "success", waits: "warn", failed: "danger" } as const
 
 export function SendNote({ sender, path }: { sender: Sender; path: string }) {
   const last = sender.last?.path === path ? sender.last : undefined
@@ -101,13 +102,13 @@ export function SendNote({ sender, path }: { sender: Sender; path: string }) {
           tone={tones[last.state]}
           title={
             <span dir="auto" className="[overflow-wrap:anywhere]">
-              {last.state === "off" ? t("files.send.off", { app: said.app }) : t(`files.send.${last.state}`, said)}
+              {t(`files.send.${last.state}`, said)}
             </span>
           }
           actions={
             last.state === "sending" ? undefined : (
               <>
-                {(last.state === "off" || last.state === "failed") && (
+                {last.state === "failed" && (
                   <Button size="sm" onClick={() => sender.send(path, last.taker)}>
                     {t("files.send.again")}
                   </Button>

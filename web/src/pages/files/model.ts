@@ -1,10 +1,8 @@
 import type { FileEntry } from "@popcan/ui"
 import { filesSaved, type FilesEntry, type SavedFile, type ServerAppTaker } from "../../api/api.gen"
-import { codeOf } from "../../api/problem"
 import { t, type MessageKey } from "../../i18n"
 import { stackKey } from "../data-model"
 import { LIST_LIMIT, nameOf, parentOf, toEntry } from "../files-model"
-import { refusal } from "../server-apps/model"
 
 const SAVED_PAGE = 500
 
@@ -68,7 +66,7 @@ export function appChoices(
     .toSorted((a, b) => a.name.localeCompare(b.name) || a.app.localeCompare(b.app))
 }
 
-export type SendState = "sending" | "sent" | "waits" | "off" | "failed"
+export type SendState = "sending" | "sent" | "waits" | "failed"
 
 export interface Sending {
   path: string
@@ -77,11 +75,6 @@ export interface Sending {
   state: SendState
   /** Why it failed, when the server said it in a way that has words */
   why?: string
-}
-
-/** An app that does not run is no fault of the file: it takes it once it is on. */
-export function refusedBy(e: unknown): Pick<Sending, "state" | "why"> {
-  return codeOf(e) === "state" ? { state: "off" } : { state: "failed", why: refusal(e) }
 }
 
 /** What an app saved, the newest first, as far as a list shows; total counts all of it. */

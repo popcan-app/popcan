@@ -124,31 +124,20 @@ for (const narrow of [true, false]) {
   })
 }
 
-test("an app that is off is named as off, and the file goes once it runs", async () => {
-  setNarrow(false)
-  let off = true
-  appFiles({
-    "POST /files/send": () =>
-      off ? new Response(JSON.stringify({ code: "state" }), { status: 409 }) : { path: ticket.path, app: "paperless" },
-  })
-  app = await openPage("/files?path=%2FOff", Files)
-  await click(await until(() => named("More for ticket.pdf"), "the menu of the row"))
-  await click(await until(() => holding("Send to Paperless", "[role=menuitem]"), "Send"))
-  await until(() => status().includes("Paperless is off"), "that it is off")
-  expect(named("Open Paperless", "a")).toBeTruthy()
-  off = false
-  await click(named(t("files.send.again"), "button")!)
-  await until(() => status().includes("was sent to Paperless"), "that it was sent")
-})
-
 test("a file that did not arrive says why, and belongs to that file alone", async () => {
   setNarrow(false)
-  appFiles({ "POST /files/send": () => new Response(JSON.stringify({ code: "takes-none" }), { status: 409 }) })
+  let works = false
+  appFiles({
+    "POST /files/send": () => (works ? {} : new Response(JSON.stringify({ code: "takes-none" }), { status: 409 })),
+  })
   app = await openPage("/files?path=%2FLate", Files)
   await click(await until(() => holding("ticket.pdf"), "the file"))
   await click(await until(() => named("Send to Paperless", "button"), "Send"))
   await until(() => status().includes("Paperless did not get ticket.pdf"), "the failure")
   expect(status()).toContain(t("serverapps.error.takesNone"))
+  works = true
+  await click(named(t("files.send.again"), "button")!)
+  await until(() => status().includes("was sent to Paperless"), "that it was sent")
   await click(holding("notes.bin")!)
   await until(() => status() === "", "nothing about the other file")
 })
@@ -235,4 +224,14 @@ test("the files of a copy of an app are read, sent and deleted in the storage of
   await click(named(kit.deleteFilesDialog.confirm, "button", box)!)
   await until(() => asked.length === 1, "the deletion")
   expect(asked[0]).toContain("profile=10")
+})
+
+test("a file is sent from the menu of its row too", async () => {
+  setNarrow(true)
+  const sent = appFiles({ "POST /files/send": {} })
+  app = await openPage("/files?path=%2FRow", Files)
+  await click(await until(() => named("More for ticket.pdf"), "the menu of the row"))
+  await click(await until(() => holding("Send to Paperless", "[role=menuitem]"), "Send"))
+  await until(() => heading() === "ticket.pdf" && status().includes("was sent to Paperless"), "that it was sent")
+  expect(sent[0]?.body).toEqual({ path: "/Row/ticket.pdf", app: "paperless" })
 })
