@@ -119,7 +119,6 @@ type Options struct {
 	first     fs.FS
 	net       network
 	limits    limits
-	parse     func(id string, text []byte) (packfile.Header, []packfile.Problem)
 	read      func(id string, files map[string][]byte, community bool) (packfile.Pack, []packfile.Problem)
 	withdrawn func(text []byte) ([]packfile.Withdrawal, []packfile.Problem)
 }
@@ -130,7 +129,7 @@ type Service struct {
 	tmp string
 
 	adding sync.Mutex
-	// room keeps two repositories at most in work, for the sake of memory and disk.
+	// room keeps the memory to one repository at a time. Nobody waits for a host while in it.
 	room chan struct{}
 
 	mu     sync.Mutex
@@ -160,16 +159,13 @@ func New(o Options) *Service {
 	if o.limits == (limits{}) {
 		o.limits = packLimits
 	}
-	if o.parse == nil {
-		o.parse = packfile.Parse
-	}
 	if o.read == nil {
 		o.read = packfile.Read
 	}
 	if o.withdrawn == nil {
 		o.withdrawn = packfile.ReadWithdrawn
 	}
-	return &Service{o: o, tmp: ids.New("tmp_"), room: make(chan struct{}, 2), places: map[string]*place{}}
+	return &Service{o: o, tmp: ids.New("tmp_"), room: make(chan struct{}, 1), places: map[string]*place{}}
 }
 
 // OnNew runs f after new packs of a source were read, or a new list of what it withdrew.

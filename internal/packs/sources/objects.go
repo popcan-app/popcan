@@ -115,7 +115,7 @@ func (p *pile) index(ctx context.Context) error {
 	heads := make([]int64, 0, count)
 	waiting := map[plumbing.Hash][]int32{}
 	children := map[int32][]int32{}
-	var total int64
+	var total, changes int64
 	var delta bytes.Buffer
 	for i := range int32(count) {
 		if err := ctx.Err(); err != nil {
@@ -155,7 +155,12 @@ func (p *pile) index(ctx context.Context) error {
 		if size > p.limits.object {
 			return ErrTooBig
 		}
-		if total += size; total > p.limits.unpacked {
+		if kind.IsDelta() {
+			changes += size
+		} else {
+			total += size
+		}
+		if max(total, changes) > p.limits.unpacked {
 			return ErrTooBig
 		}
 		z, err := p.inflater(c)

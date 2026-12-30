@@ -183,6 +183,12 @@ func (s *Service) again(ctx context.Context, row db.PackSource, at string) (*she
 	if err != nil {
 		return nil, err
 	}
+	select {
+	case s.room <- struct{}{}:
+		defer func() { <-s.room }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 	p, done, err := openPile(at, s.o.limits)
 	if err != nil {
 		return nil, err
@@ -273,9 +279,9 @@ func (s *Service) mark(ctx context.Context, q *db.Queries, source string, sh *sh
 				return err
 			}
 		case v < last.Version:
-			e.Late = refuse(packfile.File, "older", "This source had a newer version before.")
+			e.Late = refuse(packfile.File, "lower-version", "This source had a newer version before.")
 		case e.Digest != last.Digest:
-			e.Late = refuse(packfile.File, "changed", "The files changed without a new version. Raise version by one.")
+			e.Late = refuse(packfile.File, "same-version", "The files changed without a new version. Raise version by one.")
 		default:
 			e.SeenAt = last.SeenAt
 		}

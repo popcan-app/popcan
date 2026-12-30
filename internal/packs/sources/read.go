@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -76,17 +77,32 @@ func (s *shelf) packs() int {
 	return n
 }
 
-// download stores what arrives and names it. Nothing of it is believed before index is through.
-func download(ctx context.Context, from io.ReadCloser, folder string, l limits) (*pile, func(), error) {
+// download stores what arrives and names it. Nothing of it is believed before index is through. The room is taken until
+// the function it answers was called.
+func (s *Service) download(ctx context.Context, from io.ReadCloser, folder string, l limits) (*pile, func(), error) {
 	defer func() { _ = from.Close() }()
 	f, err := os.OpenFile(filepath.Join(folder, packName), os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0o600)
 	if err != nil {
 		return nil, nil, err
 	}
-	done := func() { _ = f.Close() }
+	taken := false
+	done := func() {
+		_ = f.Close()
+		if taken {
+			<-s.room
+		}
+	}
 	n, err := io.Copy(f, io.LimitReader(from, l.wire+1))
 	if err == nil && n > l.wire {
 		err = ErrTooBig
+	}
+	if err == nil {
+		select {
+		case s.room <- struct{}{}:
+			taken = true
+		case <-ctx.Done():
+			err = ctx.Err()
+		}
 	}
 	var p *pile
 	if err == nil {
@@ -185,27 +201,27 @@ func (p *pile) files(t []gitpack.Entry) (map[string][]byte, []packfile.Problem, 
 		d := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
 		for _, e := range d.list {
-			path := d.at + e.Name
+			at := d.at + e.Name
 			if !plain(e.Name) {
-				return nil, refuse(path, "name", "This name cannot be used. Rename the file."), nil
+				return nil, refuse(at, "bad-path", "This name cannot be used. Rename the file."), nil
 			}
 			switch e.Mode {
 			case filemode.Symlink:
-				return nil, refuse(path, "link", "Links are not allowed. Put the file itself here."), nil
+				return nil, refuse(at, "link", "Links are not allowed. Put the file itself here."), nil
 			case filemode.Submodule:
-				return nil, refuse(path, "submodule", "Submodules are not allowed. Put the files themselves here."), nil
+				return nil, refuse(at, "submodule", "Submodules are not allowed. Put the files themselves here."), nil
 			case filemode.Dir:
 				if folders++; folders > maxFolders || d.depth >= maxDepth {
-					return nil, refuse(path, "too-many", "There are too many folders."), nil
+					return nil, refuse(at, "too-many-files", "There are too many folders."), nil
 				}
 				sub, err := p.tree(e.Hash)
 				if errors.Is(err, errFolder) {
-					return nil, oddFolder(path), nil
+					return nil, oddFolder(at), nil
 				}
 				if err != nil {
 					return nil, nil, err
 				}
-				todo = append(todo, folder{path + "/", d.depth + 1, sub})
+				todo = append(todo, folder{at + "/", d.depth + 1, sub})
 				continue
 			}
 			size, ok := p.size(e.Hash, plumbing.BlobObject)
@@ -213,23 +229,23 @@ func (p *pile) files(t []gitpack.Entry) (map[string][]byte, []packfile.Problem, 
 				return nil, nil, errDamaged
 			}
 			if len(out) >= maxFiles {
-				return nil, refuse(path, "too-many", "A pack may have 256 files."), nil
+				return nil, refuse(at, "too-many-files", "A pack may have 256 files."), nil
 			}
 			if total += size; total > maxPackSize {
-				return nil, refuse(path, "too-big", "A pack may have 4 MiB."), nil
+				return nil, refuse(at, "too-big", "A pack may have 4 MiB."), nil
 			}
 			b, err := p.read(e.Hash, plumbing.BlobObject, maxPackSize)
 			if err != nil {
 				return nil, nil, err
 			}
-			out[path] = slices.Clone(b)
+			out[at] = slices.Clone(b)
 		}
 	}
 	return out, nil, nil
 }
 
-func oddFolder(path string) []packfile.Problem {
-	return refuse(path, "folder", "This folder cannot be read. Commit it again with git.")
+func oddFolder(at string) []packfile.Problem {
+	return refuse(at, "folder", "This folder cannot be read. Commit it again with git.")
 }
 
 func plain(name string) bool {
@@ -245,7 +261,9 @@ func (s *Service) entryOf(p *pile, id string, hash plumbing.Hash, t []gitpack.En
 	if bad == nil {
 		e.Header, e.Digest, bad = s.header(id, files, community)
 	}
-	e.Header.ID, e.Problems = id, bad
+	if e.Problems = bad; id != "" {
+		e.Header.ID = id
+	}
 	return e, nil
 }
 
@@ -298,12 +316,19 @@ func (s *Service) survey(ctx context.Context, p *pile, commit plumbing.Hash, a a
 			return nil, ErrNoPacks
 		}
 		out.Root = true
-		list := parts(top)
-		id, err := s.rootID(p, f, list, a)
+		if before != nil && before.Root && before.Reader == out.Reader && len(before.Entries) == 1 && before.Entries[0].Tree == hash.String() {
+			out.Entries = slices.Clone(before.Entries)
+			return out, nil
+		}
+		e, err := s.entryOf(p, "", hash, parts(top), community)
 		if err != nil {
 			return nil, err
 		}
-		return out, add(id, hash, func() ([]gitpack.Entry, error) { return list, nil })
+		if !goodID(e.Header.ID) {
+			e.Header.ID = repositoryID(a)
+		}
+		out.Entries = []entry{e}
+		return out, nil
 	}
 	list, err := p.tree(folder.Hash)
 	if err != nil {
@@ -321,7 +346,7 @@ func (s *Service) survey(ctx context.Context, p *pile, commit plumbing.Hash, a a
 		}
 		if !goodID(e.Name) {
 			h := packfile.Header{ID: textcap.Line(e.Name, 64)}
-			out.Entries = append(out.Entries, entry{Header: h, Problems: refuse(packfile.Folder+"/"+e.Name, "name", "The folder of a pack has small letters, digits and dashes.")})
+			out.Entries = append(out.Entries, entry{Header: h, Problems: refuse(packfile.Folder+"/"+e.Name, "bad-path", "The folder of a pack has small letters, digits and dashes.")})
 			continue
 		}
 		if err := add(e.Name, e.Hash, func() ([]gitpack.Entry, error) { return p.tree(e.Hash) }); err != nil {
@@ -338,39 +363,18 @@ func goodID(s string) bool {
 	return s != "" && len(s) <= workspace.MaxSlug && strings.Trim(s, "abcdefghijklmnopqrstuvwxyz0123456789-") == "" && s[0] != '-' && s[len(s)-1] != '-'
 }
 
-// rootID names a pack without a folder of its own by its app, else by its repository.
-func (s *Service) rootID(p *pile, f gitpack.Entry, list []gitpack.Entry, a address) (string, error) {
-	b, err := p.read(f.Hash, plumbing.BlobObject, maxPackSize)
-	if err != nil && !errors.Is(err, ErrTooBig) {
-		return "", err
-	}
-	id := ""
-	if h, _ := s.o.parse("", b); h.App != nil {
-		id = workspace.AppSlug(h.App.Package)
-	} else if files, ok := named(list, packfile.FilesFolder); ok && files.Mode == filemode.Dir {
-		if t, err := p.tree(files.Hash); err != nil {
-			return "", err
-		} else if server, ok := named(t, "server"); ok && server.Mode == filemode.Dir {
-			if t, err = p.tree(server.Hash); err != nil {
-				return "", err
-			}
-			if len(t) == 1 {
-				id = t[0].Name
-			}
+// repositoryID names a pack that is a whole repository and says nothing about itself.
+func repositoryID(a address) string {
+	id := strings.Trim(strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			return r
 		}
-	}
+		return '-'
+	}, strings.ToLower(path.Base(a.repository()))), "-")
 	if !goodID(id) {
-		id = strings.Trim(strings.Map(func(r rune) rune {
-			if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
-				return r
-			}
-			return '-'
-		}, strings.ToLower(filepath.Base(a.repository()))), "-")
+		return "pack"
 	}
-	if !goodID(id) {
-		id = "pack"
-	}
-	return id, nil
+	return id
 }
 
 func (s *shelf) save(folder string) error {

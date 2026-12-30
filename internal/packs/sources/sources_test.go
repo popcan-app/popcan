@@ -335,7 +335,7 @@ func TestOneBadPackRefusesItselfAlone(t *testing.T) {
 	w := overHTTPS(t, root)
 	b := newBench(t, trusting(w))
 	s := b.addWeb(t, w, "packs.git")
-	same(t, b.ids(t, s.ID), []string{"Upper@0 name", "big@0 too-big", "colon@0 name", "form@0 form", "good@1", "link@0 link", "many@0 too-many", "sub@0 submodule"})
+	same(t, b.ids(t, s.ID), []string{"Upper@0 bad-path", "big@0 too-big", "colon@0 bad-path", "form@0 form", "good@1", "link@0 link", "many@0 too-many-files", "sub@0 submodule"})
 	if s.Packs != 1 {
 		t.Fatal(s.Packs)
 	}
@@ -372,13 +372,13 @@ func TestVersionsGoUpAlone(t *testing.T) {
 	s := b.addWeb(t, w, "packs.git")
 	r.commit(join(pack("one", 3, "README.md", "new words"), pack("two", 1)))
 	b.look(t, s.ID)
-	same(t, b.ids(t, s.ID), []string{"one@3 changed", "two@1"})
+	same(t, b.ids(t, s.ID), []string{"one@3 same-version", "two@1"})
 	if _, err := b.Pack(t.Context(), s.ID, "one"); !errors.Is(err, ErrRefused) {
 		t.Fatal(err)
 	}
 	r.commit(pack("one", 2))
 	b.look(t, s.ID)
-	same(t, b.ids(t, s.ID), []string{"one@2 older", "two@1"})
+	same(t, b.ids(t, s.ID), []string{"one@2 lower-version", "two@1"})
 	r.commit(pack("one", 4))
 	b.look(t, s.ID)
 	b.restart()

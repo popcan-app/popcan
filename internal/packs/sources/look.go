@@ -85,12 +85,6 @@ func (s *Service) gather(ctx context.Context, row db.PackSource, before *shelf, 
 	if err != nil {
 		return f, err
 	}
-	select {
-	case s.room <- struct{}{}:
-		defer func() { <-s.room }()
-	case <-ctx.Done():
-		return f, ctx.Err()
-	}
 	inner, cancel := context.WithTimeout(ctx, visitWait)
 	defer cancel()
 	err = s.talk(inner, row, a, before, force, f)
@@ -168,7 +162,7 @@ func (s *Service) fetch(ctx context.Context, row db.PackSource, a address, befor
 	if err != nil {
 		return err
 	}
-	p, done, err := download(ctx, from, f.folder, s.o.limits)
+	p, done, err := s.download(ctx, from, f.folder, s.o.limits)
 	if err != nil {
 		return err
 	}
@@ -194,7 +188,7 @@ func (s *Service) withdrawnOf(ctx context.Context, row db.PackSource, c *session
 		if err != nil {
 			return nil, err
 		}
-		p, done, err := download(ctx, from, at, listLimits)
+		p, done, err := s.download(ctx, from, at, listLimits)
 		if err != nil {
 			return nil, err
 		}

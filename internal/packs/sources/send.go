@@ -139,12 +139,6 @@ func (s *Service) Send(ctx context.Context, fork Fork, p packfile.Pack, extra ma
 	if err != nil {
 		return "", err
 	}
-	select {
-	case s.room <- struct{}{}:
-		defer func() { <-s.room }()
-	case <-ctx.Done():
-		return "", ctx.Err()
-	}
 	inner, cancel := context.WithTimeout(ctx, visitWait)
 	defer cancel()
 	branch := "pack/" + p.ID + "-" + strconv.Itoa(p.Version)
@@ -239,15 +233,15 @@ func (s *Service) push(ctx context.Context, f db.PackFork, a address, branch, th
 	if err != nil {
 		return err
 	}
-	pile, done, err := download(ctx, from, folder, s.o.limits)
+	pile, done, err := s.download(ctx, from, folder, s.o.limits)
 	if err != nil {
 		return err
 	}
-	defer done()
 	b := &builder{from: pile, to: memory.NewStorage()}
 	commit, err := b.commit(head, there, root, pack, extra, object.Signature{
 		Name: f.Login, Email: f.Login + "@users.noreply.github.com", When: s.o.Now().UTC(),
 	})
+	done()
 	if err != nil {
 		return err
 	}

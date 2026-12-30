@@ -34,6 +34,7 @@ import (
 	"github.com/popcan-app/popcan/internal/packs/packfile"
 	secretsmemory "github.com/popcan-app/popcan/internal/secrets/memory"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/workspace"
 )
 
 var gitEnv = []string{
@@ -300,6 +301,14 @@ func fakeParse(id string, text []byte) (packfile.Header, []packfile.Problem) {
 
 func fakeRead(id string, files map[string][]byte, _ bool) (packfile.Pack, []packfile.Problem) {
 	h, bad := fakeParse(id, files[packfile.File])
+	if id == "" && h.App != nil {
+		h.ID = workspace.AppSlug(h.App.Package)
+	}
+	for at := range files {
+		if rest, ok := strings.CutPrefix(at, "files/server/"); ok && id == "" {
+			h.ID, _, _ = strings.Cut(rest, "/")
+		}
+	}
 	if bad != nil {
 		return packfile.Pack{Header: h}, bad
 	}
@@ -339,8 +348,8 @@ func newBench(t testing.TB, change func(*Options)) *bench {
 		Store: st, Secrets: b.secrets, Folder: filepath.Join(t.TempDir(), "sources"), Version: "1.0.0",
 		Now:       func() time.Time { return time.Unix(b.now.Load(), 0) },
 		community: "https://127.0.0.1:1/community", first: fstest.MapFS{},
-		net:   network{allow: func(typed bool, a netip.Addr) bool { return typed && a.IsLoopback() }, idle: 20 * time.Second},
-		parse: fakeParse, read: fakeRead, withdrawn: fakeWithdrawn,
+		net:  network{allow: func(typed bool, a netip.Addr) bool { return typed && a.IsLoopback() }, idle: 20 * time.Second},
+		read: fakeRead, withdrawn: fakeWithdrawn,
 	}
 	if change != nil {
 		change(&b.o)
