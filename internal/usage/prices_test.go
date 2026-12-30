@@ -10,8 +10,6 @@ import (
 	"github.com/popcan-app/contracts/contractstest"
 )
 
-func at(v int64) *int64 { return &v }
-
 func TestParsePrices(t *testing.T) {
 	cases := []struct {
 		name string
@@ -22,8 +20,8 @@ func TestParsePrices(t *testing.T) {
 		{name: "empty", text: "", want: []ownPrice{}},
 		{name: "comments", text: "# local\n\n", want: []ownPrice{}},
 		{name: "two values", text: "local-llm 0 0", want: []ownPrice{{model: "local-llm"}}},
-		{name: "a missing price of the cache stays unknown", text: "m 1 2 0.1", want: []ownPrice{{"m", bundle.Rates{Input: 1_000_000, Output: 2_000_000, CacheRead: at(100_000)}}}},
-		{name: "all values", text: "m $4 20 0.2 5.000001 8", want: []ownPrice{{"m", bundle.Rates{Input: 4_000_000, Output: 20_000_000, CacheRead: at(200_000), CacheWrite: at(5_000_001), CacheWrite1h: at(8_000_000)}}}},
+		{name: "a missing price of the cache stays unknown", text: "m 1 2 0.1", want: []ownPrice{{"m", bundle.Rates{Input: 1_000_000, Output: 2_000_000, CacheRead: new(int64(100_000))}}}},
+		{name: "all values", text: "m $4 20 0.2 5.000001 8", want: []ownPrice{{"m", bundle.Rates{Input: 4_000_000, Output: 20_000_000, CacheRead: new(int64(200_000)), CacheWrite: new(int64(5_000_001)), CacheWrite1h: new(int64(8_000_000))}}}},
 		{name: "last wins", text: "m 1 1\nm 2 2", want: []ownPrice{{"m", bundle.Rates{Input: 2_000_000, Output: 2_000_000}}}},
 		{name: "too few", text: "m 1", err: true},
 		{name: "too many", text: "m 1 2 3 4 5 6", err: true},
@@ -69,11 +67,11 @@ func prices(t *testing.T, own string, published *bundle.Models, day string) tabl
 func TestWhosePriceHolds(t *testing.T) {
 	published := contractstest.Models(1)
 	published.List = append(published.List, bundle.Model{
-		Maker: "google", ID: "gemini-9-pro", Name: "Gemini 9 Pro", Prices: []bundle.Price{{From: "2026-12-01", Rates: bundle.Rates{Input: 7_000_000}}},
+		Maker: "google", ID: "gemini-9-pro", Name: "Gemini 9 Pro", Prices: []bundle.Price{{From: "2026-12-01", Input: 7_000_000}},
 	}, bundle.Model{
-		Maker: "anthropic", ID: "claude-opus-5-6", Name: "Claude Opus 5.6", Prices: []bundle.Price{{From: "2026-12-20", Rates: bundle.Rates{Input: 9_000_000}}},
+		Maker: "anthropic", ID: "claude-opus-5-6", Name: "Claude Opus 5.6", Prices: []bundle.Price{{From: "2026-12-20", Input: 9_000_000}},
 	}, bundle.Model{
-		Maker: "example", ID: "example-next", Name: "Example Next", Prices: []bundle.Price{{From: "2027-06-01", Rates: bundle.Rates{Input: 1}}},
+		Maker: "example", ID: "example-next", Name: "Example Next", Prices: []bundle.Price{{From: "2027-06-01", Input: 1}},
 	})
 	cases := []struct {
 		name, own, provider, model, day string
