@@ -21,6 +21,8 @@ type Report struct {
 	Pack     string             `json:"pack"`
 	Problems []packfile.Problem `json:"problems"`
 	Look     []string           `json:"look"`
-	Can      skills.Can         `json:"can"`
-	Before   *skills.Can        `json:"before,omitempty"`
+	// Untested are the functions, slug#name, that need a take or a test and have none that counts.
+	Untested []string    `json:"untested,omitempty"`
+	Can      skills.Can  `json:"can"`
+	Before   *skills.Can `json:"before,omitempty"`
 }

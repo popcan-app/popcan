@@ -362,6 +362,22 @@ func (q *Queries) PackShareGet(ctx context.Context, id string) (PackShare, error
 	return i, err
 }
 
+const packShareOf = `-- name: PackShareOf :one
+SELECT id, pack, state, created_at FROM pack_shares WHERE pack = ? ORDER BY created_at DESC, id LIMIT 1
+`
+
+func (q *Queries) PackShareOf(ctx context.Context, pack string) (PackShare, error) {
+	row := q.db.QueryRowContext(ctx, packShareOf, pack)
+	var i PackShare
+	err := row.Scan(
+		&i.ID,
+		&i.Pack,
+		&i.State,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const packSharePrune = `-- name: PackSharePrune :execrows
 DELETE FROM pack_shares WHERE created_at < ?1
 `

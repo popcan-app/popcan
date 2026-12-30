@@ -108,6 +108,8 @@ type Deps struct {
 	Pages Pages
 	// Packs backs packs_find and packs_offer; they exist only when it is set.
 	Packs Packs
+	// PackSharing backs packs_share; it exists only when it is set.
+	PackSharing PackSharing
 }
 
 func (d Deps) policy(ctx context.Context) agentpolicy.Policy {
@@ -149,6 +151,9 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.Packs != nil {
 		tools = append(tools, packTools(d)...)
+	}
+	if d.PackSharing != nil {
+		tools = append(tools, packShareTool(d))
 	}
 	if d.ServerApps != nil {
 		tools = append(tools, serverTools(d)...)

@@ -161,12 +161,18 @@ func (c *checking) tested(m module, fns []scripthost.FnSpec, results []scripthos
 		case f.View != nil && !drawn[f.Name]:
 			c.refuse(at, 0, codeUntested, "%s has no test that draws it. Write one with testWidget or testPage.", ref)
 		case f.View != nil, c.took[ref]:
+			continue
 		case runs && outside(f.Needs) && c.pack.App != nil && len(c.pack.App.Tried) > 0:
 			c.refuse(at, 0, codeUntested, "%s has no take of version %s of the app. Run it once and record it.", ref, c.pack.App.Tried[0].Version)
 		case runs && outside(f.Needs):
 			c.refuse(at, 0, codeUntested, "%s has no take. Run it once and record it.", ref)
 		case !named[f.Name]:
 			c.refuse(at, 0, codeUntested, "%s has neither a take nor a test that calls it.", ref)
+		default:
+			continue
+		}
+		if f.View == nil {
+			c.rep.Untested = append(c.rep.Untested, ref)
 		}
 	}
 	if m.Kind == workspace.Service && !any {

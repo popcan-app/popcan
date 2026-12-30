@@ -152,6 +152,7 @@ type App struct {
 	serverSide   serverSide
 	packSources  *packsources.Service
 	packs        atomic.Pointer[packs.Service]
+	sharer       atomic.Pointer[packs.Sharer]
 	packHost     *x509.CertPool
 	language     knownLanguage
 	stopArrival  func(context.Context) error

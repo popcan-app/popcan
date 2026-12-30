@@ -91,6 +91,9 @@ INSERT INTO pack_shares (id, pack, state, created_at) VALUES (?, ?, ?, ?);
 -- name: PackShareGet :one
 SELECT * FROM pack_shares WHERE id = ?;
 
+-- name: PackShareOf :one
+SELECT * FROM pack_shares WHERE pack = ? ORDER BY created_at DESC, id LIMIT 1;
+
 -- name: PackShareStateSet :execrows
 UPDATE pack_shares SET state = ? WHERE id = ?;
 

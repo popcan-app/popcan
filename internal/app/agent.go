@@ -409,7 +409,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		return *s
 	}
 	box.Pages = livePages{a}
-	box.Packs = agentPacks{a}
+	box.Packs, box.PackSharing = agentPacks{a}, agentPacks{a}
 	ag.Box, err = toolbox.Default(box)
 	if err != nil {
 		return err

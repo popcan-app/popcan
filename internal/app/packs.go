@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/packs"
 	packsources "github.com/popcan-app/popcan/internal/packs/sources"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
+	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
@@ -23,8 +25,10 @@ func (a *App) wirePacks() {
 	a.closers = append(a.closers, svc.Close)
 	a.Agents.Skills.SetPackOrigin(svc.Origin)
 	from.OnNew(svc.Withdraw)
-	packs.Register(a.API, svc, from, nil)
+	sharer := a.newSharer(svc, from)
+	packs.Register(a.API, svc, from, sharer)
 	a.packSources = from
+	a.sharer.Store(sharer)
 	a.packs.Store(svc)
 }
 
@@ -126,4 +130,11 @@ func (p agentPacks) For(ctx context.Context, app string) string {
 		return s.For(ctx, app)
 	}
 	return ""
+}
+
+func (p agentPacks) Prepare(ctx context.Context, slug string, by skills.Caller, label string, news *string, params map[string]json.RawMessage, runs bool) (packs.Share, error) {
+	if x := p.a.sharer.Load(); x != nil {
+		return x.Prepare(ctx, slug, by, label, news, params, runs)
+	}
+	return packs.Share{}, packs.ErrNotFound
 }

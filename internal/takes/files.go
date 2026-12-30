@@ -28,6 +28,9 @@ func (c *Cleaner) Files(files map[string]string) map[string]string {
 	return out
 }
 
+// Text is the stand-in of one text, the same one it has in every take and file.
+func (c *Cleaner) Text(s string) string { return c.text(s, "", true) }
+
 func (c *Cleaner) data(name, text string) string {
 	if path.Ext(name) == ".json" {
 		if raw, err := c.rewrite([]byte(text), false); err == nil {

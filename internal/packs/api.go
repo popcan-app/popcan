@@ -312,12 +312,10 @@ func registerSharing(s *api.Server, sharing Sharing, own func(id, method, path, 
 	api.Register(s, own("packs-share-send", http.MethodPost, "/share/{id}/send", "Send a share to the owner's copy of the source and answer where the request is opened"),
 		func(ctx context.Context, in *struct {
 			InID
-			Body struct {
-				Agreed bool `json:"agreed" doc:"The owner accepts CLA.md, when the share asks for it"`
-			}
+			Body ShareSend
 		},
 		) (*body[Share], error) {
-			return answer(sharing.Send(ctx, in.ID, in.Body.Agreed))
+			return answer(sharing.Send(ctx, in.ID, in.Body))
 		})
 	api.Register(s, holds(own("packs-share-zip", http.MethodGet, "/share/{id}/zip", "A share as a zip"), "application/zip"),
 		func(ctx context.Context, in *InID) (*zipped, error) {
@@ -337,5 +335,5 @@ func (noSharing) Get(context.Context, string) (Share, error) { return Share{}, E
 
 func (noSharing) Set(context.Context, string, ShareEdit) (Share, error) { return Share{}, ErrNotBuilt }
 
-func (noSharing) Send(context.Context, string, bool) (Share, error) { return Share{}, ErrNotBuilt }
-func (noSharing) Zip(context.Context, string) ([]byte, error)       { return nil, ErrNotBuilt }
+func (noSharing) Send(context.Context, string, ShareSend) (Share, error) { return Share{}, ErrNotBuilt }
+func (noSharing) Zip(context.Context, string) ([]byte, error)            { return nil, ErrNotBuilt }

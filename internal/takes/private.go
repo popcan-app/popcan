@@ -54,6 +54,7 @@ func FindPrivate(files map[string]string, known []Private) []Find {
 			}
 			out = append(out, Find{File: file, Line: s.Line, Kind: KindSecret, Text: s.Kind, Secret: true})
 		}
+		here := near(text, known)
 		n := 0
 		for line := range strings.Lines(text) {
 			n++
@@ -91,7 +92,7 @@ func FindPrivate(files map[string]string, known []Private) []Find {
 					add(KindPattern, m[1])
 				}
 			}
-			for _, p := range known {
+			for _, p := range here {
 				if holds(line, p.Text) {
 					add(cmp.Or(p.Kind, "contact"), p.Text)
 				}
@@ -114,29 +115,61 @@ func standIn(token string) bool {
 	return made
 }
 
-// holds finds a known text as whole words, and a known number however it is written.
-func holds(line, text string) bool {
-	text = strings.TrimSpace(text)
-	if len([]rune(text)) < minPrivate {
-		return false
+func holds(line, text string) bool { return len(Places(line, text)) > 0 }
+
+// Places finds a known text as whole words, and a known number however it is written.
+func Places(text, known string) [][2]int {
+	known = strings.TrimSpace(known)
+	if len([]rune(known)) < minPrivate {
+		return nil
 	}
-	low, want := fold(line), fold(text)
+	var out [][2]int
+	low, want := fold(text), fold(known)
 	for at := 0; ; {
 		i := strings.Index(low[at:], want)
 		if i < 0 {
 			break
 		}
-		if stands(low, at+i, at+i+len(want)) {
-			return true
+		from, to := at+i, at+i+len(want)
+		if at = from + 1; stands(low, from, to) {
+			out, at = append(out, [2]int{from, to}), to
 		}
-		at += i + 1
 	}
+	end := numberEnd(known)
+	if len(out) > 0 || end == "" {
+		return out
+	}
+	for _, m := range digitRun.FindAllStringIndex(text, -1) {
+		if strings.HasSuffix(digitsOf(text[m[0]:m[1]]), end) {
+			if m[0] > 0 && text[m[0]-1] == '+' {
+				m[0]--
+			}
+			out = append(out, [2]int{m[0], m[1]})
+		}
+	}
+	return out
+}
+
+// numberEnd is what two ways to write one phone number have in common, empty for what is no number.
+func numberEnd(text string) string {
 	digits := digitsOf(text)
 	if len(digits) < phoneEnd || strings.Trim(text, "0123456789 +-()./") != "" {
-		return false
+		return ""
 	}
-	end := digits[len(digits)-phoneEnd:]
-	return slices.ContainsFunc(digitRun.FindAllString(line, -1), func(m string) bool { return strings.HasSuffix(digitsOf(m), end) })
+	return digits[len(digits)-phoneEnd:]
+}
+
+// near leaves out what a file certainly does not hold: there may be thousands of contacts.
+func near(text string, known []Private) []Private {
+	low, digits := fold(text), digitsOf(text)
+	var out []Private
+	for _, p := range known {
+		end := numberEnd(strings.TrimSpace(p.Text))
+		if strings.Contains(low, fold(strings.TrimSpace(p.Text))) || end != "" && strings.Contains(digits, end) {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func sortedNames(files map[string]string) []string {

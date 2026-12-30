@@ -2,6 +2,7 @@ package packs
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/packs/sources"
@@ -85,31 +86,75 @@ type Yes struct {
 }
 
 type Share struct {
-	ID       string             `json:"id"`
-	Header   packfile.Header    `json:"header"`
-	Missing  []string           `json:"missing" doc:"Functions without a take"`
-	Finds    []takes.Find       `json:"finds"`
-	Stayed   []string           `json:"stayed"`
-	Problems []packfile.Problem `json:"problems"`
-	Can      skills.Can         `json:"can"`
-	Fork     *sources.Fork      `json:"fork,omitempty"`
-	Agree    string             `json:"agree,omitempty" doc:"CLA.md, when it was not accepted yet"`
-	Compare  string             `json:"compare,omitempty"`
+	ID         string          `json:"id"`
+	Slug       string          `json:"slug"`
+	Source     string          `json:"source" doc:"The source it is made for"`
+	SourceName string          `json:"sourceName"`
+	Private    string          `json:"private,omitempty" doc:"The name of the private source this code came from, so that nobody shares it by mistake"`
+	Working    bool            `json:"working,omitempty" doc:"It is being tried, cleaned and checked; ask again"`
+	Ready      bool            `json:"ready,omitempty" doc:"Nothing is open: it can be sent and downloaded"`
+	Failed     string          `json:"failed,omitempty" doc:"Why the last work on it did not end"`
+	Digest     string          `json:"digest,omitempty" doc:"Of what was read here; send it back, so that nothing else is sent"`
+	Header     packfile.Header `json:"header"`
+	Readme     string          `json:"readme"`
+
+	Missing  []string        `json:"missing" doc:"Functions without a take"`
+	Tried    []ShareTried    `json:"tried" doc:"What came of Try now"`
+	Mattered []ShareMattered `json:"mattered" doc:"Runs that made no take, because a text that was replaced mattered. One of the texts goes into keep"`
+	LeftOut  []string        `json:"leftOut" doc:"Tests that no longer pass with invented texts, so the pack goes without them"`
+	Finds    []takes.Find    `json:"finds" doc:"What is still open"`
+	Answers  []FindAnswer    `json:"answers"`
+	Keep     []string        `json:"keep"`
+
+	Stayed    []string           `json:"stayed" doc:"Texts and numbers of takes that were not replaced"`
+	Constants []string           `json:"constants" doc:"Texts and long numbers that stand in the code"`
+	Files     []string           `json:"files"`
+	Problems  []packfile.Problem `json:"problems"`
+	Look      []string           `json:"look"`
+	Can       skills.Can         `json:"can"`
+	Fork      *sources.Fork      `json:"fork,omitempty"`
+	Agree     string             `json:"agree,omitempty" doc:"CLA.md, when it was not accepted yet"`
+	Compare   string             `json:"compare,omitempty" doc:"The page where the owner asks the source to take it"`
+}
+
+type ShareTried struct {
+	Function string `json:"function"`
+	Error    string `json:"error,omitempty"`
+}
+
+type ShareMattered struct {
+	Function string   `json:"function"`
+	Why      string   `json:"why"`
+	Texts    []string `json:"texts"`
 }
 
 // ShareEdit is what the owner answers before a share is sent. A nil field changes nothing.
 type ShareEdit struct {
+	Source  string           `json:"source,omitempty"`
 	Answers []FindAnswer     `json:"answers,omitempty"`
-	Keep    []string         `json:"keep,omitempty" doc:"Texts of takes that stay as they are"`
-	Header  *packfile.Header `json:"header,omitempty"`
+	Keep    *[]string        `json:"keep,omitempty" doc:"All texts of takes that stay as they are"`
+	Header  *packfile.Header `json:"header,omitempty" doc:"What people write in it counts; the version, the app and what was tried come from Popcan"`
+	Readme  *string          `json:"readme,omitempty"`
+	Try     []ShareTry       `json:"try,omitempty" doc:"Functions to run once on the phone now. One that pays, sends or deletes stops before that"`
+}
+
+type ShareTry struct {
+	Function string          `json:"function" doc:"slug#name"`
+	Params   json.RawMessage `json:"params,omitempty"`
 }
 
 type FindAnswer struct {
 	File    string `json:"file"`
-	Line    int    `json:"line"`
+	Line    int    `json:"line,omitempty"`
+	Kind    string `json:"kind,omitempty"`
 	Text    string `json:"text"`
-	Do      string `json:"do" enum:"setting,replace,fine"`
+	Do      string `json:"do" enum:"setting,replace,fine,ask" doc:"Setting and replace count for the text in every file, and for a secret for all of its kind. Only a text can become a setting; a secret is replaced. Ask takes an answer back"`
 	Setting string `json:"setting,omitempty" doc:"The name of the new setting"`
+}
+
+type ShareSend struct {
+	Agreed bool   `json:"agreed" doc:"The owner accepts CLA.md, when the share asks for it"`
+	Digest string `json:"digest" doc:"Of the share the owner read"`
 }
 
 // Sharing makes a pack of the owner's own code.
@@ -117,6 +162,6 @@ type Sharing interface {
 	Begin(ctx context.Context, slug string) (Share, error)
 	Get(ctx context.Context, id string) (Share, error)
 	Set(ctx context.Context, id string, in ShareEdit) (Share, error)
-	Send(ctx context.Context, id string, agreed bool) (Share, error)
+	Send(ctx context.Context, id string, in ShareSend) (Share, error)
 	Zip(ctx context.Context, id string) ([]byte, error)
 }

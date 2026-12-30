@@ -25,6 +25,9 @@ var (
 	ErrBusy     = errors.New("packs: the pack is being worked on")
 	ErrInvalid  = errors.New("packs: this cannot be used")
 	ErrSettings = errors.New("packs: a needed setting has no value")
+	ErrNotReady = errors.New("packs: something of the share is still open")
+	ErrAgree    = errors.New("packs: the owner has to accept the agreement of the source first")
+	ErrNoFork   = errors.New("packs: the owner named no copy of the source yet")
 	ErrStopped  = errors.New("packs: the source took this version back")
 )
 
@@ -43,6 +46,9 @@ func errHTTP(err error) error {
 		{ErrOwnSkill, http.StatusConflict, "own-skill", "there is a skill for this app already"},
 		{ErrStopped, http.StatusConflict, "withdrawn", "the source took this version back"},
 		{ErrState, http.StatusConflict, "state", "this is not possible in the state the pack is in"},
+		{ErrNotReady, http.StatusConflict, "not-ready", "something of the share is still open"},
+		{ErrAgree, http.StatusConflict, "agree", "the agreement of the source has to be accepted first"},
+		{ErrNoFork, http.StatusConflict, "no-fork", "name your own copy of the source first"},
 		{ErrBusy, http.StatusConflict, "busy", "the pack is being worked on"},
 		{ErrSettings, http.StatusUnprocessableEntity, "settings", "a needed setting has no value"},
 		{sources.ErrRefused, http.StatusConflict, "refused", "the pack has problems and is not offered"},
