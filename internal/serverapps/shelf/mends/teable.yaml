@@ -1,0 +1,15 @@
+services:
+  teable:
+    environment:
+      PRISMA_DATABASE_URL: postgresql://example:${DB_PASSWORD}@teable-db:5432/teable-db
+      BACKEND_CACHE_REDIS_URI: "redis://default:${REDIS_PASSWORD}@teable-cache:6379/0"
+  teable-db:
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+  teable-cache:
+    command: [redis-server, --requirepass, "${REDIS_PASSWORD}"]
+x-popcan:
+  version: 1
+  secrets:
+    DB_PASSWORD: { make: password }
+    REDIS_PASSWORD: { make: password }

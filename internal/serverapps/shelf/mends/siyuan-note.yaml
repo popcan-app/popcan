@@ -1,0 +1,10 @@
+services:
+  siyuan-note:
+    command: ["--accessAuthCode=${PASSWORD}", "--workspace=/siyuan/workspace/"]
+x-popcan:
+  version: 1
+  secrets:
+    PASSWORD: { make: password }
+  admin:
+    login: (only the password is asked)
+    password: stash:siyuan-note/PASSWORD

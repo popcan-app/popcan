@@ -1,0 +1,29 @@
+services:
+  copyparty:
+    environment:
+      POPCAN_PASSWORD: ${PASSWORD}
+    entrypoint: [/bin/sh, -c]
+    command:
+      - |
+        [ -f /cfg/copyparty.conf ] || cat > /cfg/copyparty.conf <<END
+        [global]
+        p: 3923
+        e2dsa
+        e2ts
+
+        [accounts]
+        casaos: $$POPCAN_PASSWORD
+
+        [/]
+        /w
+        accs:
+          rw: casaos
+        END
+        exec /start.sh
+x-popcan:
+  version: 1
+  secrets:
+    PASSWORD: { make: password }
+  admin:
+    login: casaos
+    password: stash:copyparty/PASSWORD

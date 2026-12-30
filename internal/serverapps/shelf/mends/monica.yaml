@@ -2,7 +2,12 @@ services:
   monica:
     environment:
       APP_KEY: ${APP_KEY}Popcan
+      DB_PASSWORD: ${DB_PASSWORD}
+  monica-db:
+    environment:
+      MARIADB_PASSWORD: ${DB_PASSWORD}
 x-popcan:
   version: 1
   secrets:
     APP_KEY: { make: password }
+    DB_PASSWORD: { make: password }

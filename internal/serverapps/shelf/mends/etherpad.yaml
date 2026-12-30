@@ -1,0 +1,11 @@
+services:
+  etherpad:
+    environment:
+      ADMIN_PASSWORD: ${PASSWORD}
+x-popcan:
+  version: 1
+  secrets:
+    PASSWORD: { make: password }
+  admin:
+    login: admin
+    password: stash:etherpad/PASSWORD

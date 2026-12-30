@@ -2,3 +2,18 @@ services:
   pocketbase:
     volumes:
       - ./data:/pocketbase/pb_data
+    environment:
+      POPCAN_PASSWORD: ${PASSWORD}
+    command:
+      - /bin/sh
+      - -c
+      - |
+        ./pocketbase superuser create casaos@admin.local "$$POPCAN_PASSWORD" || true
+        exec ./pocketbase serve --http=0.0.0.0:8090
+x-popcan:
+  version: 1
+  secrets:
+    PASSWORD: { make: password }
+  admin:
+    login: casaos@admin.local
+    password: stash:pocketbase/PASSWORD

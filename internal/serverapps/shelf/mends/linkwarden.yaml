@@ -3,11 +3,16 @@ services:
     environment:
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD}@linkwarden-postgres:5432/linkwarden
   linkwarden-meilisearch:
     environment:
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+  linkwarden-postgres:
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
 x-popcan:
   version: 1
   secrets:
+    DB_PASSWORD: { make: password }
     MEILI_MASTER_KEY: { make: password }
     NEXTAUTH_SECRET: { make: password }

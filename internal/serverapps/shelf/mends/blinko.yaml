@@ -2,7 +2,12 @@ services:
   blinko:
     environment:
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      DATABASE_URL: postgresql://postgres:${DB_PASSWORD}@blinko-postgres:5432/postgres
+  blinko-postgres:
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
 x-popcan:
   version: 1
   secrets:
+    DB_PASSWORD: { make: password }
     NEXTAUTH_SECRET: { make: password }

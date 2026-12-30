@@ -1,0 +1,11 @@
+services:
+  qui:
+    environment:
+      QUI__DATABASE_DSN: postgres://qui:${DB_PASSWORD}@qui-postgres:5432/qui?sslmode=disable
+  postgres:
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+x-popcan:
+  version: 1
+  secrets:
+    DB_PASSWORD: { make: password }

@@ -1,0 +1,11 @@
+services:
+  langflow:
+    environment:
+      LANGFLOW_DATABASE_URL: postgresql://langflow:${DB_PASSWORD}@langflow-postgres:5432/langflow
+  langflow-postgres:
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+x-popcan:
+  version: 1
+  secrets:
+    DB_PASSWORD: { make: password }

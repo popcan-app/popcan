@@ -2,9 +2,31 @@ services:
   api:
     environment:
       SECRET_KEY: ${SECRET_KEY}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      CELERY_BROKER_URL: "redis://:${REDIS_PASSWORD}@redis:6379/1"
+      WEAVIATE_API_KEY: ${WEAVIATE_KEY}
+      CODE_EXECUTION_API_KEY: ${SANDBOX_KEY}
   worker:
     environment:
       SECRET_KEY: ${SECRET_KEY}
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      CELERY_BROKER_URL: "redis://:${REDIS_PASSWORD}@redis:6379/1"
+      WEAVIATE_API_KEY: ${WEAVIATE_KEY}
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+  redis:
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    command: [redis-server, --requirepass, "${REDIS_PASSWORD}"]
+  weaviate:
+    environment:
+      AUTHENTICATION_APIKEY_ALLOWED_KEYS: ${WEAVIATE_KEY}
+  sandbox:
+    environment:
+      API_KEY: ${SANDBOX_KEY}
   ssrf_proxy:
     volumes: !reset null
     configs:
@@ -21,4 +43,8 @@ configs:
 x-popcan:
   version: 1
   secrets:
+    DB_PASSWORD: { make: password }
+    REDIS_PASSWORD: { make: password }
+    SANDBOX_KEY: { make: password }
     SECRET_KEY: { make: password }
+    WEAVIATE_KEY: { make: password }

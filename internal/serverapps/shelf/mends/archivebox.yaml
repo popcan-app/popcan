@@ -1,0 +1,20 @@
+services:
+  archivebox:
+    environment:
+      ADMIN_PASSWORD: ${PASSWORD}
+      SEARCH_BACKEND_PASSWORD: ${SEARCH_PASSWORD}
+  archivebox_scheduler:
+    environment:
+      SEARCH_BACKEND_PASSWORD: ${SEARCH_PASSWORD}
+  archivebox_sonic:
+    environment:
+      SEARCH_BACKEND_PASSWORD: ${SEARCH_PASSWORD}
+  archivebox_novnc: !reset null
+x-popcan:
+  version: 1
+  secrets:
+    PASSWORD: { make: password }
+    SEARCH_PASSWORD: { make: password }
+  admin:
+    login: casaos
+    password: stash:archivebox/PASSWORD

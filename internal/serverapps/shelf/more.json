@@ -101,7 +101,8 @@
       "replaces": ["Wayback Machine", "Pocket"],
       "path": "ArchiveBox/docker-compose.yml",
       "sum": "287dfa1cd6958fdb535b304345d797efd6af76fbd4c029da3f4673367fe7015e",
-      "processors": ["amd64"]
+      "processors": ["amd64", "arm64"],
+      "lost": "The second page with a desktop of its own is left out. Saving pages does not need it."
     },
     {
       "name": "audiobookshelf",

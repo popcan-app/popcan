@@ -2,7 +2,12 @@ services:
   docmost:
     environment:
       APP_SECRET: docmost-${APP_SECRET}
+      DATABASE_URL: postgresql://docmost:${DB_PASSWORD}@docmost-db:5432/docmost?schema=public
+  docmost-db:
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
 x-popcan:
   version: 1
   secrets:
     APP_SECRET: { make: password }
+    DB_PASSWORD: { make: password }

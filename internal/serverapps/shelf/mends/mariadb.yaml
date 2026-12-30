@@ -1,0 +1,13 @@
+services:
+  mariadb:
+    environment:
+      MYSQL_PASSWORD: ${PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${ROOT_PASSWORD}
+x-popcan:
+  version: 1
+  secrets:
+    PASSWORD: { make: password }
+    ROOT_PASSWORD: { make: password }
+  admin:
+    login: casaos
+    password: stash:mariadb/PASSWORD

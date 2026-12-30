@@ -1,0 +1,15 @@
+services:
+  romm:
+    environment:
+      DB_PASSWD: ${DB_PASSWORD}
+      ROMM_AUTH_SECRET_KEY: ${AUTH_SECRET_KEY}
+  romm-db:
+    environment:
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+x-popcan:
+  version: 1
+  secrets:
+    AUTH_SECRET_KEY: { make: password }
+    DB_PASSWORD: { make: password }
+    DB_ROOT_PASSWORD: { make: password }

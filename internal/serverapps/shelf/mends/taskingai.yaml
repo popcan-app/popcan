@@ -1,13 +1,37 @@
 services:
+  backend-inference:
+    environment:
+      AES_ENCRYPTION_KEY: ${AES_ENCRYPTION_KEY}
+  backend-plugin:
+    environment:
+      AES_ENCRYPTION_KEY: ${AES_ENCRYPTION_KEY}
+  backend-api:
+    environment:
+      AES_ENCRYPTION_KEY: ${AES_ENCRYPTION_KEY}
+      POSTGRES_URL: postgres://postgres:${DB_PASSWORD}@db:5432/taskingai
+      REDIS_URL: "redis://:${REDIS_PASSWORD}@cache:6379/0"
   backend-web:
     environment:
+      AES_ENCRYPTION_KEY: ${AES_ENCRYPTION_KEY}
+      POSTGRES_URL: postgres://postgres:${DB_PASSWORD}@db:5432/taskingai
+      REDIS_URL: "redis://:${REDIS_PASSWORD}@cache:6379/0"
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       DEFAULT_ADMIN_PASSWORD: ${PASSWORD}
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+  cache:
+    command: [redis-server, --requirepass, "${REDIS_PASSWORD}"]
+    healthcheck:
+      test: [CMD, redis-cli, auth, "${REDIS_PASSWORD}", ping]
 x-popcan:
   version: 1
   secrets:
+    AES_ENCRYPTION_KEY: { make: key }
+    DB_PASSWORD: { make: password }
     JWT_SECRET_KEY: { make: password }
     PASSWORD: { make: password }
+    REDIS_PASSWORD: { make: password }
   admin:
     login: admin
     password: stash:taskingai/PASSWORD

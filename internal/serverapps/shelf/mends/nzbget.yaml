@@ -1,0 +1,11 @@
+services:
+  nzbget:
+    environment:
+      NZBGET_PASS: ${PASSWORD}
+x-popcan:
+  version: 1
+  secrets:
+    PASSWORD: { make: password }
+  admin:
+    login: nzbget
+    password: stash:nzbget/PASSWORD

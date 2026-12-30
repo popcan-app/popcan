@@ -1,0 +1,11 @@
+services:
+  psitransfer:
+    environment:
+      PSITRANSFER_ADMIN_PASS: ${PASSWORD}
+x-popcan:
+  version: 1
+  secrets:
+    PASSWORD: { make: password }
+  admin:
+    login: (only the password is asked)
+    password: stash:psitransfer/PASSWORD

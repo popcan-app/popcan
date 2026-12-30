@@ -1,0 +1,11 @@
+services:
+  hfs:
+    environment:
+      HFS_INITIAL_ADMIN_PASSWORD: ${PASSWORD}
+x-popcan:
+  version: 1
+  secrets:
+    PASSWORD: { make: password }
+  admin:
+    login: admin
+    password: stash:hfs/PASSWORD

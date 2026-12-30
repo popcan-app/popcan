@@ -2,10 +2,16 @@ services:
   maybe-web:
     environment:
       SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
   maybe-worker:
     environment:
       SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+  maybe-db:
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
 x-popcan:
   version: 1
   secrets:
+    DB_PASSWORD: { make: password }
     SECRET_KEY_BASE: { make: password }

@@ -1,0 +1,11 @@
+services:
+  postgresql:
+    environment:
+      POSTGRES_PASSWORD: ${PASSWORD}
+x-popcan:
+  version: 1
+  secrets:
+    PASSWORD: { make: password }
+  admin:
+    login: casaos
+    password: stash:postgresql/PASSWORD

@@ -1,0 +1,11 @@
+services:
+  transmission:
+    environment:
+      PASS: ${PASSWORD}
+x-popcan:
+  version: 1
+  secrets:
+    PASSWORD: { make: password }
+  admin:
+    login: casaos
+    password: stash:transmission/PASSWORD

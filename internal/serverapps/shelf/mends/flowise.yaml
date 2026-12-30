@@ -1,0 +1,7 @@
+services:
+  flowise:
+    environment:
+      FLOWISE_USERNAME: !reset null
+      FLOWISE_PASSWORD: !reset null
+x-popcan:
+  version: 1
