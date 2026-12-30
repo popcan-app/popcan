@@ -5361,3 +5361,15 @@ Every checked app named amd64 alone, so a server with arm64, a Mac among them, w
 - **The server holds to it, not the page alone.** `door-open` signs the owner in with `once`, their yes to this opening, or where "every time" is on. Any other way in, such as a new tab from a menu or a link from elsewhere, opens the app without a sign-in and makes no account.
 - **A first installation that is cancelled leaves no data.** A database whose first start was cut short would keep every later try from working. The file and the passwords stay.
 - **What an app may reach is worked out from its plan**, what it does with that is a sentence of ours. Where we do not know it, nothing is said.
+
+## 457. Chats get titles, suggested replies, better questions and a message that waits (2026-12-30, amends 97)
+
+- **One way for every agent.** None of the agent apps gives a title, replies or questions in the way Popcan runs them, so Popcan makes them itself: a small request after an answer, and `ask_owner`.
+- **A title** is the first words at once, then a short name of the model, once. A name the owner typed always wins, and only the owner's session renames.
+- **Suggested replies only fill the box.** They never send and decide no approval, belong to one answer and are gone while a card is open. A title or a reply with a link, a long number or a secret is dropped whole.
+- **The small request** goes to the role for quick answers, else to what the chat runs on, never to another provider. It reads the last message and the answer, no tool output and no file. It counts against the daily budget, yields to chats, and stops after three failures until the model changes. `agent.hints` turns it off.
+- **Questions**: 1 to 4 on one card, each with options or free text, and the owner's own words always count. Forms of skills stay strict. What the owner types under the only open question answers it; an approval, a payment or a sign-in is never answered by text.
+- **A question of a chat stays open for a day, and the answer makes one more turn.** An answer read inside the call makes none, and a stop takes back an answer that was not read. A task by the clock has one open question; runs that events start have one each.
+- **For the model, options are its own words**, since a page can plant them. Only what the owner typed is called theirs.
+- **A message written while the agent works waits**, one at a time, and goes out after a turn that ended by itself, with no question open and no answer on its way. After a stop or an error it stays until the owner sends it.
+- **Rejected**: the agents' own suggestions and question tools, titles inside the answer, replies that send at once, and a time after which the recommended option counts.
