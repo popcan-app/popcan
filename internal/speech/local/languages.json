@@ -1,7 +1,7 @@
 {
  "format": 1,
- "version": "0.1.0",
- "samples": "https://github.com/popcan-app/voice/releases/download/v0.1.0/",
+ "version": "0.2.0",
+ "samples": "https://github.com/popcan-app/voice/releases/download/v0.2.0/",
  "always": [
   "silero_vad",
   "tinylid"
@@ -10,7 +10,7 @@
   "OpenRAIL-M": {
    "title": "BigScience Open RAIL-M License",
    "file": "OpenRAIL-M.txt",
-   "url": "https://github.com/popcan-app/voice/releases/download/v0.1.0/OpenRAIL-M.txt",
+   "url": "https://github.com/popcan-app/voice/releases/download/v0.2.0/OpenRAIL-M.txt",
    "bytes": 15007,
    "sha256": "0d944a9110fed9a9602d60e0423a272903e7bd21ab060490774efc77c2275e9f"
   }

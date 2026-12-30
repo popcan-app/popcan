@@ -27,7 +27,7 @@ const (
 
 // Image is the program of this release as name@sha256:digest, with the list that is embedded here. The build argument VOICE_IMAGE names
 // another one, such as localhost/voice.
-var Image = "ghcr.io/popcan-app/voice@sha256:4ed92d1abfa3f802b605a4a24ea565e7e6a34b62e33a87e0a777a15f753029d0"
+var Image = "ghcr.io/popcan-app/voice@sha256:08d9e7346b515a0fe82eef09caf476ebf2e81ffb9a5ac0464525b8b9ca9e003c"
 
 // imageBytes is about what the program of this release downloads; the engine says it exactly once the download runs.
 const imageBytes = 45 << 20
