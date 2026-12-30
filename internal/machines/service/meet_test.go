@@ -319,7 +319,16 @@ func TestATargetHasAnAddressWithoutAName(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	n, clock := machinetest.NewNet(1), machinetest.NewClock()
-	p := begin(t, n, mainAt, t.TempDir(), clock)
+	var name atomic.Pointer[string]
+	p := begin(t, n, mainAt, t.TempDir(), clock, func(o *Options) {
+		was := o.Addresses
+		o.Addresses = func(ctx context.Context) wire.Addresses {
+			if at := name.Load(); at != nil {
+				return wire.Addresses{Panel: *at}
+			}
+			return was(ctx)
+		}
+	})
 	m := joined(t, n, p)
 	panel := func() string {
 		t.Helper()
@@ -334,9 +343,8 @@ func TestATargetHasAnAddressWithoutAName(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 	at, _ := url.Parse(p.panel.URL)
-	p.o.Addresses = func(context.Context) wire.Addresses {
-		return wire.Addresses{Panel: "http://" + strings.Replace(at.Host, "127.0.0.1", "localhost", 1)}
-	}
+	named := "http://" + strings.Replace(at.Host, "127.0.0.1", "localhost", 1)
+	name.Store(&named)
 	if got := panel(); got != "" {
 		t.Errorf("a name stays: %q", got)
 	}

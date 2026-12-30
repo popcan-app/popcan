@@ -54,13 +54,13 @@ func TestTheTermForAnotherMachine(t *testing.T) {
 	}
 }
 
-func TestWhatSpeaksAgainstAMainMachine(t *testing.T) {
-	t.Parallel()
+func against(t *testing.T, more ...func(*Options)) func(int64) []machines.ProblemCode {
+	t.Helper()
 	ctx := t.Context()
 	n, clock := machinetest.NewNet(1), machinetest.NewClock()
-	p := begin(t, n, mainAt, t.TempDir(), clock)
+	p := begin(t, n, mainAt, t.TempDir(), clock, more...)
 	m := joined(t, n, p)
-	codes := func(bytes int64) []machines.ProblemCode {
+	return func(bytes int64) []machines.ProblemCode {
 		t.Helper()
 		list, err := p.MainTargets(ctx, bytes, false)
 		if err != nil || len(list) != 1 || list[0].Machine != m.id || list[0].Pause == 0 {
@@ -75,10 +75,18 @@ func TestWhatSpeaksAgainstAMainMachine(t *testing.T) {
 		}
 		return out
 	}
-	if got := codes(1); !slices.Contains(got, machines.ProblemMove) {
-		t.Errorf("a server that does not know its image: %v", got)
+}
+
+func TestAServerThatDoesNotKnowItsImageIsNoMainMachine(t *testing.T) {
+	t.Parallel()
+	if got := against(t)(1); !slices.Contains(got, machines.ProblemMove) {
+		t.Error(got)
 	}
-	p.o.Digest = func(context.Context) (string, error) { return "", nil }
+}
+
+func TestWhatSpeaksAgainstAMainMachine(t *testing.T) {
+	t.Parallel()
+	codes := against(t, func(o *Options) { o.Digest = func(context.Context) (string, error) { return "", nil } })
 	until(t, "a machine that fits", func() bool { return len(codes(1)) == 0 })
 	if got := codes(1 << 50); !slices.Equal(got, []machines.ProblemCode{machines.ProblemDisk}) {
 		t.Error(got)

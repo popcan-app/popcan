@@ -647,7 +647,6 @@ func TestANewCodeBringsAMachineBackOrTakesItOver(t *testing.T) {
 	if list, err := p.List(ctx); err != nil || len(list) != 2 {
 		t.Fatalf("%+v %v", list, err)
 	}
-	p.o.DeletePhone = func(context.Context) error { return nil }
 	f := p.far[was]
 	f.mu.Lock()
 	f.outdated = true
@@ -711,16 +710,18 @@ func TestAStashFromBeforeTheMachinesGetsTheKeyBack(t *testing.T) {
 
 func TestOneExitMoreIsRefusedBeforeAllStop(t *testing.T) {
 	t.Parallel()
-	p := begin(t, machinetest.NewNet(1), mainAt, t.TempDir(), machinetest.NewClock())
-	left := 1
-	p.o.Room = func(context.Context) (int, error) { return left, nil }
+	var left atomic.Int64
+	left.Store(1)
+	p := begin(t, machinetest.NewNet(1), mainAt, t.TempDir(), machinetest.NewClock(), func(o *Options) {
+		o.Room = func(context.Context) (int, error) { return int(left.Load()), nil }
+	})
 	p.code()
 	id := p.me().id
 	for range 2 {
 		if _, err := p.SetExit(t.Context(), id, true); err != nil {
 			t.Fatal(err)
 		}
-		left = 0
+		left.Store(0)
 	}
 	if _, err := p.SetExit(t.Context(), id, false); err != nil {
 		t.Fatal(err)
@@ -997,12 +998,15 @@ func TestTheLinesOfAPhoneElsewhere(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	n, clock := machinetest.NewNet(1), machinetest.NewClock()
-	p := begin(t, n, mainAt, t.TempDir(), clock)
-	p.o.Exit = func(_ context.Context, _ wire.Net, machine netip.Addr, _ netip.AddrPort) (net.Conn, error) {
-		c, other := net.Pipe()
-		go func() { _, _ = io.WriteString(other, machine.String()); _ = other.Close() }()
-		return c, nil
-	}
+	var copies atomic.Pointer[netip.Addr]
+	p := begin(t, n, mainAt, t.TempDir(), clock, func(o *Options) {
+		o.Exit = func(_ context.Context, _ wire.Net, machine netip.Addr, _ netip.AddrPort) (net.Conn, error) {
+			c, other := net.Pipe()
+			go func() { _, _ = io.WriteString(other, machine.String()); _ = other.Close() }()
+			return c, nil
+		}
+		o.Copies = func(a netip.Addr) bool { at := copies.Load(); return at != nil && a == *at }
+	})
 	m := joined(t, n, p)
 	if s, err := p.Site(ctx); err != nil || s.Machine != "" {
 		t.Fatal(s, err)
@@ -1015,11 +1019,11 @@ func TestTheLinesOfAPhoneElsewhere(t *testing.T) {
 	if p.allow(m.id, wire.PortBackups) {
 		t.Error("a machine without a run comes to the backups")
 	}
-	p.o.Copies = func(a netip.Addr) bool { return a == p.far[m.id].address }
+	copies.Store(&p.far[m.id].address)
 	if !p.allow(m.id, wire.PortBackups) || p.allow("", wire.PortBackups) || p.allow(m.id, wire.PortEgress) {
 		t.Error("a run opens the wrong port, or none")
 	}
-	p.o.Copies = func(netip.Addr) bool { return false }
+	copies.Store(nil)
 	if p.allow(m.id, wire.PortEgress) || p.allow("", wire.PortEgress) {
 		t.Error("a machine without the phone reaches the ways out")
 	}
