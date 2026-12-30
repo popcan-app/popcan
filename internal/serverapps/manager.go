@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -75,8 +74,6 @@ type Options struct {
 	Dial func(ctx context.Context, app, service string, port int) (net.Conn, error)
 	// Shelf are the apps Popcan checked.
 	Shelf *shelf.Shelf
-	// Pictures has the pictures of the shelf, which are not in the binary. Without it the shop has icons alone.
-	Pictures fs.FS
 	// Hide takes other known secrets out of a line of a log.
 	Hide func(text string) string
 	Tell func(ctx context.Context, n Notice)

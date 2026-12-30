@@ -1,0 +1,982 @@
+{
+  "2fauth": {
+    "from": "2FAuth/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "cd284e5425f074e98262a555c665168c5061ac1e58b6f0fc88718d59d2798d2b"
+  },
+  "actualbudget": {
+    "from": "ActualBudget/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "825f8db090e8fb02f47ec209da28f0ac77c5c3afe011d4a8b81833d665c4f9f2"
+  },
+  "adminer": {
+    "from": "Adminer/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "ee0874c57e2ed94619756fb4dce5f9daa3b9e018c7487c032dd6003d29027b22"
+  },
+  "albyhub": {
+    "from": "AlbyHub/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "c049f5df8c7ec310966502fee660e689b7e1f39c2a0a13fdb6b19077ea9bb02f"
+  },
+  "alist": {
+    "from": "Alist/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "c3b5c66370e31a0155c0e9785df90843f718af17ff576f0c5ce755b6f47af272"
+  },
+  "alist-sync": {
+    "from": "Alist-Sync/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "d8bae3b7446701712ab943e0d8ce612d0382a560e57a59f0b087016bd16757fe"
+  },
+  "anythingllm": {
+    "from": "AnythingLLM/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "f5eb950716137affdd01dd49e8084142fc2a4ec61db1871da4a941f58d3a6e3d"
+  },
+  "archivebox": {
+    "from": "ArchiveBox/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "7a58184117deb46cd1a3d793cd6a70b7b9a81e379e918354d594525ba32c2929"
+  },
+  "audiobookshelf": {
+    "from": "Audiobookshelf/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "1081585e4356ba7a355fb0d5332765dfd33cf03074e2a0b640e7295f74a3c219"
+  },
+  "autobrr": {
+    "from": "Autobrr/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "b1153314452ece74e035933ec8c4447c262991c86531b821dc7c0e08fc560f04"
+  },
+  "bazarr": {
+    "from": "Bazarr/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "9f2366a6bf6ea42ec26216d66d06c40ff8223de83380e971d7421a362a05494c"
+  },
+  "beaverhabittracker": {
+    "from": "BeaverHabitTracker/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "bd9e5ce1b5b87b3d919a5ce86da7e315ba044a411570794353e52de6aac35bad"
+  },
+  "bentopdf": {
+    "from": "BentoPDF/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "011215f6ee237c8f4fd248c48bd1f04c5e8626eb97c7bbe2ac28bbbb7ab46c95"
+  },
+  "blinko": {
+    "from": "Blinko/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "de44d85c01f3c0a6e5b00a8fc5355f6a336441c68f380991644cb7a5580152ed"
+  },
+  "calibre-web": {
+    "from": "Calibre-web/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "45821ae9153595fc69a507554781b8569dbe2c29850c59be3c9d1d76c163e509"
+  },
+  "chatbot-ui": {
+    "from": "ChatbotUI/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "8df705652ece868c48fd9e6fd781cbe84ba660b1416752a918e95d8a2bdd1b99"
+  },
+  "chatgpt-next-web": {
+    "from": "ChatGPT-Next-Web/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "382fe69c3f5e96dbcf86bcd3cc99faff2919e8ed22aacf38b64f890a7bc10c44"
+  },
+  "cloudbeaver": {
+    "from": "CloudBeaver/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "b96d6634d894222991855f56a853fd9eb1dd079ca9b53a6263d2f4e46ee17b4e"
+  },
+  "clumoove": {
+    "from": "Clumoove/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "1d4b884d5e015aced6fe025958a35d87c16425657c6a2ba52bee0d98e382e313"
+  },
+  "convertx": {
+    "from": "ConvertX/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "5d584db3c80be2a1226aecd31fcb99ff2c73e9b9d0683bbb6cd9c3cc1ce10ca9"
+  },
+  "copyparty": {
+    "from": "CopyParty/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "71200c2ea90efc6ec27f6f20bbf81c10c648f66b1e73e275eb783a4c35b3db09"
+  },
+  "crafty": {
+    "from": "Crafty/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "dd5212a73a7a3954b1da20308405e30b00e40b6c8e4cca7f30d2ca5b3966fa19"
+  },
+  "databag": {
+    "from": "Databag/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "8778b0eba142822f29099de562ff0684b7961cf653e3260cac1c7ef984e0415d"
+  },
+  "ddns-go": {
+    "from": "Ddns-go/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "7bb52a3e354774131708f633a6d229f033aa44ce128843031c324cce1733a9c0"
+  },
+  "ddns-updater": {
+    "from": "DDNS-Updater/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "0465351f0f9b2252887cbca8e8ffbc66d0699c2bbab565d8bb4f1009e7ffcc05"
+  },
+  "deluge": {
+    "from": "Deluge/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "107e3ce7bce0799aafa1623bedf2014f2d7fc5eb209831993f5e97d8e82127c3"
+  },
+  "dify": {
+    "from": "Dify/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "08677b84922653a58fd3464b260ff1e8381ec00f34755782b8db4590d11fb906"
+  },
+  "dispatcharr": {
+    "from": "dispatcharr/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "edb50319e962fcb5e992d24e2eb26c02f8c0bfc18edfb7a47d84f1541c069f08"
+  },
+  "docmost": {
+    "from": "Docmost/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "674d120bbe51f1d21446dc15149b914e03f96fe3a86e4aae158a617fe141ade3"
+  },
+  "downtify": {
+    "from": "Downtify/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "b61418d92c7a5fe20308be7bca693c1b4680ffbba8cb5ae80cc0bbbfed7e021c"
+  },
+  "dsh-harness": {
+    "from": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/deepseek.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "205222cbd063153308f717cc4d51b81a2c45b4ae85f2cf2323920499624dd6ab"
+  },
+  "duplicati": {
+    "from": "Duplicati/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "19f5702758bc3f03b1a179f7e2a0da0ded13dbacb2fd6df676fe9abc5f232e0e"
+  },
+  "emby": {
+    "from": "Emby/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "84968c1c78d8465fe276bbbeed1f82116216bc1eb48986bf9f3f2675780c6494"
+  },
+  "embystat": {
+    "from": "Embystat/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "fb720c458cb11b1f82f3888dba051e4d9f0210b0d5098e2c3b965f0582609a83"
+  },
+  "etherpad": {
+    "from": "Etherpad/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "0f0488ecc651f78ad7b149d8ab8ac9d92f73054c22cdc567a3284a1da62a6311"
+  },
+  "excalidraw": {
+    "from": "Excalidraw/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "6e52df708be9fad909601ef9f16a0a3451b7a888f11cc6171753f1f8ca86dc57"
+  },
+  "filebrowser": {
+    "from": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/filebrowser.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "8589667dcbfc8e0d11d8fb5cfa67854a6f2dae6c555387d7d667a85f32459ebb"
+  },
+  "filedrop": {
+    "from": "Filedrop/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "ede6504460896f58b37e4ca92c04c787943e025541874712de7a236884afa2ad"
+  },
+  "fileflows": {
+    "from": "FileFlows/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "9b62147cf4c16181ff4cb80c9ec5bca28c35cf8cc5d94c05fef8224e335a784e"
+  },
+  "flaresolverr": {
+    "from": "FlareSolverr/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "77d189cfa31f729f9b4113303864548a21aa7ddda07ca45f5dfed6ece020b55b"
+  },
+  "flowise": {
+    "from": "FlowiseAi/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "65ec692f079e4a5c6b257038df689a33fbf58d1dd68eff0e0909d9977e6c5d1b"
+  },
+  "freshrss": {
+    "from": "FreshRSS/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "994ec2a481717ad3adbbe3b04c2a21a2691c0a8c02ee4e9cb8491c40738ad07b"
+  },
+  "gitea": {
+    "from": "Gitea/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "d1a10c5d0ef165de72d95ab10f6124477a27f3fe30bee8a9e45a05f288885d06"
+  },
+  "gopeed": {
+    "from": "Gopeed/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "46dfb99b5ae61c8d526c603f103e49bec7381caeb802d281f89f3ef42b593e17"
+  },
+  "grafana": {
+    "from": "Grafana/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "ee836fdb2baab002abd3d903f44f968f7d8f9dc5ce5c78808771c954118a6c3e"
+  },
+  "handbrake": {
+    "from": "Handbrake/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "7d2ae3c3359b04a7501f3320a0543344e9560771512def71b08483b1bd40b320"
+  },
+  "hermes": {
+    "from": "Hermes/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "14938ac0c7493af493f0786c26b19c60f60358ae9aeb075ef15b5b6f6c0b2df5"
+  },
+  "hfs": {
+    "from": "HFS/icon.svg",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "d0632238791383c60f0b44cfa5f139e8e9878cb640f928c6a9fcc0356b849767"
+  },
+  "holoplay": {
+    "from": "HoloPlay/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "4f197a63863db425efe98a767d69b6a902b0d3c075ee374b425e3c518cafac36"
+  },
+  "immich": {
+    "from": "Immich/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "da8ad1874e59e45efe2b459b6167558fbad17d08ac94c4b9ce0c766750be080f"
+  },
+  "jackett": {
+    "from": "Jackett/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "5a1ad8108df5c2ef14787d1922c53999d77106a4b5c8879aff285036e422d4e5"
+  },
+  "jdownloader2": {
+    "from": "JDownloader2/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "ffa8981121442efee97f373b81ec5da69535f2c326bbe79f08614b519d1a748b"
+  },
+  "jellyfin": {
+    "from": "Jellyfin/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "8bacfe6bd256dfed4d1e0460705c2d3bf8fd8591a794c766be67614c52b8626d"
+  },
+  "jellyseerr": {
+    "from": "Jellyseerr/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "4226a53b6b486f0dac905a31075d5dc9c095f673c8388c26edb90c8ef4325d42"
+  },
+  "jenkins": {
+    "from": "Jenkin/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "05556f20b433f799fc34aaad8bb4dc46bb6226bba53f129f60845d80edf91636"
+  },
+  "karakeep": {
+    "from": "Karakeep/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "6423e58cef89bf89a03740c472e105e873630b76d6f78d94460eec9636bc5ff6"
+  },
+  "kavita": {
+    "from": "Kavita/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "39762d842fb564511dc402aa5b51e69472164bf78771793ee45b5b07a75e41c3"
+  },
+  "komga": {
+    "from": "Komga/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "cc8251731f8b9d3d2a5c65db8f5db2cd86ebe6110c54fb28d2d3d88af235aa31"
+  },
+  "label-studio": {
+    "from": "LabelStudio/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "63c48efb99cc8bd5988eb22906d74578abba0957ac15bfb045632298a624616a"
+  },
+  "langflow": {
+    "from": "LangFlow/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "829f4c24f3197b2393dc09bd548dab578b1af959c887323f1db4cade75a969de"
+  },
+  "lazylibrarian": {
+    "from": "Lazylibrarian/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "87aaec24b4b7db92d44183d6aa1f93561078997758def8c49081e6358c187206"
+  },
+  "librechat": {
+    "from": "LibreChat/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "5db52081035836ba3ea81ae2e971b521df0e329a7fffed056070ffe923493e4b"
+  },
+  "libredb-studio": {
+    "from": "LibreDBStudio/icon.svg",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "f03cca22ac4fa442eeceb55f6d045b4bdab00739531f7588ef6681543017ba95"
+  },
+  "lidarr": {
+    "from": "Lidarr/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "27fd1cda547a63a4c77fcdc2cedce5c035c2a215ab64c7148762a1b287720ff6"
+  },
+  "linkwarden": {
+    "from": "Linkwarden/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "10ec8584fcc16bce3254fdf038058c5c6575a476ca01c6020eb0d713b9b8375d"
+  },
+  "llamacpp": {
+    "from": "llama.cpp/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "ce8695d4aaa102827531804617c9260e307cb2e8f0e0e64bc8b9b9ed64e9d7fa"
+  },
+  "logseq": {
+    "from": "Logseq/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "22c781e19bfa6f14c6191ebc3630f76be7cba2ae58fd50842a27f682343dcf6e"
+  },
+  "lyrionmusicserver": {
+    "from": "LyrionMusicServer/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "8b7e08878909b74398cb6d1a5e670621ad98a0c1ca75e1f2c76ed0ae17f79734"
+  },
+  "mariadb": {
+    "from": "MariaDB/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "eee4f5bb6b707c820cc1a5d854dcb4584c00037065d5f0fe5650db0110d685b3"
+  },
+  "maybe": {
+    "from": "Maybe/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "99bdcbbdd14d8e2bf7acb7557aa5abdb8db0c0a6c67d368cd14e9b26d1b44c7e"
+  },
+  "mealie": {
+    "from": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/mealie.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "5892191180def4348653d93b12b0583ac07b417c248c759fd6ad7dffb6e5fff5"
+  },
+  "medusa": {
+    "from": "Medusa/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "07def4e0ac6a28cd2b08869e208ef6c5a75a9858a7170e820cdf1e1f31ce9622"
+  },
+  "memos": {
+    "from": "Memos/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "19b1ea2bb4f1a41e75cf2dc9268fc983d2c47dad047e9c63a3fdbb349bc00efd"
+  },
+  "mongodb": {
+    "from": "Mongo/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "1781744c7aafec200fad33f5b93a4a22b28a76c2ea188d043fd5cf29c5d65020"
+  },
+  "mongodb4": {
+    "from": "MongoDB4/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "ef777f5488b4a43e831643547f594110af518d0ae06ab5fcf6ac5f578663822d"
+  },
+  "monica": {
+    "from": "Monica/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "bc5365d00e20ba721ca1ba42288819fc22591a1a538ba8d0f198943b4ff079fd"
+  },
+  "motioneye": {
+    "from": "Motioneye/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "29e5cad405de5b0f30b28e44a189b890d32e1b9e520653127861bf6daa1b2d40"
+  },
+  "mylar3": {
+    "from": "Mylar3/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "97a798d80f506fb0ebd6c9b31f1d73c9ccf95b56338795cdd2c3fc8ddd1f2b3d"
+  },
+  "myspeed": {
+    "from": "MySpeed/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "f616ed3ac5b11896f1624dec474927b1e3733333fceed4c56fd4b2a36fe63e9c"
+  },
+  "n8n": {
+    "from": "N8n/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "bc3e53ac3ae392cacf910e9ce68a71748b2db501dc5e7cf4c469a228b9353748"
+  },
+  "nametag": {
+    "from": "Nametag/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "4a7a6bb63d5090be2f55513e3feb8b35c0471c4c03d3a1f7f95b52ead3ecc8dd"
+  },
+  "navidrome": {
+    "from": "Navidrome/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "a75a1ffdd5a3f45d4d95029bcc2db8d99015710435b6d0fbbef40ee1dd4eb2db"
+  },
+  "nextcloud": {
+    "from": "Nextcloud/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "8dc1d2feedb9ab33113a372efe22fc263a6643f45b113aaf8e94bd351493668f"
+  },
+  "node-red": {
+    "from": "Node-RED/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "f523a93adba1e8660cb9aef192735944cc4ebd0283eef01936cd629c8dbe4d0a"
+  },
+  "nzbfast": {
+    "from": "nzbfast/icon.svg",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "a24953da7c9feff12d35b25d512e81172926e62438684ecb93f834880d74a268"
+  },
+  "nzbget": {
+    "from": "Nzbget/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "90e39c775d3915563e6c3865e95041ca77057cf25548145421d0a6e5e2aca3da"
+  },
+  "obsidian": {
+    "from": "Obsidian/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "771dfbdbee3a0bee180c6440085a142df573554b2586308147078c88eb03f640"
+  },
+  "ollama": {
+    "from": "Ollama/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "639822d8f0bff0e80d7e15f75744f9eeb3fafc802b2e0a269dd81aad1c51b667"
+  },
+  "ombi": {
+    "from": "Ombi/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "df20dd96cf61959a34da9edacb3f83dbf2f4e185fe89878f7d722071c0627f71"
+  },
+  "open-webui-ollama": {
+    "from": "OpenWebUI/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "be0e777dedb9323137264c651ffabc68d5fcb800a2a9082ab6d075d9813ad27e"
+  },
+  "openlist": {
+    "from": "OpenList/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "2fcbd38b632d49e988c1a33c6d4751cc70bcc26c00d9aaffbb7a7540c540763d"
+  },
+  "openspeedtest": {
+    "from": "OpenSpeedTest/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "1871142b486d0fd074b997b7a7cd2b8e68dac8c50923b25142a500aa977fbe03"
+  },
+  "opodsync": {
+    "from": "oPodSync/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "a865dc5d5e516365bf2ce9b276be40312bb092b3230d3e6a66ecf7127a2831c9"
+  },
+  "overseerr": {
+    "from": "Overseerr/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "64f0d3786e8bd5036804b3b9ee6f2de92d92ed719b535634a7c53608a1d3771c"
+  },
+  "paperless": {
+    "from": "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/paperless-ngx.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "46661662735c96604f846bda6ad0856dbcc90ed174e97cfedb6e2d807bb5077e"
+  },
+  "pdfding": {
+    "from": "PdfDing/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "0f2c36494ee7ef3fa574cd28d02650a32491270b5d768de48719cd5749cf60c0"
+  },
+  "peanut": {
+    "from": "Peanut/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "08c244b0a353b21e184e0a0c5da588352f43f6f5a79cda620d38b748eb67217d"
+  },
+  "petio": {
+    "from": "Petio/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "b3d5b9313c2be2aee60132cc966e598705d90b6c7538dc5288120f068c4de1ce"
+  },
+  "photoprism": {
+    "from": "PhotoPrism/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "fd0504fbf8f031e3af9257b5f86907fbf3d2ff4e245b5b219a7c92d81948ec4e"
+  },
+  "pinchflat": {
+    "from": "Pinchflat/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "a76f1f260cfc68c00eac0a7973c32ff876cc92af28c45a66ac02cf6574d20c91"
+  },
+  "pingvin-share": {
+    "from": "Pingvin-Share/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "77bd63cf39234bf812257e987f616869e9e5f3f9c38326262d8f77e9f4c1cc61"
+  },
+  "playit-agent": {
+    "from": "playit-agent/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "8a9d9c0380fc60bc556d4ccb0ae3dd446d807171be1f863b819c12f8ded0dd60"
+  },
+  "plex": {
+    "from": "Plex/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "04c0cb2c505cdea1e424483033314155b8a7d6981cf3f2080854ffadb6264aaa"
+  },
+  "pocketbase": {
+    "from": "PocketBase/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "a460266d99b724c82c086aed66dcf8872456534b6d50eda24840137d8e8b3043"
+  },
+  "podfetch": {
+    "from": "PodFetch/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "685cc3e2b98cc16ae9ed30d6e4914fc448c281503c4fce334ebfd20a66d6d720"
+  },
+  "postgresql": {
+    "from": "PostgreSQL/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "ebb0f615b78495bfc871d9aee1b490b2b1d414c467fe4cd982b7a2bdc2f8bcc9"
+  },
+  "prowlarr": {
+    "from": "Prowlarr/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "bc4a28dcd19a816cdbc78683a3b46614378a78c8ca90c3f8aed37350a4359665"
+  },
+  "psitransfer": {
+    "from": "PsiTransfer/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "52cbaec11e0262edc34b89496ea44de8d2c93bf0cc5a8e1e984e386a7641e524"
+  },
+  "pyload": {
+    "from": "PyLoad/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "1adf46acda6c670fbd71a60bc3cf62ac9a57ad040bb796389a7b4a5780a7c9f6"
+  },
+  "qbittorrent": {
+    "from": "qBittorrent/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "92aa1fd23c8f0b3a661ebe6692a692f1303868d43f187429a9a52df67cd70be8"
+  },
+  "qui": {
+    "from": "Qui/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "76339b785ab31fda126f2b26268036623ba9745c3790466364a73e83be74f5b8"
+  },
+  "radarr": {
+    "from": "Radarr/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "d6bd78440436c9436cf7c962281a522c1eb8006cd61c790bf00ca1f68facb7c6"
+  },
+  "rdtclient": {
+    "from": "RDTClient/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "7cec3c55e2a00048af1e29981dc09315806ba36832bd840e8fe3a0f44db1a963"
+  },
+  "readarr": {
+    "from": "Readarr/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "275883d2d070444c23f3512c261b72c1156a81f25b36a5679cc5e642825cdd00"
+  },
+  "resilio-sync": {
+    "from": "Resilio-sync/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "c966a78152a17effa54aba143c4f98f944022acde588a3b8166ec4cb4cddaf27"
+  },
+  "retroarch": {
+    "from": "RetroArch/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "aa35d907720ec63cc0b2af32104b4ab5f004195d8352544fa2690c45e9deb16c"
+  },
+  "romm": {
+    "from": "RomM/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "4e0e4b06d63ff5aaca0c516de0144fd9510c9a7c97ecca7eac7a56792ffaf135"
+  },
+  "sabnzbd": {
+    "from": "Sabnzbd/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "caa08b5b8a67b03277b370aae2cffa6424e60c5007d9401139af8c1dd8091ffd"
+  },
+  "sickchill": {
+    "from": "Sickchill/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "66032e9338e8ef728f45d3ae490f6518a0df64618d0fe8bbf7573ae9f9ccc28f"
+  },
+  "siyuan-note": {
+    "from": "Siyuan-Note/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "e2992e3424fbe6b378523f8024de707ee56e82b1338505bf33bfb0bb0cd7f9d4"
+  },
+  "smokeping": {
+    "from": "Smokeping/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "790ce88164b39e04cbfaaf4ec0117b806cf463c6dd1ccb48ae19f1d3b565d26b"
+  },
+  "snapdrop": {
+    "from": "Snapdrop/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "ccd671ca95e05fed571035ed8a50a355b8d306e64e3e02ca2855f26d491a1299"
+  },
+  "snapotter": {
+    "from": "SnapOtter/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "bd8994f6afd12b005d35ac54986c8b6319108fcea92b32b8ada2b90132bc5665"
+  },
+  "sonarr": {
+    "from": "Sonarr/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "e19b12ab79621d47fa551fbfcdb3ea85a576ae8be0f3d31b6b207bac9fe33e8d"
+  },
+  "stremio": {
+    "from": "Stremio/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "5beb6d56ebee050ad727bba3ee31fbe0a3e396d9ab09ad44ac96843e3e2acb97"
+  },
+  "sure": {
+    "from": "Sure/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "962dad5ec0cf368c492973886808ca3ed5dd0afe0d82320418b9e94733f1414f"
+  },
+  "swingmusic": {
+    "from": "SwingMusic/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "1135c1a07c283209b077ee2113c498c5a4586abafdabcd01de03e7f13093109c"
+  },
+  "syncthing": {
+    "from": "Syncthing/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "e448514073e590f42a2d9de2053f2c70a0e5a74ae9fc74bb0e1e7e001bec7848"
+  },
+  "taskingai": {
+    "from": "TaskingAI/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "34c6191aaf89cd3a025b5283100b8436a89c9ab0415df1b4e5b4c6a88ece6532"
+  },
+  "tautulli": {
+    "from": "Tautulli/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "67b6d15ac77afa2890747d5d6c5aa5f2589d783590e9d7018634274f43bae76f"
+  },
+  "teable": {
+    "from": "Teable/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "104cba9d1503e5e2e94ae2b34cb5d8886192b40441f4e011dacff815ab843c6a"
+  },
+  "threadfin": {
+    "from": "Threadfin/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "352b30866fb44925a464b716fbc756311105c2bf1a4a27da3e226e73a67bdc8b"
+  },
+  "transmission": {
+    "from": "Transmission/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "bd8770d05fc558a5a713ac318338a006b742a78b137ac85003f92c943333c253"
+  },
+  "trilium": {
+    "from": "Trilium/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "85f1ebf1475b803660fab6b0f0dbe4031169d045702095e44d734057a838f6f5"
+  },
+  "upload-assistant": {
+    "from": "UploadAssistant/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "ba9f869a874124108a0999fdc91d2d9f40bba18147a3eee58e108b6926b2d67b"
+  },
+  "uptimekuma": {
+    "from": "UptimeKuma/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "8506e6956c878a2adacb489360fbe65919b9b4b99abc6d06068971aa11b7812c"
+  },
+  "vaultwarden": {
+    "from": "Vaultwarden/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "2b981c9d714bc2f0173cf7072f2dee78b7e3154620332a6b0de6c2d3529ef155"
+  },
+  "vocechat": {
+    "from": "VoceChat/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "3a51a9f8738dfd04ed24be2da13a6f7ffcc9b1e7fd43a90d9f6a10e2451a9187"
+  },
+  "wallabag": {
+    "from": "Wallabag/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "99f2aeb97253a752d6dd758754e6e342986d0beb8d723eb5849b3f766d081188"
+  },
+  "webdav": {
+    "from": "WebDav/icon.png",
+    "licence": "Apache-2.0",
+    "width": 128,
+    "height": 128,
+    "sum": "85b79c3d046de3c65e6bb9ec1128a37a60578093fb7c408b6e82342a8a362d23"
+  }
+}

@@ -2,12 +2,8 @@ package serverapps
 
 import (
 	"context"
-	"errors"
-	"io/fs"
 	"net/url"
-	"os"
 	"path"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -33,7 +29,7 @@ type ServerAppFound struct {
 	Words    []string           `json:"words" doc:"English words that find it beside its title and its text"`
 	Replaces []string           `json:"replaces" doc:"Services it can stand in for"`
 	IconPath string             `json:"iconPath,omitempty" doc:"Its icon as WebP, a path of this server; absent when there is none"`
-	Pictures []ServerAppPicture `json:"pictures" doc:"At most three"`
+	Pictures []ServerAppPicture `json:"pictures" doc:"At most three, taken by Popcan of a checked app. Often there is none"`
 }
 
 // ServerAppMore is an app of the public list before it is installed.
@@ -122,17 +118,14 @@ func readList(s *shelf.Shelf) (taken []listedApp, refused []Refused, err error) 
 
 func (m *Manager) found(app string, checked bool, of string, words, replaces []string) ServerAppFound {
 	out := ServerAppFound{Checked: checked, Category: m.o.Shelf.Category(of), Words: append([]string{}, words...), Replaces: append([]string{}, replaces...), IconPath: m.iconPath(app), Pictures: []ServerAppPicture{}}
-	if m.o.Pictures == nil {
-		return out
-	}
-	for i, p := range m.o.Shelf.Pictures(app).Pictures {
+	for i, p := range m.o.Shelf.Pictures(app) {
 		out.Pictures = append(out.Pictures, ServerAppPicture{Path: shelfPath + "/pictures/" + app + "/" + strconv.Itoa(i+1), Width: p.Width, Height: p.Height})
 	}
 	return out
 }
 
 func (m *Manager) iconPath(app string) string {
-	if m.o.Shelf.Pictures(app).Icon == nil {
+	if !m.o.Shelf.HasIcon(app) {
 		return ""
 	}
 	return shelfPath + "/icons/" + app
@@ -233,23 +226,9 @@ func (m *Manager) Icon(app string) ([]byte, error) {
 }
 
 func (m *Manager) Picture(app string, n int) ([]byte, error) {
-	if m.o.Pictures == nil || n < 1 || n > len(m.o.Shelf.Pictures(app).Pictures) {
+	b, ok := m.o.Shelf.Picture(app, n)
+	if !ok {
 		return nil, ErrNotFound
 	}
-	b, err := fs.ReadFile(m.o.Pictures, shelf.PictureAt(app, n))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, ErrNotFound
-	}
-	return b, err
-}
-
-// FindPictures is the folder with the pictures of the shelf: beside the binary in the image (exe/../share/popcan/shelf), in
-// the repository for whoever develops, else nil.
-func FindPictures(exe, dir string) fs.FS {
-	for _, at := range []string{filepath.Join(filepath.Dir(exe), "..", "share", "popcan", "shelf"), filepath.Join(dir, "internal", "serverapps", "shelf")} {
-		if s, err := os.Stat(filepath.Join(at, "pictures")); err == nil && s.IsDir() {
-			return os.DirFS(at)
-		}
-	}
-	return nil
+	return b, nil
 }

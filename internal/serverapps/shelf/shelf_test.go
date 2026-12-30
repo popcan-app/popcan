@@ -156,7 +156,7 @@ func TestAnEarlierFileIsKnown(t *testing.T) {
 		"mends/README.md":        {},
 		"more.json":              {Data: []byte(`{"source":{"name":"","page":"","files":"","commit":"","licence":""},"apps":[]}`)},
 		"categories.json":        {Data: []byte(`[{"id":"notes","of":["notes"],"words":["wiki"]}]`)},
-		"pictures.json":          {Data: []byte(`{}`)},
+		"icons.json":             {Data: []byte(`{}`)},
 	}
 	s, err := shelf.Load(from)
 	if err != nil {
@@ -172,7 +172,7 @@ func TestAnEarlierFileIsKnown(t *testing.T) {
 		"mends/nobody.yaml":      "services: {}",
 		"more.json":              `{"apps":[{"name":"x"}]}`,
 		"categories.json":        `[{"id":"notes","of":["news"],"words":[]}]`,
-		"pictures.json":          `{"../x":{"pictures":[]}}`,
+		"icons.json":             `{"../x":{}}`,
 	} {
 		broken := fstest.MapFS{}
 		maps.Copy(broken, from)
@@ -190,9 +190,12 @@ func TestASignInNamesWhoseItIs(t *testing.T) {
 	t.Parallel()
 	const one = `[{"method":"GET","path":"/","status":200}]`
 	for steps, want := range map[string]bool{
-		`{"path":"/in","body":"{login} {password}","status":200}`:   true,
-		`{"path":"/in","body":"owner {password}","status":200}`:     false,
-		`{"path":"/in?u={login}","body":"{password}","status":200}`: true,
+		`{"path":"/in","body":"{login} {password}","status":200}`:           true,
+		`{"path":"/in","body":"owner {password}","status":200}`:             false,
+		`{"path":"/in?u={login}","body":"{password}","status":200}`:         true,
+		`{"path":"@evil.example/{login}","body":"{password}","status":200}`: false,
+		`{"path":"/in","status":200,"keep":{"login":"(.*)"}}`:               false,
+		`{"path":"/in","status":200,"keep":{"password":"(.*)"}}`:            false,
 	} {
 		from := fstest.MapFS{
 			"apps/demo/compose.yaml": {Data: []byte("name: demo\nservices: {}\n")},
@@ -200,6 +203,8 @@ func TestASignInNamesWhoseItIs(t *testing.T) {
 			"apps/demo/app.json":     {Data: []byte(`{"purpose":"notes","text":"Notes.","download":1,"disk":1,"processors":["amd64"],"earlier":[]}`)},
 			"mends/README.md":        {},
 			"more.json":              {Data: []byte(`{"source":{"name":"","page":"","files":"","commit":"","licence":""},"apps":[]}`)},
+			"categories.json":        {Data: []byte(`[{"id":"notes","of":["notes"],"words":[]}]`)},
+			"icons.json":             {Data: []byte(`{}`)},
 		}
 		if _, err := shelf.Load(from); (err == nil) != want {
 			t.Errorf("%s: %v", steps, err)

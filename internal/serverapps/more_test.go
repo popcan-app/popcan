@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
@@ -15,7 +14,7 @@ import (
 func TestAnAppNobodyTestedIsOfferedAsSuch(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	r.shelf, r.pictures = shelftest.New(t), fstest.MapFS{"pictures/album-1.webp": {Data: []byte("picture")}}
+	r.shelf = shelftest.New(t)
 	r.server()
 	r.serve()
 	ctx := t.Context()
@@ -24,11 +23,11 @@ func TestAnAppNobodyTestedIsOfferedAsSuch(t *testing.T) {
 		t.Fatalf("%+v", more)
 	}
 	a := more.Apps[0]
-	if a.App != "album" || a.Checked || a.Category != "media" || a.Text == "" || a.Lost == "" || a.Installed || a.Page || !slices.Equal(a.Replaces, []string{"Google Photos"}) || a.IconPath != "/api/v1/server-shelf/icons/album" || len(a.Pictures) != 1 || a.Pictures[0].Path != "/api/v1/server-shelf/pictures/album/1" {
+	if a.App != "album" || a.Checked || a.Category != "media" || a.Text == "" || a.Lost == "" || a.Installed || a.Page || !slices.Equal(a.Replaces, []string{"Google Photos"}) || a.IconPath != "/api/v1/server-shelf/icons/album" || len(a.Pictures) != 0 {
 		t.Errorf("%+v", a)
 	}
 	checked := did[serverapps.ServerShelf](t)(r.m.Shelf(ctx)).Apps
-	if len(checked) != 1 || !checked[0].Checked || checked[0].Category != "media" {
+	if len(checked) != 1 || !checked[0].Checked || checked[0].Category != "media" || len(checked[0].Pictures) != 1 || checked[0].Pictures[0] != (serverapps.ServerAppPicture{Path: "/api/v1/server-shelf/pictures/demo/1", Width: 128, Height: 128}) {
 		t.Errorf("%+v", checked)
 	}
 	one := did[serverapps.ServerAppMoreOffered](t)(r.m.MoreOffered(ctx, "album"))
@@ -51,26 +50,21 @@ func TestAnAppNobodyTestedIsOfferedAsSuch(t *testing.T) {
 func TestThePicturesOfTheShopComeFromThisServer(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	r.shelf, r.pictures = shelftest.New(t), fstest.MapFS{"pictures/album-1.webp": {Data: []byte("picture")}}
+	r.shelf = shelftest.New(t)
 	r.server()
 	if b := did[[]byte](t)(r.m.Icon("album")); len(b) == 0 {
 		t.Error("no icon")
 	}
-	if b := did[[]byte](t)(r.m.Picture("album", 1)); string(b) != "picture" {
-		t.Errorf("%q", b)
+	if b := did[[]byte](t)(r.m.Picture("demo", 1)); len(b) == 0 {
+		t.Error("no picture")
 	}
 	for _, x := range []struct {
 		app string
 		n   int
-	}{{"album", 0}, {"album", 2}, {"demo", 1}, {"../album", 1}} {
+	}{{"demo", 0}, {"demo", 2}, {"album", 1}, {"../demo", 1}} {
 		if _, err := r.m.Picture(x.app, x.n); !errors.Is(err, serverapps.ErrNotFound) {
 			t.Error(x, err)
 		}
-	}
-	r.pictures = nil
-	r.server()
-	if a := did[serverapps.ServerShelfMore](t)(r.m.More(t.Context())).Apps[0]; len(a.Pictures) != 0 || a.IconPath == "" {
-		t.Errorf("%+v", a)
 	}
 }
 

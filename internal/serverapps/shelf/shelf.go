@@ -209,7 +209,10 @@ type Enter struct {
 	Frame bool `json:"frame,omitempty"`
 }
 
-// ok wants a recipe that names whose password it sends, or a member would knock at the owner's account.
+// givenWords come from Popcan. An answer of the app that could replace one would choose whose password is sent where.
+var givenWords = []string{"login", "password", "address", "device", "now", "role"}
+
+// ok wants a recipe that stays at its app and names whose password it sends, or a member would knock at the owner's account.
 func (e *Enter) ok(signIn []Request) bool {
 	if e == nil {
 		return true
@@ -218,9 +221,20 @@ func (e *Enter) ok(signIn []Request) bool {
 	if len(steps) == 0 {
 		steps = signIn
 	}
-	for _, q := range steps {
-		if q.Holds("password") && !q.Holds("login") {
+	if e.Alive != nil {
+		if e.Alive.Holds("password") {
 			return false
+		}
+		steps = append(slices.Clone(steps), *e.Alive)
+	}
+	for _, q := range steps {
+		if q.Holds("password") && !q.Holds("login") || !strings.HasPrefix(q.Path, "/") {
+			return false
+		}
+		for name := range q.Keep {
+			if slices.Contains(givenWords, name) {
+				return false
+			}
 		}
 	}
 	for _, m := range []map[string]string{e.Store, e.Cookies} {
@@ -281,11 +295,12 @@ type Shelf struct {
 	more  list
 
 	categories []Category
-	pictures   map[string]Pictures
+	icons      map[string]Icon
+	pictures   map[string][]Picture
 	from       fs.FS
 }
 
-//go:embed all:apps all:mends all:icons more.json categories.json pictures.json listed.zip
+//go:embed all:apps all:mends all:icons all:own more.json categories.json icons.json listed.zip
 var files embed.FS
 
 // Embedded is the shelf of this version of Popcan.

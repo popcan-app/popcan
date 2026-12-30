@@ -11,19 +11,22 @@ import (
 	"slices"
 	"strconv"
 
+	"golang.org/x/image/webp"
+
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
-// ListedFile has the files of the offered apps of the public list, PicturesFile what is known of icons and pictures.
+// ListedFile has the files of the offered apps of the public list, IconsFile what is known of the icons.
 const (
 	ListedFile     = "listed.zip"
-	PicturesFile   = "pictures.json"
+	IconsFile      = "icons.json"
 	categoriesFile = "categories.json"
 
-	IconSide      = 128
-	PictureWidth  = 960
-	PictureHeight = 1200
-	MaxPictures   = 3
+	IconSide    = 128
+	MaxPictures = 3
+	// PictureSide and PictureBytes are the most a picture of ours may have.
+	PictureSide  = 1600
+	PictureBytes = 256 << 10
 
 	maxWords = 12
 	maxWord  = 40
@@ -36,8 +39,8 @@ type Category struct {
 	Words []string `json:"words"`
 }
 
-// Picture is one file of ours in WebP. From is where it came from, below the list or as an address.
-type Picture struct {
+// Icon is one file of ours in WebP. From is where it came from, below the list or as an address.
+type Icon struct {
 	From    string `json:"from"`
 	Licence string `json:"licence"`
 	Width   int    `json:"width"`
@@ -45,10 +48,8 @@ type Picture struct {
 	Sum     string `json:"sum"`
 }
 
-type Pictures struct {
-	Icon     *Picture  `json:"icon,omitempty"`
-	Pictures []Picture `json:"pictures"`
-}
+// Picture is one we took of a checked app.
+type Picture struct{ Width, Height int }
 
 var (
 	categoryForm = regexp.MustCompile(`^[a-z]{2,20}$`)
@@ -60,7 +61,7 @@ func wordsOK(words []string) bool {
 }
 
 func (s *Shelf) loadShop(from fs.FS) error {
-	if err := errors.Join(decode(from, categoriesFile, &s.categories), decode(from, PicturesFile, &s.pictures)); err != nil {
+	if err := errors.Join(decode(from, categoriesFile, &s.categories), decode(from, IconsFile, &s.icons)); err != nil {
 		return err
 	}
 	for _, c := range s.categories {
@@ -78,9 +79,32 @@ func (s *Shelf) loadShop(from fs.FS) error {
 			return bad(categoriesFile)
 		}
 	}
-	for name, p := range s.pictures {
-		if !spec.ValidApp(name) || len(p.Pictures) > MaxPictures {
-			return bad(PicturesFile)
+	for name := range s.icons {
+		if !spec.ValidApp(name) {
+			return bad(IconsFile)
+		}
+	}
+	return s.loadPictures(from)
+}
+
+// loadPictures takes what lies in own/<app>. An app may have none.
+func (s *Shelf) loadPictures(from fs.FS) error {
+	s.pictures = map[string][]Picture{}
+	for _, a := range s.apps {
+		for n := 1; n <= MaxPictures; n++ {
+			at := pictureAt(a.Name, n)
+			b, err := fs.ReadFile(from, at)
+			if errors.Is(err, fs.ErrNotExist) {
+				break
+			}
+			if err != nil {
+				return bad(at)
+			}
+			c, err := webp.DecodeConfig(bytes.NewReader(b))
+			if err != nil || len(b) > PictureBytes || max(c.Width, c.Height) > PictureSide {
+				return bad(at)
+			}
+			s.pictures[a.Name] = append(s.pictures[a.Name], Picture{c.Width, c.Height})
 		}
 	}
 	return nil
@@ -143,13 +167,27 @@ func (s *Shelf) Listed(name string) (compose, override string, err error) {
 
 func IconAt(app string) string { return "icons/" + app + ".webp" }
 
-// PictureAt is the file of a picture, counted from 1, in the folder that comes with the image of Popcan.
-func PictureAt(app string, n int) string { return "pictures/" + app + "-" + strconv.Itoa(n) + ".webp" }
+func pictureAt(app string, n int) string { return "own/" + app + "/" + strconv.Itoa(n) + ".webp" }
 
-func (s *Shelf) Pictures(app string) Pictures { return s.pictures[app] }
+// Pictures are those we took of an app, in the order the shop shows them.
+func (s *Shelf) Pictures(app string) []Picture { return slices.Clone(s.pictures[app]) }
+
+// Picture is the file of one of them, counted from 1.
+func (s *Shelf) Picture(app string, n int) ([]byte, bool) {
+	if n < 1 || n > len(s.pictures[app]) {
+		return nil, false
+	}
+	b, err := fs.ReadFile(s.from, pictureAt(app, n))
+	return b, err == nil
+}
+
+func (s *Shelf) HasIcon(app string) bool {
+	_, ok := s.icons[app]
+	return ok
+}
 
 func (s *Shelf) Icon(app string) ([]byte, bool) {
-	if s.pictures[app].Icon == nil {
+	if !s.HasIcon(app) {
 		return nil, false
 	}
 	b, err := fs.ReadFile(s.from, IconAt(app))

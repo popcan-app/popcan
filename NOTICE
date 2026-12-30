@@ -113,12 +113,9 @@ uk_UA-ukrainian_tts-medium.
 
 internal/serverapps/shelf/listed.zip holds files of CasaOS-AppStore
 (https://github.com/IceWhaleTech/CasaOS-AppStore, Apache-2.0, text in
-LICENSES/Apache-2.0.txt), unmodified. Most icons and pictures of apps in
-internal/serverapps/shelf/icons and pictures are made smaller from the same list,
-the others from https://github.com/homarr-labs/dashboard-icons (Apache-2.0),
-https://github.com/filebrowser/filebrowser (Apache-2.0),
-https://github.com/mealie-recipes/mealie (AGPL-3.0) and
-https://github.com/paperless-ngx/paperless-ngx (GPL-3.0); pictures.json there names
+LICENSES/Apache-2.0.txt), unmodified. Most icons of apps in
+internal/serverapps/shelf/icons are made smaller from the same list, the others from
+https://github.com/homarr-labs/dashboard-icons (Apache-2.0); icons.json there names
 the origin of each. Names and logos are marks of their owners. They only name the
 apps, and none of the owners stands behind Popcan.
 

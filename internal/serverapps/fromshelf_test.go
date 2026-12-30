@@ -39,7 +39,7 @@ func checkedApp(t *testing.T, compose string, change func(a *shelf.App), earlier
 		"mends/README.md":         {Data: []byte("x")},
 		"more.json":               {Data: []byte(`{"source":{"name":"","page":"","files":"","commit":"","licence":""},"apps":[]}`)},
 		"categories.json":         {Data: []byte(`[{"id":"media","of":["photos","films","notes","files","news"],"words":[]}]`)},
-		"pictures.json":           {Data: []byte(`{}`)},
+		"icons.json":              {Data: []byte(`{}`)},
 	})
 	if err != nil {
 		t.Fatal(err)

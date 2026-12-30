@@ -1,4 +1,4 @@
-// Command shelf fetches what the shop shows of the apps on the shelf: the files of the public list, their icons and pictures.
+// Command shelf fetches what the shop shows of the apps on the shelf: the files of the public list and the icons.
 package main
 
 import (
@@ -20,7 +20,6 @@ import (
 	"image/png"
 	"io"
 	"log"
-	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -43,8 +42,6 @@ const (
 	maxSide   = 10000
 	maxPixels = 40e6
 	iconSide  = shelf.IconSide
-	wide      = shelf.PictureWidth
-	tall      = shelf.PictureHeight
 	encoder   = "1.6.0"
 )
 
@@ -55,26 +52,16 @@ type source struct {
 }
 
 const (
-	icons     = "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/"
-	mealie    = "https://raw.githubusercontent.com/mealie-recipes/mealie/2b4abd8b3e3eafe4e0a8e5444b4ac0276860d3b5/docs/docs/assets/img/home/"
-	paperless = "https://raw.githubusercontent.com/paperless-ngx/paperless-ngx/057824234b998fb48446b70985804db1e8e53026/docs/assets/screenshots/"
-	browser   = "https://raw.githubusercontent.com/filebrowser/filebrowser/833d908884d5c801f30f5c098d7977177eb3a36b/docs/static/"
+	icons = "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/"
 )
 
-// beside is what the list has no picture for.
-var (
-	besideIcons = map[string]source{
-		"dsh-harness": {icons + "deepseek.png", "Apache-2.0"},
-		"filebrowser": {icons + "filebrowser.png", "Apache-2.0"},
-		"mealie":      {icons + "mealie.png", "Apache-2.0"},
-		"paperless":   {icons + "paperless-ngx.png", "Apache-2.0"},
-	}
-	besidePictures = map[string][]source{
-		"filebrowser": {{browser + "1.jpg", "Apache-2.0"}, {browser + "2.jpg", "Apache-2.0"}, {browser + "3.jpg", "Apache-2.0"}},
-		"mealie":      {{mealie + "recipe-page.webp", "AGPL-3.0"}, {mealie + "meal-planner.webp", "AGPL-3.0"}, {mealie + "shopping-list.webp", "AGPL-3.0"}},
-		"paperless":   {{paperless + "dashboard.png", "GPL-3.0"}, {paperless + "documents-smallcards.png", "GPL-3.0"}, {paperless + "documents-filter.png", "GPL-3.0"}},
-	}
-)
+// beside are the icons the list has not.
+var beside = map[string]source{
+	"dsh-harness": {icons + "deepseek.png", "Apache-2.0"},
+	"filebrowser": {icons + "filebrowser.png", "Apache-2.0"},
+	"mealie":      {icons + "mealie.png", "Apache-2.0"},
+	"paperless":   {icons + "paperless-ngx.png", "Apache-2.0"},
+}
 
 func main() {
 	log.SetFlags(0)
@@ -120,15 +107,13 @@ func run(ctx context.Context, archive, to string) error {
 	if err := pack(filepath.Join(to, shelf.ListedFile), of, offered); err != nil {
 		return err
 	}
-	for _, dir := range []string{"icons", "pictures"} {
-		if err := os.RemoveAll(filepath.Join(to, dir)); err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Join(to, dir), 0o755); err != nil { //nolint:gosec // files of the repository
-			return err
-		}
+	if err := os.RemoveAll(filepath.Join(to, "icons")); err != nil {
+		return err
 	}
-	about := make([]shelf.Pictures, len(names))
+	if err := os.MkdirAll(filepath.Join(to, "icons"), 0o755); err != nil { //nolint:gosec // files of the repository
+		return err
+	}
+	about := make([]*shelf.Icon, len(names))
 	g, ctx := errgroup.WithContext(ctx)
 	g.SetLimit(max(1, runtime.NumCPU()-2))
 	for i, name := range names {
@@ -144,17 +129,19 @@ func run(ctx context.Context, archive, to string) error {
 	e := json.NewEncoder(&b)
 	e.SetEscapeHTML(false)
 	e.SetIndent("", "  ")
-	all := map[string]shelf.Pictures{}
+	all := map[string]*shelf.Icon{}
 	for i, name := range names {
-		all[name] = about[i]
+		if about[i] != nil {
+			all[name] = about[i]
+		}
 	}
 	if err := e.Encode(all); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(to, shelf.PicturesFile), b.Bytes(), 0o644) //nolint:gosec // a file of the repository
+	return os.WriteFile(filepath.Join(to, shelf.IconsFile), b.Bytes(), 0o644) //nolint:gosec // a file of the repository
 }
 
-// list keeps the files, icons and pictures of the archive in memory, by their path below Apps.
+// list keeps the files and icons of the archive in memory, by their path below Apps.
 func list(ctx context.Context, src shelf.Source, archive string) (map[string][]byte, error) {
 	var r io.Reader
 	if archive != "" {
@@ -188,7 +175,7 @@ func list(ctx context.Context, src shelf.Source, archive string) (map[string][]b
 		_, at, ok := strings.Cut(h.Name, "/Apps/")
 		base := path.Base(at)
 		if !ok || h.Typeflag != tar.TypeReg || h.Size > maxFile || strings.Count(at, "/") != 1 ||
-			base != "docker-compose.yml" && !strings.HasPrefix(base, "icon.") && !strings.HasPrefix(base, "screenshot") {
+			base != "docker-compose.yml" && !strings.HasPrefix(base, "icon.") {
 			continue
 		}
 		if of[at], err = io.ReadAll(io.LimitReader(t, maxFile)); err != nil {
@@ -237,72 +224,35 @@ func pack(to string, of map[string][]byte, offered []shelf.Other) error {
 	return os.WriteFile(to, b.Bytes(), 0o644) //nolint:gosec // a file of the repository
 }
 
-func draws(ctx context.Context, to, name, folder, licence string, of map[string][]byte) (shelf.Pictures, error) {
-	type found struct {
-		source
-		data []byte
-	}
-	var icon found
-	var shots []found
-	for _, at := range slices.Sorted(maps.Keys(of)) {
-		if path.Dir(at) != folder {
-			continue
-		}
-		x := found{source{at, licence}, of[at]}
-		switch base := path.Base(at); {
-		case strings.HasPrefix(base, "screenshot"):
-			shots = append(shots, x)
-		case base == "icon.png" || base == "icon.svg" && icon.data == nil:
-			icon = x
+// draws answers nothing for an app without an icon.
+func draws(ctx context.Context, to, name, folder, licence string, of map[string][]byte) (*shelf.Icon, error) {
+	var from source
+	var b []byte
+	for _, base := range []string{"icon.png", "icon.svg"} {
+		if at := path.Join(folder, base); b == nil && of[at] != nil {
+			from, b = source{at, licence}, of[at]
 		}
 	}
-	fetch := func(x source) (found, error) {
+	if x, ok := beside[name]; ok {
 		body, err := ask(ctx, x.address)
 		if err != nil {
-			return found{}, err
+			return nil, err
 		}
 		defer body.Close()
-		b, err := io.ReadAll(io.LimitReader(body, maxFile))
-		return found{x, b}, err
+		if b, err = io.ReadAll(io.LimitReader(body, maxFile)); err != nil {
+			return nil, err
+		}
+		from = x
 	}
-	var err error
-	if x, ok := besideIcons[name]; ok {
-		if icon, err = fetch(x); err != nil {
-			return shelf.Pictures{}, err
-		}
+	if b == nil {
+		return nil, nil
 	}
-	for _, x := range besidePictures[name] {
-		f, err := fetch(x)
-		if err != nil {
-			return shelf.Pictures{}, err
-		}
-		shots = append(shots, f)
+	i, err := small(ctx, b, filepath.Join(to, shelf.IconAt(name)))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", from.address, err)
 	}
-	out := shelf.Pictures{Pictures: []shelf.Picture{}}
-	if icon.data != nil {
-		p, err := small(ctx, icon.data, iconSide, iconSide, true, filepath.Join(to, shelf.IconAt(name)))
-		if err != nil {
-			return out, fmt.Errorf("%s: %w", icon.address, err)
-		}
-		p.From, p.Licence = icon.address, icon.licence
-		out.Icon = &p
-	}
-	for _, x := range shots {
-		if len(out.Pictures) == shelf.MaxPictures {
-			break
-		}
-		p, err := small(ctx, x.data, wide, tall, false, filepath.Join(to, shelf.PictureAt(name, len(out.Pictures)+1)))
-		if errors.Is(err, errPicture) {
-			log.Printf("%s: left out: %v", x.address, err)
-			continue
-		}
-		if err != nil {
-			return out, fmt.Errorf("%s: %w", x.address, err)
-		}
-		p.From, p.Licence = x.address, x.licence
-		out.Pictures = append(out.Pictures, p)
-	}
-	return out, nil
+	i.From, i.Licence = from.address, from.licence
+	return i, nil
 }
 
 // read decodes a picture whose size was looked at first. A drawing is made into one by a program of its own, without the net.
@@ -327,47 +277,37 @@ func read(ctx context.Context, b []byte) (image.Image, error) {
 	return in, nil
 }
 
-func small(ctx context.Context, b []byte, w, h int, square bool, to string) (shelf.Picture, error) {
+func small(ctx context.Context, b []byte, to string) (*shelf.Icon, error) {
 	in, err := read(ctx, b)
 	if err != nil {
-		return shelf.Picture{}, err
+		return nil, err
 	}
 	size := in.Bounds().Size()
-	scale := min(float64(w)/float64(size.X), float64(h)/float64(size.Y))
-	if !square {
-		scale = min(scale, 1)
-	}
+	scale := min(iconSide/float64(size.X), iconSide/float64(size.Y))
+	whole := image.Rect(0, 0, iconSide, iconSide)
 	fit := image.Rect(0, 0, max(1, int(float64(size.X)*scale+.5)), max(1, int(float64(size.Y)*scale+.5)))
-	whole := fit
-	if square {
-		whole = image.Rect(0, 0, w, h)
-		fit = fit.Add(image.Pt((w-fit.Dx())/2, (h-fit.Dy())/2))
-	}
+	fit = fit.Add(image.Pt((iconSide-fit.Dx())/2, (iconSide-fit.Dy())/2))
 	drawn := image.NewNRGBA(whole)
 	xdraw.CatmullRom.Scale(drawn, fit, in, in.Bounds(), draw.Src, nil)
 	dir, err := os.MkdirTemp("", "shelf")
 	if err != nil {
-		return shelf.Picture{}, err
+		return nil, err
 	}
 	defer os.RemoveAll(dir)
 	raw := bytes.Buffer{}
 	if err := png.Encode(&raw, drawn); err != nil {
-		return shelf.Picture{}, err
+		return nil, err
 	}
 	at := filepath.Join(dir, "in.png")
 	if err := os.WriteFile(at, raw.Bytes(), 0o600); err != nil {
-		return shelf.Picture{}, err
+		return nil, err
 	}
-	quality := "65"
-	if square {
-		quality = "80"
-	}
-	if said, err := exec.CommandContext(ctx, "cwebp", "-quiet", "-m", "6", "-q", quality, "-metadata", "none", at, "-o", to).CombinedOutput(); err != nil { //nolint:gosec // paths of this program
-		return shelf.Picture{}, fmt.Errorf("cwebp: %w: %s", err, said)
+	if said, err := exec.CommandContext(ctx, "cwebp", "-quiet", "-m", "6", "-q", "80", "-metadata", "none", at, "-o", to).CombinedOutput(); err != nil { //nolint:gosec // paths of this program
+		return nil, fmt.Errorf("cwebp: %w: %s", err, said)
 	}
 	made, err := os.ReadFile(to) //nolint:gosec // written above
 	if err != nil {
-		return shelf.Picture{}, err
+		return nil, err
 	}
-	return shelf.Picture{Width: whole.Dx(), Height: whole.Dy(), Sum: shelf.Sum(string(made))}, nil
+	return &shelf.Icon{Width: whole.Dx(), Height: whole.Dy(), Sum: shelf.Sum(string(made))}, nil
 }
