@@ -229,7 +229,7 @@ export function OneServer({ item = "", now }: BodyProps) {
   }
   const head = oneHead(m, now)
   const system = m.main ? undefined : machineOf(updates.machines, m.id)
-  const waits = system && updateHead(system, now, updates.goneMs)
+  const waits = system && updateHead(system, now, away ? now - m.seenAt * 1000 : updates.goneMs)
   return (
     <>
       <Headline {...head}>

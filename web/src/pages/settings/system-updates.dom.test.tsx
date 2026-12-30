@@ -234,6 +234,22 @@ test("another server has its own updates and names itself before its restart", a
   expect(sent()[0]?.body).toEqual({ machine: "m_attic", when: "now" })
 })
 
+test("another server that stays away after its restart says so, and one never heard of shows no empty rows", async () => {
+  const seenAt = new Date(2026, 11, 5, 14, 40).getTime() / 1000
+  const away = { "GET /api/v1/machines/m_attic": detail({ state: "away", way: "none", seenAt }) }
+  page = openPage(OneServer, { ...away, ...updates(joined({ state: "away", doing: "restart" })) }, { item: "m_attic" })
+  await says(t(`${W}.long.text`, { minutes: 20 }))
+  page.close()
+  page = openPage(
+    OneServer,
+    { ...away, ...updates(joined({ state: "away", alpine: "", kernel: "", updates: [], restart: undefined })) },
+    { item: "m_attic" },
+  )
+  await says("Attic is away")
+  await until(() => document.body.textContent?.includes(t("machines.one.settings.title")), "the page")
+  expect(document.body.textContent).not.toContain(t(`${W}.alpine`))
+})
+
 test("the list of servers marks the one with an update", async () => {
   page = openPage(Servers, {
     "GET /api/v1/machines": [main(), server()],

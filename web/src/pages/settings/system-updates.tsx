@@ -129,6 +129,7 @@ export function UpdateRows({
         <Row label={t("settings.system.updates.alpine")} hint={t("settings.system.updates.unknown")} />
       </Group>
     )
+  if (!m.alpine) return null
   const last = m.last && m.last.do !== "look" && m.last.code === "ok" ? m.last.endedAt : undefined
   return (
     <Group title={t("settings.system.updates.title")}>
