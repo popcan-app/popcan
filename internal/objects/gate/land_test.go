@@ -157,7 +157,7 @@ func versity(t testing.TB, more ...string) (address, root string) {
 	must(t, err)
 	address = ln.Addr().String()
 	must(t, ln.Close())
-	cmd := exec.Command(bin, append(append([]string{"--quiet", "--region", objects.Region, "--port", address}, more...), "posix", root)...)
+	cmd := exec.Command(bin, append(append([]string{"--quiet", "--region", objects.Region, "--port", address, "posix"}, more...), root)...)
 	cmd.Env = append(slices.Clone(os.Environ()), "ROOT_ACCESS_KEY=root", "ROOT_SECRET_KEY=root-secret")
 	var said strings.Builder
 	cmd.Stdout, cmd.Stderr = &said, &said
