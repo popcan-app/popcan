@@ -375,7 +375,7 @@ func TestATestThatTestsNothing(t *testing.T) {
 func TestWideHosts(t *testing.T) {
 	t.Parallel()
 	for host, want := range map[string]bool{"*": true, "*.com": true, "*.co.uk": true, "*.github.io": true, "*.shop.example": false, "*.shop.co.uk": false, "api.shop.com": false, "com": false} {
-		if wide(host) != want {
+		if skills.WideHost(host) != want {
 			t.Errorf("%s: %t", host, !want)
 		}
 	}

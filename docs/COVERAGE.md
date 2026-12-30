@@ -381,7 +381,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Health: functions whose last run failed and the latest repair (not in the design) | /skills | runs-list, repairs-list | done |
 | panel: Health: all skills by week, with runs, breaks, repairs and tokens (not in the design, DECISIONS 311) | /skills | repairs-report | done |
 | panel: Sources of a widget module: schedule, last success, next run, state, why the last try failed, run now (not in the design, DECISIONS 223) | /skills | skills-sources, skills-source-run | done |
-| panel: Settings of the widgets, pages and Wallet items of a skill, also from a page (not in the design, DECISIONS 154) | /skills | views-config, views-config-set | done |
+| panel: Settings of a skill, also from a page of it (not in the design, DECISIONS 154) | /skills | skills-settings, skills-settings-set | done |
 | panel: The quiet Develop page: editor, runs below, phone, changes and skill beside it, one part at a time in a narrow window (DECISIONS 326) | /skills | client | done |
 | panel: The phone beside the code follows the run at work; take over, give back, open the phone (DECISIONS 326) | /skills | device-get, slots-get, slots-action | done |
 | panel: Browser sessions in developer mode: the shared one and separate ones, who made each, how long it is kept, size, sites, open pages; open on the phone, sign out of one site or all, remove, remove unused (not in the design, DECISIONS 450) | /browser-sessions | browser-sessions-list, browser-sessions-keep, browser-sessions-clear, browser-sessions-show, browser-sessions-remove, browser-sessions-remove-unused | done |

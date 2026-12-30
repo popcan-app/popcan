@@ -54,3 +54,35 @@ func TestSwapPutsAnotherDatabaseInPlace(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestRenameGivesTheDatabasesToAFreeOwner(t *testing.T) {
+	s := agentdata.New(t.TempDir(), time.Now)
+	t.Cleanup(func() { _ = s.Close() })
+	from, to := agentdata.Owner{Kind: "skill", ID: "bills"}, agentdata.Owner{Kind: "skill", ID: "bills-before"}
+	fill := func(o agentdata.Owner) {
+		t.Helper()
+		if _, err := s.Exec(t.Context(), o, "main", "CREATE TABLE t (v TEXT)", nil, agentdata.ModeWrite); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Rename(from, to); err != nil {
+		t.Fatal("nothing to rename is no failure:", err)
+	}
+	fill(from)
+	if err := s.Rename(from, to); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.Size(from); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if _, err := s.Query(t.Context(), to, "main", "SELECT v FROM t", nil, agentdata.ModeRead); err != nil {
+		t.Fatal(err)
+	}
+	fill(from)
+	if err := s.Rename(from, to); err == nil {
+		t.Fatal("it wrote over the data of another owner")
+	}
+	if err := s.Rename(from, from); !errors.Is(err, agentdata.ErrInvalid) {
+		t.Fatal(err)
+	}
+}

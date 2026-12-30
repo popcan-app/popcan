@@ -48,7 +48,7 @@ func TestOnePrefixKeepsTheSchemasOfPacksApart(t *testing.T) {
 		}
 	}
 	for name := range names {
-		known := []string{"ServerAppWish"}
+		known := []string{"ServerAppWish", "SkillSetting", "PackOrigin"}
 		if _, taken := doc.Components.Schemas[name]; taken && !slices.Contains(known, name) {
 			t.Errorf("%s is another schema already", name)
 		}

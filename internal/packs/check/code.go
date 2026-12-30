@@ -6,8 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"golang.org/x/net/publicsuffix"
-
+	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/takes"
 )
 
@@ -25,20 +24,6 @@ var (
 		оплатить купить заказать отправить подтвердить удалить перевести`)
 	labels = []string{"text", "desc", "name", "label", "contains"}
 )
-
-// wide says whether a pattern of hosts lets in the pages of anybody.
-func wide(host string) bool {
-	rest, ok := strings.CutPrefix(host, "*")
-	if !ok {
-		return false
-	}
-	rest = strings.TrimPrefix(rest, ".")
-	if rest == "" || !strings.Contains(host, ".") {
-		return true
-	}
-	suffix, _ := publicsuffix.PublicSuffix(rest)
-	return suffix == rest
-}
 
 func isScript(file string) bool {
 	return slices.Contains([]string{".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}, path.Ext(file))
@@ -60,7 +45,7 @@ func (c *checking) code() {
 			case takes.TokName:
 				c.name(file, n, t, strings.TrimSpace(src[t.To:min(len(src), t.To+200)]))
 			case takes.TokString:
-				if wide(t.Text) && !strings.ContainsAny(t.Text, " \n/") && (strings.HasPrefix(t.Text, "*.") || t.Before == "[") {
+				if skills.WideHost(t.Text) && !strings.ContainsAny(t.Text, " \n/") && (strings.HasPrefix(t.Text, "*.") || t.Before == "[") {
 					c.refuse(file, n, codeHosts, "%s lets in the pages of anybody. Name the hosts of the app.", t.Text)
 				}
 				if (t.Before == "from" || t.Before == "import") && strings.Contains(t.Text, "://") {

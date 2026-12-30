@@ -5775,64 +5775,14 @@ What was withdrawn once stays withdrawn until the source is deleted. A list that
 
 Community is read out of the binary as long as the repository cannot be reached or does not exist, and that is no error.
 
-## 492. An app is put away with a last copy and deleted for good apart from that (2026-12-30)
+## NEXT. Skills of a pack land together, and their settings are not code (2026-12-30)
 
-The owner asked for it; the details were decided by the agent and may be revisited.
-
-- **Putting away replaces "remove with its data" as the usual way.** That removal took every copy with it. The old operation stays for apps whose data was left on the machine.
-- **The copy is proved before anything goes.** It is brought beside the app, which takes the room of the app once more for a while. Without that room nothing is put away, unless the owner says "as it is".
-- **It leaves the list of apps entirely** and is a row of its own, so its name is free at once. All its copies go under a name of their own, in the same places, and no plan thins them out. A part of them is read back once a month, since nothing else reads them.
-- **Without its data, the newest copy counts as the last.** When the data is there again before the app has left, nothing is put away: the data is newer than that copy.
-- **For ever, until the owner deletes it.** A time of at most ten years can be chosen instead. Then the owner is told a week before the end, and nothing goes before that week is over, also when the server was off meanwhile or its clock jumped. Only a time of a week or less ends without a word. After a restore on another server the full time begins again.
-- **Coming back is a restore into an app that is not there.** It fails as a whole: the app is then put away as before, with the same end of its time.
-- **Passwords stay in the Stash** under their entries, until the app is deleted for good. One the owner deleted there has to be given again.
-- **"Erase everything" takes the folders of these copies on this server.** Copies in other places stay, like all other backups there.
-- **The own files of an app stay in the history of the workspace** after it was deleted for good, as after every removal.
-
-## 493. Alpine is updated by a press, and can go back (2026-12-30, amends 179, 292)
-
-Decided by the agent and may be revisited.
-
-- **Root asks Alpine once a day; installing is always the owner's.** The server cannot act as root and gets no new right. It writes one of three words and a number into the file root reads anyway, and root writes a report. No name of a package ever goes to root.
-- **Known holes come from Alpine's own list**, which the server reads once a day while updates wait. Alpine lists none for its kernel, so a new kernel says only that it is new.
-- **Packages without a restart, the kernel only with one.** A kernel replaced under a running machine can load no module any more, and that can hit the phone at any time.
-- **A restart waits like an update of the phone does**: for the phone, calls, chats and runs, and for backups and moves. The owner may cut off the first four, never the others. At night it happens only with a setting that is off.
-- **The way back is a copy of the files that change**, put back when binder, Podman or the server does not come up. Rejected: `apk` with older versions, since Alpine's mirrors keep only the newest; a second kernel beside it, since Alpine's package has fixed names and `/boot` of a rented server has room for little more than one; an image with two systems, which is a system of our own.
-- **Files that could not be put back are kept** and tried again at the next start or press, before anything else is installed.
-- **A kernel that did not work is not tried again at night.** The owner can still ask for it.
-- **Not covered:** a kernel that hangs before the start scripts. The start menus differ between the machines, and none of them is told to try a kernel once.
-
-Not verified: a real newer kernel of Alpine, arm64 and the virtual machine on a Mac, GRUB and extlinux, a second server, a phone that runs during the restart.
-
-## 494. A release names what it was tried with, and every image of Popcan is checked before it runs (2026-12-30, amends 78)
-
-These details were decided by the agent and may be revisited.
-
-- **One list, built into the server** (`internal/release/tested.json`): the phone, the agents, their shell and the speech by digest, and restic with its sums. An update of the server is therefore an update to exactly these. A file that servers fetch apart from the image was rejected: it would need a signature, an age and a way back of its own.
-- **Only a release and its candidates pin the phone and the speech.** `main` stays the way of test installations and follows the moving tags.
-- **The check is the attestation GitHub makes for each build**, offline, with the keys that come with the version that runs. It asks for the repository and its owner by GitHub's numbers, the workflow, and `main` or a tag of a version. The attestation is read from the registry the image is in, so no other service is asked.
-- **It is written here, about 500 lines without a new module.** Measured: `sigstore-go` 1.4.2 makes the program 7.9 MB larger (101.5 to 109.4) and brings 58 modules, 91 to 149. Its answers were compared for the real images of the four repositories. It would also know logs of the second version, which GitHub does not use for these attestations now.
-- **The digest is found and checked first and then that digest is fetched.** So a false image never reaches the disk, and a tag cannot change in between.
-- **The version that runs checks the next one**, for the server too, in a container without rights or data. The script of root cannot check a signature by itself, and a new image cannot vouch for itself.
-- **For the first image GitHub is asked over HTTPS** whether the workflow built it. That is no check of a signature, but it does not trust the registry. When GitHub limits the questions, the installation goes on and says so: a machine that could not be set up behind a shared address would be worse.
-- **A signature that does not fit changes nothing**: the old version, the old phone and the old speech go on, and the owner reads why.
-- **An image with another name is the owner's own**: `IMAGE` on the machine, `devices.image` and `agents.image` take one, and nothing is checked.
-- **`latest` means the highest version**, not what the tag points at, and never an older one than the one that runs.
-- **What it does not stop**: whoever may push to the registry can offer an older build of `main` as `main`, or of the phone as `16`. Releases name digests and versions and are not open to that.
-- **A key that Sigstore changes needs a version with the new key before it is used.** The workflow has the new image and the ones before it check each signature and only then moves the tags, so such a change stops a publication and not the servers.
-- **Not verified**: a real release, since there is none, the jobs that need its tag, and the images of arm64.
-
-## 495. Known holes of packages are looked up once a day (2026-12-30, amends 216, 219)
-
-These details were decided by the agent and may be revisited.
-
-- **OSV is asked, with names and versions alone.** Popcan says in no request who it is and sends no name of a skill, a page or the server, and all packages go together in one order. OSV still sees the address of the server, and the list of Popcan's own packages can be recognised. Packages of a registry the owner set are not asked about, because their names may be private; they are counted as such.
-- **On from the start**, with the setting `holes.check`. Rejected: a copy of the database on each server, 226 MB for npm alone.
-- **A notice only for what deserves one**: a hole on CISA's list of holes used in attacks, a package made to do harm, or a critical hole with a version that closes it. The rest is a quiet list. One card for each skill, page or Popcan. Put away, it comes back only for a new hole or one that is used in attacks since then.
-- **The database's word decides whether a version has a hole.** Popcan compares versions only to name the one that closes it, and only for npm and Go, whose order it knows. For another system it names one only when there is just one.
-- **Go's own database gives no severity.** A hole that is only there stays in the quiet list, unless CISA lists it. Whether Popcan uses the part with the hole is not known either; CI looks at that with `govulncheck`.
-- **A version younger than 7 days is taken only when it is exactly the one that closes a hole of an installed version.** A later one is not, since whoever takes over a package could publish it right after. OSV is asked about this version at that moment: when it is known as malicious or still has the hole, or when no answer comes, the 7 days hold. Scripts, licences, integrity and native code are refused as before.
-- **A lock is not made anew because of a hole.** Its pins would then mean other code than what was approved. The closing version is pinned instead, also for a package that another one brings.
-- **An agent gets the task when the owner turned `holes.agent` on**, one thing at a time, and only for skills whose `meta.repair` leaves repairs to agents. It is off at first, since such work costs tokens nobody asked for. Otherwise, and when a hole is still there after three days, the owner gets a notice. The owner can also hand over one thing by hand. The task has names and versions, no word from the database.
-- **What is not known is said.** The programs beside the server (openvpn, rsync, restic, TypeScript), the image that runs skills, the phone and the machine are named as not checked. Popcan never calls anything safe.
-- **CI looks once a week** at the npm packages of the lock file and at the published image, in the workflow `Holes` with `osv-scanner`. It is apart from `CI`, so a hole that became known does not turn `main` red. Images of other repositories are their own business.
+- **A setting is a value beside the code.** It has a table of its own, so changing one asks for no approval, survives every update and never widens a right. A setting takes no secret. The routes for the config of views are gone: their names are settings too.
+- **A hook without its setting is off.** An empty sender would otherwise mean every mail.
+- **A sign-in code never leaves by `http.fetch`**, and a host pattern on a suffix where anybody can get a name is refused, for every skill and not only for those of packs.
+- **One yes covers exactly what was read.** The card and the landing ask the same function, and the hash covers each right of each function. If main or the pack moved in between, nothing lands.
+- **What may leave is said as pairs**: something private and a way out, also when one skill writes it down and another one sends it. What an app shows of itself does not count as private there, or every skill would have such a line.
+- **All or nothing.** The skills are checked and tested as they would be on main, then there is one commit. A run that broke in the older version does not have to replay, unlike with a mend by an agent: a new version may go another way.
+- **The owner's own data is set aside, not deleted**, when a pack takes the name of an own skill.
+- **A pause stops everybody but the owner**, as it does while an app is missing. The reason stands beside the skill.
+- **A take comes from a run that began with nothing**, because its replay does. Other runs are refused.

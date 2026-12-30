@@ -200,3 +200,27 @@ func TestSwapWaitsForWrites(t *testing.T) {
 		t.Fatal("a file written meanwhile went into the folder that left:", err)
 	}
 }
+
+func TestRenameGivesTheFilesToAFreeName(t *testing.T) {
+	s := New(t.TempDir(), DefaultLimits)
+	if err := s.Rename("bills", "bills-before"); err != nil {
+		t.Fatal("nothing to rename is no failure:", err)
+	}
+	for _, slug := range []string{"bills", "other"} {
+		if _, err := s.Write(slug, "a.txt", []byte(slug), false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Rename("bills", "bills-before"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _, err := s.Read("bills-before", "a.txt", 0, 10); err != nil || string(b) != "bills" {
+		t.Fatal(err, string(b))
+	}
+	if err := s.Rename("other", "bills-before"); err == nil {
+		t.Fatal("it wrote over the files of another skill")
+	}
+	if err := s.Rename("other", "../x"); !errors.Is(err, ErrPath) {
+		t.Fatal(err)
+	}
+}

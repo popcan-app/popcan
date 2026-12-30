@@ -540,3 +540,28 @@ func TestHeldEventsWait(t *testing.T) {
 		t.Fatal("the event that waited is lost", n)
 	}
 }
+
+func TestAHookWithAnEmptySettingWaits(t *testing.T) {
+	e := newHookEnv(t, filepath.Join(t.TempDir(), "popcan.db"), noon)
+	all := invoice("read")
+	all["shop"].Hooks[0].FromSetting = "sender"
+	set := func(from ...string) map[string]declare.Declared {
+		h := all["shop"].Hooks[0].With(func(string) []string { return from })
+		return map[string]declare.Declared{"shop": {Hooks: []declare.DeclaredHook{h}}}
+	}
+	e.sync(t, set())
+	if n := e.svc.Event(t.Context(), e.mail("m1", "Order 1"), true); n != 0 {
+		t.Fatal("a hook that names nobody starts on every mail")
+	}
+	task := e.sync(t, set("@shop.example"))
+	if n := e.svc.Event(t.Context(), e.mail("m2", "Order 2"), true); n != 1 {
+		t.Fatal(n)
+	}
+	e.finish(t, task.ID)
+	if kept := e.sync(t, set()); kept.ID != task.ID {
+		t.Fatalf("the task is gone: %+v", kept)
+	}
+	if n := e.svc.Event(t.Context(), e.mail("m3", "Order 3"), true); n != 0 {
+		t.Fatal(n)
+	}
+}

@@ -108,7 +108,7 @@ func (c *checking) module(ctx context.Context, s Skills, m module) error {
 	}
 	c.fns[m.Slug] = fns
 	for _, h := range meta.Hosts {
-		if wide(h) {
+		if skills.WideHost(h) {
 			c.refuse(m.at(m.EntryFile()), 0, codeHosts, "%s lets in the pages of anybody. Name the hosts of the app.", h)
 		}
 	}

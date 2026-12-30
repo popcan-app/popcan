@@ -9,4 +9,4 @@ Reads what a skill's declaration files (`stash.ts`, `network.ts`, `media.ts`, `b
 
 The same key in two skills is the same slot in Stash.
 
-`tasks.ts` declares hooks (DECISIONS 151): `hooks.onMail({ run, from, words })` and the like start a function of `index.ts`. A filter that is not narrow, an app that is not the skill's and the same hook twice are refused. `DeclaredHook.Key` leaves the senders and words out, so the owner's choice to turn a hook off outlives an edit of them.
+`tasks.ts` declares hooks (DECISIONS 151): `hooks.onMail({ run, from, words })` and the like start a function of `index.ts`. A filter that is not narrow, an app that is not the skill's and the same hook twice are refused. `from: settings.ref("sender")` and `words: settings.ref("words")` take the value of a setting: `DeclaredHook.With` puts it in, and `Waits` says that it is empty and the hook is off. `DeclaredHook.Key` leaves the senders and words out, so the owner's choice to turn a hook off outlives an edit of them.
