@@ -36,7 +36,20 @@ func TestTheRealProgram(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	box := docker.NewVoice("it", func(context.Context) docker.Config { return docker.Config{} })
+	box := docker.NewVoice("it", func(context.Context) docker.Config {
+		return docker.Config{Socket: os.Getenv("POPCAN_IT_DOCKER_SOCKET")}
+	})
+	cli := []string{"docker", "--host"}
+	if strings.Contains(os.Getenv("POPCAN_IT_DOCKER_SOCKET"), "podman") {
+		cli = []string{"podman", "--url"}
+	}
+	tell := func(args ...string) {
+		t.Helper()
+		args = append([]string{cli[1], "unix://" + os.Getenv("POPCAN_IT_DOCKER_SOCKET")}, args...)
+		if out, err := exec.CommandContext(t.Context(), cli[0], args...).CombinedOutput(); err != nil {
+			t.Fatalf("%s %v", out, err)
+		}
+	}
 	e := engine.New(engine.Options{Containers: box, Sockets: used, Trial: trial})
 	t.Cleanup(func() { _ = box.Stop(context.Background(), "") })
 	if b, err := e.List(t.Context(), image); err != nil {
@@ -73,9 +86,7 @@ func TestTheRealProgram(t *testing.T) {
 	}
 	round("cold")
 	pcm := round("warm")
-	if out, err := exec.CommandContext(t.Context(), "docker", "update", "--cpus", "1", "popcan-voice-it").CombinedOutput(); err != nil {
-		t.Fatalf("%s %v", out, err)
-	}
+	tell("update", "--cpus", "1", "popcan-voice-it")
 	round("one core")
 
 	var partial atomic.Int32
@@ -94,9 +105,7 @@ func TestTheRealProgram(t *testing.T) {
 	}
 	t.Logf("live on one core: %d early texts, %q", partial.Load(), got)
 
-	if out, err := exec.CommandContext(t.Context(), "docker", "kill", "popcan-voice-it").CombinedOutput(); err != nil {
-		t.Fatalf("%s %v", out, err)
-	}
+	tell("kill", "popcan-voice-it")
 	round("after a kill")
 	for _, odd := range []string{"\x00", strings.Repeat("-", 2000), "<speak>&amp;</speak> {}", strings.Repeat("a", 2000)} {
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
