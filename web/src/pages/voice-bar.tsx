@@ -84,6 +84,11 @@ export function VoiceBar({ voice, disabled }: { voice: Voice; disabled?: boolean
         onStop={voice.stop}
         onModeChange={voice.setMode}
       />
+      {voice.again ? (
+        <TextButton className="justify-self-start text-xs" onClick={voice.again}>
+          {t("common.action.retry")}
+        </TextButton>
+      ) : null}
       {voice.blocked ? <p className="text-xs text-muted-foreground">{problemText(voice.blocked)}</p> : null}
     </div>
   )

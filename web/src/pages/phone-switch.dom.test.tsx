@@ -3,23 +3,31 @@ import { useEffect, useState } from "react"
 import { click, mount, settle, until, type Mounted } from "../testing/dom"
 
 void mock.module("../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
-void mock.module("../lib/voice-capture", () => ({ captureAvailable: () => true, startCapture: () => () => undefined }))
+void mock.module("../lib/voice-capture", () => ({
+  captureAvailable: () => true,
+  startCapture: (o: { onSamples: (samples: Float32Array, rate: number) => void }) => {
+    speaks = () => o.onSamples(new Float32Array(1600).fill(0.5), 16_000)
+    return () => undefined
+  },
+}))
 const { announcer } = await import("../lib/announcer")
 const { useVoice } = await import("../lib/use-voice")
 const { useAnnounceNew } = await import("../shell/announcer")
 const { StatusProvider } = await import("../shell/status")
+
+let speaks = () => {}
 
 class Server extends EventTarget {
   static readonly CONNECTING = 0
   static readonly OPEN = 1
   static last: Server
   readyState = 1
-  sent: string[] = []
+  sent: unknown[] = []
   constructor() {
     super()
     Server.last = this
   }
-  send(data: string) {
+  send(data: unknown) {
     this.sent.push(data)
   }
   close() {
@@ -68,17 +76,17 @@ test("what was said for one screen is not done on the one chosen after it", asyn
   )
   const say = async () => {
     await click(await button("talk"))
+    speaks()
     await click(await button("end"))
-    Server.last.says({ type: "heard", id: 1 })
     return Server.last
   }
-  ;(await say()).says({ type: "transcript", id: 1, text: "back" })
+  ;(await say()).says({ type: "transcript", phrase: 1, text: "back" })
   const late = await say()
   await until(() => document.querySelector("output")?.textContent === "thinking", "thinking")
   await click(await button("other"))
   await until(() => document.querySelector("output")?.textContent === "idle", "idle")
-  late.says({ type: "transcript", id: 2, text: "home" })
-  ;(await say()).says({ type: "transcript", id: 3, text: "open" })
+  late.says({ type: "transcript", phrase: 2, text: "home" })
+  ;(await say()).says({ type: "transcript", phrase: 1, text: "open" })
   await settle()
   expect(done).toEqual(["back on 1", "open on 2"])
 })

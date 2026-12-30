@@ -1,22 +1,23 @@
 import type { VoiceState } from "@popcan/ui"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { settingsPut } from "../api/api.gen"
-import { wsUrl } from "../api/request"
 import { t } from "../i18n"
 import { useShellStatus } from "../shell/status"
 import { isShortcut, parseShortcut } from "./a11y-keys"
 import { announce } from "./announcer"
+import { thisHearing } from "./hearing/browser"
+import { KEEP_MS } from "./hearing/ledger"
+import type { Ear, Heard, HearingError } from "./hearing/types"
 import { Chunker, level, LISTEN_RATE, Resampler, toPCM16 } from "./pcm"
-import { noiseSuppression, voiceKeys, voiceMode, type VoiceMode } from "./prefs"
+import { endOfSpeech, noiseSuppression, voiceKeys, voiceMode, type VoiceMode } from "./prefs"
 import { captureBlock, capturePage } from "./secure-context"
 import { captureAvailable, startCapture, type CaptureEnd } from "./voice-capture"
-import { LISTEN_PATH, parseVoiceMessage, type VoiceError } from "./voice-socket"
 import { stopSpeaking, watchSpeaking } from "./voice-speak"
 
 const CHUNK = LISTEN_RATE / 10
 const KEEP_MIC_MS = 10_000
 
-export type VoiceProblem = VoiceError | CaptureEnd | "closed"
+export type VoiceProblem = HearingError | CaptureEnd
 
 export interface Voice {
   state: VoiceState
@@ -32,6 +33,8 @@ export interface Voice {
   start: () => void
   end: () => void
   stop: () => void
+  /** Has what could not be written down tried once more, while its sound is still here. */
+  again?: () => void
 }
 
 export interface VoiceOptions {
@@ -53,6 +56,7 @@ export function problemText(p: VoiceProblem): string {
       return t("a11y.voice.error.unset")
     case "cloud":
       return t("a11y.voice.error.cloud")
+    case "consent":
     case "refused":
       return t("a11y.voice.error.refused")
     case "timeout":
@@ -81,30 +85,28 @@ export function useVoice(o: VoiceOptions): Voice {
   const [transcript, setTranscript] = useState<string>()
   const [error, setError] = useState<string>()
   const [loudness, setLoudness] = useState(0)
+  const [kept, setKept] = useState(false)
   const r = useRef({
     o,
     mode,
     suppress: noiseSuppression(prefs),
-    sock: null as WebSocket | null,
+    endMs: endOfSpeech(prefs),
+    ear: null as Ear | null,
+    waiting: 0,
+    forget: undefined as ReturnType<typeof setTimeout> | undefined,
     mic: null as (() => void) | null,
     idle: undefined as ReturnType<typeof setTimeout> | undefined,
     listening: false,
+    said: false,
     held: false,
   })
   useEffect(() => {
     r.current.o = o
     r.current.mode = mode
     r.current.suppress = noiseSuppression(prefs)
+    r.current.endMs = endOfSpeech(prefs)
   })
   useEffect(() => watchSpeaking(setSpeakingNow), [])
-
-  const fail = (p: VoiceProblem) => {
-    r.current.listening = false
-    const text = problemText(p)
-    setError(text)
-    setPhase("error")
-    announce(text, "assertive")
-  }
 
   const closeMic = () => {
     const c = r.current
@@ -115,51 +117,71 @@ export function useVoice(o: VoiceOptions): Voice {
     setLoudness(0)
   }
 
-  const openSocket = (): WebSocket => {
+  const fail = (p: VoiceProblem) => {
     const c = r.current
-    if (c.sock && (c.sock.readyState === WebSocket.OPEN || c.sock.readyState === WebSocket.CONNECTING)) return c.sock
-    const s = new WebSocket(wsUrl(LISTEN_PATH))
-    s.binaryType = "arraybuffer"
-    c.sock = s
-    s.addEventListener("message", (ev: MessageEvent<unknown>) => {
-      if (typeof ev.data !== "string") return
-      const m = parseVoiceMessage(ev.data)
-      if (!m) return
-      switch (m.type) {
-        case "speech":
-          stopSpeaking()
-          c.o.onSpeech?.()
-          return
-        case "heard":
-          if (c.mode === "pushToTalk") setPhase("thinking")
-          return
-        case "transcript":
-          setTranscript(m.text)
-          setPhase(c.listening ? "listening" : "idle")
-          c.o.onPhrase(m.text)
-          return
-        case "nothing":
-          setPhase(c.listening ? "listening" : "idle")
-          if (c.mode === "pushToTalk") announce(t("a11y.voice.nothing"))
-          return
-        case "error":
-          if (m.code === "busy") announce(problemText("busy"))
-          else fail(m.code)
-      }
-    })
-    s.addEventListener("close", () => {
-      if (c.sock !== s) return
-      c.sock = null
-      if (c.listening) fail("closed")
-    })
-    return s
+    c.listening = false
+    if (c.mic) c.idle ??= setTimeout(closeMic, KEEP_MIC_MS)
+    const text = problemText(p)
+    setError(text)
+    setPhase("error")
+    announce(text, "assertive")
   }
 
-  const send = (msg: Record<string, string>) => {
-    const s = openSocket()
-    const go = () => s.send(JSON.stringify(msg))
-    if (s.readyState === WebSocket.OPEN) go()
-    else s.addEventListener("open", go, { once: true })
+  const letGo = () => {
+    const c = r.current
+    if (c.forget) clearTimeout(c.forget)
+    c.forget = undefined
+    setKept(false)
+  }
+
+  const heard = (e: Heard) => {
+    const c = r.current
+    switch (e.type) {
+      case "speech":
+        stopSpeaking()
+        c.o.onSpeech?.()
+        return
+      case "words":
+        setTranscript(e.text)
+        return
+      case "phrase":
+        c.waiting = Math.max(0, c.waiting - 1)
+        setPhase(c.listening ? "listening" : c.waiting > 0 ? "thinking" : "idle")
+        if (e.text) {
+          setTranscript(e.text)
+          c.o.onPhrase(e.text)
+        } else if (c.mode === "pushToTalk") announce(t("a11y.voice.nothing"))
+        return
+      case "failed":
+        c.waiting = Math.max(0, c.waiting - 1)
+        if (e.code === "busy" || (c.listening && c.mode === "pushToTalk")) announce(problemText(e.code), "assertive")
+        else {
+          c.ear?.end()
+          fail(e.code)
+        }
+        letGo()
+        setKept(true)
+        c.forget = setTimeout(letGo, KEEP_MS)
+    }
+  }
+
+  const openEar = (): Ear => {
+    const c = r.current
+    c.ear ??= thisHearing().open({
+      use: "chat",
+      live: true,
+      cut: c.mode === "conversation" ? { endMs: c.endMs } : undefined,
+      on: heard,
+    })
+    return c.ear
+  }
+
+  const closeEar = () => {
+    const c = r.current
+    c.ear?.close()
+    c.ear = null
+    c.waiting = 0
+    letGo()
   }
 
   const openMic = () => {
@@ -180,7 +202,8 @@ export function useVoice(o: VoiceOptions): Voice {
         for (const chunk of chunker.push(resampler.push(samples))) {
           if (!c.listening) continue
           setLoudness(level(chunk))
-          if (c.sock?.readyState === WebSocket.OPEN) c.sock.send(toPCM16(chunk))
+          c.said = true
+          c.ear?.push(new Int16Array(toPCM16(chunk)))
         }
       },
       onEnd: (why) => {
@@ -200,36 +223,31 @@ export function useVoice(o: VoiceOptions): Voice {
     setTranscript(undefined)
     r.current.listening = true
     setPhase("listening")
-    openSocket()
+    r.current.said = false
+    openEar()
     openMic()
-    send({ type: "start", mode: r.current.mode })
   }
 
   const end = () => {
     const c = r.current
     if (!c.listening) return
     c.listening = false
-    send({ type: "end" })
-    setPhase(c.mode === "pushToTalk" ? "thinking" : "idle")
+    c.ear?.end()
+    const said = c.mode === "pushToTalk" && c.said
+    if (said) c.waiting++
+    else if (c.mode === "pushToTalk") announce(t("a11y.voice.nothing"))
+    setPhase(said ? "thinking" : "idle")
     setLoudness(0)
-    c.idle = setTimeout(closeMic, KEEP_MIC_MS)
-  }
-
-  // A closed socket hands out nothing more, also not what was still being recognised.
-  const hangUp = () => {
-    const c = r.current
-    const s = c.sock
-    c.sock = null
-    s?.close()
+    c.idle ??= setTimeout(closeMic, KEEP_MIC_MS)
   }
 
   const moved = useEffectEvent(() => {
     const c = r.current
-    if (!c.sock) return
+    if (!c.ear) return
     const goesOn = c.listening && c.mode === "conversation"
-    hangUp()
+    closeEar()
     if (goesOn) {
-      send({ type: "start", mode: c.mode })
+      openEar()
       return
     }
     c.listening = false
@@ -249,7 +267,9 @@ export function useVoice(o: VoiceOptions): Voice {
     const c = r.current
     c.listening = false
     stopSpeaking()
-    if (c.sock?.readyState === WebSocket.OPEN) c.sock.send(JSON.stringify({ type: "cancel" }))
+    c.ear?.cancel()
+    c.waiting = 0
+    letGo()
     closeMic()
     setPhase("idle")
   }
@@ -261,15 +281,28 @@ export function useVoice(o: VoiceOptions): Voice {
       if (c.idle) clearTimeout(c.idle)
       c.mic?.()
       c.mic = null
-      c.sock?.close()
-      c.sock = null
+      if (c.forget) clearTimeout(c.forget)
+      c.ear?.close()
+      c.ear = null
     }
   }, [])
 
   const setMode = (m: VoiceMode) => {
     if (r.current.listening) stop()
+    closeEar()
     setLocal({ mode: m, over: stored })
     void settingsPut({ key: "voice.mode" }, { value: m }).then(shell.reload)
+  }
+
+  const again = () => {
+    letGo()
+    setError(undefined)
+    if (!r.current.ear?.again()) {
+      setPhase("idle")
+      return
+    }
+    r.current.waiting++
+    setPhase("thinking")
   }
 
   const keys = voiceKeys(prefs)
@@ -324,5 +357,6 @@ export function useVoice(o: VoiceOptions): Voice {
     start,
     end,
     stop,
+    again: kept ? again : undefined,
   }
 }

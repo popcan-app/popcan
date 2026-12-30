@@ -1,10 +1,9 @@
-import type { VoiceError } from "../voice-socket"
-import type { Place, Use } from "./wire"
+import type { Code, Place, Use } from "./wire"
 
 export type { Place, Use } from "./wire"
 
 /** Why a phrase has no text. closed: the server is away. */
-export type HearingError = VoiceError | "closed"
+export type HearingError = Code | "closed"
 
 export type Heard =
   | { type: "speech" }
@@ -20,8 +19,8 @@ export interface Ear {
   end(): void
   /** Forgets every phrase without a text. */
   cancel(): void
-  /** Has the phrases that failed written down once more, from their first sample. */
-  again(): void
+  /** Has the phrases that failed written down once more, from their first sample. Says whether their sound is still here. */
+  again(): boolean
   close(): void
 }
 

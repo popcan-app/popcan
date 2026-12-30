@@ -95,7 +95,7 @@ for (const c of file.cuts as Case[]) {
     const whole = joined(c.sound.map(made))
     expect(new Bun.CryptoHasher("sha256").update(whole).digest("hex")).toBe(c.sha256)
     const { phrases, open } = cuts(c.sound, c, FRAME_SAMPLES)
-    expect(phrases.map(({ pcm: _, ...p }) => p)).toEqual(c.phrases)
+    expect(phrases.map(({ told, from, to, kept }) => ({ told, from, to, kept }))).toEqual(c.phrases)
     expect(open && { told: open.told, from: open.from }).toEqual(c.open)
     for (const p of phrases) expect(p.pcm).toEqual(whole.slice(p.from, p.to))
     for (const size of [77, 1600, 16_000])

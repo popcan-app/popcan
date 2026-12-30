@@ -1,4 +1,5 @@
 import type { Answer, Clock, Engine, HearingError, Phrase } from "./types"
+import type { FromWorker, ToWorker, WorkerHandlers, WorkerLike } from "./worker-engine"
 
 /** A clock that moves only when it is told to. */
 export class FakeClock implements Clock {
@@ -47,7 +48,10 @@ export class FakeEngine implements Engine {
   }
 
   take(p: Phrase): void {
-    this.got.set(p.n, p.chunks.flatMap((c) => [...c]))
+    this.got.set(
+      p.n,
+      p.chunks.flatMap((c) => [...c]),
+    )
     if (p.ended) this.ended.push(p.n)
   }
 
@@ -77,5 +81,53 @@ export class FakeEngine implements Engine {
 
   fails(phrase: number, code: HearingError = "failed"): void {
     this.answer({ type: "failed", phrase, code })
+  }
+}
+
+export interface Script {
+  /** Milliseconds of work per second of sound. */
+  pace?: number
+  /** Answers with these words, or what is wrong. */
+  says?: (samples: number) => string | "crash" | "hang" | "language"
+}
+
+/** A worker without WebAssembly that answers at once, on the next turn. */
+export class FakeWorker implements WorkerLike {
+  static all: FakeWorker[] = []
+  readonly got: ToWorker[] = []
+  over = false
+  private samples = 0
+  private readonly h: WorkerHandlers
+  private readonly script: Script
+
+  constructor(h: WorkerHandlers, script: Script) {
+    this.h = h
+    this.script = script
+    FakeWorker.all.push(this)
+  }
+
+  post(m: ToWorker): void {
+    this.got.push(m)
+    if (m.type === "load") this.tell({ type: "loaded", languages: ["en"], memory: 1, spent: 1 })
+    if (m.type === "start") this.samples = 0
+    if (m.type === "push") this.samples += m.sound.length
+    if (m.type !== "end") return
+    const text = this.script.says?.(this.samples) ?? "said"
+    if (text === "hang") return
+    if (text === "crash") queueMicrotask(() => this.over || this.h.error())
+    else if (text === "language") this.tell({ type: "failed", phrase: m.phrase, code: "language", message: "" })
+    else this.tell({ type: "phrase", phrase: m.phrase, text, spent: ((this.script.pace ?? 100) * this.samples) / 16_000 })
+  }
+
+  end(): void {
+    this.over = true
+  }
+
+  words(phrase: number, text: string): void {
+    this.tell({ type: "words", phrase, text })
+  }
+
+  private tell(m: FromWorker): void {
+    queueMicrotask(() => this.over || this.h.message(m))
   }
 }

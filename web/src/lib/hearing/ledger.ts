@@ -106,7 +106,7 @@ export class Ledger {
     this.failed = []
   }
 
-  again(): void {
+  again(): boolean {
     const all = this.failed
     this.failed = []
     for (const e of all) {
@@ -119,6 +119,7 @@ export class Ledger {
       this.give(e, "server")
       this.wait(e)
     }
+    return all.length > 0
   }
 
   /** The device may not go on: what it has not written down yet goes to the server. */

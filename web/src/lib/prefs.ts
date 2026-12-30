@@ -170,6 +170,11 @@ export function noiseSuppression(prefs: Prefs | undefined): boolean {
   return prefs?.["voice.noiseSuppression"] !== "false"
 }
 
+/** The pause that ends a phrase. */
+export function endOfSpeech(prefs: Prefs | undefined): number {
+  return int(prefs?.["voice.endOfSpeechMs"], 700, 250, 1500)
+}
+
 export function voiceKeys(prefs: Prefs | undefined): { talk: string; stop: string } {
   return { talk: prefs?.["voice.keys.talk"] ?? "Alt+Shift+V", stop: prefs?.["voice.keys.stop"] ?? "Alt+Shift+X" }
 }

@@ -1,14 +1,16 @@
 import { expect, test } from "bun:test"
 import { FakeClock, FakeEngine } from "./fake"
 import { KEEP_MS, Ledger } from "./ledger"
-import type { Heard, Place } from "./types"
+import type { Heard as Any, Place } from "./types"
 import { MAX_PHRASE } from "./wire"
 
 const PATIENCE = 1500
 
+type Heard = Extract<Any, { type: "phrase" | "failed" }>
+
 function setUp(first: Place = "device") {
   const clock = new FakeClock()
-  const heard: Heard[] = []
+  const heard: Any[] = []
   const engines = {} as Record<Place, FakeEngine>
   const at = { place: first }
   const ledger = new Ledger({
@@ -32,7 +34,11 @@ function setUp(first: Place = "device") {
 }
 
 const text = (phrase: number, said: string): Heard => ({ type: "phrase", phrase, text: said })
-const failed = (phrase: number, code: "failed" | "busy" | "timeout" | "closed"): Heard => ({ type: "failed", phrase, code })
+const failed = (phrase: number, code: "failed" | "busy" | "timeout" | "closed"): Heard => ({
+  type: "failed",
+  phrase,
+  code,
+})
 
 interface Row {
   name: string
