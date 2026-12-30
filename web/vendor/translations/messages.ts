@@ -6088,6 +6088,59 @@ export type MessageKey =
   | "serverapps.asks.changeHint"
   | "serverapps.asks.look"
   | "serverapps.asks.row"
+  | "serverapps.away.asIs"
+  | "serverapps.away.asIsHint"
+  | "serverapps.away.ask.copy"
+  | "serverapps.away.ask.days"
+  | "serverapps.away.ask.shared"
+  | "serverapps.away.bring"
+  | "serverapps.away.bringCopy"
+  | "serverapps.away.bringLast"
+  | "serverapps.away.bringOn"
+  | "serverapps.away.bringText"
+  | "serverapps.away.bringTitle"
+  | "serverapps.away.check"
+  | "serverapps.away.compare"
+  | "serverapps.away.copied"
+  | "serverapps.away.days.forever"
+  | "serverapps.away.delete"
+  | "serverapps.away.deleteText"
+  | "serverapps.away.deleteTitle"
+  | "serverapps.away.done"
+  | "serverapps.away.failed"
+  | "serverapps.away.failedHint"
+  | "serverapps.away.folder"
+  | "serverapps.away.going"
+  | "serverapps.away.goingText"
+  | "serverapps.away.keptHere"
+  | "serverapps.away.keptHereSize"
+  | "serverapps.away.leaving"
+  | "serverapps.away.look"
+  | "serverapps.away.missing"
+  | "serverapps.away.missingText"
+  | "serverapps.away.on"
+  | "serverapps.away.option"
+  | "serverapps.away.optionHint"
+  | "serverapps.away.optionHintFrees"
+  | "serverapps.away.optionHintHere"
+  | "serverapps.away.optionHintHereFrees"
+  | "serverapps.away.optionHintOld"
+  | "serverapps.away.problem.machine"
+  | "serverapps.away.problem.noData"
+  | "serverapps.away.problem.off"
+  | "serverapps.away.problem.other"
+  | "serverapps.away.problem.place"
+  | "serverapps.away.problem.room"
+  | "serverapps.away.proved"
+  | "serverapps.away.safe"
+  | "serverapps.away.size"
+  | "serverapps.away.staysText"
+  | "serverapps.away.taken"
+  | "serverapps.away.takenText"
+  | "serverapps.away.text"
+  | "serverapps.away.unproved"
+  | "serverapps.away.until"
+  | "serverapps.away.where"
   | "serverapps.back.askLost"
   | "serverapps.back.askLostText"
   | "serverapps.back.askMove"
@@ -6237,12 +6290,14 @@ export type MessageKey =
   | "serverapps.error.noData"
   | "serverapps.error.notBuilt"
   | "serverapps.error.off"
+  | "serverapps.error.place"
   | "serverapps.error.registry"
   | "serverapps.error.registryLimit"
   | "serverapps.error.secure"
   | "serverapps.error.state"
   | "serverapps.error.taken"
   | "serverapps.error.takesNone"
+  | "serverapps.error.there"
   | "serverapps.error.value"
   | "serverapps.error.yes"
   | "serverapps.field.configs"
@@ -6500,6 +6555,7 @@ export type MessageKey =
   | "serverapps.job.back.install"
   | "serverapps.job.back.move"
   | "serverapps.job.back.other"
+  | "serverapps.job.back.putaway"
   | "serverapps.job.back.restore"
   | "serverapps.job.back.start"
   | "serverapps.job.back.update"
@@ -6632,6 +6688,8 @@ export type MessageKey =
   | "serverapps.line.volumeDriver"
   | "serverapps.line.wrongForm"
   | "serverapps.list.apps"
+  | "serverapps.list.away"
+  | "serverapps.list.awayHint"
   | "serverapps.list.bring.ask"
   | "serverapps.list.bring.askText"
   | "serverapps.list.bring.confirm"
@@ -6639,8 +6697,6 @@ export type MessageKey =
   | "serverapps.list.bring.none"
   | "serverapps.list.bring.text"
   | "serverapps.list.bring.title"
-  | "serverapps.list.removed"
-  | "serverapps.list.removedHint"
   | "serverapps.list.settings"
   | "serverapps.list.waiting"
   | "serverapps.log.about"
@@ -6812,13 +6868,13 @@ export type MessageKey =
   | "serverapps.refused.title"
   | "serverapps.remove.choice"
   | "serverapps.remove.confirm"
-  | "serverapps.remove.confirmData"
-  | "serverapps.remove.data"
   | "serverapps.remove.dataHint"
-  | "serverapps.remove.dataOnly"
-  | "serverapps.remove.dataOnlyTitle"
   | "serverapps.remove.draft"
   | "serverapps.remove.draftText"
+  | "serverapps.remove.further"
+  | "serverapps.remove.gone"
+  | "serverapps.remove.goneHint"
+  | "serverapps.remove.goneText"
   | "serverapps.remove.keep"
   | "serverapps.remove.keepHint"
   | "serverapps.remove.text"
@@ -7146,7 +7202,9 @@ export type MessageKey =
   | "serverapps.version.titleUnknown"
   | "serverapps.why.address"
   | "serverapps.why.away"
+  | "serverapps.why.awayCopy"
   | "serverapps.why.awayOn"
+  | "serverapps.why.awayRoom"
   | "serverapps.why.before"
   | "serverapps.why.broken"
   | "serverapps.why.copy"
@@ -8257,6 +8315,87 @@ export type MessageKey =
   | "settings.git.port.description"
   | "settings.git.port.invalid"
   | "settings.git.port.label"
+  | "settings.holes.advice.remove"
+  | "settings.holes.advice.update"
+  | "settings.holes.advice.version"
+  | "settings.holes.advice.wait"
+  | "settings.holes.agent.hint"
+  | "settings.holes.agent.label"
+  | "settings.holes.agentHas"
+  | "settings.holes.blind.answer"
+  | "settings.holes.blind.away"
+  | "settings.holes.blind.never"
+  | "settings.holes.blind.things"
+  | "settings.holes.blind.title"
+  | "settings.holes.chat"
+  | "settings.holes.check.hint"
+  | "settings.holes.check.label"
+  | "settings.holes.do.remove"
+  | "settings.holes.do.update"
+  | "settings.holes.do.version"
+  | "settings.holes.do.wait"
+  | "settings.holes.error.busy"
+  | "settings.holes.error.noAgent"
+  | "settings.holes.error.nothing"
+  | "settings.holes.error.off"
+  | "settings.holes.fact.attacked"
+  | "settings.holes.fact.brought"
+  | "settings.holes.fact.fixed"
+  | "settings.holes.fact.malicious"
+  | "settings.holes.fact.open"
+  | "settings.holes.fact.said"
+  | "settings.holes.fact.severity"
+  | "settings.holes.fact.version"
+  | "settings.holes.facts"
+  | "settings.holes.first.text"
+  | "settings.holes.first.title"
+  | "settings.holes.give"
+  | "settings.holes.giveWait"
+  | "settings.holes.hidden"
+  | "settings.holes.hide"
+  | "settings.holes.hideDo"
+  | "settings.holes.hideText"
+  | "settings.holes.hideTitle"
+  | "settings.holes.how"
+  | "settings.holes.kind.other"
+  | "settings.holes.kind.page"
+  | "settings.holes.kind.popcan"
+  | "settings.holes.kind.service"
+  | "settings.holes.kind.skill"
+  | "settings.holes.kind.widget"
+  | "settings.holes.last"
+  | "settings.holes.list"
+  | "settings.holes.look"
+  | "settings.holes.looking"
+  | "settings.holes.lookingText"
+  | "settings.holes.none.text"
+  | "settings.holes.none.title"
+  | "settings.holes.notRead"
+  | "settings.holes.off.text"
+  | "settings.holes.off.title"
+  | "settings.holes.one.back"
+  | "settings.holes.one.gone"
+  | "settings.holes.one.goneText"
+  | "settings.holes.one.none"
+  | "settings.holes.one.quiet"
+  | "settings.holes.one.title"
+  | "settings.holes.open.text"
+  | "settings.holes.open.title"
+  | "settings.holes.packages"
+  | "settings.holes.packagesNot"
+  | "settings.holes.private"
+  | "settings.holes.quiet"
+  | "settings.holes.seen"
+  | "settings.holes.state.agent"
+  | "settings.holes.state.hidden"
+  | "settings.holes.toPopcan"
+  | "settings.holes.toSkill"
+  | "settings.holes.unseen"
+  | "settings.holes.unseenText"
+  | "settings.holes.why.attacked"
+  | "settings.holes.why.critical"
+  | "settings.holes.why.malicious"
+  | "settings.holes.why.quiet"
   | "settings.integrations.webhooks.add"
   | "settings.integrations.webhooks.title"
   | "settings.links.backups"
@@ -8301,6 +8440,7 @@ export type MessageKey =
   | "settings.map.find.density"
   | "settings.map.find.erase"
   | "settings.map.find.free"
+  | "settings.map.find.holes"
   | "settings.map.find.language"
   | "settings.map.find.languages"
   | "settings.map.find.look"
@@ -8326,6 +8466,10 @@ export type MessageKey =
   | "settings.map.group.access"
   | "settings.map.group.panel"
   | "settings.map.group.server"
+  | "settings.map.hole.about"
+  | "settings.map.hole.label"
+  | "settings.map.holes.about"
+  | "settings.map.holes.label"
   | "settings.map.keyboard.about"
   | "settings.map.keyboard.label"
   | "settings.map.keys.about"
@@ -8670,6 +8814,15 @@ export type MessageKey =
   | "settings.system.openStorage"
   | "settings.system.phone"
   | "settings.system.popcan"
+  | "settings.system.release.away"
+  | "settings.system.release.newest"
+  | "settings.system.release.next"
+  | "settings.system.release.nextPlain"
+  | "settings.system.release.own"
+  | "settings.system.release.signature.text"
+  | "settings.system.release.signature.title"
+  | "settings.system.release.text"
+  | "settings.system.release.title"
   | "settings.system.restart.busy.backup"
   | "settings.system.restart.busy.phone"
   | "settings.system.restart.byHand"
@@ -8680,6 +8833,85 @@ export type MessageKey =
   | "settings.system.since"
   | "settings.system.stopped.chat"
   | "settings.system.stopped.run"
+  | "settings.system.updates.again"
+  | "settings.system.updates.alpine"
+  | "settings.system.updates.ask.busy"
+  | "settings.system.updates.ask.busyText"
+  | "settings.system.updates.ask.close"
+  | "settings.system.updates.ask.cut"
+  | "settings.system.updates.ask.nameTitle"
+  | "settings.system.updates.ask.otherText"
+  | "settings.system.updates.ask.text"
+  | "settings.system.updates.ask.title"
+  | "settings.system.updates.ask.used"
+  | "settings.system.updates.back.title"
+  | "settings.system.updates.blind.never"
+  | "settings.system.updates.blind.text"
+  | "settings.system.updates.blind.title"
+  | "settings.system.updates.busy.apps"
+  | "settings.system.updates.busy.backup"
+  | "settings.system.updates.busy.call"
+  | "settings.system.updates.busy.chats"
+  | "settings.system.updates.busy.move"
+  | "settings.system.updates.busy.phone"
+  | "settings.system.updates.busy.phoneInUse"
+  | "settings.system.updates.busy.runs"
+  | "settings.system.updates.change"
+  | "settings.system.updates.closes"
+  | "settings.system.updates.error.away"
+  | "settings.system.updates.error.busy"
+  | "settings.system.updates.error.doing"
+  | "settings.system.updates.error.nothing"
+  | "settings.system.updates.error.serviceTime"
+  | "settings.system.updates.error.unavailable"
+  | "settings.system.updates.error.used"
+  | "settings.system.updates.hole.title"
+  | "settings.system.updates.inside"
+  | "settings.system.updates.install"
+  | "settings.system.updates.kernel"
+  | "settings.system.updates.kernelReady.text"
+  | "settings.system.updates.kernelReady.title"
+  | "settings.system.updates.last"
+  | "settings.system.updates.long.text"
+  | "settings.system.updates.long.title"
+  | "settings.system.updates.look"
+  | "settings.system.updates.looked"
+  | "settings.system.updates.looking.text"
+  | "settings.system.updates.looking.title"
+  | "settings.system.updates.never"
+  | "settings.system.updates.none"
+  | "settings.system.updates.not"
+  | "settings.system.updates.quiet"
+  | "settings.system.updates.ready.more"
+  | "settings.system.updates.ready.text"
+  | "settings.system.updates.ready.title"
+  | "settings.system.updates.refused.title"
+  | "settings.system.updates.refusedRestart.title"
+  | "settings.system.updates.restart"
+  | "settings.system.updates.restartDue.text"
+  | "settings.system.updates.restartDue.title"
+  | "settings.system.updates.restarting.text"
+  | "settings.system.updates.restarting.title"
+  | "settings.system.updates.settling.text"
+  | "settings.system.updates.settling.title"
+  | "settings.system.updates.title"
+  | "settings.system.updates.unknown"
+  | "settings.system.updates.updating.text"
+  | "settings.system.updates.updating.title"
+  | "settings.system.updates.waiting"
+  | "settings.system.updates.waits.text"
+  | "settings.system.updates.waits.title"
+  | "settings.system.updates.why.bootFull"
+  | "settings.system.updates.why.cutOff"
+  | "settings.system.updates.why.diskFull"
+  | "settings.system.updates.why.failed"
+  | "settings.system.updates.why.lost"
+  | "settings.system.updates.why.noKernel"
+  | "settings.system.updates.why.noWayBack"
+  | "settings.system.updates.why.offline"
+  | "settings.system.updates.why.unwell"
+  | "settings.system.updates.why.wentBack"
+  | "settings.system.updates.withRestart"
   | "settings.system.versionSince"
   | "settings.system.versions"
   | "settings.system.weeklyAt"
@@ -8710,10 +8942,13 @@ export type MessageKey =
   | "settings.upkeep.job.blocklists"
   | "settings.upkeep.job.cleanup"
   | "settings.upkeep.job.dexopt"
+  | "settings.upkeep.job.machines"
   | "settings.upkeep.job.phoneCopy"
   | "settings.upkeep.job.phoneImage"
   | "settings.upkeep.last.empty"
   | "settings.upkeep.last.label"
+  | "settings.upkeep.machines.description"
+  | "settings.upkeep.machines.label"
   | "settings.upkeep.never"
   | "settings.upkeep.nextAt"
   | "settings.upkeep.notDone"
@@ -8728,6 +8963,8 @@ export type MessageKey =
   | "settings.upkeep.result.downloaded"
   | "settings.upkeep.result.error"
   | "settings.upkeep.result.late"
+  | "settings.upkeep.result.machines"
+  | "settings.upkeep.result.machinesFailed"
   | "settings.upkeep.result.noSpace"
   | "settings.upkeep.result.nothing"
   | "settings.upkeep.result.off"
@@ -13157,6 +13394,15 @@ export interface MessageArgs {
   "serverapps.app.password": { name: string | number }
   "serverapps.app.qrOf": { title: string | number }
   "serverapps.app.since": { when: string | number }
+  "serverapps.away.bringLast": { when: string | number }
+  "serverapps.away.bringTitle": { title: string | number }
+  "serverapps.away.deleteTitle": { title: string | number }
+  "serverapps.away.keptHereSize": { size: string | number }
+  "serverapps.away.on": { date: string | number }
+  "serverapps.away.optionHintFrees": { size: string | number }
+  "serverapps.away.optionHintHereFrees": { frees: string | number; size: string | number }
+  "serverapps.away.optionHintOld": { when: string | number }
+  "serverapps.away.until": { date: string | number }
   "serverapps.back.askLost": { title: string | number; when: string | number }
   "serverapps.back.askMove": { title: string | number }
   "serverapps.back.askUpdateText": { when: string | number }
@@ -13325,7 +13571,7 @@ export interface MessageArgs {
   "serverapps.reach.shared": { name: string | number }
   "serverapps.refuse.title": { title: string | number }
   "serverapps.refused.title": { count: number }
-  "serverapps.remove.dataOnlyTitle": { title: string | number }
+  "serverapps.remove.goneText": { count: number }
   "serverapps.remove.title": { title: string | number }
   "serverapps.review.changeTitle": { title: string | number }
   "serverapps.review.memoryFullText": { have: string | number; need: string | number }
@@ -13551,6 +13797,23 @@ export interface MessageArgs {
   "settings.general.parallel.now": { count: number }
   "settings.git.key.lastUsed": { when: string | number }
   "settings.git.key.question": { name: string | number }
+  "settings.holes.blind.answer": { when: string | number }
+  "settings.holes.blind.away": { when: string | number }
+  "settings.holes.blind.things": { when: string | number }
+  "settings.holes.fact.fixed": { fixed: string | number; version: string | number }
+  "settings.holes.fact.open": { version: string | number }
+  "settings.holes.fact.said": { text: string | number }
+  "settings.holes.fact.severity": { level: "critical" | "high" | "low" | "medium" | (string & {}) }
+  "settings.holes.fact.version": { version: string | number }
+  "settings.holes.hideText": { name: string | number }
+  "settings.holes.notRead": { names: string | number }
+  "settings.holes.one.none": { name: string | number }
+  "settings.holes.one.quiet": { count: number; name: string | number }
+  "settings.holes.one.title": { count: number; name: string | number }
+  "settings.holes.open.title": { count: number; name: string | number }
+  "settings.holes.packages": { count: number }
+  "settings.holes.packagesNot": { count: number }
+  "settings.holes.private": { count: number }
   "settings.network.capture.pending": { name: string | number }
   "settings.network.capture.restartLabel": { name: string | number }
   "settings.network.capture.unsupported": { name: string | number }
@@ -13600,9 +13863,20 @@ export interface MessageArgs {
   "settings.system.ok.fine": { when: string | number }
   "settings.system.ok.text": { when: string | number }
   "settings.system.ok.title": { version: string | number }
+  "settings.system.release.newest": { when: string | number }
+  "settings.system.release.next": { version: string | number }
   "settings.system.since": { when: string | number }
   "settings.system.stopped.chat": { title: string | number }
   "settings.system.stopped.run": { title: string | number }
+  "settings.system.updates.ask.busyText": { names: string | number }
+  "settings.system.updates.ask.nameTitle": { name: string | number }
+  "settings.system.updates.ask.used": { names: string | number }
+  "settings.system.updates.blind.text": { when: string | number }
+  "settings.system.updates.change": { from: string | number; to: string | number }
+  "settings.system.updates.closes": { count: number; names: string | number }
+  "settings.system.updates.hole.title": { count: number }
+  "settings.system.updates.long.text": { minutes: number }
+  "settings.system.updates.waiting": { count: number }
   "settings.system.versionSince": { when: string | number }
   "settings.system.weeklyAt": { time: string | number }
   "settings.time.today": { time: string | number }
@@ -13615,6 +13889,7 @@ export interface MessageArgs {
   "settings.upkeep.result.apps": { count: number }
   "settings.upkeep.result.blocklists": { count: number }
   "settings.upkeep.result.cleanup": { size: string | number }
+  "settings.upkeep.result.machines": { count: number }
   "settings.upkeep.runningJob": { job: string | number }
   "settings.upkeep.span": { end: string | number; start: string | number }
   "settings.upkeep.spanByOwner": { end: string | number; start: string | number }
