@@ -108,6 +108,8 @@ type Popcan struct {
 	unsized  map[string]bool
 	// suspect are areas another place or another machine found damage in while it read them.
 	suspect map[string]bool
+	// limited are areas whose long limit the owner heard of.
+	limited map[string]bool
 	found   bool
 
 	anew   bool
@@ -147,7 +149,7 @@ func (s *Service) Own(o Options) *Popcan {
 	p := &Popcan{
 		s: s, o: o, q: s.q, book: o.Places, eng: o.Engine, lim: DefaultLimits, began: s.now(), wake: make(chan struct{}, 1), step: func(string) {}, glance: 2 * time.Second, reachWait: 30 * time.Second,
 		keys:     &keyring{dir: KeysDir(s.data), rand: rand.Reader, now: s.now},
-		unlocked: map[string]bool{}, looked: map[string]bool{}, unsized: map[string]bool{}, suspect: map[string]bool{}, rests: map[string]rest{},
+		unlocked: map[string]bool{}, looked: map[string]bool{}, unsized: map[string]bool{}, suspect: map[string]bool{}, limited: map[string]bool{}, rests: map[string]rest{},
 	}
 	if p.pendingID() == "" {
 		if err := p.keys.giveBack(); err != nil {

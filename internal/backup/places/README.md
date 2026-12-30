@@ -8,7 +8,6 @@ Where backups go, for the engine of [internal/backup/engine](../engine/README.md
 | `disk` | `Options.Disks/<folder>/popcan-<server>/<thing>`                     | none                                                   |
 | `sftp` | `<folder>/popcan-<server>/<thing>`, from the user's home or from `/` | the server's own key pair (one for all), or a password |
 | `s3`   | `<bucket>/<folder>/popcan-<server>/<thing>`, the bucket in the path  | access key and secret                                  |
-
 | `google`, `dropbox`, `onedrive` | Popcan's folder in the cloud, `popcan-<server>/<thing>` | refresh token, and the secret of the owner's own registration |
 | `webdav` | `<address>/<folder>/popcan-<server>/<thing>` | password |
 | `machine` | the shelf of another machine of this Popcan | none; the link between the machines |

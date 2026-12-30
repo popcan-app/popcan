@@ -18,13 +18,6 @@ func TestWhatIsNotBuiltSaysSo(t *testing.T) {
 	}
 }
 
-func wantCode(err error) int {
-	if s, ok := ownErr(err).(interface{ GetStatus() int }); ok {
-		return s.GetStatus()
-	}
-	return 0
-}
-
 func TestTheChoiceOfRecordingsStays(t *testing.T) {
 	r := rigged(t)
 	r.sound(true)

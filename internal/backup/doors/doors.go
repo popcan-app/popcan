@@ -29,6 +29,8 @@ const (
 	stays = 12 * time.Hour
 	// roomEvery is how often work on a place asks for the room of its account.
 	roomEvery = time.Hour
+	// roomWait is short, since the work on the place waits for it.
+	roomWait = 15 * time.Second
 )
 
 type Options struct {
@@ -208,6 +210,8 @@ func (d *Doors) askRoom(ctx context.Context, h *held) {
 	if !due {
 		return
 	}
+	ctx, stop := context.WithTimeout(ctx, roomWait)
+	defer stop()
 	if room, err := h.drive.Knock(ctx); err == nil {
 		h.mu.Lock()
 		h.room = room

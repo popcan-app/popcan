@@ -549,3 +549,68 @@ func TestANewServerFindsWhatAnotherMachineWroteOut(t *testing.T) {
 	}
 	n.wants("ready")
 }
+
+// TestAPlaceNewerThanItsBackupIsStillSuggested has a server that burns before the first backup that knows of its cloud.
+func TestAPlaceNewerThanItsBackupIsStillSuggested(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"google", "webdav"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			r := skyRig(t)
+			first := r.firstReal()
+			far := r.cloud(kind)
+			r.pumped()
+			if r.state(first.ID, far) != spotDone {
+				t.Fatalf("%+v %s", r.items(), r.trouble(far))
+			}
+			n := rigged(t)
+			n.sky, n.c.t = r.sky, r.c.t
+			n.wire()
+			if _, err := n.UsePlace(t.Context(), n.cloudInput(kind)); err != nil {
+				t.Fatal(err)
+			}
+			n.wants("locked")
+			n.opened(r.keyText())
+			if _, err := n.TakeArrival(t.Context(), first.ID, false); err != nil {
+				t.Fatal(err)
+			}
+			n.wants("ready")
+			n.restart()
+			all, err := n.Places(t.Context())
+			if err != nil || len(all.Suggested) != 1 || all.Suggested[0].Kind != kind {
+				t.Fatalf("%+v %v", all.Suggested, err)
+			}
+			id := all.Suggested[0].ID
+			if x, err := n.AcceptPlace(t.Context(), id, places.OffUnsaid); err != nil || x.Place == nil {
+				t.Fatalf("%+v %v", x, err)
+			}
+			n.pumped()
+			if n.state(first.ID, id) != spotDone {
+				t.Fatalf("%+v", n.items())
+			}
+		})
+	}
+}
+
+func TestALimitThatDoesNotPassIsTold(t *testing.T) {
+	t.Parallel()
+	r := skyRig(t)
+	far := r.cloud("google")
+	first := r.firstReal()
+	r.sky.at[clouds.Google].Fault(func(rw http.ResponseWriter, _ *http.Request) bool {
+		rw.Header().Set("Retry-After", "3600")
+		rw.WriteHeader(http.StatusTooManyRequests)
+		return true
+	})
+	r.pumped()
+	r.toldOf()
+	r.c.t = r.c.t.Add(limitedMost + time.Hour)
+	r.pumped()
+	r.toldOf(TroubleLimited)
+	r.c.t = r.c.t.Add(limitedMost)
+	r.pumped()
+	r.toldOf()
+	if r.state(first.ID, far) != spotWaiting {
+		t.Errorf("%+v", r.items())
+	}
+}

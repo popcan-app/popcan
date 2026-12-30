@@ -62,8 +62,51 @@ func (b *Book) keepFound(l list) error {
 	return nil
 }
 
+// SuggestAlso adds the place a backup was found in, for a backup that was made before the place was in the list. raw is
+// the list of that backup, if it has one.
+func (b *Book) SuggestAlso(raw []byte, p Place) error {
+	if !p.Kind.Door() {
+		return nil
+	}
+	b.change.Lock()
+	defer b.change.Unlock()
+	if b.broken {
+		return ErrFile
+	}
+	if len(b.now().Places) > 0 {
+		return nil
+	}
+	b.mu.Lock()
+	l := b.found
+	b.mu.Unlock()
+	if len(l.Places) == 0 {
+		var err error
+		if l, err = decode(raw); err != nil {
+			if err := b.ready(); err != nil {
+				return err
+			}
+			own := b.now()
+			l = list{Server: p.Server, Writer: own.Writer, key: own.key}
+		}
+	}
+	if len(l.Places) >= Max || slices.ContainsFunc(l.Places, func(o Place) bool { return o.ID == p.ID || o.spot() == p.spot() }) {
+		return nil
+	}
+	l.Places = append(slices.Clone(l.Places), p)
+	return b.keepFound(l)
+}
+
 // Regrant gives the suggested places of the account of p its sign-in, which is newer than the one in the backup.
 func (b *Book) Regrant(p Place) error {
+	if p.Kind == KindWebDAV && !p.Password.Empty() {
+		return b.refind(func(q *Place) bool {
+			same := q.Kind == p.Kind && q.target() == p.target()
+			if same {
+				q.Password = p.Password
+			}
+			return same
+		})
+	}
 	if !p.Kind.Cloud() || p.Grant.Empty() || p.Account == "" {
 		return ErrInvalid
 	}

@@ -704,9 +704,14 @@ func (p *Popcan) bringIn(ctx context.Context, x leftIn, ph *leftIn, key string) 
 		if err == nil {
 			err = p.book.Suggest(raw)
 		}
-		if x.from != nil && x.from.Kind.Cloud() {
+		if x.from != nil && (x.from.Kind.Cloud() || x.from.Kind == places.KindWebDAV) {
 			if err := p.book.Regrant(*x.from); err != nil && !errors.Is(err, places.ErrNotFound) {
 				p.o.Log.WarnContext(ctx, "a suggested place keeps its earlier sign-in", "err", err)
+			}
+		}
+		if x.from != nil {
+			if err := p.book.SuggestAlso(raw, *x.from); err != nil {
+				p.o.Log.WarnContext(ctx, "the place the backup came from is not suggested", "err", err)
 			}
 		}
 		if err != nil && !errors.Is(err, os.ErrNotExist) {

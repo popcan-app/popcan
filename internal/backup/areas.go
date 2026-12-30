@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/places"
@@ -187,6 +188,9 @@ func current(all []engine.Key) string {
 	return ""
 }
 
+// limitedMost is how long a limit of a cloud may last before the owner hears of it. A limit of a day passes by itself.
+const limitedMost = 3 * 24 * time.Hour
+
 // passing are troubles that say nothing about the place.
 func passing(t BackupTrouble) bool {
 	return slices.Contains([]BackupTrouble{TroubleInterrupted, TroubleEngine, TroubleFailed, TroubleLocked, TroubleTooLarge, TroubleOlder, TroubleNewer, TroublePlaces}, t)
@@ -202,6 +206,7 @@ func fitted(row *db.BackupArea) {
 func (p *Popcan) note(ctx context.Context, row *db.BackupArea, err error) error {
 	if err == nil || errors.Is(err, engine.ErrPartly) {
 		row.LastOk = p.s.now().UnixMilli()
+		p.mark(p.limited, row.ID, false)
 		if row.Error != string(TroubleDamaged) && row.Error != string(TroubleNoSpace) {
 			row.Error, row.Since = "", 0
 		}
@@ -212,6 +217,10 @@ func (p *Popcan) note(ctx context.Context, row *db.BackupArea, err error) error 
 		p.mark(p.suspect, row.ID, true)
 	}
 	t := TroubleOf(err)
+	if t == TroubleLimited && row.Error == string(t) && p.s.now().Sub(time.UnixMilli(row.Since)) >= limitedMost && !p.marked(p.limited, row.ID) {
+		p.mark(p.limited, row.ID, true)
+		p.tell(ctx, Notice{Place: row.Place, Why: t})
+	}
 	if ctx.Err() != nil || passing(t) || errors.Is(err, engine.ErrElsewhere) || errors.Is(err, engine.ErrNotFound) || errors.Is(err, places.ErrNotFound) || string(t) == row.Error {
 		return err
 	}
