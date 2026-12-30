@@ -300,6 +300,7 @@ func (q *Queries) MachineGet(ctx context.Context, id string) (Machine, error) {
 const machineLeave = `-- name: MachineLeave :execrows
 UPDATE machines SET state = 'leaving', exit_on = 0 WHERE machines.id = ? AND state != 'removed' AND machines.id NOT IN (SELECT s.machine FROM machine_self s)
 AND NOT EXISTS (SELECT 1 FROM server_apps a WHERE a.machine = machines.id AND a.state != 'draft')
+AND NOT EXISTS (SELECT 1 FROM server_apps_away w WHERE w.machine = machines.id AND w.way = 'out')
 `
 
 func (q *Queries) MachineLeave(ctx context.Context, id string) (int64, error) {

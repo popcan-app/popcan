@@ -17,13 +17,14 @@ import (
 // keptApps is there from a restore until KeepApps has settled its server apps and people.
 const keptApps = "restore.serverapps"
 
-const ownedSecrets = "SELECT secret FROM %server_app_secrets UNION SELECT secret FROM %people_logins UNION SELECT secret FROM %storage_places UNION SELECT secret FROM %storage_keys"
+const ownedSecrets = "SELECT secret FROM %server_app_secrets UNION SELECT secret FROM %server_app_away_secrets UNION SELECT secret FROM %people_logins UNION SELECT secret FROM %storage_places UNION SELECT secret FROM %storage_keys"
 
 // freeSlug renames a password whose slug an entry of the backup has: the data of the app still needs it.
 const freeSlug = `CASE WHEN "slug" IN (SELECT slug FROM main.stash_entries) THEN "slug" || '-' || lower(hex(randomblob(4))) ELSE "slug" END`
 
 var appTables = []string{
 	"server_apps", "server_app_names", "server_app_plans", "server_app_secrets", "server_jobs", "ways_back", "server_app_versions", "server_app_setups", "server_app_recipes",
+	"server_apps_away", "server_app_away_secrets",
 	"door_cookies", "door_paths", "door_key",
 	"people", "people_passkeys", "people_invites", "people_apps", "people_logins", "people_sessions",
 	"storage_places", "storage_buckets", "storage_keys", "storage_moves",
@@ -76,6 +77,8 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(b
 			"UPDATE server_jobs SET status = 'failed', code = 'restored', ended_at = unixepoch() WHERE status = 'running'",
 			"UPDATE server_app_setups SET refused = 0, told_job = coalesce((SELECT id FROM server_jobs j WHERE j.thing = 'app:' || server_app_setups.app ORDER BY started_at DESC, rowid DESC LIMIT 1), told_job)",
 			"UPDATE server_apps SET wanted = 0, code = '', since = unixepoch(), state = CASE WHEN state = 'removed' THEN state WHEN plan = '' THEN 'draft' ELSE 'stopped' END",
+			// The time of a backup is long over, and the owner has to have a chance to say otherwise.
+			"UPDATE server_apps_away SET told_at = 0, until = max(until, unixepoch() + days * 86400) WHERE until > 0",
 			"DELETE FROM people_sessions",
 			"DELETE FROM people_invites",
 			"DELETE FROM door_key",

@@ -61,7 +61,10 @@ SELECT * FROM backup_spots WHERE area_id = ? ORDER BY backup_id;
 -- name: BackupAreaPut :exec
 INSERT INTO backup_areas (id, thing, place, name, old, hint, opens_with, keeps_all, bytes, error, since, last_ok, part, parts_of, checked_at, whole_at, tried_at, tried_id, tried_error, pruned_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (id) DO UPDATE SET thing = excluded.thing, place = excluded.place, name = excluded.name, old = excluded.old, hint = excluded.hint, opens_with = excluded.opens_with, keeps_all = excluded.keeps_all, bytes = excluded.bytes, error = excluded.error, since = excluded.since, last_ok = excluded.last_ok, part = excluded.part, parts_of = excluded.parts_of, checked_at = excluded.checked_at, whole_at = excluded.whole_at, tried_at = excluded.tried_at, tried_id = excluded.tried_id, tried_error = excluded.tried_error, pruned_at = excluded.pruned_at;
+ON CONFLICT (id) DO UPDATE SET place = excluded.place, name = excluded.name, old = excluded.old, hint = excluded.hint, opens_with = excluded.opens_with, keeps_all = excluded.keeps_all, bytes = excluded.bytes, error = excluded.error, since = excluded.since, last_ok = excluded.last_ok, part = excluded.part, parts_of = excluded.parts_of, checked_at = excluded.checked_at, whole_at = excluded.whole_at, tried_at = excluded.tried_at, tried_id = excluded.tried_id, tried_error = excluded.tried_error, pruned_at = excluded.pruned_at;
+
+-- name: BackupAreaThing :execrows
+UPDATE backup_areas SET thing = ? WHERE id = ?;
 
 -- name: BackupAreaGet :one
 SELECT * FROM backup_areas WHERE id = ?;

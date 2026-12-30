@@ -122,6 +122,9 @@ func copiedName(app string) string {
 	if _, shared := spec.SharedIn(app); shared {
 		return "the shared folders"
 	}
+	if _, away := spec.AwayIn(app); away {
+		return "an app that was put away"
+	}
 	return app
 }
 

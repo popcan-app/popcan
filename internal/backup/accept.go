@@ -116,7 +116,10 @@ func (p *Popcan) takeAll(ctx context.Context, pl places.Place, key engine.Secret
 	out := map[string][]leftArea{}
 	for _, x := range took {
 		if x != nil {
-			thing := thingOf(x.name)
+			thing, err := putAwayIn(ctx, p.q, thingOf(x.name), x.snaps)
+			if err != nil {
+				return nil, err
+			}
 			out[thing] = append(out[thing], *x)
 		}
 	}

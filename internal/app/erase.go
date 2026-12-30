@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/admin"
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/backup/export"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -105,6 +106,11 @@ func (a *App) mayErase(ctx context.Context) error {
 	case admin.BusyPhone:
 		return api.Coded(http.StatusConflict, "busy", "something is being done with the phone; wait until it is done")
 	}
+	if a.Surfaces.Own != nil {
+		if err := a.Surfaces.Own.NoteErased(ctx); err != nil {
+			return err
+		}
+	}
 	return a.endWork(ctx)
 }
 
@@ -128,6 +134,9 @@ func eraseFiles(data string, running bool) error {
 		return err
 	} else if name != "" {
 		return fmt.Errorf("another folder or disk is mounted at %s; unmount it first", name)
+	}
+	if err := backup.EraseNoted(data); err != nil {
+		return err
 	}
 	top, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
@@ -296,6 +305,7 @@ func (a *App) eraseRest(ctx context.Context, keyring *vault.Keyring) error {
 	try("other servers", a.machines.service.Forget(ctx))
 	try("popcan.app", a.Surfaces.Link.Forget(ctx))
 	try("statistics", a.Stats.Forget(ctx))
+	try("apps that were put away", backup.EraseNoted(a.Config.DataDir))
 	try("backups", errors.Join(a.Surfaces.Backups.Forget(), a.Surfaces.Own.Forget()))
 	try("stash", keyring.Forget())
 	try("files", eraseFiles(a.Config.DataDir, true))

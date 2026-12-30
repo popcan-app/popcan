@@ -41,9 +41,7 @@ func KeepServerFiles(from, dir string, now func() time.Time) error {
 	mine, theirs := maps.Clone(before), maps.Clone(after)
 	maps.DeleteFunc(mine, other)
 	maps.DeleteFunc(theirs, other)
-	if len(mine) == 0 && len(theirs) == 0 {
-		return nil
-	}
+	// Also without any app there: one that was put away has its files in the history alone.
 	if err := addObjects(filepath.Join(from, git.GitDirName, "objects"), filepath.Join(dir, git.GitDirName, "objects")); err != nil {
 		return err
 	}

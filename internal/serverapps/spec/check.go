@@ -50,10 +50,31 @@ func SharedIn(name string) (machine string, ok bool) {
 	return machine, ids.Valid(machine, machineID) && SharedOf(machine) == name
 }
 
+const (
+	awayName = "away-"
+	// AwayID begins the id of an app that was put away.
+	AwayID = "aw_"
+)
+
+// AwayOf is the name the copies of an app that was put away are kept under. No app has it, so another one can be installed
+// under the name of this one.
+func AwayOf(id string) string { return awayName + strings.TrimPrefix(id, AwayID) + "-" }
+
+// AwayIn is the id behind a name of AwayOf.
+func AwayIn(name string) (id string, ok bool) {
+	rest, ok := strings.CutPrefix(name, awayName)
+	if !ok {
+		return "", false
+	}
+	id = AwayID + strings.TrimSuffix(rest, "-")
+	return id, ids.Valid(id, AwayID) && AwayOf(id) == name
+}
+
 // ValidCopied is a name copies are kept under.
 func ValidCopied(name string) bool {
 	_, shared := SharedIn(name)
-	return shared || ValidApp(name)
+	_, away := AwayIn(name)
+	return shared || away || ValidApp(name)
 }
 
 func ValidService(name string) bool { return serviceForm.MatchString(name) }

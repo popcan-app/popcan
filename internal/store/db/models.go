@@ -1468,6 +1468,13 @@ type ServerApp struct {
 	KnownChangedAt int64
 }
 
+type ServerAppAwaySecret struct {
+	Away   string
+	Person string
+	Name   string
+	Secret string
+}
+
 type ServerAppName struct {
 	App       string
 	Placement int64
@@ -1526,6 +1533,27 @@ type ServerAppVersion struct {
 	Code     string
 	LookedAt int64
 	Notes    string
+}
+
+type ServerAppsAway struct {
+	ID       string
+	App      string
+	Title    string
+	Machine  string
+	Plan     string
+	Was      string
+	Code     string
+	Copy     string
+	CopiedAt int64
+	Proved   int64
+	Size     int64
+	PutAt    int64
+	Days     int64
+	Until    int64
+	ToldAt   int64
+	Way      string
+	Job      string
+	Kept     string
 }
 
 type ServerJob struct {

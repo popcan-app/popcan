@@ -454,6 +454,9 @@ func (p *Popcan) read(ctx context.Context, row *db.BackupArea, a engine.Area) er
 
 // know lists what lies in an area.
 func (p *Popcan) know(ctx context.Context, row *db.BackupArea, a engine.Area, snaps []engine.Snapshot) error {
+	if err := p.settleThing(ctx, row, snaps); err != nil {
+		return err
+	}
 	spots, err := p.q.BackupSpotsIn(ctx, row.ID)
 	if err != nil {
 		return err
