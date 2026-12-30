@@ -568,3 +568,26 @@ func TestAnAgentReadsNoPasswordThatPopcanReplaced(t *testing.T) {
 		}
 	}
 }
+
+func listedPlan(t *testing.T, s *shelf.Shelf, name string) spec.Plan {
+	t.Helper()
+	file, mend, err := s.Listed(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, lines := compose.Read(compose.Files{Compose: []byte(file), Override: []byte(mend)}, compose.Vars{App: name, TZ: "UTC", PUID: "1000", PGID: "1000"})
+	if spec.Blocked(lines) {
+		t.Fatal(name, lines)
+	}
+	return plan
+}
+
+func TestADatabaseOfTheListHasAPassword(t *testing.T) {
+	t.Parallel()
+	s := did[*shelf.Shelf](t)(shelf.Embedded())
+	for _, name := range []string{"mongodb", "mongodb4"} {
+		if p := listedPlan(t, s, name); p.Admin == nil || p.Admin.Login != "root" || len(p.Secrets) != 1 || !slices.ContainsFunc(p.Services[0].Env, func(v spec.Var) bool { return v.Name == "MONGO_INITDB_ROOT_PASSWORD" }) {
+			t.Errorf("%s: %+v", name, p.Admin)
+		}
+	}
+}

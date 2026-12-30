@@ -1,0 +1,12 @@
+services:
+  mongodb4:
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${PASSWORD}
+x-popcan:
+  version: 1
+  secrets:
+    PASSWORD: { make: password }
+  admin:
+    login: root
+    password: stash:mongodb4/PASSWORD
