@@ -77,7 +77,7 @@ func (m *machine) shows(page bool, when string) {
 				continue
 			}
 			said := fmt.Sprintf("%d %s, %d bytes, %.80q", res.StatusCode, res.Header.Get("Content-Type"), len(b), title(b))
-			if res.StatusCode == http.StatusOK && strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
+			if res.StatusCode == http.StatusOK && strings.HasPrefix(strings.ToLower(res.Header.Get("Content-Type")), "text/html") {
 				m.t.Log("the page " + when + ": " + said)
 				return true, said
 			}
