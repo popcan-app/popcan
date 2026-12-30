@@ -226,3 +226,24 @@ func FuzzDecoder(f *testing.F) {
 		}
 	})
 }
+
+func TestASmallRunHasNoToolsAndKeepsNothing(t *testing.T) {
+	c, err := New().Turn(agentcli.Turn{Prompt: "p", System: "s", Model: "haiku", Session: "old", Quick: true, MCP: agentcli.MCP{URL: "http://x/mcp", Token: "TOKEN"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	argv := strings.Join(c.Argv, " ")
+	for _, want := range []string{"--tools  ", "--strict-mcp-config", "--effort low", "--no-session-persistence", "--system-prompt-file /run/popcan/system", "--model haiku"} {
+		if !strings.Contains(argv, want) {
+			t.Errorf("%q is not in %s", want, argv)
+		}
+	}
+	for _, not := range []string{"--mcp-config /", "--resume", "--allowedTools"} {
+		if strings.Contains(argv, not) {
+			t.Errorf("%q is in %s", not, argv)
+		}
+	}
+	if len(c.Files) != 2 {
+		t.Error(len(c.Files))
+	}
+}

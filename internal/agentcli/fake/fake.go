@@ -30,6 +30,9 @@ type Adapter struct {
 	Network agentcli.Network
 	// Device makes it a CLI that prints the code of its sign-in.
 	Device bool
+	// Quick and Replies are Quick and QuickReplies of its Info.
+	Quick   string
+	Replies bool
 }
 
 func New() Adapter {
@@ -37,7 +40,7 @@ func New() Adapter {
 }
 
 func (a Adapter) Info() agentcli.Info {
-	return agentcli.Info{ID: ID, Name: "Fake agent", Vendor: "Popcan", TermsURL: "https://example.com/terms", Models: []string{"one"}, Network: a.Network, Capabilities: a.Caps}
+	return agentcli.Info{ID: ID, Name: "Fake agent", Vendor: "Popcan", TermsURL: "https://example.com/terms", Models: []string{"one"}, Quick: a.Quick, QuickReplies: a.Replies, Network: a.Network, Capabilities: a.Caps}
 }
 
 func (Adapter) Recipe() agentcli.Recipe {

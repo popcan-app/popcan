@@ -42,6 +42,9 @@ POPCAN_RUN="$(cat "$in/` + tokenFile + `")"
 export POPCAN_RUN
 exec codex -c "developer_instructions=$(cat "$in/` + systemFile + `")" "$@" 2>&1`
 
+// startQuick is start for a run that has no tools and Popcan's text as its only system prompt.
+var startQuick = strings.Replace(start, `-c "developer_instructions=$(cat "$in/`+systemFile+`")" `, "", 1)
+
 // off are the features with tools of their own, or that load or run something Popcan did not give.
 var off = []string{
 	"shell_tool", "view_image", "multi_agent", "goals", "apps", "plugins", "hooks", "tool_suggest", "image_generation",
@@ -140,11 +143,19 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 	if err != nil {
 		return agentcli.Command{}, agentcli.ErrTurn
 	}
+	script := start
+	if t.Quick {
+		script, system, thread = startQuick, []byte(t.System), ""
+	}
 	argv := []string{
-		"sh", "-c", start, "codex", "exec", "--json", "--strict-config", "--ignore-user-config", "--ignore-rules",
+		"sh", "-c", script, "codex", "exec", "--json", "--strict-config", "--ignore-user-config", "--ignore-rules",
 		"--skip-git-repo-check", "--sandbox", "read-only",
-		"-c", fmt.Sprintf(`mcp_servers.%s={url=%s,bearer_token_env_var="POPCAN_RUN",tool_timeout_sec=%d,required=true,default_tools_approval_mode="approve"}`,
-			agentcli.ServerName, url, int64(t.MCP.CallTimeout.Seconds())),
+	}
+	if t.Quick {
+		argv = append(argv, "--ephemeral", "-c", `model_reasoning_effort="low"`, "-c", `model_instructions_file="`+agentcli.InputDir+"/"+systemFile+`"`)
+	} else {
+		argv = append(argv, "-c", fmt.Sprintf(`mcp_servers.%s={url=%s,bearer_token_env_var="POPCAN_RUN",tool_timeout_sec=%d,required=true,default_tools_approval_mode="approve"}`,
+			agentcli.ServerName, url, int64(t.MCP.CallTimeout.Seconds())))
 	}
 	for _, s := range settings {
 		argv = append(argv, "-c", s)

@@ -460,7 +460,7 @@ type Turn struct {
 	Files Files
 	// Shell gives the agent the tool ShellTool; nil runs it without one.
 	Shell *Shell
-	// Quick is agentcli.Turn.Quick.
+	// Quick is agentcli.Turn.Quick. The limit of the plan that is shown stays as the chats left it.
 	Quick bool
 }
 
@@ -548,7 +548,11 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 			case agentcli.SignedOut:
 				finish(ErrSignedOut)
 			case agentcli.Limited:
-				finish(&LimitedError{Reset: h.limited(g, e.Reset)})
+				if t.Quick {
+					finish(&LimitedError{Reset: e.Reset})
+				} else {
+					finish(&LimitedError{Reset: h.limited(g, e.Reset)})
+				}
 			case agentcli.NotKept:
 			default:
 				if d != nil {
@@ -586,7 +590,7 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 		h.signedOut(ctx, g, signed)
 	}
 	if ended.Load() {
-		if result == nil {
+		if result == nil && !t.Quick {
 			h.mu.Lock()
 			g.limit = time.Time{}
 			h.mu.Unlock()

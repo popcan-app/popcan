@@ -211,3 +211,24 @@ func FuzzDecoder(f *testing.F) {
 		}
 	})
 }
+
+func TestASmallRunHasNoToolsAndKeepsNothing(t *testing.T) {
+	c, err := New().Turn(agentcli.Turn{Prompt: "p", System: "say \"s\"", Model: "gpt-6-luna", Session: "0199-old", Quick: true, MCP: agentcli.MCP{URL: "http://x/mcp", Token: "TOKEN"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	argv := strings.Join(c.Argv, " ")
+	for _, want := range []string{"--ephemeral", `model_reasoning_effort="low"`, `model_instructions_file="/run/popcan/system"`, "--model gpt-6-luna"} {
+		if !strings.Contains(argv, want) {
+			t.Errorf("%q is not in %s", want, argv)
+		}
+	}
+	for _, not := range []string{"mcp_servers", "developer_instructions", "resume"} {
+		if strings.Contains(argv, not) {
+			t.Errorf("%q is in %s", not, argv)
+		}
+	}
+	if string(c.Files[systemFile]) != `say "s"` {
+		t.Errorf("%s", c.Files[systemFile])
+	}
+}

@@ -111,7 +111,7 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 	if err != nil {
 		return agentcli.Command{}, agentcli.ErrTurn
 	}
-	files := map[string][]byte{promptFile: []byte(literal(t.Prompt)), mcpFile: conf}
+	files := map[string][]byte{promptFile: []byte(literal(t.Prompt))}
 	tools, allowed, dir := "", []string{"mcp__" + agentcli.ServerName}, ""
 	argv := []string{"claude", "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--system-prompt-snapshot", "off"}
 	if t.Workspace {
@@ -122,10 +122,14 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 		allowed = append(allowed, "Read(/"+agentcli.WorkspaceDir+"/**)", "Edit(/"+agentcli.WorkspaceDir+"/**)", "Read(/"+agentcli.PackagesDir+"/**)")
 		argv = append(argv, "--restricted", "--add-dir", agentcli.WorkspaceDir, agentcli.PackagesDir, "--settings", path.Join(agentcli.InputDir, settingsFile))
 	}
-	argv = append(argv,
-		"--tools", tools, "--setting-sources", "", "--disable-slash-commands", "--no-chrome",
-		"--strict-mcp-config", "--mcp-config", path.Join(agentcli.InputDir, mcpFile), "--allowedTools")
-	argv = append(append(argv, allowed...), "--permission-mode", "dontAsk")
+	argv = append(argv, "--tools", tools, "--setting-sources", "", "--disable-slash-commands", "--no-chrome", "--strict-mcp-config")
+	if t.Quick {
+		argv = append(argv, "--effort", "low", "--no-session-persistence")
+	} else {
+		files[mcpFile] = conf
+		argv = append(append(argv, "--mcp-config", path.Join(agentcli.InputDir, mcpFile), "--allowedTools"), allowed...)
+	}
+	argv = append(argv, "--permission-mode", "dontAsk")
 	if t.System != "" {
 		files[systemFile] = []byte(t.System)
 		argv = append(argv, "--system-prompt-file", path.Join(agentcli.InputDir, systemFile))
@@ -133,7 +137,7 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 	if t.Model != "" {
 		argv = append(argv, "--model", t.Model)
 	}
-	if t.Session != "" {
+	if t.Session != "" && !t.Quick {
 		argv = append(argv, "--resume", t.Session)
 	}
 	return agentcli.Command{Argv: argv, Files: files, Stdin: promptFile, Dir: dir, Env: map[string]string{
