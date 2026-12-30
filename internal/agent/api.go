@@ -70,14 +70,12 @@ func errHTTP(err error) error {
 		return huma.Error404NotFound("connection not found")
 	case errors.Is(err, ErrInvalid), errors.Is(err, ErrFileEmpty), errors.Is(err, ErrConnInvalid), errors.Is(err, host.ErrCode):
 		return huma.Error422UnprocessableEntity(err.Error())
-	case errors.Is(err, ErrOwnerOnly), errors.Is(err, ErrClientChat):
+	case errors.Is(err, ErrOwnerOnly), errors.Is(err, ErrClientChat), errors.Is(err, ErrRename):
 		return huma.Error403Forbidden(err.Error())
 	case errors.Is(err, host.ErrUnavailable):
 		return huma.Error503ServiceUnavailable(err.Error())
 	case errors.Is(err, ErrConnLimit), errors.Is(err, ErrConnExists), errors.Is(err, host.ErrNotReady), errors.Is(err, host.ErrSignedOut), errors.Is(err, host.ErrFailed), errors.Is(err, host.ErrNoSignIn):
 		return huma.Error409Conflict(err.Error())
-	case errors.Is(err, ErrNoRename):
-		return huma.Error501NotImplemented(err.Error())
 	case errors.Is(err, ErrNoKey):
 		return huma.Error503ServiceUnavailable(err.Error())
 	case errors.Is(err, ErrFileSize):
@@ -228,10 +226,6 @@ func Register(s *api.Server, svc *Service) {
 			if _, err := svc.checkFiles(ctx, "", att); err != nil {
 				return nil, errHTTP(err)
 			}
-			title := in.Body.Title
-			if title == "" {
-				title = in.Body.Text
-			}
 			source := SourceChat
 			if in.Body.Assist {
 				if p, ok := api.PrincipalFrom(ctx); !ok || p.Kind != "owner" {
@@ -239,7 +233,7 @@ func Register(s *api.Server, svc *Service) {
 				}
 				source = SourceAssist
 			}
-			c, err := svc.Create(ctx, title, source, "")
+			c, err := svc.Create(ctx, in.Body.Title, source, "")
 			if err != nil {
 				return nil, errHTTP(err)
 			}
@@ -345,7 +339,7 @@ func Register(s *api.Server, svc *Service) {
 		) (*struct{}, error) {
 			return &struct{}{}, errHTTP(svc.Delete(ctx, in.ID))
 		})
-	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-update", Method: http.MethodPatch, Path: "/api/v1/agent/chats/{id}", Summary: "Rename a chat, or pick the model connection and the report level of an idle one", Description: "What is left out stays. The title may change while the agent works, the rest answers 409 then. A program that opened a chat cannot rename it.", Tags: tags}, "agent.chat"),
+	api.Register(s, api.Scoped(huma.Operation{OperationID: "agent-chat-update", Method: http.MethodPatch, Path: "/api/v1/agent/chats/{id}", Summary: "Rename a chat, or pick the model connection and the report level of an idle one", Description: "What is left out stays. The title may change while the agent works, the rest answers 409 then. Only the owner renames a chat.", Tags: tags}, "agent.chat"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
 			Body struct {

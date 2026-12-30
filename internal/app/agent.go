@@ -39,6 +39,7 @@ import (
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skillfiles"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/sources"
@@ -427,7 +428,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.wireMCPServices(ctx, now)
 	a.wireVisitors(forVisitors, now)
 
-	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget, AppName: a.appName, RunRef: a.runRef, Limit: a.Capacity.Limit, Hide: a.hideWritten}
+	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget, AppName: a.appName, RunRef: a.runRef, Limit: a.Capacity.Limit, Hide: a.hideWritten, Hidden: signin.Hidden}
 	if a.Works != nil {
 		deps.ScreenWait, deps.GiveScreen = a.screenWait, a.Works.Give
 	}

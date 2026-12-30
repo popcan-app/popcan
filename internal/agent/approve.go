@@ -227,6 +227,7 @@ func outlives(tool string, args json.RawMessage) bool {
 
 func (s *Service) approve(ctx context.Context, st Settings, l *live, caller toolbox.Caller, name string, args json.RawMessage) (context.Context, error) {
 	chat := l.chat
+	chat.Title = s.titleOf(l)
 	t, ok := s.d.Box.Find(name)
 	if ok && t.Group == toolbox.GroupExternal && !caller.ReachesExternal() {
 		return ctx, nil

@@ -71,6 +71,9 @@ UPDATE agent_chats SET title = ?, title_by = 'owner' WHERE id = ?;
 -- name: NameAgentChat :execrows
 UPDATE agent_chats SET title = ?, title_by = 'model' WHERE id = ? AND title_by = 'first';
 
+-- name: SetFirstAgentChatTitle :execrows
+UPDATE agent_chats SET title = ? WHERE id = ? AND title_by = 'first';
+
 -- name: AddAgentChatTitleTry :exec
 UPDATE agent_chats SET title_tries = title_tries + 1 WHERE id = ?;
 

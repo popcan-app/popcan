@@ -150,6 +150,20 @@ func (q *Queries) ForgetGoneChatsUsage(ctx context.Context) error {
 	return err
 }
 
+const nameChatUsage = `-- name: NameChatUsage :exec
+UPDATE usage SET label = ? WHERE kind = 'chat' AND subject = ? AND label != ''
+`
+
+type NameChatUsageParams struct {
+	Label   string
+	Subject string
+}
+
+func (q *Queries) NameChatUsage(ctx context.Context, arg NameChatUsageParams) error {
+	_, err := q.db.ExecContext(ctx, nameChatUsage, arg.Label, arg.Subject)
+	return err
+}
+
 const pruneUsage = `-- name: PruneUsage :exec
 DELETE FROM usage WHERE day < ?
 `

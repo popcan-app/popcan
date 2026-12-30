@@ -893,6 +893,23 @@ func (q *Queries) SetAgentConnectionTest(ctx context.Context, arg SetAgentConnec
 	return err
 }
 
+const setFirstAgentChatTitle = `-- name: SetFirstAgentChatTitle :execrows
+UPDATE agent_chats SET title = ? WHERE id = ? AND title_by = 'first'
+`
+
+type SetFirstAgentChatTitleParams struct {
+	Title string
+	ID    string
+}
+
+func (q *Queries) SetFirstAgentChatTitle(ctx context.Context, arg SetFirstAgentChatTitleParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setFirstAgentChatTitle, arg.Title, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const takeAgentChatNext = `-- name: TakeAgentChatNext :execrows
 UPDATE agent_chats SET next_message = '' WHERE id = ?1 AND next_message = ?2 AND next_message != ''
 `

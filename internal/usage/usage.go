@@ -148,6 +148,14 @@ func (s *Service) RecordClient(ctx context.Context, id, label string) error {
 	return s.add(ctx, db.AddUsageParams{Kind: KindClient, Subject: id, Label: label, Requests: 1})
 }
 
+// NameChat puts a new title on everything a chat used.
+func (s *Service) NameChat(ctx context.Context, id, title string) error {
+	if err := s.q.NameChatUsage(ctx, db.NameChatUsageParams{Label: textcap.Line(title, 120), Subject: id}); err != nil {
+		return ErrStorage
+	}
+	return nil
+}
+
 // ForgetChat takes the title of a deleted chat, which is what its owner wrote. The counts stay.
 func (s *Service) ForgetChat(ctx context.Context, id string) error {
 	if err := s.q.ForgetChatUsage(ctx, id); err != nil {

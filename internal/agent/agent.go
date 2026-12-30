@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/bell"
+	"github.com/popcan-app/popcan/internal/chathints"
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/hooks"
@@ -38,7 +39,7 @@ var (
 	ErrBusy       = errors.New("agent: too many chats are running")
 	ErrRunning    = errors.New("agent: this chat is already running")
 	ErrNoNext     = errors.New("agent: no message waits in this chat")
-	ErrNoRename   = errors.New("agent: chats cannot be renamed yet")
+	ErrRename     = errors.New("agent: only the owner renames a chat")
 	ErrStopped    = errors.New("agent: this chat was stopped")
 	ErrChatFull   = errors.New("agent: this chat is full, start a new one")
 	ErrNotFound   = errors.New("agent: chat not found")
@@ -124,6 +125,7 @@ type UsageRecorder interface {
 	RecordTokens(ctx context.Context, t usage.Tokens) error
 	TokensToday(ctx context.Context) (int64, error)
 	ForgetChat(ctx context.Context, id string) error
+	NameChat(ctx context.Context, id, title string) error
 }
 
 type Deps struct {
@@ -159,6 +161,8 @@ type Deps struct {
 	// Hide covers the owner's secrets in what the agent writes; more says that the text goes on, so its end may be the
 	// start of one. nil hides nothing.
 	Hide func(text string, more bool) string
+	// Hidden is what Hide puts in the place of a secret.
+	Hidden string
 }
 
 // Workspace keeps the drafts of chats.
@@ -192,7 +196,9 @@ type Chat struct {
 }
 
 type live struct {
-	chat     Chat
+	chat Chat
+	// title may change while the chat runs, everything else of chat stays; Service.mu guards it.
+	title    string
 	conn     string
 	external bool
 	name     string
@@ -319,11 +325,12 @@ func (s *Service) Create(ctx context.Context, title, source, taskID string) (Cha
 	return s.CreateOn(ctx, title, source, taskID, "")
 }
 
-// CreateOn is Create for a chat that works on what an event of this kind started.
+// CreateOn is Create for a chat that works on what an event of this kind started. Without a title the first message
+// names the chat.
 func (s *Service) CreateOn(ctx context.Context, title, source, taskID, event string) (Chat, error) {
-	title = textcap.Line(title, 120)
+	title, by := textcap.Line(title, 120), TitleGiven
 	if title == "" {
-		title = "New chat"
+		title, by = chathints.Untitled, titleBy(source)
 	}
 	if n, err := s.d.Q.CountAgentChats(ctx); err == nil && n >= MaxChats {
 		if old, err := s.d.Q.OldestAgentChat(ctx); err == nil {
@@ -335,7 +342,7 @@ func (s *Service) CreateOn(ctx context.Context, title, source, taskID, event str
 	}
 	now := s.d.Now().Unix()
 	id := ids.New("chat_")
-	if err := s.d.Q.InsertAgentChat(ctx, db.InsertAgentChatParams{ID: id, Title: title, TitleBy: titleBy(source), Source: source, TaskID: taskID, Event: event, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := s.d.Q.InsertAgentChat(ctx, db.InsertAgentChatParams{ID: id, Title: title, TitleBy: by, Source: source, TaskID: taskID, Event: event, CreatedAt: now, UpdatedAt: now}); err != nil {
 		return Chat{}, ErrStorage
 	}
 	return s.Get(ctx, id)
@@ -500,9 +507,71 @@ type ChatChange struct {
 }
 
 func (s *Service) Update(ctx context.Context, id string, c ChatChange) (Chat, error) {
+	if c.Title == nil {
+		return s.change(ctx, id, c)
+	}
+	title := textcap.Line(*c.Title, 120)
 	switch {
-	case c.Title != nil:
-		return Chat{}, ErrNoRename
+	case !byOwner(ctx):
+		return Chat{}, ErrRename
+	case title == "":
+		return Chat{}, ErrInvalid
+	}
+	if _, err := s.change(ctx, id, c); err != nil {
+		return Chat{}, err
+	}
+	if _, err := s.name(ctx, id, title, TitleOwner); err != nil {
+		return Chat{}, err
+	}
+	return s.Get(ctx, id)
+}
+
+// name gives a chat a title. One that a title of more weight keeps from it is no error.
+func (s *Service) name(ctx context.Context, id, title, by string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var n int64
+	var err error
+	switch by {
+	case TitleOwner:
+		n, err = s.d.Q.RenameAgentChat(ctx, db.RenameAgentChatParams{Title: title, ID: id})
+	case TitleModel:
+		n, err = s.d.Q.NameAgentChat(ctx, db.NameAgentChatParams{Title: title, ID: id})
+	default:
+		n, err = s.d.Q.SetFirstAgentChatTitle(ctx, db.SetFirstAgentChatTitleParams{Title: title, ID: id})
+	}
+	if err != nil {
+		return false, ErrStorage
+	}
+	if n == 0 {
+		return false, nil
+	}
+	if l, ok := s.live[id]; ok {
+		l.title = title
+	}
+	if s.d.Usage != nil {
+		_ = s.d.Usage.NameChat(ctx, id, title)
+	}
+	s.Ring(id)
+	return true, nil
+}
+
+func (s *Service) titleOf(l *live) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return l.title
+}
+
+func (s *Service) firstWords(text string) string {
+	var hide func(string) string
+	if s.d.Hide != nil {
+		hide = func(t string) string { return s.d.Hide(t, false) }
+	}
+	return chathints.FirstWords(text, hide, s.d.Hidden)
+}
+
+func (s *Service) change(ctx context.Context, id string, c ChatChange) (Chat, error) {
+	switch {
 	case c.Connection != nil:
 		return s.Pick(ctx, id, *c.Connection, c.Observe)
 	case c.Observe == "":
@@ -633,7 +702,8 @@ func (s *Service) send(ctx context.Context, id, text string, att Attached, goOn 
 	if err != nil {
 		return Chat{}, ErrStorage
 	}
-	if n, err := s.d.Q.CountAgentMessages(ctx, id); err != nil || n >= MaxMessages || r.Bytes >= MaxChatBytes {
+	sent, err := s.d.Q.CountAgentMessages(ctx, id)
+	if err != nil || sent >= MaxMessages || r.Bytes >= MaxChatBytes {
 		return Chat{}, ErrChatFull
 	}
 	if chat.byClient() && len(att.IDs) > 0 {
@@ -680,7 +750,7 @@ func (s *Service) send(ctx context.Context, id, text string, att Attached, goOn 
 	if chat.byClient() {
 		name = LabelFor(chat.Client)
 	}
-	l := &live{chat: chat, conn: p.Connection, external: p.External != "", name: name, cancel: cancel, done: make(chan struct{})}
+	l := &live{chat: chat, title: chat.Title, conn: p.Connection, external: p.External != "", name: name, cancel: cancel, done: make(chan struct{})}
 	s.live[id] = l
 	s.mu.Unlock()
 	content := []Block{{Type: BlockText, Text: text, From: from}}
@@ -695,6 +765,9 @@ func (s *Service) send(ctx context.Context, id, text string, att Attached, goOn 
 	if err != nil {
 		s.release(id, l)
 		return Chat{}, err
+	}
+	if sent == 0 && chat.TitleBy == TitleFirst {
+		_, _ = s.name(ctx, id, s.firstWords(text), TitleFirst)
 	}
 	_ = s.d.Q.SetAgentChatStatus(ctx, db.SetAgentChatStatusParams{ID: id, Status: StatusRunning, Error: "", UpdatedAt: s.d.Now().Unix()})
 	s.Ring(id)
@@ -869,12 +942,15 @@ func (j *job) next(ctx context.Context) error {
 
 func (j *job) used(ctx context.Context, t usage.Tokens) {
 	s := j.s
-	t.Source, t.SourceID, t.Label = j.source, j.sourceID, j.l.chat.Title
+	t.Source, t.SourceID, t.Label = j.source, j.sourceID, s.titleOf(j.l)
 	in := t.Input + t.Written + t.Cached
 	j.spent += in + t.Output
 	bg := context.WithoutCancel(ctx)
 	if s.d.Usage != nil {
 		_ = s.d.Usage.RecordTokens(bg, t)
+		if title := s.titleOf(j.l); t.Source == usage.KindChat && title != t.Label {
+			_ = s.d.Usage.NameChat(bg, t.SourceID, title)
+		}
 	}
 	_ = s.d.Q.AddAgentChatUsage(bg, db.AddAgentChatUsageParams{InputTokens: in, OutputTokens: t.Output, UpdatedAt: s.d.Now().Unix(), ID: j.l.chat.ID})
 }
@@ -1142,7 +1218,9 @@ func (s *Service) Live() []LiveChat {
 	defer s.mu.Unlock()
 	out := make([]LiveChat, 0, len(s.live))
 	for _, l := range s.live {
-		out = append(out, LiveChat{Chat: l.chat, Steps: slices.Clone(l.steps)})
+		c := l.chat
+		c.Title = l.title
+		out = append(out, LiveChat{Chat: c, Steps: slices.Clone(l.steps)})
 	}
 	slices.SortFunc(out, func(a, b LiveChat) int {
 		return cmp.Or(cmp.Compare(a.Chat.CreatedAt, b.Chat.CreatedAt), strings.Compare(a.Chat.ID, b.Chat.ID))
