@@ -125,7 +125,7 @@ func (c *Containers) Start(_ context.Context, role string, r local.Run) error {
 		return nil
 	}
 	b := &box{image: r.Image}
-	for name, serve := range map[string]func(net.Conn, bool){"recognize.sock": c.hear, "speak.sock": c.speak} {
+	for name, serve := range map[string]func(net.Conn, string){"recognize.sock": c.hear, "speak.sock": c.speak} {
 		at := filepath.Join(r.Sockets, name)
 		_ = os.Remove(at)
 		l, err := net.Listen("unix", at)
@@ -141,7 +141,7 @@ func (c *Containers) Start(_ context.Context, role string, r local.Run) error {
 				}
 				go func() {
 					defer func() { _ = conn.Close() }()
-					serve(conn, r.Image == c.Bad)
+					serve(conn, r.Image)
 				}()
 			}
 		}()
@@ -213,7 +213,7 @@ func (c *Containers) Removed() []string {
 }
 
 // turn says whether this connection closes without an answer, which code it answers with, and what it says.
-func (c *Containers) turn(bad bool) (drop bool, refuse, text string, rate int) {
+func (c *Containers) turn(image string) (drop bool, refuse, text string, rate int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.Drop > 0 {
@@ -221,7 +221,7 @@ func (c *Containers) turn(bad bool) (drop bool, refuse, text string, rate int) {
 		return true, "", "", 0
 	}
 	refuse = c.Refuse
-	if bad {
+	if image == c.Bad {
 		refuse = "internal"
 	}
 	return false, refuse, c.Text, cmp.Or(c.Rate, 22050)
@@ -238,7 +238,7 @@ func message(w io.Writer, v any) {
 	_, _ = w.Write(append(head, b...))
 }
 
-func (c *Containers) hear(conn net.Conn, bad bool) {
+func (c *Containers) hear(conn net.Conn, image string) {
 	r := bufio.NewReader(conn)
 	var h Heard
 	begun := false
@@ -252,7 +252,7 @@ func (c *Containers) hear(conn net.Conn, bad bool) {
 			return
 		}
 		if !begun {
-			drop, refuse, _, _ := c.turn(bad)
+			drop, refuse, _, _ := c.turn(image)
 			if drop {
 				return
 			}
@@ -286,12 +286,12 @@ func (c *Containers) hear(conn net.Conn, bad bool) {
 	}
 }
 
-func (c *Containers) speak(conn net.Conn, bad bool) {
+func (c *Containers) speak(conn net.Conn, image string) {
 	b, err := bufio.NewReader(conn).ReadBytes('\n')
 	if err != nil {
 		return
 	}
-	drop, refuse, _, rate := c.turn(bad)
+	drop, refuse, _, rate := c.turn(image)
 	if drop {
 		return
 	}
