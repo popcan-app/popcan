@@ -1566,7 +1566,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -1656,7 +1656,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -1697,56 +1697,11 @@
    "download": 63226816
   },
   {
-   "name": "cs_CZ-jirka-medium",
-   "engine": "piper",
-   "kind": "voice",
-   "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
-   "link": "https://github.com/OHF-Voice/voice-datasets",
-   "hosted": true,
-   "files": [
-    {
-     "file": "cs_CZ-jirka-medium.onnx",
-     "bytes": 63221984,
-     "sha256": "9bc0b76bb8f26e1d542bf7ed2ce8a6c764605a5f6edcc7663bd637d0b684c5d9",
-     "urls": [
-      "https://huggingface.co/rhasspy/piper-voices/resolve/b35e8d70c72a6e090b48d2886a80bce91d8a9593/cs/cs_CZ/jirka/medium/cs_CZ-jirka-medium.onnx",
-      "https://github.com/popcan-app/voice/releases/download/models-1/cs_CZ-jirka-medium.onnx"
-     ]
-    },
-    {
-     "file": "cs_CZ-jirka-medium.onnx.json",
-     "bytes": 6154,
-     "sha256": "0f3e02a631b1c17b4d6bb2fda7f113d5d52788c6494884f4e376b4b6f50cea1e",
-     "urls": [
-      "https://huggingface.co/rhasspy/piper-voices/resolve/b35e8d70c72a6e090b48d2886a80bce91d8a9593/cs/cs_CZ/jirka/medium/cs_CZ-jirka-medium.onnx.json",
-      "https://github.com/popcan-app/voice/releases/download/models-1/cs_CZ-jirka-medium.onnx.json"
-     ]
-    },
-    {
-     "file": "cs_CZ-jirka-medium.MODEL_CARD.md",
-     "bytes": 459,
-     "sha256": "c78a2da422eef121685d066d7c3b0ad1ce28394ba279dbd7b8c2e02b6e6ac74d",
-     "urls": [
-      "https://huggingface.co/rhasspy/piper-voices/resolve/b35e8d70c72a6e090b48d2886a80bce91d8a9593/cs/cs_CZ/jirka/medium/MODEL_CARD",
-      "https://github.com/popcan-app/voice/releases/download/models-1/cs_CZ-jirka-medium.MODEL_CARD.md"
-     ]
-    }
-   ],
-   "tuned_from": {
-    "author": "NVIDIA, reader Cori Samuel (LibriVox)",
-    "licence": "CC-BY-4.0",
-    "link": "https://www.openslr.org/109/"
-   },
-   "bytes": 63228597,
-   "download": 63228597
-  },
-  {
    "name": "nl_NL-ronnie-medium",
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -1791,7 +1746,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -1836,7 +1791,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -1881,7 +1836,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -1966,7 +1921,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -2011,7 +1966,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC-BY-4.0",
-   "author": "University of Edinburgh, CSTR",
+   "author": "Cassia Valentini-Botinhao and Junichi Yamagishi, University of Edinburgh, CSTR",
    "link": "https://datashare.ed.ac.uk/handle/10283/3270",
    "hosted": true,
    "files": [
@@ -2056,7 +2011,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "Public domain",
-   "author": "Bryce Beattie, LibriVox reader",
+   "author": "Cori Samuel, LibriVox reader; data set by Bryce Beattie",
    "link": "https://librivox.org",
    "hosted": true,
    "files": [
@@ -2226,7 +2181,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -2271,7 +2226,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "Public domain",
-   "author": "Bryce Beattie, LibriVox reader",
+   "author": "LibriVox reader; data set by Bryce Beattie",
    "link": "https://librivox.org",
    "hosted": true,
    "files": [
@@ -2401,7 +2356,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC-BY-4.0",
-   "author": "SIWIS French corpus",
+   "author": "Junichi Yamagishi, Pierre-Edouard Honnet, Philip Garner and Alexandros Lazaridis, SIWIS French corpus",
    "link": "https://datashare.is.ed.ac.uk/handle/10283/2353",
    "hosted": true,
    "files": [
@@ -2536,7 +2491,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -2581,7 +2536,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Thorsten Mueller",
+   "author": "Thorsten Müller",
    "link": "https://github.com/thorstenMueller/Thorsten-Voice",
    "hosted": true,
    "files": [
@@ -2716,7 +2671,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -2761,7 +2716,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -2806,7 +2761,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -2851,7 +2806,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC-BY-4.0",
-   "author": "Talromur corpus",
+   "author": "Atli Þór Sigurgeirsson and others, Talrómur 1",
    "link": "http://hdl.handle.net/20.500.12537/104",
    "hosted": true,
    "files": [
@@ -2896,7 +2851,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC-BY-4.0",
-   "author": "committa, Serena synthetic data set",
+   "author": "Marco Baccarani (Committa), serena-synthetic-it-27h",
    "link": "https://huggingface.co/datasets/committa/serena-synthetic-it-27h",
    "hosted": true,
    "files": [
@@ -2936,7 +2891,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC-BY-4.0",
-   "author": "committa, Serena synthetic data set",
+   "author": "Marco Baccarani (Committa), serena-synthetic-it-27h",
    "link": "https://huggingface.co/datasets/committa/serena-synthetic-it-27h",
    "hosted": true,
    "files": [
@@ -2976,7 +2931,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -3241,7 +3196,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -3421,7 +3376,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -3466,7 +3421,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -3556,7 +3511,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -3601,7 +3556,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -3646,7 +3601,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -3736,7 +3691,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -3781,7 +3736,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -3826,7 +3781,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC-BY-4.0",
-   "author": "SOVA.ai",
+   "author": "SOVA.ai, Virtual Assistant, LLC",
    "link": "http://dataset.sova.ai/SOVA-TTS/natasha",
    "hosted": true,
    "files": [
@@ -3871,7 +3826,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -3916,7 +3871,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -4096,7 +4051,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -4141,7 +4096,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "Public domain",
-   "author": "carlfm01, LibriVox reader",
+   "author": "Tux, LibriVox reader; data set by carlfm01",
    "link": "https://github.com/carlfm01/my-speech-datasets",
    "hosted": true,
    "files": [
@@ -4186,7 +4141,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC0-1.0",
-   "author": "Volunteers of the Open Home Foundation voice data sets",
+   "author": "Volunteers of the voice data sets of Nabu Casa and the Open Home Foundation",
    "link": "https://github.com/OHF-Voice/voice-datasets",
    "hosted": true,
    "files": [
@@ -4231,7 +4186,7 @@
    "engine": "piper",
    "kind": "voice",
    "licence": "CC-BY-3.0",
-   "author": "Sharvard corpus",
+   "author": "Vincent Aubanel, Maria Luisa Garcia Lecumberri and Martin Cooke, Sharvard corpus",
    "link": "https://datashare.ed.ac.uk/handle/10283/574",
    "hosted": true,
    "files": [
@@ -5800,24 +5755,6 @@
       "text": "Ahoj! Jsem váš nový hlas. Přeji vám krásný den!",
       "bytes": 18029,
       "sha256": "d6dce2bff84d9d143bfdfcc75f8b877c6d59b6795d6226b2e4551ddc92024a3c"
-     }
-    },
-    {
-     "id": "cs_CZ-jirka-medium",
-     "name": "Jirka",
-     "region": "CZ",
-     "model": "cs_CZ-jirka-medium",
-     "card": {
-      "engine": "piper",
-      "language": "cs",
-      "name": "Jirka",
-      "model": "cs_CZ-jirka-medium.onnx"
-     },
-     "sample": {
-      "file": "cs_CZ-jirka-medium.opus",
-      "text": "Ahoj! Jsem váš nový hlas. Přeji vám krásný den!",
-      "bytes": 20186,
-      "sha256": "b2ca7adf42b0ecf41bef1b651ead4499fe6e400fb3c0aee68945841d38bb0a7c"
      }
     }
    ]
