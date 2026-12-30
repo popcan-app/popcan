@@ -78,6 +78,22 @@ export function request<T>(
   return answer
 }
 
+/** What the server says when it refuses. */
+export async function refusalOf(res: Response): Promise<ApiError> {
+  let detail = res.statusText
+  let errors: FieldProblem[] = []
+  let problem: { detail?: string; errors?: unknown } | null | undefined
+  try {
+    problem = (await res.json()) as { detail?: string; errors?: unknown } | null
+    if (problem?.detail) detail = problem.detail
+    errors = fieldProblems(problem?.errors)
+  } catch {
+    // the body was not JSON
+  }
+  if (res.status === 401) for (const l of refused) l()
+  return new ApiError(res.status, detail, errors, problem)
+}
+
 async function send<T>(
   method: string,
   path: string,
@@ -104,20 +120,7 @@ async function send<T>(
     credentials: "same-origin",
     signal: options?.signal,
   })
-  if (!res.ok) {
-    let detail = res.statusText
-    let errors: FieldProblem[] = []
-    let problem: { detail?: string; errors?: unknown } | null | undefined
-    try {
-      problem = (await res.json()) as { detail?: string; errors?: unknown } | null
-      if (problem?.detail) detail = problem.detail
-      errors = fieldProblems(problem?.errors)
-    } catch {
-      // the body was not JSON
-    }
-    if (res.status === 401) for (const l of refused) l()
-    throw new ApiError(res.status, detail, errors, problem)
-  }
+  if (!res.ok) throw await refusalOf(res)
   if (method === "GET") heardFrom(path, res.headers.get("X-Popcan-Read-At"))
   if (res.status === 204) return undefined as T
   const text = await res.text()
