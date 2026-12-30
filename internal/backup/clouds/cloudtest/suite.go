@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -178,12 +179,15 @@ func notes(t *testing.T, _ *World, drive func() clouds.Drive) {
 
 // lost cuts each answer once: what was done must neither fail nor be there twice.
 func lost(t *testing.T, w *World, drive func() clouds.Drive) {
+	var mu sync.Mutex
 	seen := map[string]bool{}
 	w.Lose(func(r *http.Request) bool {
 		if r.Method == http.MethodGet || r.Method == "PROPFIND" {
 			return false
 		}
 		k := r.Method + r.Host + r.URL.Path + r.Header.Get("Content-Range")
+		mu.Lock()
+		defer mu.Unlock()
 		again := seen[k]
 		seen[k] = true
 		return !again
