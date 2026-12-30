@@ -188,10 +188,11 @@ func TestNothingPlantedIsInAShare(t *testing.T) {
 		t.Fatal(c, b)
 	}
 	id, files := open(t, []byte(e.get(e.owner, packsAt+"/share/"+s.ID+"/zip")))
-	all := ""
+	var b strings.Builder
 	for at, text := range files {
-		all += at + "\n" + string(text) + "\n"
+		b.WriteString(at + "\n" + string(text) + "\n")
 	}
+	all := b.String()
 	for _, private := range []string{plantedName, "Marta", "Lindqvist", "Birkenweg", plantedCity, "Tannstadt", "80331", plantedNumber, "5550742"} {
 		if strings.Contains(strings.ToLower(all), strings.ToLower(private)) {
 			t.Errorf("%s is still there", private)

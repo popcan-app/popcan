@@ -5808,3 +5808,14 @@ Community is read out of the binary as long as the repository cannot be reached 
 - **A break asks the source before an agent repairs**, once and for a minute at most. A repair would become a change of the owner that every later version collides with.
 - **Agents offer and never add**, also when the owner lets them work alone.
 - **The notice of packs counts for the shop of server apps too**, so nobody reads two.
+
+## NEXT. A pack of the owner's own code is made on the server and nothing private leaves it (2026-12-30)
+
+- **The server checks as the repository does.** The same code reads and checks the finished pack, so a share that is ready is not refused later for its form.
+- **What Popcan knows of the owner is searched for**: contacts, mail, numbers, addresses, people and what the Stash fills in. It is compared here and goes nowhere. Titles of sign-ins and names of companies are left out: they are ordinary words and would hide the real finds.
+- **A secret is replaced and never made a setting.** Settings are no place for secrets; code that needs one uses the Stash.
+- **A constant that becomes a setting becomes a function**, because settings have no value while a file is read. Where the code cannot be turned that way, the text is replaced and the owner is told.
+- **"It is fine" counts for one file**, a replacement for all of them. Mail addresses and numbers of cards and accounts stay refused whatever is answered.
+- **Runs are made over an empty database** and by a press for each function that changes something, because a take has to replay from nothing.
+- **An agent prepares and never sends.** It learns the kind and the place of a private text, not the text.
+- **The digest the owner saw goes with the press.** A pack that changed meanwhile is shown again.

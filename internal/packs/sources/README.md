@@ -44,4 +44,6 @@ Community has the packs of `packs/first` until its first fetch. It can be switch
 
 `Send` needs the fork's newest commit to have the pack as the source has it, else it answers `ErrBehind`. It adds one commit with this pack and `extra` to `pack/<id>-<version>`, a branch of Popcan's own that a second try replaces.
 
+`Agreement` reads `CLA.md` of a source and makes the file that says a login accepted it. It is empty when the source has that file already, or another agreement than Popcan's.
+
 `FuzzPile` covers the index. The tests run the git program behind https and SSH on loopback.

@@ -170,10 +170,9 @@ func (m *making) takes(ctx context.Context, cleaner *takes.Cleaner) (made bool, 
 		if ctx.Err() != nil {
 			return false, ctx.Err()
 		}
-		var mattered *check.Mattered
 		if err != nil {
 			lost := ShareMattered{Function: ref, Why: errtext.Of(err), Texts: []string{}}
-			if errors.As(err, &mattered) {
+			if mattered, ok := errors.AsType[*check.Mattered](err); ok {
 				lost.Why, lost.Texts = mattered.Why, append(lost.Texts, mattered.Texts...)
 			}
 			m.out.Mattered = append(m.out.Mattered, lost)

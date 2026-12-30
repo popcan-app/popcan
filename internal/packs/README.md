@@ -9,7 +9,9 @@ A pack is one folder about one app that people share: its header, the files it p
 - **Going back** once: `before` keeps the files and the row an update replaced.
 - **Withdrawn** (`withdraw.go`): code is paused at once and after every start until the owner lets it run, takes it away or a new version comes. A server app goes on, because a stolen source could lock everybody out. The list of a source counts for its own packs alone.
 - **A break** of a module of a pack looks at its source first (`Breaks`); a newer version is offered in place of a repair.
-- `Sharing` is the seam to whatever makes a pack of the owner's own code; without one its routes answer 501. `Share.Finds` and `Share.Stayed` hold private texts and are for the owner's session only.
+- **Sharing** (`share*.go`, `Sharer`) makes a pack of the owner's own code. A share is a row in `pack_shares` with what the owner decided and the runs; the pack is made anew in the background after every change, one at a time, and kept for 14 days. `share_collect.go` takes the files of the module and brings what it uses of `shared/` into `lib/`. `share_build.go` turns the runs into takes, cleans fixtures and tests with the same stand-ins, and calls `check.Pack`: what the panel says is what `popcan pack check` says.
+- **What is private there** (`share_private.go`, `share_setting.go`): each find is answered with `setting`, `replace` or `fine`. The first two count for the text in every file, `fine` for one file. A secret can only be replaced. A setting has no value while a file is read, so a constant of the file becomes a function; where that does not fit, the text is replaced and `Share.Look` says so. `Share.Zip` and `Share.Send` refuse a share that is not `Ready`, and `Send` one whose digest is another than the owner saw.
+- `Share.Finds`, `Share.Stayed` and `Share.Mattered` hold private texts and are for the owner's session only. Agents have `packs_share` (`Prepare`), which answers kinds and places and never sends.
 
 Texts of a pack are those of strangers. An agent gets them between `<from-pack>` tags (`Framed`), the panel as plain text, and the icon only as a PNG drawn anew (`Icon`).
 
