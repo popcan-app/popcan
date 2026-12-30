@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"runtime"
@@ -32,6 +33,9 @@ func (a *App) wireStats(ctx context.Context, dbPath string) {
 		Log: a.Log, Link: statsLink{a}, Choice: link.StatisticsChoice{Q: a.Store.Q, Now: time.Now},
 		Model: a.publishedModel, About: a.aboutForStats,
 	}
+	if a.batches != nil {
+		o.Link = a.batches
+	}
 	switch {
 	case a.Config.AppLinkOff:
 		o.Off = stats.OffLink
@@ -46,6 +50,25 @@ func (a *App) wireStats(ctx context.Context, dbPath string) {
 	a.closers = append(a.closers, s.Close)
 	stats.Register(a.API, s, a.recentOwner)
 	a.API.Observe(a.countRequest)
+}
+
+// anewStatistics makes this server another installation for popcan.app: the one that took over went on with a copy of the
+// file, so both would send the same numbers.
+func anewStatistics(cfg config.Config) {
+	path := cfg.Path(stats.File)
+	if _, err := os.Stat(path); err != nil {
+		return
+	}
+	ctx := context.Background()
+	s, err := stats.Open(ctx, path, stats.Options{})
+	if err == nil {
+		err = errors.Join(s.Renew(ctx), s.Close())
+	}
+	if err != nil {
+		for _, end := range []string{"", "-wal", "-shm"} {
+			_ = os.Remove(path + end)
+		}
+	}
 }
 
 // statsLink is popcan.app, which is wired after the statistics.

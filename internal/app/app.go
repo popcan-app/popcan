@@ -174,8 +174,10 @@ type App struct {
 	restored        bool
 	madeAt          int64
 	// moved says that the database came from a backup of another server.
-	moved        bool
-	watch        statsWatch
+	moved bool
+	watch statsWatch
+	// batches takes what is sent in tests, nil for popcan.app.
+	batches      stats.Link
 	stop         context.CancelFunc
 	serverLog    *serverlog.Log
 	halfway      stopped

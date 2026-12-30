@@ -59,6 +59,44 @@ func setup(t *testing.T, call string, args ...string) (string, error) {
 	return string(out), err
 }
 
+func TestSetupNamesTheKindOfMachine(t *testing.T) {
+	t.Parallel()
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct{ product, chassis, want string }{
+		{"NUC10i5FNH", "35", "pc"},
+		{"20XW", "10", "pc"},
+		{"PowerEdge R640", "23", "server"},
+		{"Standard PC (Q35 + ICH9, 2009)", "1", "server"},
+		{"VirtualBox", "1", "pc"},
+		{"Virtual Machine", "3", ""},
+		{"", "2", ""},
+		{"", "", ""},
+	} {
+		dir := t.TempDir()
+		for _, d := range []string{"etc/conf.d", "sys/class/dmi/id"} {
+			if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if tt.chassis != "" {
+			write(t, filepath.Join(dir, "sys/class/dmi/id/product_name"), tt.product+"\n", 0o644)
+			write(t, filepath.Join(dir, "sys/class/dmi/id/chassis_type"), tt.chassis+"\n", 0o644)
+		}
+		conf := filepath.Join(dir, "etc/conf.d/popcan")
+		for range 2 {
+			if out, err := setup(t, "here='"+here+"' install_files", dir); err != nil || !strings.Contains(read(t, conf), "\nMACHINE="+tt.want+"\n") {
+				t.Fatalf("%+v: %v %s\n%s", tt, err, out, read(t, conf))
+			}
+		}
+	}
+	if !strings.Contains(read(t, "cloud-init.yaml"), "s/^MACHINE=.*/MACHINE=server/") {
+		t.Error("cloud-init does not say that the machine is a server")
+	}
+}
+
 func TestEveryScriptParses(t *testing.T) {
 	t.Parallel()
 	scripts := []string{"setup.sh", "first.start"}
@@ -437,7 +475,7 @@ func TestATakenPortAtBootDoesNotKeepTheServerOff(t *testing.T) {
 func TestAVirtualMachineOnAMacNamesItLocalhost(t *testing.T) {
 	t.Parallel()
 	lima := read(t, "lima.yaml")
-	before, after, ok := strings.Cut(lima, "      sed -i 's/^ADDRESS=.*/ADDRESS=localhost/; s/^APPS_PORT=.*/APPS_PORT=8082/' /root/popcan-main/host/popcan.conf\n")
+	before, after, ok := strings.Cut(lima, "      sed -i 's/^ADDRESS=.*/ADDRESS=localhost/; s/^APPS_PORT=.*/APPS_PORT=8082/; s/^MACHINE=.*/MACHINE=mac/' /root/popcan-main/host/popcan.conf\n")
 	if !ok || !strings.Contains(before, "tar -xzf") || !strings.HasPrefix(after, "      sh /root/popcan-main/host/setup.sh\n") {
 		t.Fatalf("lima.yaml does not name the Mac before setup.sh:\n%s", lima)
 	}
@@ -633,7 +671,7 @@ func TestTheVirtualMachineOnAMacIsApartFromTheMac(t *testing.T) {
 func TestACloudMachineIsOpenToItselfOnly(t *testing.T) {
 	t.Parallel()
 	cloud := read(t, "cloud-init.yaml")
-	const change = "sed -i 's/^LISTEN=.*/LISTEN=127.0.0.1:8080/' "
+	const change = "sed -i 's/^LISTEN=.*/LISTEN=127.0.0.1:8080/; s/^MACHINE=.*/MACHINE=server/' "
 	before, after, ok := strings.Cut(cloud, "    "+change+"/root/popcan-main/host/popcan.conf\n")
 	if !ok || !strings.Contains(before, "tar -xzf") || !strings.Contains(after, "/host/setup.sh\n") {
 		t.Fatalf("cloud-init.yaml does not set the address before setup.sh:\n%s", cloud)

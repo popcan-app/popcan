@@ -575,6 +575,7 @@ func TakeBack(cfg config.Config, out io.Writer) error {
 	if err := handover.TakeBack(machineDir(cfg), cfg.DataDir, time.Now()); err != nil {
 		return err
 	}
+	anewStatistics(cfg)
 	// After a way back that failed root may have given this machine the container of a helper.
 	if err := helper.WishRole(wishesDir(cfg), true); err != nil {
 		return err

@@ -71,11 +71,29 @@ install_packages() {
 	[ -z "$virtual" ] || rm -rf "$1/boot/dtbs-lts"
 }
 
+# machine_kind answers pc for a computer or notebook, server for a rack or a virtual machine, and nothing when it cannot
+# tell. Whatever starts Popcan inside of another system writes MACHINE itself.
+machine_kind() {
+	d="$1/sys/class/dmi/id"
+	case "$(cat "$d/product_name" 2>/dev/null || true)" in
+	VirtualBox) echo pc; return ;;
+	"Virtual Machine") return ;; # Hyper-V, on a PC as well as in a data centre
+	esac
+	case "$(cat "$d/chassis_type" 2>/dev/null || true)" in
+	[3-9] | 1[03456] | 3[012] | 3[56]) echo pc ;;
+	1 | 17 | 2[3589]) echo server ;;
+	esac
+}
+
 # install_files brings Popcan's files up to date and keeps the owner's settings.
 install_files() {
 	cp -R "$here/root/." "$1/"
 	rm -f "$1/etc/periodic/daily/popcan-clean"
-	[ -e "$1/etc/conf.d/popcan" ] || cp "$here/${2:-popcan}.conf" "$1/etc/conf.d/popcan"
+	[ ! -e "$1/etc/conf.d/popcan" ] || return 0
+	cp "$here/${2:-popcan}.conf" "$1/etc/conf.d/popcan"
+	kind="$(machine_kind "$1")"
+	[ -z "$kind" ] || sed -i.old "s/^MACHINE=$/MACHINE=$kind/" "$1/etc/conf.d/popcan"
+	rm -f "$1/etc/conf.d/popcan.old"
 }
 
 # check_role keeps a server from becoming a helper by a slip, and the other way round.

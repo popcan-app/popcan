@@ -121,7 +121,8 @@ func (a *App) lookAtPhone(ctx context.Context, now time.Time) {
 	if w.down.IsZero() {
 		w.down = now
 	}
-	if !due(&w.faulted, now, statsFlush) {
+	// One that comes back between two looks was not down.
+	if now.Sub(w.down) < statsLook || !due(&w.faulted, now, statsFlush) {
 		return
 	}
 	f, err := a.Fleet.Fault(ctx)

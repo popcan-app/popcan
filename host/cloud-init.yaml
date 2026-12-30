@@ -11,5 +11,5 @@ runcmd:
     wget -qO /root/popcan.tar.gz https://github.com/popcan-app/popcan/archive/refs/heads/main.tar.gz
     tar -xzf /root/popcan.tar.gz -C /root popcan-main/host
     rm /root/popcan.tar.gz
-    sed -i 's/^LISTEN=.*/LISTEN=127.0.0.1:8080/' /root/popcan-main/host/popcan.conf
+    sed -i 's/^LISTEN=.*/LISTEN=127.0.0.1:8080/; s/^MACHINE=.*/MACHINE=server/' /root/popcan-main/host/popcan.conf
     sh /root/popcan-main/host/setup.sh
