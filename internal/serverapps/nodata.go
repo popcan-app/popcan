@@ -123,6 +123,10 @@ func (m *Manager) StartEmpty(ctx context.Context, app string, by By) (ServerJob,
 	if err := m.present(ctx, r); !errors.Is(err, ErrNoData) {
 		return ServerJob{}, firstOf(err, ErrState)
 	}
+	// The app begins with its first password again, and must not be open for a moment.
+	if _, err := m.o.Store.Q.ServerAppKnownBack(ctx, db.ServerAppKnownBackParams{ID: app}); err != nil {
+		return ServerJob{}, err
+	}
 	var j ServerJob
 	if State(r.State) == Removed {
 		if r.runs == nil {

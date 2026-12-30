@@ -105,7 +105,7 @@ func answer[T any](v T, err error) (*body[T], error) {
 func byOf(ctx context.Context) By {
 	p, _ := api.PrincipalFrom(ctx)
 	if p.Kind == "owner" {
-		return By{Key: "owner", Owner: true}
+		return By{Key: ownersKey, Owner: true}
 	}
 	return By{Key: p.Kind + ":" + p.TokenID, Label: p.Name}
 }

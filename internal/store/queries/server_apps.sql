@@ -36,7 +36,7 @@ UPDATE server_apps SET owned_at = ? WHERE id = ?;
 UPDATE server_apps SET known_changed_at = ? WHERE id = ?;
 
 -- name: ServerAppKnownBack :execrows
-UPDATE server_apps SET known_changed_at = 0 WHERE id = sqlc.arg(id) AND known_changed_at >= sqlc.arg(made);
+UPDATE server_apps SET known_changed_at = 0, owned_at = 0 WHERE id = sqlc.arg(id) AND known_changed_at > 0 AND known_changed_at >= sqlc.arg(made);
 
 -- name: ServerAppOwnerLoginSet :execrows
 UPDATE server_apps SET owner_login = ? WHERE id = ?;
@@ -141,6 +141,9 @@ UPDATE server_app_setups SET refused = sqlc.arg(refused) WHERE app = sqlc.arg(ap
 -- name: ServerAppSetupAgain :execrows
 UPDATE server_app_setups SET kind = sqlc.arg(kind), chat = sqlc.arg(chat), told_job = '', rounds = 0, refused = 0, ended_at = 0
 WHERE app = sqlc.arg(app) AND ended_at > 0;
+
+-- name: ServerAppSetupRest :execrows
+UPDATE server_app_setups SET ended_at = sqlc.arg(now) WHERE app = sqlc.arg(app) AND chat = sqlc.arg(chat) AND ended_at = 0;
 
 -- name: ServerAppSetupEnd :execrows
 UPDATE server_app_setups SET report = sqlc.arg(report), guide = sqlc.arg(guide), ended_at = sqlc.arg(now) WHERE app = sqlc.arg(app) AND chat = sqlc.arg(chat);

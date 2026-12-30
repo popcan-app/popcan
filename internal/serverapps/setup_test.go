@@ -552,6 +552,39 @@ func TestAWordAfterTheReportOpensTheSetupAgain(t *testing.T) {
 	}
 }
 
+func TestAnEndedSetupIsWokenByTheOwnerAlone(t *testing.T) {
+	t.Parallel()
+	r, c := withChats(t)
+	r.installed(version("1"))
+	chat := r.begins().Chat
+	itself := serverapps.By{Key: "popcan", Owner: true}
+	changes := func(v string, by serverapps.By) {
+		t.Helper()
+		did[serverapps.ServerAppCheck](t)(r.m.PutDraft(t.Context(), app, serverapps.ServerAppFiles{Compose: version(v)}, by))
+		plan := did[serverapps.ServerAppDetail](t)(r.m.Get(t.Context(), app)).Draft.Hash
+		r.good(did[serverapps.ServerAppApplied](t)(r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: plan, Yes: true}, by)).Job.ID)
+	}
+	changes("2", itself)
+	r.m.SetupRests()
+	if is := r.setup(); is.State != serverapps.SetupStopped || len(c.words()) != 0 {
+		t.Fatalf("%+v %v", is, c.words())
+	}
+	did[serverapps.ServerAppSetup](t)(r.m.EndSetup(t.Context(), app, chat, serverapps.ServerAppReport{Works: []string{"It runs."}}, ""))
+	if err := r.m.SetupWrote(t.Context(), app, chat); err != nil {
+		t.Fatal(err)
+	}
+	r.m.SetupRests()
+	r.until("the setup to end again", func() bool {
+		return did[db.ServerAppSetup](t)(r.st.Q.ServerAppSetupGet(t.Context(), app)).EndedAt > 0
+	})
+	changes("3", itself)
+	changes("4", owner)
+	r.m.SetupRests()
+	if is := r.setup(); is.State != serverapps.SetupDone || len(c.words()) != 0 {
+		t.Fatalf("%+v %v", is, c.words())
+	}
+}
+
 func TestAnAgentReadsNoPasswordThatPopcanReplaced(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -691,7 +724,8 @@ func TestTheOwnerGivesTheirOwnAccountToPopcan(t *testing.T) {
 
 func TestOlderDataHasThePasswordEverybodyKnowsAgain(t *testing.T) {
 	t.Parallel()
-	r := atDoorOf(t, &door{}, strings.Replace(keeping("1"), "example.org/notes", books, 1))
+	d := &door{}
+	r := atDoorOf(t, d, strings.Replace(keeping("1"), "example.org/notes", books, 1))
 	if j := r.ended(did[serverapps.ServerJob](t)(r.m.Copy(t.Context(), app, owner)).ID); j.Status != serverapps.JobDone {
 		t.Fatalf("%+v", j)
 	}
@@ -700,6 +734,25 @@ func TestOlderDataHasThePasswordEverybodyKnowsAgain(t *testing.T) {
 		t.Fatal("it was changed")
 	}
 	if j := r.ended(r.restore(false).ID); j.Status != serverapps.JobDone || r.detail().Known == nil {
+		t.Fatalf("%+v", j)
+	}
+	d.mu.Lock()
+	d.users["admin"] = "admin123"
+	d.mu.Unlock()
+	if x := r.tries(`{` + changes + signsIn + isIn + `}`); x.Code != serverapps.TriedWorked || !x.Owned || r.detail().Known != nil || d.users["admin"] != "my own words" {
+		t.Fatalf("an agent cannot replace it again: %+v %v", x, d.users)
+	}
+}
+
+func TestAnAppThatStartsEmptyHasThePasswordEverybodyKnowsAgain(t *testing.T) {
+	t.Parallel()
+	r := atDoorOf(t, &door{}, strings.Replace(keeping("1"), "example.org/notes", books, 1))
+	did[serverapps.ServerAppSignIn](t)(r.m.ChangeSignIn(t.Context(), app, "a", serverapps.ServerAppSignInChange{Login: "admin", Password: "my own words"}))
+	r.good(order((*serverapps.Manager).Stop)(r).ID)
+	if err := r.box.Erase(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if j := r.ended(did[serverapps.ServerJob](t)(r.m.StartEmpty(t.Context(), app, owner)).ID); j.Status != serverapps.JobDone || r.detail().Known == nil {
 		t.Fatalf("%+v", j)
 	}
 }

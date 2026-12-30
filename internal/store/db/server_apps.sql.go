@@ -165,7 +165,7 @@ func (q *Queries) ServerAppInnerHostSet(ctx context.Context, arg ServerAppInnerH
 }
 
 const serverAppKnownBack = `-- name: ServerAppKnownBack :execrows
-UPDATE server_apps SET known_changed_at = 0 WHERE id = ?1 AND known_changed_at >= ?2
+UPDATE server_apps SET known_changed_at = 0, owned_at = 0 WHERE id = ?1 AND known_changed_at > 0 AND known_changed_at >= ?2
 `
 
 type ServerAppKnownBackParams struct {
@@ -839,6 +839,24 @@ type ServerAppSetupRefusedParams struct {
 
 func (q *Queries) ServerAppSetupRefused(ctx context.Context, arg ServerAppSetupRefusedParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, serverAppSetupRefused, arg.Refused, arg.App)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const serverAppSetupRest = `-- name: ServerAppSetupRest :execrows
+UPDATE server_app_setups SET ended_at = ?1 WHERE app = ?2 AND chat = ?3 AND ended_at = 0
+`
+
+type ServerAppSetupRestParams struct {
+	Now  int64
+	App  string
+	Chat string
+}
+
+func (q *Queries) ServerAppSetupRest(ctx context.Context, arg ServerAppSetupRestParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppSetupRest, arg.Now, arg.App, arg.Chat)
 	if err != nil {
 		return 0, err
 	}

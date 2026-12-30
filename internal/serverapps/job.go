@@ -65,6 +65,7 @@ type jobData struct {
 	Was       State  `json:"was,omitempty"`
 	By        string `json:"by,omitempty"`
 	Agent     bool   `json:"agent,omitempty"`
+	Setup     bool   `json:"setup,omitempty"`
 	Begun     bool   `json:"begun,omitempty"`
 	// Back is why the job goes back. It is written before anything is undone.
 	Back    string `json:"back,omitempty"`

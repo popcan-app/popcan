@@ -477,3 +477,5 @@ func (m *Manager) updateByItself(ctx context.Context, r record, rows []db.Server
 
 // byItself is who began an update the owner lets happen alone.
 const byItself = "popcan"
+
+const ownersKey = "owner"

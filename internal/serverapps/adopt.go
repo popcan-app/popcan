@@ -102,7 +102,7 @@ func (m *Manager) startAdopted(ctx context.Context, q *db.Queries, a Adopted, la
 		d.Beside = m.beside(*last)
 	}
 	return q.ServerJobCreate(ctx, db.ServerJobCreateParams{
-		ID: newJobID(), Thing: thingPrefix + a.App, Kind: string(Start), Step: string(Steps[Start][0]), Data: d.encode(), Actor: "owner", StartedAt: now,
+		ID: newJobID(), Thing: thingPrefix + a.App, Kind: string(Start), Step: string(Steps[Start][0]), Data: d.encode(), Actor: ownersKey, StartedAt: now,
 	})
 }
 

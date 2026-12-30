@@ -32,6 +32,10 @@ func (m *Manager) jobNews(ctx context.Context, row db.ServerAppSetup) (setupNews
 	kind, over := JobKind(last.Kind), last.Status != string(JobRunning)
 	switch {
 	case slices.Contains([]JobKind{Install, Change, Update}, kind):
+		if last.Actor != ownersKey && !decodeJob(last.Data).Setup {
+			// An update that comes by itself, or another agent, wakes no setup.
+			return setupNews{}, nil
+		}
 		n.word = SayFailed
 		if last.Status == string(JobDone) {
 			n.word = SayRuns
@@ -158,6 +162,9 @@ func (m *Manager) followSetup(ctx context.Context, app string) error {
 	if err != nil {
 		return err
 	}
+	if n.word == "" && !n.comes && row.Report != "" {
+		return m.restSetup(ctx, *row)
+	}
 	if n.word == "" || row.Rounds >= MaxRounds {
 		return nil
 	}
@@ -179,6 +186,26 @@ func (m *Manager) followSetup(ctx context.Context, app string) error {
 	}
 	m.ring()
 	return err
+}
+
+// restSetup ends a setup again that the owner went on with after its report, once its agent has nothing left to do.
+func (m *Manager) restSetup(ctx context.Context, row db.ServerAppSetup) error {
+	x, err := m.setupOf(ctx, row.App)
+	if err != nil {
+		return err
+	}
+	is, err := m.setupState(ctx, x, row.App, &row)
+	if err != nil || is.State != SetupDone {
+		return err
+	}
+	if _, err := m.o.Store.Q.ServerAppSetupRest(ctx, db.ServerAppSetupRestParams{Now: is.Ended, App: row.App, Chat: row.Chat}); err != nil {
+		return err
+	}
+	// The owner may have written just now.
+	if st, err := m.o.Chats.State(ctx, row.Chat); err != nil || st.State != SetupNone {
+		return errors.Join(err, m.SetupWrote(ctx, row.App, row.Chat))
+	}
+	return nil
 }
 
 func (m *Manager) setupRefused(ctx context.Context, app string) {

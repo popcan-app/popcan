@@ -5528,9 +5528,9 @@ The owner decided that "Set up with an agent" is the main button of every app, c
 - **Until then nobody passes Popcan's sign-in to it**: its page stays behind the door whatever its plan says, and a plan with its own sign-in, open paths or visitors from outside is refused.
 - **An agent replaces it by a recipe**: `change` signs in with `{old}` and sends `{password}` in one step. It counts only after the new password got in and the known one did not. The password is Popcan's, and the agent never sees it.
 - **The owner replaces it in the app** and gives Popcan the new one on the page of the app. The known password itself is refused there.
-- **A copy from before the change brings the old password back**, so the warning comes back with it.
+- **A copy from before the change brings the old password back**, and so does an app that starts without its data. The warning comes back with it, and an agent can replace the password again.
 - **An account the owner made themselves** goes the same way into the Stash, also before Popcan knows how to sign in to that app. A setup then finds the way in for it.
-- **A word of the owner after the report goes on with the setup**, with its tools.
+- **A word of the owner after the report goes on with the setup**, with its tools, until its agent rests with nothing left to do. A job that Popcan or another agent began wakes no setup, and neither does a backup restored on another server.
 - **Popcan's own guess of a sign-in** goes by links and by the addresses in the scripts of a page, and knows no names of apps. Where these give no single answer the agent writes the recipe.
 - **Rejected**: changing it by running something inside the container, since each app keeps passwords in its own way; and refusing to install such an app at all.
 - **Not verified**: a change at the real apps. An app that takes a new password only inside a list, not in a field of its own, cannot be done by a recipe.

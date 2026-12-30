@@ -244,7 +244,7 @@ func (m *Manager) write(ctx context.Context, app string, kind JobKind, by By, al
 		}
 		if !by.Owner {
 			d.By = by.Label
-			d.Agent = true
+			d.Agent, d.Setup = true, by.Setup
 		}
 		if err := q.ServerJobCreate(ctx, db.ServerJobCreateParams{
 			ID: id, Thing: thingPrefix + app, Kind: string(kind), Step: string(Steps[kind][0]), Data: d.encode(), Actor: by.Key, StartedAt: m.o.Now().Unix(),
