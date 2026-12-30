@@ -3,6 +3,6 @@
   "text": "Keeps links, texts and pictures, and finds them again.",
   "download": 1060110336,
   "disk": 4294967296,
-  "processors": ["amd64"],
+  "processors": ["amd64", "arm64"],
   "earlier": ["12d0e96b995be6fab6b01a7e968b4aebc7fba4c3f7e2e2c5a65cd6524230fd8a"]
 }

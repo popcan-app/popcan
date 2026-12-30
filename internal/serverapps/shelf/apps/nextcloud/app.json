@@ -3,5 +3,5 @@
   "text": "Keeps your files, calendars and contacts, and brings them to all your devices.",
   "download": 517240159,
   "disk": 3221225472,
-  "processors": ["amd64"]
+  "processors": ["amd64", "arm64"]
 }

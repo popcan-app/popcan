@@ -3,6 +3,6 @@
   "text": "Plays your own music in the browser and in many music apps.",
   "download": 95420416,
   "disk": 1073741824,
-  "processors": ["amd64"],
+  "processors": ["amd64", "arm64"],
   "earlier": ["0ad943a7e50ae35cc1d92cf8134116f4dadd7dd3be8e01f4718fcedca8e746b5"]
 }

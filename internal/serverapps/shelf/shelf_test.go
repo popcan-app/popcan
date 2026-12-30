@@ -3,6 +3,7 @@ package shelf_test
 import (
 	"errors"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -48,6 +49,23 @@ func TestTheShelf(t *testing.T) {
 		}
 		if asks > shelf.MaxAsks {
 			t.Errorf("%s asks %d things", a.Name, asks)
+		}
+	}
+}
+
+func TestTheNightTestsEveryProcessorTheAppsName(t *testing.T) {
+	t.Parallel()
+	real, err := shelf.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	night, err := os.ReadFile("../../../.github/workflows/shelf.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range real.Apps() {
+		if line := "arch: [" + strings.Join(a.Processors, ", ") + "]"; !strings.Contains(string(night), line) {
+			t.Errorf("%s names the processors %v, and the workflow Shelf tests others", a.Name, a.Processors)
 		}
 	}
 }

@@ -5303,3 +5303,7 @@ These details were decided by the agent and may be revisited. A phone that is le
 - **Without a session a tool never opens a URL in a page of a separate one**, also when only such a page is open on the display. Reading without a page id means the page in front. A navigation brings its page there, so what is read, what is tapped and what was opened last are one page. A phone that cannot say which page is in front gives the one navigated last.
 - **Chromium is never frozen when a lease ends (amends 338).** One process serves every display, session and request, so freezing it after the work of one agent stopped the requests of all others, a removal waited a minute, and Android ended the browser as one that does not answer. A page nobody watches costs little since browser 1.1. Agents cannot freeze it either.
 - **Rejected**: the public name as the name of the profile (a run could find the data of an earlier one, and a removal would block the name), a limit per skill, and a tool to manage sessions.
+
+## 451. The checked apps are offered on arm64 (2026-12-30, amends 427)
+
+Every checked app named amd64 alone, so a server with arm64, a Mac among them, was offered none of them. The workflow `Shelf` had passed all twelve on both processors for three nights, and nobody had put that into the files. They name both now, and a test compares them with the processors of the workflow.

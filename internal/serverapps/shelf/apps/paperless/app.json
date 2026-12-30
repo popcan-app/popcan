@@ -3,7 +3,7 @@
   "text": "Reads your scanned papers, so that you find each one by a word in it.",
   "download": 985661440,
   "disk": 4294967296,
-  "processors": ["amd64"],
+  "processors": ["amd64", "arm64"],
   "earlier": [
     "a945d080bcebf68e4385bc5502df8d826c6fdb6aab1ec52476c0d0dcdfd0f1b7",
     "11e52a422daea024544681c22f843e036964c629dc3ac1e3ce5bdd7964adb681"
