@@ -154,6 +154,15 @@ export const target = (more: Partial<ServerAppTarget> = {}): ServerAppTarget => 
 })
 
 export const offered = (more: Partial<ServerAppOffered> = {}): ServerAppOffered => ({
+  about: {
+    does: ["Your phones send their photos here by themselves."],
+    phones: "",
+    version: "2.1.0",
+    site: "https://album.example",
+    code: "https://code.example/album",
+    licence: "MIT",
+    reach: [{ kind: "own", subject: "", write: true, text: "Your photos stay in it." }],
+  },
   app: "album",
   broken: false,
   category: "media",
