@@ -30,7 +30,7 @@ const formerOwner = "canary-of-the-former-owner"
 var eraseGoes = []string{
 	"stash.key", "sip-contacts.json", "stopped.json", "upkeep.json", "tmp/t/a.db", "npm/a.js", "traces/w/b", "calls/tc_a.wav",
 	"assets/a", "link-assets/a", "storepics/a", "shelfpics/a", "catalogue/f-droid/index.json", "blocklists/ads.txt", "move-files/a.apk",
-	"agentdata/agent/a/main.db", "agentdata/upload/u/main.db", "storage/shop/a.txt", "skills/secret.txt", "speech/files/a", "speech/sets/1/a", "speech/parts/a",
+	"agentdata/agent/a/main.db", "agentdata/upload/u/main.db", "storage/shop/a.txt", "skills/secret.txt", "speech/files/a", "speech/sets/1/a", "speech/parts/a", "speech/left/a", "logs/server.1.log", "logs/left/a",
 	"replaced/1/popcan.db", "coming/popcan.db", "gone/popcan.db",
 	"restore/PENDING", "restore/popcan.db", "restore.previous/stash.key", "restore.aside/popcan.db", "restore.part/a", "restore.apps/files/a",
 	"restore.last", "restore.popcan", "restore.agreements", "restore.backups", "restore.serverapps", "restore.address",

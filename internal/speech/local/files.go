@@ -32,8 +32,21 @@ func (d folders) at(name ...string) string {
 
 func (d folders) set(version string) string { return d.at(dirSets, version) }
 
+var ownFolders = []string{dirFiles, dirParts, dirSets, dirSmall, dirSockets, dirTrial, dirBrowser}
+
+// strays removes what is not of this package.
+func (d folders) strays() error {
+	found, err := os.ReadDir(d.root)
+	for _, e := range found {
+		if !slices.Contains(ownFolders, e.Name()) {
+			err = errors.Join(err, os.RemoveAll(d.at(e.Name())))
+		}
+	}
+	return err
+}
+
 func (d folders) make() error {
-	for _, name := range []string{dirFiles, dirParts, dirSets, dirSmall, dirSockets, dirTrial, dirBrowser} {
+	for _, name := range ownFolders {
 		if err := os.MkdirAll(d.at(name), 0o755); err != nil {
 			return err
 		}

@@ -116,12 +116,11 @@ func (l *Log) Forget() error {
 		_ = l.f.Close()
 		l.f = nil
 	}
-	for _, name := range []string{fileOld, fileNow} {
-		if err := os.Remove(filepath.Join(l.dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
-		}
+	files, err := os.ReadDir(l.dir)
+	for _, f := range files {
+		err = errors.Join(err, os.RemoveAll(filepath.Join(l.dir, f.Name())))
 	}
-	return l.start()
+	return errors.Join(err, l.start())
 }
 
 // SetHide takes values out of every later line that only the rest of Popcan knows to be secret.

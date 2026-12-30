@@ -5598,11 +5598,13 @@ These details were decided by the agent and may be revisited.
 These details were decided by the agent and may be revisited.
 
 - **What stays is listed, everything else goes**, also a name nobody listed. So a new folder is erased without anybody thinking of it, and one that has to stay is noticed in a test.
-- **What stays**: the emptied database, what belongs to the phone, the areas of backups and their key, and the role of the machine with what root was asked for. Of the folder of backups only the areas stay, since the others hold opened copies and halves of work.
+- **What stays**: the emptied database, what belongs to the phone, the areas of backups and their key, and the role of the machine with what root was asked for. Of the folder of backups the areas stay and the files for moving somebody put there by hand; the others hold opened copies and halves of work.
 - **The workspace begins with a new repository**, not with one more commit. The history had every earlier version of every file, also of files of server apps with passwords in them. The examples come back at once.
 - **Chats, runs and calls are stopped before the database is emptied**, and the erasing is refused when one does not stop within 20 seconds. One that ended later would write a line about the former owner into the empty database.
 - **It works without a restart**, as before. What has files open closes them and begins anew itself.
 - **A cut is finished before anything is opened**: at the next start the files go before a waiting restore is taken, before the log and before the server listens. When a file cannot be removed the server does not start, and `popcan setup-link` gives no link until all is gone.
 - **No link is followed.** A link in the data folder is removed itself, and what it points at stays. Who put a folder on another disk that way has to empty it there.
+- **Nothing mounted is emptied.** With another disk or folder mounted where erasing would go, it is refused before anything is gone, and so it is while a backup is made or the phone is worked on.
+- **A second server does not finish the erasing of one that runs**: it needs the port of the panel first. A server that cannot finish ends instead of printing a setup link, since a backup the next owner brings would be erased at the start after.
 - **Server apps go with their data and images**, as they did. The dialog says so while the part is on.
 - **Not covered**: blocks of the disk that were freed can be read with tools until they are written again.

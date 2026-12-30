@@ -3,7 +3,6 @@ package app
 import (
 	"bytes"
 	"compress/zlib"
-	"errors"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -62,7 +61,7 @@ func TestAServerInUseIsErasedAndWorksForTheNextOwner(t *testing.T) {
 	defer a.Close()
 	buildsPages(t, a)
 	d, at := &door{t: t, a: a, h: a.Handler()}, "http://192.0.2.10:8080"
-	page := "export const title = \"Page\"\nexport default function Page() { return <p>" + formerOwner + "</p> }\n"
+	page := "export const meta = { title: \"Page\" }\nexport default function Page() { return <p>" + formerOwner + "</p> }\n"
 	use := func(word string) {
 		t.Helper()
 		src := `import { fn } from "popcan"; export const one = fn({ why: "` + word + `" }, () => 1)`
@@ -89,8 +88,9 @@ func TestAServerInUseIsErasedAndWorksForTheNextOwner(t *testing.T) {
 		}
 	}
 	a.Log.Info(formerOwner)
+	fill(t, dir, []string{"logs/left/a"})
 	before := formerIn(t, dir)
-	for _, name := range []string{"skills/shop/index.ts", "skills/public/album/index.tsx", "storage/shop/a.txt", "logs/popcan.log"} {
+	for _, name := range []string{"skills/workflows/shop/index.ts", "skills/server/diary/files/secret.conf", "skills/public/album/index.tsx", "storage/shop/a.txt", "logs/server.log", "logs/left/a"} {
 		if !slices.Contains(before, name) {
 			t.Errorf("%s was not filled: %q", name, before)
 		}
@@ -104,13 +104,11 @@ func TestAServerInUseIsErasedAndWorksForTheNextOwner(t *testing.T) {
 	if after := formerIn(t, dir); len(after) > 0 {
 		t.Errorf("the former owner is still in %q", after)
 	}
-	t.Logf("with words before: %q", before)
-	t.Logf("left: %q", left(t, dir))
 
 	for end := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		if _, err := os.Stat(filepath.Join(dir, "skills", "weather", "index.ts")); err == nil {
+		if hist, err := a.Agents.Skills.Repo().History("weather", 1); err == nil && len(hist) == 1 {
 			break
-		} else if !errors.Is(err, fs.ErrNotExist) || time.Now().After(end) {
+		} else if time.Now().After(end) {
 			t.Fatal("no examples", err)
 		}
 	}

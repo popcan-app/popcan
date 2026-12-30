@@ -295,6 +295,9 @@ func (a *App) eraseRest(ctx context.Context, keyring *vault.Keyring) error {
 	try("stash", keyring.Forget())
 	try("files", eraseFiles(a.Config.DataDir, true))
 	try("log", a.serverLog.Forget())
+	if a.serverLog == nil {
+		try("log", os.RemoveAll(a.Config.Path("logs")))
+	}
 	if err := errors.Join(errs...); err != nil {
 		a.Log.Error("not everything is erased; the next start goes on", "err", err)
 		return err
