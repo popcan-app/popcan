@@ -81,11 +81,11 @@ func (s *Service) tryPack(ctx context.Context, p PackLanding) (PackLanded, error
 	if l, err = s.place(l, mods); err != nil {
 		return PackLanded{}, err
 	}
+	defer s.declaredChanged(ctx)
 	commit, err := s.putPack(ctx, l, mods, gone, p)
 	if err != nil {
 		return PackLanded{}, err
 	}
-	s.declaredChanged(ctx)
 	s.outdate(ctx, slices.Clone(l.Paths), slugsOf(all))
 	s.landed(ctx, Maker{}, true, l.Paths)
 	return PackLanded{Commit: commit}, nil
@@ -106,6 +106,9 @@ func (s *Service) putPack(ctx context.Context, l Landing, mods, gone []landedMod
 		return "", errors.Join(err, back())
 	}
 	for _, m := range fresh {
+		if err := s.arts.DeleteAll(ctx, m.Slug); err != nil {
+			return "", err
+		}
 		if err := s.q.DeleteSkillApprovals(ctx, m.Slug); err != nil {
 			return "", ErrStorage
 		}

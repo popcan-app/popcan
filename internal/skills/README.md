@@ -224,7 +224,7 @@ The module `signin` (need `devices.control`; DECISIONS 138): `request({app | sit
 
 - `Can` (`can.go`) says from the code alone what the skills of a pack can do together: what pays, sends or deletes, what private thing can leave by which way out, also through the database of another skill of the pack, then apps, hosts, slots, other skills, MCP servers, hooks, rights and pages. Its hash covers these lines, every function and its rights.
 - `LandPack` (`pack_land.go`) is for the owner. It checks and tests the merged skills, compares `Can` of what would be on main with the hash the owner said yes to (`ErrChanged`), makes one commit and approves exactly those functions. A problem or a failed test changes nothing. Landing the same again gives the same commit and the approvals. A pack writes skills and pages for visitors only, never `shared/`, `tasks/`, `server/` or instructions. A skill whose entry is deleted goes with its folder and approvals; its data stays.
-- `Fresh` moves the databases and files the owner's skill of that name had to `<slug>-before`, where the owner sees and deletes them.
+- `Fresh` moves the databases and files the owner's skill of that name had to `<slug>-before`, where the owner sees and deletes them. Its artifacts, settings and approvals go, as when a skill is deleted.
 - `PackBase` and `SetPackBase` keep the pack as it was installed at `refs/popcan/packs/<id>`; nothing serves these refs.
 - `PausePack` stops every caller but the owner (`skill_pauses`, `Skill.Paused`). Deleting the skill forgets it.
 - `Take` (`pack_take.go`) makes a take of a run with `Hooks.Scratch`, which began with an empty database, kv and storage. Settings the run read go to `settings`. `Deps.AppNow` names the version of the app.

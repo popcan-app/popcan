@@ -171,7 +171,8 @@ func TestFreshSetsTheOwnDataAside(t *testing.T) {
 	files := packOf()
 	delete(files, "workflows/post/index.ts")
 	delete(files, "workflows/post/post.test.ts")
-	own := map[string]string{"index.ts": strings.Replace(files["workflows/bills/index.ts"], "return 1", "return 7", 1)}
+	own := map[string]string{"index.ts": strings.Replace(files["workflows/bills/index.ts"], "return 1", `artifacts.text("note", "mine"); return 7`, 1)}
+	own["index.ts"] = strings.NewReplacer(`{ fn, db }`, `{ fn, db, artifacts }`, `"mail", "db"`, `"mail", "db", "artifacts"`).Replace(own["index.ts"])
 	if _, err := e.svc.Save(ctx, "bills", own, "Mine", "Owner"); err != nil {
 		t.Fatal(err)
 	}
@@ -181,6 +182,9 @@ func TestFreshSetsTheOwnDataAside(t *testing.T) {
 	}
 	if _, err := storage.Write("bills", "a.txt", []byte("mine"), false); err != nil {
 		t.Fatal(err)
+	}
+	if list, err := e.svc.ListArtifacts(ctx, "bills"); err != nil || len(list) != 1 {
+		t.Fatal(err, list)
 	}
 	bad := maps.Clone(files)
 	bad["workflows/bills/index.ts"] = "export const"
@@ -199,6 +203,9 @@ func TestFreshSetsTheOwnDataAside(t *testing.T) {
 	}
 	if b, _, err := storage.Read("bills-before", "a.txt", 0, 10); err != nil || string(b) != "mine" {
 		t.Fatal(err, string(b))
+	}
+	if list, err := e.svc.ListArtifacts(ctx, "bills"); err != nil || len(list) != 0 {
+		t.Fatal(err, list)
 	}
 	if _, err := storage.Stat("bills", "a.txt"); err == nil {
 		t.Fatal("the files stayed")
