@@ -4,7 +4,7 @@ What Popcan knows of the files that apps of the phone saved, downloaded or print
 
 - `Hear` reads what the phone says it saved since the last time (`files.recent`), page by page, and tells `news` of each new file once. A file heard on the very first look, or after the phone began to count anew, is kept and is no news: it was there before.
 - A file that an app writes again and again (`saved`, the same app) is news once. A print or a download under a name that is there already is news again.
-- Files Popcan wrote itself (`own`) are known and are never news, so nothing Popcan does starts itself again.
+- Files Popcan wrote itself (`own`, or `Ours`) are neither kept nor news, so nothing Popcan does starts itself again.
 - `Moved` keeps what is known when Popcan renames or moves a file or a folder. `Forget` drops it with the file.
 - The store keeps `Max` files (5000). The oldest go first; a file without a row is only a file whose app is not known.
 
