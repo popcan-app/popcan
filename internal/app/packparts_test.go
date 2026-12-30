@@ -1,0 +1,92 @@
+package app
+
+import (
+	"errors"
+	"maps"
+	"testing"
+
+	"github.com/popcan-app/popcan/internal/packs"
+	"github.com/popcan-app/popcan/internal/scripthost"
+)
+
+const readySkill = `import { fn, s } from "popcan"
+export const meta = { name: "Tool", description: "A tool", needs: [] }
+export const ready = fn({ why: "Look", needs: [], mutates: false, returns: s.boolean() }, async () => true)
+export const waits = fn({ why: "Look", needs: [], mutates: false, returns: s.boolean() }, async () => false)
+export const first = fn({ why: "Run", needs: [], mutates: false, returns: s.number() }, async () => 1)
+export const breaks = fn({ why: "Run", needs: [], mutates: false, returns: s.number() }, async () => { throw new Error("no") })
+`
+
+func TestAJoinBeginsWithTheMergedFiles(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t)
+	waitSkills(t, e.a)
+	ctx := t.Context()
+	e.askingChat()
+	if _, err := e.a.Agents.Skills.Save(ctx, "tool", scripthost.Files{"index.ts": readySkill, "old.ts": "export const old = 1\n"}, "x", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	have, err := packFiles{e.a}.Files(ctx, []string{"workflows/tool"})
+	if err != nil || len(have) != 2 {
+		t.Fatalf("%v %v", have, err)
+	}
+	next := maps.Clone(have)
+	delete(next, "workflows/tool/old.ts")
+	next["workflows/tool/new.ts"] = "export const fresh = 2\n"
+	chats := packChats{e.a}
+	chat, err := chats.Begin(ctx, packs.Joining{Title: "Join", Text: "Join both.", Files: next, Gone: []string{"workflows/tool/old.ts"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.idle(chat)
+	if got, err := chats.Draft(ctx, chat, []string{"workflows/tool"}); err != nil || !maps.Equal(got, next) {
+		t.Fatalf("%v %v", got, err)
+	}
+	if got, err := (packFiles{e.a}).Files(ctx, []string{"workflows/tool"}); err != nil || !maps.Equal(got, have) {
+		t.Fatalf("main changed: %v %v", got, err)
+	}
+}
+
+func TestThePhoneGetsTheAppOfAPack(t *testing.T) {
+	t.Parallel()
+	e := storeEnv(t)
+	ctx := t.Context()
+	p := packPhone{e.a}
+	if here, err := p.App(ctx, newsApp); err != nil || here.There {
+		t.Fatalf("%+v %v", here, err)
+	}
+	if err := p.Install(ctx, newsApp, "Daily News"); err != nil {
+		t.Fatal(err)
+	}
+	here, err := p.App(ctx, newsApp)
+	if err != nil || !here.There || here.Code != 7 || len(here.Signers) == 0 || here.Signers[0] != newsCert {
+		t.Fatalf("%+v %v", here, err)
+	}
+	if err := p.Install(ctx, "com.example.nowhere", "Nowhere"); !errors.Is(err, packs.ErrNoStore) {
+		t.Fatal(err)
+	}
+}
+
+func TestTheFunctionsOfAPackRunForTheOwner(t *testing.T) {
+	t.Parallel()
+	a := buildWithSkills(t)
+	ctx := t.Context()
+	if _, err := a.Agents.Skills.Save(ctx, "tool", scripthost.Files{"index.ts": readySkill}, "x", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	r := packRuns{a}
+	for ref, want := range map[string]bool{"tool#ready": true, "tool#waits": false} {
+		if got, err := r.Ready(ctx, ref); err != nil || got != want {
+			t.Errorf("%s: %v %v", ref, got, err)
+		}
+	}
+	if _, err := r.Ready(ctx, "tool#breaks"); err == nil {
+		t.Error("what broke is ready")
+	}
+	if err := r.First(ctx, "tool#first"); err != nil {
+		t.Error(err)
+	}
+	if err := r.First(ctx, "tool#breaks"); err == nil {
+		t.Error("what broke went well")
+	}
+}

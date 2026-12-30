@@ -1,12 +1,15 @@
 package packs
 
 import (
+	"bytes"
 	"errors"
+	"io/fs"
 	"slices"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/packs/first"
 	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/packs/sources"
 )
@@ -572,5 +575,38 @@ func TestAServerAppThatWentBackIsAtItsEarlierVersion(t *testing.T) {
 	}
 	if v := w.get(); v.Installed != 1 || v.Waiting != 2 || v.Back != 0 {
 		t.Fatalf("%+v", v)
+	}
+}
+
+func TestFilesAndIconOfAPack(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	ctx := ownerCtx(t)
+	icon, err := fs.ReadFile(first.Packs(), "packs/mealie/icon.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.offers(1, map[string]string{theDir + "index.ts": "i1", "icon.webp": string(icon)})
+	got, err := w.Icon(ctx, theSource, thePack)
+	if err != nil || !bytes.HasPrefix(got, []byte("\x89PNG")) {
+		t.Fatalf("%.8q %v", got, err)
+	}
+	w.added(map[string]string{theDir + "index.ts": "i1", "icon.webp": "no picture"})
+	if _, err := w.Icon(ctx, theSource, thePack); !errors.Is(err, ErrNotFound) {
+		t.Errorf("%v", err)
+	}
+	w.edits(theDir+"index.ts", "mine")
+	w.edits("workflows/private/index.ts", "of nobody else")
+	w.offers(2, two("i2", "p2"))
+	at := "files/" + theDir + "index.ts"
+	for of, want := range map[string]string{"new": "i2", "base": "i1", "mine": "mine"} {
+		if b, err := w.File(ctx, theSource, thePack, at, of); err != nil || string(b) != want {
+			t.Errorf("%s: %q %v", of, b, err)
+		}
+	}
+	for _, p := range []string{"files/workflows/private/index.ts", "files/../index.ts", "nothing"} {
+		if b, err := w.File(ctx, theSource, thePack, p, "mine"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: %q %v", p, b, err)
+		}
 	}
 }
