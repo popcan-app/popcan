@@ -1888,6 +1888,10 @@ export type MessageKey =
   | "backups.contents.stashText"
   | "backups.contents.title"
   | "backups.contents.where"
+  | "backups.copied.all"
+  | "backups.copied.late"
+  | "backups.copied.shared"
+  | "backups.copied.some"
   | "backups.delete.title"
   | "backups.empty.title"
   | "backups.hero.anyRestart"
@@ -1930,7 +1934,9 @@ export type MessageKey =
   | "backups.hero.restartingText"
   | "backups.hero.restoreFailed"
   | "backups.hero.restored"
+  | "backups.hero.restoredCopy"
   | "backups.hero.restoredPhone"
+  | "backups.hero.restoredReadable"
   | "backups.hero.restoredWeek"
   | "backups.hero.running"
   | "backups.hero.runningText"
@@ -9777,6 +9783,9 @@ export type MessageKey =
   | "stash.done.created"
   | "stash.done.deleted"
   | "stash.done.duplicated"
+  | "stash.done.earlierBack"
+  | "stash.done.earlierGone"
+  | "stash.done.earlierShown"
   | "stash.done.edited"
   | "stash.done.exported"
   | "stash.done.imported"
@@ -9790,6 +9799,10 @@ export type MessageKey =
   | "stash.done.usedOn"
   | "stash.done.value"
   | "stash.duplicate.action"
+  | "stash.earlier.backName"
+  | "stash.earlier.forget"
+  | "stash.earlier.title"
+  | "stash.earlier.when"
   | "stash.export.accept"
   | "stash.export.deleteFile"
   | "stash.export.failed"
@@ -10009,6 +10022,8 @@ export type MessageKey =
   | "stash.said.cleared"
   | "stash.said.deleted"
   | "stash.said.duplicated"
+  | "stash.said.earlierBack"
+  | "stash.said.earlierGone"
   | "stash.said.passkey"
   | "stash.said.purged"
   | "stash.said.saved"
@@ -12363,6 +12378,10 @@ export interface MessageArgs {
   "backups.contents.left": { why: string | number }
   "backups.contents.of": { time: string | number }
   "backups.contents.size": { size: string | number }
+  "backups.copied.all": { count: number; time: string | number }
+  "backups.copied.late": { names: string | number }
+  "backups.copied.shared": { server: string | number }
+  "backups.copied.some": { copied: string | number; count: string | number; time: string | number }
   "backups.hero.empty.other": { time: string | number }
   "backups.hero.empty.today": { time: string | number }
   "backups.hero.empty.tomorrow": { time: string | number }
@@ -12381,6 +12400,7 @@ export interface MessageArgs {
   "backups.hero.preparingText": { time: string | number }
   "backups.hero.readyText": { time: string | number }
   "backups.hero.restored": { time: string | number }
+  "backups.hero.restoredReadable": { time: string | number }
   "backups.key.name": { date: string | number }
   "backups.list.hint": { count: number; size: string | number }
   "backups.list.moreOf": { when: string | number }
@@ -13777,6 +13797,9 @@ export interface MessageArgs {
   "stash.done.used": { what: string | number }
   "stash.done.usedIn": { place: string | number; what: string | number }
   "stash.done.usedOn": { place: string | number; what: string | number }
+  "stash.earlier.backName": { label: string | number }
+  "stash.earlier.forget": { label: string | number }
+  "stash.earlier.when": { when: string | number; who: string | number }
   "stash.export.failed": { count: number }
   "stash.export.leftText": { count: number; names: string | number }
   "stash.export.outText": { count: number }
