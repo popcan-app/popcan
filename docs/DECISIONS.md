@@ -5492,6 +5492,7 @@ The owner decided that the panel has a page Help with articles first and letters
 - **The entry in the Inbox cannot be muted**, because a token that may write there could then silence support.
 - **Opening Help is not counted** in the statistics.
 - **Not verified**: the real popcan.app, the panel in a browser and with a screen reader.
+
 ## 467. Pictures of the shop are those of the makers, fetched when an app is opened, after a notice (2026-12-30, supersedes the pictures of 454)
 
 The owner decided on original pictures for every app and on the notice; the details were decided by the agent and may be revisited.
