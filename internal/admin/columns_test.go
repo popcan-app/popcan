@@ -73,6 +73,7 @@ var kept = map[string]string{
 	"skill_tests.tree_hash":          "a hash of content, to notice a change",
 	"skills.commit_hash":             "a hash of content, to notice a change",
 	"skills.tree_hash":               "a hash of content, to notice a change",
+	"stash_earlier.sealed":           "sealed under the Stash key, which is not in an export",
 	"stash_entries.has_password":     "says that there is one",
 	"stash_entries.passkeys":         "a count",
 	"stash_entries.sealed":           "sealed under the Stash key, which is not in an export",

@@ -1693,6 +1693,17 @@ type StashAppCert struct {
 	Cert    string
 }
 
+type StashEarlier struct {
+	N         int64
+	ID        string
+	EntryID   string
+	At        int64
+	ActorKind string
+	Actor     string
+	Setter    string
+	Sealed    []byte
+}
+
 type StashEntry struct {
 	ID          string
 	Kind        string

@@ -128,10 +128,12 @@ var steps = map[string]Act{
 	"skills-delete":               OwnerOnly,
 	"stash-clear":                 OwnerOnly,
 	"stash-delete":                Delete,
+	"stash-earlier-forget":        OwnerOnly,
 	"stash-passkey-remove":        OwnerOnly,
 	"stash-purge":                 OwnerOnly,
 	"wallet-delete":               Delete,
 
+	"stash-earlier-reveal": OwnerOnly,
 	"stash-otp":            OwnerOnly,
 	"stash-reveal":         OwnerOnly,
 	"wallet-secret-reveal": OwnerOnly,

@@ -3111,6 +3111,10 @@ export type Drift = {
   removed?: string[]
 }
 
+export type EarlierOutBody = {
+  items: StashEarlier[]
+}
+
 export type Editing = {
   /** owner, or the token or chat that edits */
   actor: string
@@ -8475,6 +8479,18 @@ export type StashDeleted = {
   username?: string
 }
 
+export type StashEarlier = {
+  /** Who replaced it */
+  actor: StashActor
+  /** When it was replaced */
+  at: number
+  /** The names of the replaced fields */
+  fields?: string[]
+  id: string
+  /** What of the entry was replaced */
+  parts: ("password" | "value" | "code" | "cvc" | "field" | "persona")[]
+}
+
 export type StashEdit = {
   /** Who may use it; ask for a new entry and unchanged for a stored one when left out */
   access?: "me" | "ask" | "all"
@@ -13480,6 +13496,26 @@ export function stashDeleted(options?: RequestOptions): Promise<DeletedOutBody> 
 /** Copy an entry with its sealed values (owner session only) */
 export function stashDuplicate(params: { id: string }, options?: RequestOptions): Promise<StashEntry> {
   return request<StashEntry>("POST", `/api/v1/stash/${encodeURIComponent(String(params.id))}/duplicate`, undefined, undefined, options)
+}
+
+/** List the earlier values of an entry, never the values themselves (owner session only) */
+export function stashEarlier(params: { id: string }, options?: RequestOptions): Promise<EarlierOutBody> {
+  return request<EarlierOutBody>("GET", `/api/v1/stash/${encodeURIComponent(String(params.id))}/earlier`, undefined, undefined, options)
+}
+
+/** Delete an earlier value for good (owner session signed in recently) */
+export function stashEarlierForget(params: { id: string; earlier: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/stash/${encodeURIComponent(String(params.id))}/earlier/${encodeURIComponent(String(params.earlier))}`, undefined, undefined, options)
+}
+
+/** Bring an earlier value back; the one it replaces is kept (owner session signed in recently) */
+export function stashEarlierRestore(params: { id: string; earlier: string }, options?: RequestOptions): Promise<StashEntry> {
+  return request<StashEntry>("POST", `/api/v1/stash/${encodeURIComponent(String(params.id))}/earlier/${encodeURIComponent(String(params.earlier))}/restore`, undefined, undefined, options)
+}
+
+/** Reveal an earlier value (owner session signed in recently) */
+export function stashEarlierReveal(params: { id: string; earlier: string }, options?: RequestOptions): Promise<StashSecret> {
+  return request<StashSecret>("POST", `/api/v1/stash/${encodeURIComponent(String(params.id))}/earlier/${encodeURIComponent(String(params.earlier))}/reveal`, undefined, undefined, options)
 }
 
 /** All logins with their passwords as CSV; passkeys cannot leave (owner session signed in recently) */

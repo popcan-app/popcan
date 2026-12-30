@@ -837,6 +837,9 @@ func (s *Service) Update(ctx context.Context, id string, in StashInput, by Stash
 		if err != nil {
 			return err
 		}
+		if err := s.keep(ctx, q, r, sec, ref, by); err != nil {
+			return err
+		}
 		meta := r.Meta
 		if in.Meta != nil {
 			meta = jsonOf(normalizeMeta(in.Meta, Kind(r.Kind)))
@@ -921,14 +924,21 @@ func (s *Service) Reveal(ctx context.Context, id string, by StashActor) (StashSe
 	if err != nil {
 		return StashSecret{}, err
 	}
-	out := StashSecret{Value: sec.Value, Seed: sec.Seed, CVC: sec.CVC, Fields: sec.Fields, Persona: sec.Persona, Ref: r.Ref, Resolved: true}
+	out := s.whole(sec, r.Ref)
+	_ = s.noted(ctx, s.st.Q, id, by, mark{change: "reveal", summary: "Revealed in the panel", used: wholeOf(r)})
+	return out, nil
+}
+
+// whole is a secret as the owner sees it, with its references followed.
+func (s *Service) whole(sec secret, ref string) StashSecret {
+	out := StashSecret{Value: sec.Value, Seed: sec.Seed, CVC: sec.CVC, Fields: sec.Fields, Persona: sec.Persona, Ref: ref, Resolved: true}
 	if out.Fields == nil {
 		out.Fields = []StashField{}
 	}
 	for _, x := range []struct {
 		ref string
 		to  *string
-	}{{r.Ref, &out.Value}, {sec.SeedRef, &out.Seed}} {
+	}{{ref, &out.Value}, {sec.SeedRef, &out.Seed}} {
 		if x.ref == "" {
 			continue
 		}
@@ -939,8 +949,7 @@ func (s *Service) Reveal(ctx context.Context, id string, by StashActor) (StashSe
 		}
 		*x.to = v
 	}
-	_ = s.noted(ctx, s.st.Q, id, by, mark{change: "reveal", summary: "Revealed in the panel", used: wholeOf(r)})
-	return out, nil
+	return out
 }
 
 type StashOTP struct {

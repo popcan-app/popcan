@@ -11472,6 +11472,21 @@
         ],
         "type": "object"
       },
+      "EarlierOutBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StashEarlier"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Editing": {
         "additionalProperties": false,
         "properties": {
@@ -30561,6 +30576,52 @@
           "isRef",
           "by",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "StashEarlier": {
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/StashActor",
+            "description": "Who replaced it"
+          },
+          "at": {
+            "description": "When it was replaced",
+            "format": "int64",
+            "type": "integer"
+          },
+          "fields": {
+            "description": "The names of the replaced fields",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "parts": {
+            "description": "What of the entry was replaced",
+            "items": {
+              "enum": [
+                "password",
+                "value",
+                "code",
+                "cvc",
+                "field",
+                "persona"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "actor",
+          "parts"
         ],
         "type": "object"
       },
@@ -70377,6 +70438,234 @@
           }
         ],
         "summary": "Copy an entry with its sealed values (owner session only)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash/{id}/earlier": {
+      "get": {
+        "operationId": "stash-earlier",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EarlierOutBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.read"
+            ]
+          }
+        ],
+        "summary": "List the earlier values of an entry, never the values themselves (owner session only)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash/{id}/earlier/{earlier}": {
+      "delete": {
+        "operationId": "stash-earlier-forget",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "earlier",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Delete an earlier value for good (owner session signed in recently)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash/{id}/earlier/{earlier}/restore": {
+      "post": {
+        "operationId": "stash-earlier-restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "earlier",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashEntry"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Bring an earlier value back; the one it replaces is kept (owner session signed in recently)",
+        "tags": [
+          "Stash"
+        ]
+      }
+    },
+    "/api/v1/stash/{id}/earlier/{earlier}/reveal": {
+      "post": {
+        "operationId": "stash-earlier-reveal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "earlier",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StashSecret"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "stash.write"
+            ]
+          }
+        ],
+        "summary": "Reveal an earlier value (owner session signed in recently)",
         "tags": [
           "Stash"
         ]

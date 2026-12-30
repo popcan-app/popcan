@@ -240,7 +240,7 @@ func (s *Service) join(ctx context.Context, q *db.Queries, into, from string, ke
 	return q.StashSetJoined(ctx, db.StashSetJoinedParams{JoinedInto: into, Gave: jsonOf(g), ID: from})
 }
 
-// store writes a login back whose row and secret were changed here.
+// store writes an entry back whose row and secret were changed here.
 func (s *Service) store(ctx context.Context, q *db.Queries, r db.StashEntry, sec secret, by StashActor, summary string) error {
 	sealed, err := s.sealSecret(r.ID, sec)
 	if err != nil {
@@ -248,7 +248,7 @@ func (s *Service) store(ctx context.Context, q *db.Queries, r db.StashEntry, sec
 	}
 	if err := q.StashUpdate(ctx, db.StashUpdateParams{
 		Name: r.Name, Slug: r.Slug, Username: r.Username, Email: r.Email, Note: r.Note, Sealed: sealed, Ref: r.Ref, Meta: r.Meta, Access: r.Access, Sites: r.Sites, Apps: r.Apps, Unplaced: r.Unplaced,
-		HasPassword: b2i(sec.hasValue(r.Ref)), HasCode: b2i(sec.hasSeed()), Devices: r.Devices, ByKind: by.Kind, ByName: by.Name, UpdatedAt: s.now().Unix(), ID: r.ID,
+		HasPassword: b2i(r.Kind == string(KindLogin) && sec.hasValue(r.Ref)), HasCode: b2i(sec.hasSeed()), Devices: r.Devices, ByKind: by.Kind, ByName: by.Name, UpdatedAt: s.now().Unix(), ID: r.ID,
 	}); err != nil {
 		return err
 	}

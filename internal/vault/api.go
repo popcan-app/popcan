@@ -195,6 +195,7 @@ func Register(s *api.Server, svc *Service, signIns api.SignIns, window func(cont
 			return &struct{}{}, apiErr(svc.LinkSlot(ctx, in.Key, in.Body.Profile, in.Body.Entry))
 		})
 	registerTidy(s, svc)
+	registerEarlier(s, svc, recent)
 	api.Register(s, op("stash-clear", http.MethodDelete, "/api/v1/stash", "Delete every entry for good, also what was recently deleted; what Popcan keeps for itself stays (owner session signed in recently)", "stash.write"),
 		func(ctx context.Context, _ *struct{}) (*struct {
 			Body struct {
@@ -374,5 +375,68 @@ func registerTidy(s *api.Server, svc *Service) {
 				return nil, err
 			}
 			return answer(svc.TakeOut(ctx, in.ID, in.Body.Part, actorOf(ctx)))
+		})
+}
+
+type earlierIn struct {
+	ID      string `path:"id" maxLength:"40"`
+	Earlier string `path:"earlier" maxLength:"40"`
+}
+
+func registerEarlier(s *api.Server, svc *Service, recent func(context.Context) error) {
+	type earlierOut struct {
+		Body struct {
+			Items []StashEarlier `json:"items"`
+		}
+	}
+	allowed := func(ctx context.Context, id string) error {
+		if err := recent(ctx); err != nil {
+			return err
+		}
+		if err := svc.Listed(ctx, id); err != nil {
+			return apiErr(err)
+		}
+		return nil
+	}
+	api.Register(s, op("stash-earlier", http.MethodGet, "/api/v1/stash/{id}/earlier", "List the earlier values of an entry, never the values themselves (owner session only)", "stash.read"),
+		func(ctx context.Context, in *idIn) (*earlierOut, error) {
+			if err := ownerOnly(ctx); err != nil {
+				return nil, err
+			}
+			if err := svc.Listed(ctx, in.ID); err != nil {
+				return nil, apiErr(err)
+			}
+			l, err := svc.Earlier(ctx, in.ID)
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			out := &earlierOut{}
+			out.Body.Items = l
+			return out, nil
+		})
+	api.Register(s, op("stash-earlier-reveal", http.MethodPost, "/api/v1/stash/{id}/earlier/{earlier}/reveal", "Reveal an earlier value (owner session signed in recently)", "stash.write"),
+		func(ctx context.Context, in *earlierIn) (*struct{ Body StashSecret }, error) {
+			if err := allowed(ctx, in.ID); err != nil {
+				return nil, err
+			}
+			v, err := svc.RevealEarlier(ctx, in.ID, in.Earlier, actorOf(ctx))
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body StashSecret }{Body: v}, nil
+		})
+	api.Register(s, op("stash-earlier-restore", http.MethodPost, "/api/v1/stash/{id}/earlier/{earlier}/restore", "Bring an earlier value back; the one it replaces is kept (owner session signed in recently)", "stash.write"),
+		func(ctx context.Context, in *earlierIn) (*entryOut, error) {
+			if err := allowed(ctx, in.ID); err != nil {
+				return nil, err
+			}
+			return answer(svc.BringBack(ctx, in.ID, in.Earlier, actorOf(ctx)))
+		})
+	api.Register(s, op("stash-earlier-forget", http.MethodDelete, "/api/v1/stash/{id}/earlier/{earlier}", "Delete an earlier value for good (owner session signed in recently)", "stash.write"),
+		func(ctx context.Context, in *earlierIn) (*struct{}, error) {
+			if err := allowed(ctx, in.ID); err != nil {
+				return nil, err
+			}
+			return &struct{}{}, apiErr(svc.ForgetEarlier(ctx, in.ID, in.Earlier, actorOf(ctx)))
 		})
 }

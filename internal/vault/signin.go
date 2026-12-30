@@ -266,6 +266,9 @@ func (s *Service) updateSignIn(ctx context.Context, q *db.Queries, r db.StashEnt
 	if err != nil {
 		return err
 	}
+	if err := s.keep(ctx, q, r, sec, r.Ref, by); err != nil {
+		return err
+	}
 	if err := q.StashUpdate(ctx, db.StashUpdateParams{
 		Name: r.Name, Slug: r.Slug, Username: r.Username, Email: r.Email, Note: r.Note, Sealed: sealed, Ref: r.Ref, Meta: r.Meta, Access: r.Access, Sites: r.Sites, Apps: r.Apps, Unplaced: r.Unplaced,
 		HasPassword: b2i(sec.hasValue(r.Ref)), HasCode: r.HasCode, Devices: r.Devices, ByKind: by.Kind, ByName: by.Name, UpdatedAt: s.now().Unix(), ID: r.ID,
