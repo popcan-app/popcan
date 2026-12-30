@@ -29,6 +29,9 @@ func TestWhateverNeedsThePhoneKeepsItsMemoryWarm(t *testing.T) {
 	t.Parallel()
 	e, _ := copyEnv(t)
 	ctx := t.Context()
+	if err := e.a.Settings.Set(ctx, "upkeep.start", time.Now().Add(12*time.Hour).In(e.a.Settings.Location(ctx)).Format("15:00")); err != nil {
+		t.Fatal(err)
+	}
 	e.until("nobody needs the phone", func() bool { return e.a.phoneQuiet(ctx) && e.a.phoneCalm(ctx) })
 	e.dev.HandleSocket("audio", func(c net.Conn) {
 		_, _ = c.Write([]byte("{}\n"))
