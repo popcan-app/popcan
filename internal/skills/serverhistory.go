@@ -199,7 +199,8 @@ func (r *Repo) versionTree(app, version string) (workspace.Tree, error) {
 	return t, nil
 }
 
-// ServerDifferences compares two versions. An empty to is the newest, an empty from the version before to.
+// ServerDifferences compares two versions. An empty to is the newest, an empty from the version before to,
+// and the from nothing an app without files.
 func (s *Service) ServerDifferences(app, from, to string) ([]ServerDiff, error) {
 	r := s.repo
 	r.mu.Lock()
@@ -209,7 +210,9 @@ func (s *Service) ServerDifferences(app, from, to string) ([]ServerDiff, error) 
 		return nil, err
 	}
 	var was workspace.Tree
-	if from != "" {
+	if from == "nothing" {
+		was = workspace.Tree{}
+	} else if from != "" {
 		was, err = r.versionTree(app, from)
 	} else {
 		was, err = r.versionBefore(app, to, next)

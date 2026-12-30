@@ -7,14 +7,17 @@ export interface Dropped {
 const MOST = 2_000
 const JUNK = new Set([".DS_Store", "Thumbs.db", "desktop.ini"])
 
-const useful = ({ path }: Dropped) => !JUNK.has(path.split("/").at(-1) ?? "")
+const useful = ({ path }: Dropped) => {
+  const parts = path.split("/")
+  return !JUNK.has(parts.at(-1) ?? "") && !parts.slice(0, -1).includes(".git")
+}
 
 /** The files of an input, with their folders when a whole folder was chosen. */
 export const chosenFiles = (list: FileList | null): Dropped[] =>
   [...(list ?? [])]
-    .slice(0, MOST)
     .map((file) => ({ path: file.webkitRelativePath || file.name, file }))
     .filter(useful)
+    .slice(0, MOST)
 
 const fileOf = (entry: FileSystemFileEntry) => new Promise<File>((resolve, reject) => entry.file(resolve, reject))
 

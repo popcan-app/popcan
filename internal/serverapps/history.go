@@ -19,23 +19,37 @@ func (m *Manager) History(ctx context.Context, app, before string) (ServerAppHis
 	if err != nil {
 		return ServerAppHistory{}, err
 	}
-	byTree := map[string]db.ServerAppPlanTreesRow{}
+	runs, ran := map[string]bool{}, map[string]bool{}
 	for _, p := range plans {
-		byTree[p.Tree] = p
+		runs[p.Tree] = runs[p.Tree] || row.Plan != "" && p.Hash == row.Plan
+		ran[p.Tree] = ran[p.Tree] || p.ApprovedAt > 0
 	}
 	out := ServerAppHistory{Versions: make([]ServerAppVersionOf, 0, len(all)), More: more}
 	for i, v := range all {
-		p, ok := byTree[v.Tree]
 		v.Newest = before == "" && i == 0
-		v.Runs = ok && row.Plan != "" && p.Hash == row.Plan
-		v.Ran = ok && p.ApprovedAt > 0
+		v.Runs, v.Ran = runs[v.Tree], ran[v.Tree]
 		out.Versions = append(out.Versions, v.ServerAppVersionOf)
 	}
 	return out, nil
 }
 
 func (m *Manager) Differences(ctx context.Context, app, from, to string) (ServerAppDiff, error) {
-	files, err := m.o.Files.Differences(ctx, app, from, to)
+	then := from
+	if from == VersionRuns {
+		row, err := found(m.o.Store.Q.ServerAppGet(ctx, app))
+		if err != nil {
+			return ServerAppDiff{}, err
+		}
+		then = VersionNothing
+		if row.Plan != "" {
+			p, err := found(m.o.Store.Q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: app, Hash: row.Plan}))
+			if err != nil {
+				return ServerAppDiff{}, err
+			}
+			then = p.Tree
+		}
+	}
+	files, err := m.o.Files.Differences(ctx, app, then, to)
 	if err != nil {
 		return ServerAppDiff{}, err
 	}

@@ -34,6 +34,8 @@ test("a dropped folder brings all that is in it, but not its git", async () => {
 test("chosen files keep the folder they came from", () => {
   const inner = file("b")
   Object.defineProperty(inner, "webkitRelativePath", { value: "conf/b" })
-  expect(chosenFiles([file("a"), inner] as unknown as FileList).map((f) => f.path)).toEqual(["a", "conf/b"])
+  const git = file("HEAD")
+  Object.defineProperty(git, "webkitRelativePath", { value: "conf/.git/HEAD" })
+  expect(chosenFiles([git, file("a"), inner] as unknown as FileList).map((f) => f.path)).toEqual(["a", "conf/b"])
   expect(chosenFiles(null)).toEqual([])
 })

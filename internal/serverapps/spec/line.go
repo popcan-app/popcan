@@ -144,6 +144,12 @@ const (
 	StartFolder Code = "start-folder"
 	// StartSecret is a file with passwords that is copied into the data of the app.
 	StartSecret Code = "start-secret"
+	// OwnBeside is a folder of the app's own while the owner's files have something of that name, which the app does not
+	// get. OwnFileMissing is one that is named like the file the app wants there.
+	OwnBeside      Code = "own-beside"
+	OwnFileMissing Code = "own-file-missing"
+	// LooksSecret is what looks like a password, key or token in one of the owner's files.
+	LooksSecret Code = "looks-secret"
 )
 
 func Blocked(lines []Line) bool {

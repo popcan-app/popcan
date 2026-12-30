@@ -102,6 +102,18 @@ func TestOwnFilesArePartOfThePlan(t *testing.T) {
 	}
 }
 
+func TestAFileThatDoesNotReachTheAppIsSaid(t *testing.T) {
+	t.Parallel()
+	_, lines := readOwn("./nginx.conf:/etc/nginx/nginx.conf:ro, './conf.d:/x', './app.yaml:/etc/app.yaml', './site.d:/site.d', ./.ssh:/root/.ssh, './init:/init'",
+		"  start: [{from: ./files/init, to: ./init}]\n")
+	if got := said(lines, spec.OwnBeside); !slices.Equal(got, []string{"said compose.yaml nginx.conf", "said compose.yaml conf.d"}) {
+		t.Error(got)
+	}
+	if got := said(lines, spec.OwnFileMissing); !slices.Equal(got, []string{"said compose.yaml app.yaml"}) {
+		t.Error(got)
+	}
+}
+
 func TestEveryFaultOfOwnFiles(t *testing.T) {
 	t.Parallel()
 	const data = "./data:/data"

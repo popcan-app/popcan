@@ -10,6 +10,7 @@ import { followLink } from "../../lib/router"
 import { settingsPath } from "../settings/map"
 import { Act, Ask, Dlg, DlgActions } from "../settings/quiet"
 import { OVERRIDE } from "./model"
+import { movedIn, pointed } from "./moved-in"
 import {
   cleanName,
   COMPOSE,
@@ -21,6 +22,7 @@ import {
   nameFault,
   nextNew,
   ownIdOf,
+  ownNow,
   renamed,
   treeOf,
   withEdit,
@@ -152,7 +154,9 @@ export function FilesSide({
   }
   const change = (own: OwnEdits, more?: readonly string[]) => desk.change({ own, ...(more && { folders: more }) })
 
-  const bring = async (found: readonly Dropped[]) => {
+  const bring = async (dropped: readonly Dropped[]) => {
+    const moved = at === "" ? movedIn(dropped) : undefined
+    const found = moved?.rest ?? dropped
     let own = edits
     let count = now.length
     let sum = size
@@ -192,11 +196,25 @@ export function FilesSide({
       sum += grows
       unfold(path.split("/").slice(0, -1).join("/"))
     }
+    let files = desk.files
+    if (moved?.env) words.unshift(t("serverapps.files.movedEnv"))
+    if (moved && files.compose.trim()) words.unshift(t("serverapps.files.movedText"))
+    else if (moved) {
+      const beside = ownNow([], own).map((f) => f.path)
+      const override = await moved.override?.text()
+      files = {
+        ...files,
+        compose: pointed(await moved.compose.text(), beside),
+        ...(override && { override: pointed(override, beside) }),
+      }
+      words.unshift(t("serverapps.files.moved", { count: beside.length }))
+      first = COMPOSE
+    }
     setSaid([...new Set(words)])
     setLarge(tooLarge)
-    if (own === edits) return
-    change(own)
-    if (first && found.length === 1) onOpen(first)
+    if (own === edits && files === desk.files) return
+    desk.change({ own, ...(files !== desk.files && { files }) })
+    if (first && (found.length === 1 || first === COMPOSE)) onOpen(first)
   }
   const named = (path: string) => {
     if (naming?.what === "folder") {

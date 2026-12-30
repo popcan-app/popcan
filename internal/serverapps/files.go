@@ -24,6 +24,10 @@ const (
 	CodeName      = "name"
 	CodeFileThere = "there"
 
+	// VersionRuns is the version the app runs from, as the from of Differences, VersionNothing an app without files.
+	VersionRuns    = "runs"
+	VersionNothing = "nothing"
+
 	// MaxDataPart is one piece of an upload into the app's own folder. Proxies and tunnels take no body over 100 MB.
 	MaxDataPart = run.MaxDataPart
 	// MaxFileChanges is how many changes one request brings, enough for every file of an app.

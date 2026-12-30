@@ -361,3 +361,25 @@ test("the file of a listed app is read in the same editor before the installatio
   expect(state.readOnly).toBe(true)
   await settle()
 })
+
+test("a compose folder from another server becomes the app, without its .env", async () => {
+  const sent = await open({}, {}, "/apps/server/file")
+  const compose =
+    "name: site\nservices:\n  web:\n    volumes:\n      - ./nginx.conf:/etc/nginx/nginx.conf\n      - ./data:/data\n"
+  const given = [
+    new File([compose], "docker-compose.yml"),
+    new File(["PASSWORD=x\n"], ".env"),
+    new File(["user www;\n"], "nginx.conf"),
+  ]
+  for (const f of given) Object.defineProperty(f, "webkitRelativePath", { value: `site/${f.name}` })
+  give(
+    await until(() => document.querySelector('input[aria-label="Add a folder from this device"]'), "the input"),
+    given,
+  )
+  await says("The compose file of that folder is the text of the app now")
+  await says("The file .env stayed out")
+  await until(async () => (await written()).includes("- ./files/nginx.conf:/etc/nginx/nginx.conf"), "the line")
+  expect(await written()).toContain("- ./data:/data")
+  await until(() => sent.some((s) => s.path === "/server-apps/site/files/check"), "a look")
+  expect(lastEdit(sent).changes).toEqual([{ do: "put", path: "nginx.conf", text: "user www;\n" }])
+})

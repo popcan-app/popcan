@@ -68,6 +68,9 @@ func TestTheHistoryOfAServerApp(t *testing.T) {
 	if diff, err = s.ServerDifferences("notes", "", all[2].Hash); err != nil || len(diff) != 3 || diff[0].Status != "added" {
 		t.Errorf("%+v %v", diff, err)
 	}
+	if diff, err = s.ServerDifferences("notes", "nothing", ""); err != nil || len(diff) != 4 || diff[1].Status != "added" || !strings.Contains(diff[1].Patch, "+two\n") {
+		t.Errorf("%+v %v", diff, err)
+	}
 
 	for _, bad := range []string{"main", "HEAD", strings.Repeat("0", 40), "../" + all[0].Hash} {
 		if _, err := s.ServerFiles("notes", bad); !errors.Is(err, skills.ErrNotFound) {

@@ -89,6 +89,7 @@ type reader struct {
 	fills    map[string]spec.Text
 	used     []string
 	starts   map[string]*node
+	besides  []beside
 	// trace is for the test that holds the list of fields against this reader.
 	trace func(path string, readers map[string]func(*node))
 }
@@ -234,6 +235,7 @@ func (r *reader) top(root *node) {
 	r.readCasa(page)
 	r.popcan(popcan)
 	r.ownFiles(root)
+	r.missed()
 	r.values(services)
 	r.declared(services)
 	r.closed()

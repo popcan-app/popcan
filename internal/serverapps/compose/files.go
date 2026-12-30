@@ -21,6 +21,12 @@ var (
 	envLike = regexp.MustCompile(`^[A-Z][A-Z0-9]*(_[A-Z0-9]+)+$`)
 )
 
+// beside is a mount of ./name, which may be meant for a file that lies in ./files.
+type beside struct {
+	at           *node
+	name, target string
+}
+
 func ownName(name string) string { return filesDir + "/" + name }
 
 func (r *reader) ownAt(name string) []string {
@@ -247,6 +253,22 @@ func (r *reader) ownFiles(root *node) {
 			if slices.ContainsFunc(f.Fill, func(p spec.Part) bool { return p.Secret != "" }) {
 				r.say(spec.Said, r.starts[s.To], spec.StartSecret, "./"+ownName(f.Path))
 			}
+		}
+	}
+}
+
+// missed says where a file that came along from another server does not reach the app, as compose elsewhere mounts it.
+func (r *reader) missed() {
+	for _, b := range r.besides {
+		if b.name == "." || slices.ContainsFunc(r.plan.Start, func(s spec.StartCopy) bool { return spec.Overlap(s.To, b.name) }) {
+			continue
+		}
+		ext := path.Ext(b.name)
+		switch {
+		case len(r.ownAt(b.name)) > 0:
+			r.say(spec.Said, b.at, spec.OwnBeside, b.name)
+		case ext != "" && ext != ".d" && ext != path.Base(b.name) && ext == path.Ext(b.target):
+			r.say(spec.Said, b.at, spec.OwnFileMissing, b.name)
 		}
 	}
 }

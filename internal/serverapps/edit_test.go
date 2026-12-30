@@ -134,6 +134,16 @@ func TestAFileThatWasSentIsKeptWhenAChangeNamesIt(t *testing.T) {
 	}
 }
 
+func TestAPasswordInAFileIsSaidAndStopsNothing(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	c := r.edit(owner, withFiles("1"), put("a", "x: 1\ndb_password = \"q7Rt9ZpLm2Xv8KwB4nYc\"\n"))
+	i := slices.IndexFunc(c.Lines, func(l spec.Line) bool { return l.Code == spec.LooksSecret })
+	if c.Plan == nil || i < 0 || c.Lines[i].File != "files/a" || c.Lines[i].Line != 2 || c.Lines[i].Answer != spec.Said {
+		t.Fatalf("%+v", c.Lines)
+	}
+}
+
 func TestAnAgentBringsNeitherHiddenCharactersNorTooMuch(t *testing.T) {
 	t.Parallel()
 	r := started(t)

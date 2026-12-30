@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/textcap"
+	"github.com/popcan-app/popcan/internal/traffic/sketch"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
 
@@ -305,6 +306,9 @@ func (m *Manager) examine(ctx context.Context, r record, f ServerAppFiles, by By
 	var lines []spec.Line
 	for _, name := range slices.Sorted(maps.Keys(f.Own)) {
 		x := f.Own[name]
+		if l := secretLine(name, x); l != nil {
+			lines = append(lines, *l)
+		}
 		if !by.Owner && was[name].Sum == x.Sum {
 			continue
 		}
@@ -327,6 +331,15 @@ func (m *Manager) examine(ctx context.Context, r record, f ServerAppFiles, by By
 
 func unseen(lines []spec.Line) bool {
 	return slices.ContainsFunc(lines, func(l spec.Line) bool { return l.Code == spec.HiddenCharacter && l.Answer == spec.Refused })
+}
+
+// secretLine warns of a password in a file: every version of it stays in git and goes where the git goes.
+func secretLine(name string, x OwnFile) *spec.Line {
+	found := sketch.FindSecrets(x.Text, "")
+	if len(found) == 0 {
+		return nil
+	}
+	return &spec.Line{Answer: spec.Said, Code: spec.LooksSecret, File: ownFolder + name, Line: found[0].Line, Column: 1, Detail: ownFolder + name}
 }
 
 func hiddenLine(name string, x OwnFile) *spec.Line {

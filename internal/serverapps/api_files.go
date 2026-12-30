@@ -96,7 +96,7 @@ func registerFiles(s *api.Server, svc FileService, op operation) {
 	api.Register(s, op("server-apps-history-diff", http.MethodGet, "/{app}/history/diff", "What differs between two versions of the files", ScopeRead),
 		func(ctx context.Context, in *struct {
 			AppPath
-			From string `query:"from" maxLength:"64" doc:"Empty for the version before"`
+			From string `query:"from" maxLength:"64" doc:"Empty for the version before, runs for the one the app runs from"`
 			To   string `query:"to" maxLength:"64" doc:"Empty for the newest"`
 		},
 		) (*body[ServerAppDiff], error) {

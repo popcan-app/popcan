@@ -32,7 +32,7 @@ function namesOf(files: readonly string[]): string {
   return files.length > NAMES ? t("serverapps.history.more", { names: shown, count: files.length - NAMES }) : shown
 }
 
-function FileDiff({ file }: { file: ServerAppFileDiff }) {
+export function FileDiff({ file }: { file: ServerAppFileDiff }) {
   const marked = file.oldRun !== file.newRun && file.status === "modified"
   return (
     <section aria-label={file.path} className="grid min-w-0 gap-1.5">

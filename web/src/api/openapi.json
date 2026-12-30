@@ -60190,12 +60190,12 @@
             }
           },
           {
-            "description": "Empty for the version before",
+            "description": "Empty for the version before, runs for the one the app runs from",
             "explode": false,
             "in": "query",
             "name": "from",
             "schema": {
-              "description": "Empty for the version before",
+              "description": "Empty for the version before, runs for the one the app runs from",
               "maxLength": 64,
               "type": "string"
             }

@@ -279,7 +279,11 @@ func (r *reader) source(s *spec.Service, n *node, source, kind string, m *spec.M
 	case strings.HasPrefix(source, ".") && inside(clean, filesDir):
 		return false, r.ownMount(n, m, clean)
 	case strings.HasPrefix(source, "."):
-		return false, r.own(n, m, clean, "own")
+		if !r.own(n, m, clean, "own") {
+			return false, false
+		}
+		r.besides = append(r.besides, beside{n, m.Name, m.Target})
+		return false, true
 	case slices.ContainsFunc(timeFiles, func(f string) bool { return inside(clean, f) }):
 		r.say(spec.Dropped, n, spec.TimeFile, source)
 		return true, true

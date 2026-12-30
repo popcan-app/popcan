@@ -21,6 +21,7 @@ import { onlyKeeps } from "./install"
 import { Notes } from "./notes"
 import { askedOf, askText, firstPlace, linesOf, needsTick, partMemory, placeText, roomFor } from "./model"
 import { Opens } from "./opens"
+import { OwnDiff } from "./own-diff"
 import { Says } from "./card"
 
 export const APPS_ORIGIN = "server.appsOrigin"
@@ -201,6 +202,9 @@ export function Review({
       {!installed && !again && check.says && <Says text={check.says} folded />}
       {check.known && <KnownPassword known={check.known} />}
       {installed && <Changes changes={changes} />}
+      {detail && !again && !edited && waits?.hash === plan.hash && (
+        <OwnDiff app={detail.id} hash={plan.hash} fresh={!installed} />
+      )}
       <Wishes
         wishes={plan.wishes}
         label={needsWord ? t(installed ? "serverapps.review.allowChanges" : "serverapps.review.allow") : undefined}
