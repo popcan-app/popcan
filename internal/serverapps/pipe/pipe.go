@@ -1,4 +1,5 @@
-// Package pipe joins one unix socket with named ports of one server app. It runs in the app's network.
+// Package pipe joins one unix socket with named ports of one server app, and ports of its own with a socket of Popcan. It
+// runs in the app's network.
 package pipe
 
 import (
@@ -20,7 +21,8 @@ const (
 	maxLine    = 300
 	greet      = 10 * time.Second
 	reach      = 10 * time.Second
-	most       = 256
+	// most is for each direction.
+	most = 256
 	// buffer bounds what the kernel holds for each direction of a socket. It counts against the memory of the container,
 	// and left alone it grows to megabytes for every connection whose reader is slow.
 	buffer = 64 << 10
@@ -36,6 +38,10 @@ func Serve(ctx context.Context, l net.Listener, targets []string) error {
 	if len(targets) == 0 || len(targets) > MaxTargets {
 		return errors.New("pipe: no targets")
 	}
+	return each(ctx, l, func(c net.Conn) { serve(ctx, c, targets) })
+}
+
+func each(ctx context.Context, l net.Listener, do func(c net.Conn)) error {
 	defer context.AfterFunc(ctx, func() { _ = l.Close() })()
 	places := make(chan struct{}, most)
 	for {
@@ -50,7 +56,7 @@ func Serve(ctx context.Context, l net.Listener, targets []string) error {
 		case places <- struct{}{}:
 			go func() {
 				defer func() { <-places }()
-				serve(ctx, c, targets)
+				do(c)
 			}()
 		default:
 			_ = c.Close()
@@ -58,9 +64,30 @@ func Serve(ctx context.Context, l net.Listener, targets []string) error {
 	}
 }
 
+// Lead takes what the app opens on l to the socket of Popcan and names the service there. While Popcan is away the app is
+// connected and cut.
+func Lead(ctx context.Context, l net.Listener, socket, service string) error {
+	return each(ctx, l, func(c net.Conn) {
+		defer c.Close()
+		Bound(c)
+		d := net.Dialer{Timeout: reach}
+		to, err := d.DialContext(ctx, "unix", socket)
+		if err != nil {
+			return
+		}
+		defer to.Close()
+		Bound(to)
+		if Ask(ctx, to, service) != nil {
+			return
+		}
+		defer context.AfterFunc(ctx, func() { _ = c.Close(); _ = to.Close() })()
+		join(c, to)
+	})
+}
+
 func serve(ctx context.Context, c net.Conn, targets []string) {
 	defer c.Close()
-	bound(c)
+	Bound(c)
 	_ = c.SetDeadline(time.Now().Add(greet))
 	target, err := Line(c)
 	if err != nil || !slices.Contains(targets, target) {
@@ -75,7 +102,7 @@ func serve(ctx context.Context, c net.Conn, targets []string) {
 		return
 	}
 	defer app.Close()
-	bound(app)
+	Bound(app)
 	_ = c.SetDeadline(time.Now().Add(greet))
 	if _, err := c.Write([]byte{Yes}); err != nil {
 		return
@@ -85,13 +112,31 @@ func serve(ctx context.Context, c net.Conn, targets []string) {
 	join(c, app)
 }
 
-func bound(c net.Conn) {
+// Bound keeps the kernel from holding more than buffer for each direction of c.
+func Bound(c net.Conn) {
 	if b, ok := c.(interface {
 		SetReadBuffer(bytes int) error
 		SetWriteBuffer(bytes int) error
 	}); ok {
 		_, _ = b.SetReadBuffer(buffer), b.SetWriteBuffer(buffer)
 	}
+}
+
+// Answer reads the first line of a connection to a socket of Ask and says whether it is one of names. The connection is
+// closed when it is not.
+func Answer(c net.Conn, names []string) (string, bool) {
+	_ = c.SetDeadline(time.Now().Add(greet))
+	name, err := Line(c)
+	if err != nil || !slices.Contains(names, name) {
+		_, _ = c.Write([]byte{No})
+		_ = c.Close()
+		return "", false
+	}
+	if _, err := c.Write([]byte{Yes}); err != nil {
+		_ = c.Close()
+		return "", false
+	}
+	return name, c.SetDeadline(time.Time{}) == nil
 }
 
 // Line reads the first line of a connection byte by byte, so that nothing after it is lost.

@@ -57,9 +57,57 @@ func TestThePipeLeadsToTheApp(t *testing.T) {
 	}
 }
 
+func TestThePipeLeadsToPopcan(t *testing.T) {
+	t.Parallel()
+	dir, err := os.MkdirTemp("", "way")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	free, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, port, _ := net.SplitHostPort(free.Addr().String())
+	_ = free.Close()
+	at := filepath.Join(dir, "in")
+	l, err := (&net.ListenConfig{}).Listen(t.Context(), "unix", at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- run(ctx, []string{"-to", at, "-way", "storage=" + port}) }()
+	var c net.Conn
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		if c, err = (&net.Dialer{}).DialContext(ctx, "tcp4", "127.0.0.1:"+port); err == nil {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal(err)
+		}
+	}
+	defer func() { _ = c.Close() }()
+	in, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name, ok := pipe.Answer(in, []string{"storage"}); !ok || name != "storage" {
+		t.Fatal(name, ok)
+	}
+	_ = in.Close()
+	stop()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestThePipeNeedsATarget(t *testing.T) {
 	t.Parallel()
-	if err := run(t.Context(), []string{"socket"}); err == nil {
-		t.Fatal("it began without a target")
+	for _, args := range [][]string{nil, {"socket"}, {"-to", "in"}, {"-way", "storage=9000"}, {"-to", "in", "-way", "storage=0"}, {"-to", "in", "-way", "=1"}} {
+		if err := run(t.Context(), args); err == nil {
+			t.Error("it began with", args)
+		}
 	}
 }
