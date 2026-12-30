@@ -80,10 +80,14 @@ test("apps on the server are off, and what they mean is said before they go on",
   expect(page.asked).toEqual([{ method: "PUT", path: "/api/v1/settings/serverapps.enabled", body: { value: "true" } }])
 })
 
-test("popcan.app is information without a switch", async () => {
-  page = openPage(PopcanLink, { "GET /api/v1/link": { ...link, enabled: false, receives: [] } })
+test("popcan.app that is off as a whole says so and has nothing to turn on", async () => {
+  page = openPage(PopcanLink, {
+    "GET /api/v1/link": { ...link, enabled: false, receives: [] },
+    "GET /api/v1/stats": { on: false, off: "link", erasing: false, firstAt: 1 },
+  })
   await says("POPCAN_APP_LINK")
-  expect(document.querySelector("[role=switch]")).toBeNull()
+  const flip = await there("Send statistics")
+  expect(flip.hasAttribute("disabled")).toBe(true)
   await click([...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("What popcan.app"))!)
   await says("Turning it off")
 })

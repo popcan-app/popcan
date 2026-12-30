@@ -29,6 +29,8 @@ function service(name: "microg" | "store", over: Partial<AgreementView> = {}): A
   return { service: name, version: 1, text: `${name}V1`, on: false, pending: true, state: "off", ...over }
 }
 
+const PHRASE = "amber basket canal drift ember forest garden harbour island jacket kettle ladder"
+
 const last = (path: string) => path.slice(path.lastIndexOf("/") + 1)
 
 /** A server with the same rules as Popcan's for the first setup. */
@@ -42,6 +44,7 @@ function popcan(over: Record<string, Route> = {}, owner = false) {
     leftover: false,
   }
   const phone: SetupProgress["phone"] = { off: true, ready: false }
+  const words = { kept: false }
   const session: StateOutBody = { signedIn: owner, hasOwner: owner, hasPassword: owner, passkeys: 0, name: "Alex" }
   const progress = () => ({
     steps: NAMES.map((step) => ({
@@ -92,7 +95,10 @@ function popcan(over: Record<string, Route> = {}, owner = false) {
       return agreements
     },
     "GET /agent/connections": () => [],
-    "GET /link": () => ({ enabled: true }),
+    "GET /link": () => ({ enabled: true, identity: true, wordsKept: words.kept }),
+    "GET /stats": () => ({ on: true, erasing: false, firstAt: 1 }),
+    "POST /link/id/words": () => ({ id: "pop1sample", shortId: "x", phrase: PHRASE }),
+    "POST /link/id/kept": () => void (words.kept = true),
     "GET /device": () => ({ state: phone.off ? "stopped" : "starting", desired: phone.off ? "stopped" : "running" }),
     "POST /device/start": () => {
       phone.off = false
@@ -112,7 +118,7 @@ function popcan(over: Record<string, Route> = {}, owner = false) {
     done.set(last(path) as Name, (body as { answer?: string }).answer)
     return progress()
   }
-  return { server: serve(routes), settings, done, phone, session, agreements }
+  return { server: serve(routes), settings, done, phone, session, agreements, words }
 }
 
 let app: Mounted | undefined
@@ -223,6 +229,11 @@ for (const width of [1440, 390])
     expect(p.settings.get("agent.consent")).toBe("true")
     const switches = [...document.querySelectorAll("[role=switch]")]
     expect(switches.map((s) => s.getAttribute("aria-checked"))).toEqual(["true", "true"])
+    await until(() => byText("p", /numbers about its use, never contents/), "the line about statistics")
+    await click(await button("See what is sent"))
+    await until(() => byText("[role=dialog] h3", "What is never sent"), "what is never sent")
+    expect(document.querySelector("[role=dialog] pre")?.textContent).toContain("phone.watch_minutes")
+    await click(await button("Got it"))
     await click(switches[1]!)
     await click(await button("Continue"))
 
@@ -240,6 +251,10 @@ for (const width of [1440, 390])
     await button(/^Add your API key/)
     await button(/^Open Popcan from anywhere/)
     expect(byText("button", /^Choose how Popcan Store/)).toBeUndefined()
+    await until(() => byText("li", /harbour/), "the 12 words")
+    await click(await button("I kept them"))
+    await until(() => !byText("h2", "Your popcan.app ID"), "the words are gone")
+    expect(p.words.kept).toBe(true)
     await click(await button("Go to Home"))
     expect(window.location.pathname).toBe("/")
   }, 20_000)
@@ -562,4 +577,54 @@ test("a server that cannot propose languages does not hold the setup", async () 
   await click(await button("Continue"))
   await heading(/Make Popcan fit you$/)
   expect(p.done.has("languages")).toBe(true)
+})
+
+const finished = (over: Record<string, Route>) => {
+  const p = popcan(over, true)
+  for (const name of NAMES) p.done.set(name, name === "agent" ? "none" : undefined)
+  open(p, "/setup?step=done")
+  return p
+}
+
+test("words that need a new sign-in are shown after one", async () => {
+  let old = true
+  finished({
+    "POST /link/id/words": () => (old ? new Refusal(428) : { id: "x", shortId: "x", phrase: PHRASE }),
+    "GET /session": () => ({ signedIn: true, hasOwner: true, hasPassword: true, passkeys: 0 }),
+    "POST /session": () => {
+      old = false
+      return {}
+    },
+  })
+  await click(await button("Show the 12 words"))
+  await type("[role=dialog] input[type=password]", "four calm green kettles")
+  document.querySelector("[role=dialog] form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+  await until(() => byText("li", /harbour/), "the 12 words")
+})
+
+test("the 12 words can wait, and the page says where they are", async () => {
+  const p = finished({})
+  await until(() => byText("li", /harbour/), "the 12 words")
+  await click(await button("Later"))
+  await until(() => byText("p", "You find them in Settings, under popcan.app."), "where they are")
+  expect(document.body.textContent).not.toContain("harbour")
+  expect(p.words.kept).toBe(false)
+})
+
+test("without an ID the last page says so, and with popcan.app off it says nothing", async () => {
+  finished({ "GET /link": () => ({ enabled: true, identity: false, wordsKept: false }) })
+  await until(() => byText("p", /This server has no popcan.app ID/), "no ID")
+  app?.unmount()
+  stop?.()
+  finished({ "GET /link": () => ({ enabled: false, identity: false, wordsKept: false }) })
+  await heading(/Alex$/)
+  await until(() => byText("h2", "When you like"), "the list")
+  expect(byText("h2", "Your popcan.app ID")).toBeUndefined()
+})
+
+test("where statistics are off the setup speaks of news alone", async () => {
+  const p = popcan({ "GET /stats": () => ({ on: false, off: "server", erasing: false, firstAt: 1 }) }, true)
+  open(p, "/setup?step=allow")
+  await until(() => byText("p", "Popcan gets news from popcan.app."), "news")
+  expect(byText("p", /numbers about its use/)).toBeUndefined()
 })
