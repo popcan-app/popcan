@@ -359,7 +359,7 @@ func (p *Popcan) RemovePlace(ctx context.Context, id string) error {
 	}
 	p.step("place removed")
 	shared := slices.ContainsFunc(p.book.List(), func(x places.Place) bool { return x.Kind == was.Kind && x.Account == was.Account })
-	p.s.bg.Go(func() {
+	p.s.spawn(func() {
 		if shared {
 			return
 		}

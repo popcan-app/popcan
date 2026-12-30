@@ -99,7 +99,7 @@ func (p *Popcan) StartSignIn(ctx context.Context, in BackupSignInStart) (BackupS
 	view := s.view
 	p.addSignIn(s)
 	if !s.asked.Paste {
-		p.s.bg.Go(func() { p.poll(life, provider, s) })
+		p.s.spawn(func() { p.poll(life, provider, s) })
 	}
 	return view, nil
 }
