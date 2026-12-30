@@ -38,7 +38,7 @@ func (r *reader) word(n *node) (string, bool) {
 
 // notHere is why a text of more than words cannot stand where only words can.
 func notHere(t spec.Text) spec.Code {
-	if slices.ContainsFunc(t, func(p spec.Part) bool { return p.Secret != "" }) {
+	if slices.ContainsFunc(t, func(p spec.Part) bool { return p.Secret != "" || p.Given != "" }) {
 		return spec.SecretHere
 	}
 	return spec.AddressElsewhere

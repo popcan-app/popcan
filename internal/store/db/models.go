@@ -1778,6 +1778,83 @@ type StashTidied struct {
 	Joined int64
 }
 
+type StorageBucket struct {
+	Name       string
+	App        string
+	AppTitle   string
+	AppGoneAt  int64
+	Slot       string
+	Ask        string
+	State      string
+	Closed     string
+	Storage    string
+	Bucket     string
+	Gen        int64
+	Most       int64
+	Public     string
+	Origins    string
+	Asked      int64
+	AskedOpen  int64
+	Backup     int64
+	Bytes      int64
+	Files      int64
+	MeasuredAt int64
+	CreatedAt  int64
+}
+
+type StorageKey struct {
+	ID        string
+	Secret    string
+	Kind      string
+	Name      string
+	App       string
+	Rights    string
+	EndsAt    int64
+	UsedAt    int64
+	UsedFrom  string
+	CreatedAt int64
+}
+
+type StorageMove struct {
+	ID          string
+	Bucket      string
+	FromStorage string
+	FromBucket  string
+	ToStorage   string
+	ToBucket    string
+	Back        int64
+	Step        string
+	Paused      int64
+	Code        string
+	Old         string
+	Data        string
+	BeganAt     int64
+	StepAt      int64
+	SwitchedAt  int64
+	UntilAt     int64
+	EndedAt     int64
+}
+
+type StoragePlace struct {
+	ID         string
+	Name       string
+	Kind       string
+	State      string
+	Usual      int64
+	Machine    string
+	Disk       string
+	Image      string
+	Placement  int64
+	Provider   string
+	Address    string
+	Region     string
+	AccessKey  string
+	Secret     string
+	OnlyBucket string
+	Can        string
+	CreatedAt  int64
+}
+
 type Task struct {
 	ID              string
 	Name            string

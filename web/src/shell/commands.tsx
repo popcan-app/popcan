@@ -8,7 +8,7 @@ import { navigate } from "../lib/router"
 import { helpShown, useHelp } from "./help"
 import { useShellStatus } from "./status"
 import { pagesToFind, placeOf, settingsPath } from "../pages/settings/map"
-import { SECTIONS } from "./sections"
+import { SECTIONS, sectionThere } from "./sections"
 import { kitProps } from "../i18n/kit.gen"
 
 let open = false
@@ -30,7 +30,8 @@ export function Commands() {
     () => open,
     () => false,
   )
-  const shortcuts = shortcutsOn(useShellStatus().data?.prefs)
+  const status = useShellStatus().data
+  const shortcuts = shortcutsOn(status?.prefs)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (shortcuts && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -42,10 +43,12 @@ export function Commands() {
     return () => window.removeEventListener("keydown", onKey)
   }, [shortcuts])
   const help = helpShown(useHelp().data)
-  const go: PaletteCommand[] = SECTIONS.filter((s) => help || s.id !== "help").map((s) => {
-    const Icon = s.icon
-    return { id: `go:${s.path}`, label: t(`shell.section.${s.id}`), icon: <Icon /> }
-  })
+  const go: PaletteCommand[] = SECTIONS.filter((s) => (help || s.id !== "help") && sectionThere(s.id, status)).map(
+    (s) => {
+      const Icon = s.icon
+      return { id: `go:${s.path}`, label: t(`shell.section.${s.id}`), icon: <Icon /> }
+    },
+  )
   go.splice(
     go.findIndex((c) => c.id === "go:/apps") + 1,
     0,

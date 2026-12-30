@@ -121,7 +121,7 @@ func byOf(ctx context.Context) By {
 func checked(ctx context.Context) func(ServerAppCheck, error) (*body[ServerAppCheck], error) {
 	return func(c ServerAppCheck, err error) (*body[ServerAppCheck], error) {
 		if !byOf(ctx).Owner {
-			c.Places, c.Says = []ServerAppPlace{}, ""
+			c.Places, c.Says, c.Storage = []ServerAppPlace{}, "", nil
 		}
 		return answer(c, err)
 	}
@@ -164,7 +164,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 		func(ctx context.Context, in *AppPath) (*body[ServerAppDetail], error) {
 			d, err := svc.Get(ctx, in.App)
 			if !byOf(ctx).Owner {
-				d.Places, d.Back, d.Card, d.Known, d.First = []ServerAppPlace{}, nil, nil, nil, false
+				d.Places, d.Back, d.Card, d.Known, d.First, d.Buckets = []ServerAppPlace{}, nil, nil, nil, false, nil
 			}
 			return answer(d, err)
 		})
@@ -212,8 +212,11 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 		},
 		) (*body[ServerAppApplied], error) {
 			by := byOf(ctx)
-			if !by.Owner && (in.Body.Yes || in.Body.Again || in.Body.Machine != "" || len(in.Body.Secrets) > 0) {
+			if !by.Owner && (in.Body.Yes || in.Body.Again || in.Body.Machine != "" || len(in.Body.Secrets) > 0 || len(in.Body.Storage) > 0) {
 				return nil, api.OwnerOnly(ctx)
+			}
+			if len(in.Body.Storage) > 0 {
+				return nil, errHTTP(ErrNotBuilt)
 			}
 			return answer(svc.Apply(ctx, in.App, in.Body, by))
 		})
@@ -237,13 +240,17 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 	api.Register(s, op("server-apps-remove", http.MethodDelete, "/{app}", "Remove an app. Its data and passwords stay unless data is set, which needs a recent sign-in (owner only)", ""),
 		func(ctx context.Context, in *struct {
 			AppPath
-			Data bool `query:"data" doc:"Delete its data and passwords too"`
+			Data    bool `query:"data" doc:"Delete its data and passwords too"`
+			Buckets bool `query:"buckets" doc:"Delete its files in buckets too; needs data"`
 		},
 		) (*body[ServerJob], error) {
-			if in.Data {
+			if in.Data || in.Buckets {
 				if err := recent(ctx); err != nil {
 					return nil, err
 				}
+			}
+			if in.Buckets {
+				return nil, errHTTP(ErrNotBuilt)
 			}
 			return answer(svc.Remove(ctx, in.App, in.Data, byOf(ctx)))
 		})

@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/machines"
+	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/serverapps/carry"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
@@ -98,8 +99,10 @@ type Options struct {
 	Chats SetupChats
 
 	Copier Copier
-	Tags   Tags
-	Carry  carry.Opener
+	// Storage makes buckets for apps. Without it none gets one.
+	Storage objects.ForApps
+	Tags    Tags
+	Carry   carry.Opener
 	// LineSpeed is what the line between two machines was measured with, in bits a second, 0 when it never was.
 	LineSpeed func(ctx context.Context, from, to string) int64
 	// EngineAgain orders a restart of the engine of a machine and does not wait for it.

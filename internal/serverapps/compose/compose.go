@@ -102,7 +102,7 @@ type reader struct {
 var appName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$`)
 
 // ValidName says whether an app can have this name.
-func ValidName(app string) bool { return appName.MatchString(app) }
+func ValidName(app string) bool { return appName.MatchString(app) && !spec.PopcansOwn(app) }
 
 // Read answers with an empty plan when a line is refused or a variable has no value yet.
 func Read(files Files, vars Vars) (spec.Plan, []spec.Line) {
@@ -191,7 +191,7 @@ func (r *reader) identity(base, over *node) bool {
 	if r.vars.App != "" {
 		r.plan.App = r.vars.App
 	}
-	if !appName.MatchString(r.plan.App) {
+	if !ValidName(r.plan.App) {
 		r.refuse(n, spec.BadName, r.plan.App)
 		return false
 	}

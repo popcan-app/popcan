@@ -81,6 +81,7 @@ func (a *App) wireServerSide(ctx context.Context) {
 	people.Register(a.API, s.people, a.serverAppsOn, a.recentOwner)
 	appdoor.Register(a.API, s.door, a.serverAppsOn)
 	reach.RegisterApps(a.API, a.serverAppsOn, a.appsNow)
+	a.wireObjects()
 	a.API.SetMembers(s.people)
 }
 

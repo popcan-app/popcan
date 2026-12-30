@@ -23,6 +23,7 @@ const appsPage = page(() => import("./pages/apps"))
 const callsPage = page(() => import("./pages/calls"))
 const phonePage = page(() => import("./pages/phone"))
 const filesPage = page(() => import("./pages/files"))
+const storagePage = page(() => import("./pages/storage"))
 const agentPage = page(() => import("./pages/agent"))
 const pagesPage = page(() => import("./pages/pages"))
 const skillsPage = page(() => import("./pages/skills"))
@@ -54,6 +55,12 @@ export const ROUTES: readonly Route[] = [
   { path: "/apps/:app/:tab", section: "apps", page: appsPage },
   { path: "/files", section: "files", page: filesPage },
   { path: "/files/*", section: "files", page: filesPage },
+  { path: "/storage", section: "storage", page: storagePage },
+  { path: "/storage/add", section: "storage", page: storagePage },
+  { path: "/storage/add/:kind", section: "storage", page: storagePage },
+  { path: "/storage/at/:storage", section: "storage", page: storagePage },
+  { path: "/storage/bucket/:bucket", section: "storage", page: storagePage },
+  { path: "/storage/bucket/:bucket/:tab", section: "storage", page: storagePage },
   { path: "/internet", section: "network", page: page(() => import("./pages/network")) },
   { path: "/backups", section: "backups", page: backupsPage },
   { path: "/backups/:thing", section: "backups", page: backupsPage },

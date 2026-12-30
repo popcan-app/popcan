@@ -68,9 +68,9 @@ func NeedsOwner(changes []Change) bool {
 	return slices.ContainsFunc(changes, func(c Change) bool { return c.Weight == More || c.Weight == Risk })
 }
 
-// entrusted says whether an app has a password, a shared folder, data of its own or a way to another app. It got them for what it runs now.
+// entrusted says whether an app has a password, a shared folder, data of its own or a way to another app or to Popcan. It got them for what it runs now.
 func entrusted(p Plan) bool {
-	return len(p.Secrets) > 0 || len(p.Connect) > 0 || slices.ContainsFunc(p.Services, func(s Service) bool {
+	return len(p.Secrets) > 0 || len(p.Connect) > 0 || len(p.Ways()) > 0 || slices.ContainsFunc(p.Services, func(s Service) bool {
 		return slices.ContainsFunc(s.Mounts, func(m Mount) bool { return m.Kind == FromShared || m.Kind == FromOwn })
 	})
 }
@@ -197,7 +197,7 @@ func service(o, n Service, steers Weight, add func(Change)) {
 	rest := func(s Service) Service {
 		return Service{
 			Names: s.Names, Ports: s.Ports, Hosts: s.Hosts, Needs: s.Needs, Health: s.Health, Restart: s.Restart,
-			Stop: s.Stop, Init: s.Init, TTY: s.TTY, Stdin: s.Stdin, Limits: Limits{SharedMemory: s.Limits.SharedMemory, OpenFilesFirst: s.Limits.OpenFilesFirst, Reserved: s.Limits.Reserved},
+			Stop: s.Stop, Init: s.Init, TTY: s.TTY, Stdin: s.Stdin, Limits: Limits{SharedMemory: s.Limits.SharedMemory, OpenFilesFirst: s.Limits.OpenFilesFirst, Reserved: s.Limits.Reserved, Soft: s.Limits.Soft},
 		}
 	}
 	if !equal(rest(o), rest(n)) {

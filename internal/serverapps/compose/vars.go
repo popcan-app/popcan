@@ -140,5 +140,5 @@ func (r *reader) take(value spec.Text) spec.Code {
 func (r *reader) answers(name string) bool {
 	_, given := r.vars.Answers[name]
 	value := r.known[name]
-	return given && !slices.Contains(reserved, name) && (len(value) == 0 || value[0].Secret == "")
+	return given && !isReserved(name) && (len(value) == 0 || value[0].Secret == "")
 }

@@ -9300,6 +9300,7 @@ export type MessageKey =
   | "shell.section.phone"
   | "shell.section.settings"
   | "shell.section.skills"
+  | "shell.section.storage"
   | "shell.section.support"
   | "shell.section.tasks"
   | "shell.section.usage"

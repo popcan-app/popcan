@@ -385,6 +385,17 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Who or what started a run, with its profile (DECISIONS 326) | /skills | runs-list | done |
 | panel: The tree of skills and files as a piece of its own, with an address for every file (DECISIONS 326) | /skills/* | skills-list, skills-files | done |
 
+## Storage
+
+| Item | Route | API | Status |
+|---|---|---|---|
+| panel: Storages with their state, what they take and the first warning, and old files of moves (DECISIONS 487) | /storage | storages-list, buckets-list | planned |
+| panel: Add a storage of a provider after a test, or one on this server | /storage/add/:kind | storages-try, storages-try-get, storages-try-stop, storages-add | planned |
+| panel: A storage: what its test said, new keys, the usual one, remove | /storage/at/:storage | storages-get, storages-change, storages-remove | planned |
+| panel: A bucket: who opens it, its backup, delete it once no app uses it | /storage/bucket/:bucket | buckets-get, buckets-change, buckets-remove | planned |
+| panel: The files of a bucket: folders, upload that goes on after a cut, download, delete | /storage/bucket/:bucket/:tab | bucket-files-list, bucket-files-count, bucket-files-get, bucket-files-put, bucket-files-delete, bucket-upload-start, bucket-upload-get, bucket-upload-part, bucket-upload-finish, bucket-upload-stop | planned |
+| panel: Move a bucket while its app goes on: plan, pause, stop, switch now, go back, old files | /storage/bucket/:bucket/:tab | bucket-move-look, bucket-move-start, bucket-move-get, bucket-move-pause, bucket-move-now, bucket-move-stop, bucket-move-back-look, bucket-move-back-list, bucket-move-back, bucket-move-clean | planned |
+
 ## Support Popcan
 
 | Item | Route | API | Status |

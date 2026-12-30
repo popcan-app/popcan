@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test"
 import openapi from "../api/openapi.json"
-import { modeOf, pageOfMode, PINNED_KEY, pinnedSections, SECTIONS, sectionsIn } from "./sections"
+import {
+  modeOf,
+  pageOfMode,
+  PINNED_KEY,
+  pinnedSections,
+  pinsToKeep,
+  SECTIONS,
+  sectionsIn,
+  sectionThere,
+} from "./sections"
 
 const ids = (list: readonly { id: string }[]) => list.map((s) => s.id)
 
@@ -20,6 +29,14 @@ test("every section of Yours but Pages is pinned until the owner chooses", () =>
   expect(pinnedSections({ [PINNED_KEY]: "" })).toEqual([])
 })
 
+test("Storage is there once the server has it, and its pin outlives a choice made before", () => {
+  expect([undefined, {}, { storage: true }].map((s) => sectionThere("storage", s))).toEqual([false, false, true])
+  expect(sectionThere("files", undefined)).toBe(true)
+  expect(pinsToKeep(["mail"], {}, {})).toEqual(["mail", "storage"])
+  expect(pinsToKeep(["mail"], { [PINNED_KEY]: "files" }, {})).toEqual(["mail"])
+  expect(pinsToKeep(["mail"], {}, { storage: true })).toEqual(["mail"])
+})
+
 test("the mode follows the section, and the switch opens the last page of the other mode", () => {
   expect(ids(SECTIONS.filter((s) => modeOf(s.id) === "develop"))).toEqual([
     "skills",
@@ -35,11 +52,11 @@ test("the mode follows the section, and the switch opens the last page of the ot
     expect(pageOfMode("everyday", bad)).toBe("/")
 })
 
-test("the server can be told of every section that was opened, and of Help never", () => {
+test("the server can be told of every section that was opened but Help and Storage", () => {
   const known = openapi.components.schemas.StatsOpened.properties.section.enum
   expect([...known].toSorted()).toEqual(
     ids(SECTIONS)
-      .filter((id) => id !== "help")
+      .filter((id) => id !== "help" && id !== "storage")
       .toSorted(),
   )
 })

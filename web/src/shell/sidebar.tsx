@@ -29,7 +29,16 @@ import { otherLook, syncLook } from "../lib/look"
 import type { Prefs } from "../lib/prefs"
 import { useQuery } from "../lib/use-query"
 import { NEW_SKILL_PATH } from "../pages/skills-address"
-import { PINNED_KEY, pinnedSections, sectionOf, sectionsIn, type Section, type SectionId } from "./sections"
+import {
+  PINNED_KEY,
+  pinnedSections,
+  pinsToKeep,
+  sectionOf,
+  sectionsIn,
+  sectionThere,
+  type Section,
+  type SectionId,
+} from "./sections"
 import { money, tokens as tokenCount } from "../pages/usage-model"
 import { agentPath, recentPath } from "../pages/addresses"
 import { HELP_PATH, helpShown, useHelp } from "./help"
@@ -119,9 +128,13 @@ export function Everyday({
       <SectionGroup
         {...kitProps.sectionGroup}
         label={t("shell.group.yours")}
-        sections={sectionsIn("yours").map((s) => shellSection(s, status))}
-        pinned={pinnedSections(pins.prefs).map((s) => s.id)}
-        onPinnedChange={pins.setPinned}
+        sections={sectionsIn("yours")
+          .filter((s) => sectionThere(s.id, status))
+          .map((s) => shellSection(s, status))}
+        pinned={pinnedSections(pins.prefs)
+          .filter((s) => sectionThere(s.id, status))
+          .map((s) => s.id)}
+        onPinnedChange={(ids) => pins.setPinned(pinsToKeep(ids, pins.prefs, status))}
         current={current}
       />
       <TaskGroup

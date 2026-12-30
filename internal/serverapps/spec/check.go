@@ -98,7 +98,7 @@ func Check(p Plan) error {
 			return ErrPlan
 		}
 	}
-	if len(p.Connect) > MaxConnections || !p.filesOK(folders) {
+	if len(p.Connect) > MaxConnections || !p.filesOK(folders) || !storageOK(p) {
 		return ErrPlan
 	}
 	for i, c := range p.Connect {
@@ -137,7 +137,7 @@ func (p Plan) CanTake(folder string) bool {
 func (s Service) runs(p Plan, folders map[string]bool) bool {
 	l := s.Limits
 	if !serviceForm.MatchString(s.Name) || !s.Image.Fixed() ||
-		l.Memory <= 0 || l.MemoryAndSwap != l.Memory || l.Processes <= 0 || l.MilliCPU < 0 || l.SharedMemory < 0 || l.Reserved < 0 || l.Reserved > l.Memory ||
+		l.Memory <= 0 || l.MemoryAndSwap != l.Memory || l.Processes <= 0 || l.MilliCPU < 0 || l.SharedMemory < 0 || l.Reserved < 0 || l.Reserved > l.Memory || l.Soft < 0 || l.Soft > l.Memory ||
 		s.Stop.Grace < 0 || s.Stop.Grace > MaxGrace {
 		return false
 	}

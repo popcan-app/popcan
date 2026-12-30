@@ -22,6 +22,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/engine"
+	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/serverapps/folders"
 	"github.com/popcan-app/popcan/internal/serverapps/pipe"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
@@ -33,6 +34,7 @@ import (
 const (
 	DefaultRun     = "/run/popcan-apps"
 	DefaultDoors   = "/run/popcan-doors"
+	DefaultWays    = "/run/popcan-ways"
 	DefaultFolders = "/var/lib/popcan-apps"
 	DefaultMemory  = "/run/popcan-host/apps"
 	DefaultCgroups = "/run/popcan-cgroups"
@@ -79,7 +81,7 @@ type Config struct {
 	Now  func() time.Time
 
 	// Empty ones are what host/ sets up.
-	Run, Doors, Folders, Memory string
+	Run, Doors, Ways, Folders, Memory string
 	// Cgroups is where the machine's cgroups can be read.
 	Cgroups string
 	Owner   uint32
@@ -90,6 +92,8 @@ type Config struct {
 	// copied or put back.
 	Restic  func(backup.Runner) backup.Engine
 	Backups func(ctx context.Context, address string) (net.Conn, error)
+	// Inward takes what apps open to spec.Host. Without it no app reaches Popcan.
+	Inward objects.Inward
 }
 
 type Runtime struct {
@@ -185,7 +189,7 @@ func (f found) runs() bool { return f.State == "running" }
 var _ run.Runtime = (*Runtime)(nil)
 
 func New(c Config) (*Runtime, error) {
-	c.Run, c.Doors, c.Folders = or(c.Run, DefaultRun), or(c.Doors, DefaultDoors), or(c.Folders, DefaultFolders)
+	c.Run, c.Doors, c.Ways, c.Folders = or(c.Run, DefaultRun), or(c.Doors, DefaultDoors), or(c.Ways, DefaultWays), or(c.Folders, DefaultFolders)
 	c.Memory, c.Owner, c.Cgroups = or(c.Memory, DefaultMemory), or(c.Owner, DefaultOwner), or(c.Cgroups, DefaultCgroups)
 	if c.Now == nil {
 		c.Now = time.Now

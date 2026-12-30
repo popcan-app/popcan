@@ -93,6 +93,10 @@ func atBackup(t *testing.T, data string) *App {
 		"INSERT INTO sessions VALUES ('o1', 1, 9999999999, ''), ('o2', 1, 9999999999, '')",
 		"INSERT INTO door_sessions VALUES ('d1', 'notes', 'o1', NULL, 1, 1), ('d2', 'notes', NULL, 'sa', 1, 1)",
 		"INSERT INTO door_key VALUES (1, 'then')", "INSERT INTO door_cookies VALUES ('notes', 'sid')", "INSERT INTO door_paths VALUES ('notes', 'sid', '/i')",
+		addSecret+"('k1', 'login', 'k', 'k', X'05', 'owner', 1, 1)",
+		"INSERT INTO storage_places (id, name, kind, state, created_at) VALUES ('here', 'Home', 'own', 'ready', 1), ('there', 'There', 'outside', 'ready', 1)",
+		"INSERT INTO storage_buckets (name, app, slot, state, storage, bucket, created_at) VALUES ('notes-files', 'notes', 'files', 'ready', 'here', 'notes-files', 1)",
+		"INSERT INTO storage_keys (id, secret, kind, app, rights, created_at) VALUES ('PC1', 'k1', 'app', 'notes', '[]', 1)",
 	)
 	return a
 }
@@ -135,26 +139,32 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 		"DELETE FROM people WHERE id = 'ben'", "DELETE FROM people_sessions WHERE token_hash = 'sa'",
 		addSess+"('sa2', 'anna', 1, 9999999999, 1)",
 		"DELETE FROM sessions WHERE token_hash = 'o1'",
+		"UPDATE storage_buckets SET storage = 'there', bucket = 'notes-x', gen = 2", "UPDATE stash_entries SET sealed = X'15' WHERE id = 'k1'",
+		"INSERT INTO storage_moves (id, bucket, from_storage, from_bucket, to_storage, to_bucket, step, old, began_at, step_at) VALUES ('m', 'notes-files', 'here', 'notes-files', 'there', 'notes-x', 'open', 'there', 1, 1)",
 		"UPDATE stash_entries SET name = 'changed', slug = 'other' WHERE id = 'mine'", "UPDATE stash_entries SET slug = 'm' WHERE id = 's3'",
 	)
 	putBack(t, a, id)
 	a = applied(t, data, a)
 	for query, want := range map[string]string{
-		"SELECT id || ':' || plan || ':' || state FROM server_apps":                       "later:h:running new::installing notes:h2:running",
-		"SELECT value FROM settings WHERE key = 'serverapps.enabled'":                     "true",
-		"SELECT app FROM server_app_names":                                                "gone later new notes",
-		"SELECT status FROM server_jobs":                                                  "done",
-		"SELECT id FROM people":                                                           "anna",
-		"SELECT token_hash FROM people_sessions":                                          "sa2",
-		"SELECT token_hash FROM sessions":                                                 "o2",
-		"SELECT hash FROM door_sessions":                                                  "",
-		"SELECT key FROM door_key":                                                        "now",
-		"SELECT name FROM door_cookies":                                                   "later sid",
-		"SELECT path FROM door_paths":                                                     "/i /later",
-		"SELECT id FROM server_apps WHERE port = 8100":                                    "notes",
-		"SELECT id || ':' || hex(sealed) FROM stash_entries WHERE id IN ('s1','s2','s3')": "s1:11 s3:04",
-		"SELECT id FROM stash_entries WHERE slug LIKE 'm-%'":                              "s3",
-		"SELECT name FROM stash_entries WHERE id = 'mine'":                                "m",
+		"SELECT id || ':' || plan || ':' || state FROM server_apps":                                       "later:h:running new::installing notes:h2:running",
+		"SELECT value FROM settings WHERE key = 'serverapps.enabled'":                                     "true",
+		"SELECT app FROM server_app_names":                                                                "gone later new notes",
+		"SELECT status FROM server_jobs":                                                                  "done",
+		"SELECT id FROM people":                                                                           "anna",
+		"SELECT token_hash FROM people_sessions":                                                          "sa2",
+		"SELECT token_hash FROM sessions":                                                                 "o2",
+		"SELECT hash FROM door_sessions":                                                                  "",
+		"SELECT key FROM door_key":                                                                        "now",
+		"SELECT name FROM door_cookies":                                                                   "later sid",
+		"SELECT path FROM door_paths":                                                                     "/i /later",
+		"SELECT id FROM server_apps WHERE port = 8100":                                                    "notes",
+		"SELECT id || ':' || hex(sealed) FROM stash_entries WHERE id IN ('s1','s2','s3')":                 "s1:11 s3:04",
+		"SELECT id FROM stash_entries WHERE slug LIKE 'm-%'":                                              "s3",
+		"SELECT name FROM stash_entries WHERE id = 'mine'":                                                "m",
+		"SELECT id FROM storage_places":                                                                   "here there",
+		"SELECT storage || ':' || bucket || ':' || gen || ':' || closed FROM storage_buckets":             "there:notes-x:2:",
+		"SELECT k.id || ':' || hex(s.sealed) FROM storage_keys k JOIN stash_entries s ON s.id = k.secret": "PC1:15",
+		"SELECT id || ':' || step FROM storage_moves":                                                     "m:open",
 	} {
 		if got := rows(t, a, query); got != want {
 			t.Errorf("%s: %q, want %q", query, got, want)
@@ -180,7 +190,7 @@ func TestARestoreOnAnotherServerStartsNoApps(t *testing.T) {
 	a := atBackup(t, data)
 	do(t, a, turnedOn)
 	id := backedUp(t, a).ID
-	do(t, a, "DELETE FROM settings WHERE key = 'serverapps.enabled'", "UPDATE owner SET webauthn_id = X'0909'", "DELETE FROM server_app_secrets", "DELETE FROM server_apps", "DELETE FROM server_app_names", "DELETE FROM people")
+	do(t, a, "DELETE FROM settings WHERE key = 'serverapps.enabled'", "UPDATE owner SET webauthn_id = X'0909'", "DELETE FROM server_app_secrets", "DELETE FROM server_apps", "DELETE FROM server_app_names", "DELETE FROM people", "DELETE FROM storage_buckets", "DELETE FROM storage_places", "DELETE FROM storage_keys")
 	putBack(t, a, id)
 	a = applied(t, data, a)
 	for query, want := range map[string]string{
@@ -193,7 +203,9 @@ func TestARestoreOnAnotherServerStartsNoApps(t *testing.T) {
 		"SELECT key FROM door_key":                                    "",
 		"SELECT name FROM door_cookies":                               "sid",
 		"SELECT path FROM door_paths":                                 "/i",
-		"SELECT id FROM stash_entries":                                "mine s1 s2",
+		"SELECT id FROM stash_entries":                                "k1 mine s1 s2",
+		"SELECT storage || ':' || closed FROM storage_buckets":        "here:unseen",
+		"SELECT id || ':' || secret FROM storage_keys":                "PC1:k1",
 	} {
 		if got := rows(t, a, query); got != want {
 			t.Errorf("%s: %q, want %q", query, got, want)

@@ -18,8 +18,13 @@ var (
 	placeName  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 	cronForm   = regexp.MustCompile(`^[0-9*,/-]{1,60}( [0-9*,/-]{1,60}){4}$`)
 	databases  = []string{"postgres", "mysql", "mariadb", "mongo", "sqlite"}
-	reserved   = []string{"AppID", "TZ", "PUID", "PGID", "PopcanAddress", "PopcanHost"}
+	reserved   = []string{"AppID", "TZ", "PUID", "PGID"}
 )
+
+// isReserved keeps the names of Popcan's own values, those of today and those to come.
+func isReserved(name string) bool {
+	return slices.Contains(reserved, name) || strings.HasPrefix(name, "Popcan")
+}
 
 func stash(app, name string) string { return "stash:" + app + "/" + name }
 
@@ -36,7 +41,9 @@ func (r *reader) know(base, over *node) {
 		return spec.Plain(v)
 	}
 	for name, value := range r.vars.Answers {
-		r.known[name] = spec.Plain(value)
+		if !isReserved(name) {
+			r.known[name] = spec.Plain(value)
+		}
 	}
 	r.known["AppID"] = spec.Plain(r.plan.App)
 	r.known["TZ"] = or(r.vars.TZ, "UTC")
@@ -45,7 +52,7 @@ func (r *reader) know(base, over *node) {
 	for _, root := range []*node{base, over} {
 		if n := root.get("x-popcan").get("secrets"); n != nil {
 			for _, f := range n.keys {
-				if secretName.MatchString(f.name) && !slices.Contains(reserved, f.name) && f.node.op != "!reset" {
+				if secretName.MatchString(f.name) && !isReserved(f.name) && f.node.op != "!reset" {
 					r.known[f.name] = spec.Text{{Secret: stash(r.plan.App, f.name)}}
 				}
 			}
@@ -110,6 +117,7 @@ func (r *reader) popcan(n *node) {
 		"signin":  later("signin"),
 		"api":     later("api"),
 		"connect": r.connect,
+		"storage": later("storage"),
 		"embed":   later("embed"),
 		"takes":   func(n *node) { r.taking = n },
 	})
@@ -284,7 +292,7 @@ func (r *reader) web(n *node) {
 func (r *reader) secrets(n *node) {
 	r.each(n, r.eachName(n, func(key string, at, n *node) {
 		s := spec.Secret{Name: key, Ref: stash(r.plan.App, key)}
-		if !secretName.MatchString(key) || slices.Contains(reserved, key) {
+		if !secretName.MatchString(key) || isReserved(key) {
 			r.refuse(at, spec.BadName, key)
 			return
 		}

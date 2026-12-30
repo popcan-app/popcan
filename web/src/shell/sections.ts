@@ -18,6 +18,7 @@ import {
   Mail,
   MessageSquare,
   Newspaper,
+  Package,
   PanelsTopLeft,
   Server,
   Settings,
@@ -27,6 +28,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react"
+import type { Status } from "../api/api.gen"
 import type { MessageKey } from "../i18n"
 import type { Prefs } from "../lib/prefs"
 
@@ -36,6 +38,7 @@ export type SectionId =
   | "phone"
   | "apps"
   | "files"
+  | "storage"
   | "network"
   | "backups"
   | "mail"
@@ -99,6 +102,7 @@ export const SECTIONS: readonly Section[] = [
     pinned: true,
   },
   { id: "files", path: "/files", icon: Folder, placement: "yours", pinned: true },
+  { id: "storage", path: "/storage", icon: Package, placement: "yours", pinned: true },
   { id: "vault", path: "/stash", icon: KeyRound, placement: "yours", pinned: true },
   { id: "pages", path: "/pages", icon: PanelsTopLeft, placement: "yours" },
   { id: "tasks", path: "/tasks", icon: ListChecks, placement: "tasks" },
@@ -131,6 +135,11 @@ export function sectionsIn(placement: Placement): readonly Section[] {
   return SECTIONS.filter((s) => s.placement === placement)
 }
 
+/** A section whose part this server does not have is in no list. */
+export function sectionThere(id: SectionId, status: Pick<Status, "storage"> | undefined): boolean {
+  return id !== "storage" || status?.storage === true
+}
+
 export const PINNED_KEY = "panel.pinned"
 
 /** The sections of Yours the sidebar shows; the others stay under More. */
@@ -155,6 +164,16 @@ export type ShellMode = "everyday" | "develop"
 
 export function modeOf(id: SectionId): ShellMode {
   return sectionOf(id).placement === "develop" ? "develop" : "everyday"
+}
+
+/** What to keep as pinned: the choice, and the pinned sections that are not there now. */
+export function pinsToKeep(
+  ids: readonly string[],
+  prefs: Prefs | undefined,
+  status: Pick<Status, "storage"> | undefined,
+): readonly string[] {
+  const away = pinnedSections(prefs).filter((s) => !sectionThere(s.id, status))
+  return [...ids, ...away.map((s) => s.id)]
 }
 
 /** The page the mode switch opens: the last one seen in that mode, else its first. */

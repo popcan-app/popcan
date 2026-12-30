@@ -23,6 +23,8 @@ type Plan struct {
 	Start []StartCopy `json:"start,omitempty"`
 	// Takes is the own folder new files for the app are put into.
 	Takes string `json:"takes,omitzero"`
+	// Storage are the files the app can keep in buckets instead of its own folders.
+	Storage []Storage `json:"storage,omitempty"`
 }
 
 type Service struct {
@@ -179,6 +181,8 @@ type Limits struct {
 	OpenFilesFirst int64      `json:"openFilesFirst"`
 	// Reserved is what the file reserves, only where the limit was made from it (MemoryHint).
 	Reserved int64 `json:"reserved,omitzero"`
+	// Soft is where the kernel takes back what a service uses beyond it. No line of a file sets it.
+	Soft int64 `json:"soft,omitzero"`
 }
 
 type Stop struct {

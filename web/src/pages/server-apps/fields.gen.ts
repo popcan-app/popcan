@@ -217,6 +217,7 @@ export const COMPOSE_FIELDS: readonly ComposeField[] = [
   {"path":"x-popcan.connect[].from","form":"text","use":"used","text":"serverapps.field.xPopcanConnectFrom","example":"web"},
   {"path":"x-popcan.connect[].app","form":"text","use":"used","text":"serverapps.field.xPopcanConnectApp","example":"wiki"},
   {"path":"x-popcan.connect[].service","form":"text","use":"used","text":"serverapps.field.xPopcanConnectService","example":"db"},
+  {"path":"x-popcan.storage","form":"map","use":"refused","code":"later","example":"{files: {ask: Notes and pictures}}"},
   {"path":"x-popcan.signin","form":"map","use":"refused","code":"later","example":"{path: /login}"},
   {"path":"x-popcan.api","form":"map","use":"refused","code":"later","example":"{path: /api}"},
   {"path":"x-popcan.embed","form":"flag","use":"refused","code":"later","example":"true"},

@@ -286,6 +286,7 @@ func Fields() []Field {
 		takes("x-popcan.connect[].from", "The program of this app that reaches out.", "web"),
 		takes("x-popcan.connect[].app", "The other app.", "wiki"),
 		takes("x-popcan.connect[].service", "The program of the other app. It is found as db.wiki.internal.", "db"),
+		gone(Refused, "x-popcan.storage", spec.Later, AMap, "{files: {ask: Notes and pictures}}"),
 		gone(Refused, "x-popcan.signin", spec.Later, AMap, "{path: /login}"),
 		gone(Refused, "x-popcan.api", spec.Later, AMap, "{path: /api}"),
 		gone(Refused, "x-popcan.embed", spec.Later, AFlag, "true"),

@@ -12,6 +12,8 @@ What a server app is after its file was read. Later parts see this and never the
 - `other-app-missing` comes from there too: it is said, and refuses nothing.
 - `no-image` comes from `internal/serverapps`, which asks the registry: an image or tag that does not exist. It stands at the first line of the file.
 - `place-kept` comes from there as well: an image keeps something at a place the file does not name (`Service.Keeps`), and Popcan gives it a folder. It is said, and when the registry does not answer it is not: the machine looks into the image itself.
+- `Plan.Ways` is what the app reaches of Popcan at `PopcanHost`, one entry of the table `ways` in `ways.go` for each service. A plan that uses none gets nothing of it.
+- `HiddenApp` names an app Popcan runs for itself. `PopcansOwn` names are refused for every other app.
 - `Unanswered` are the names of the variables the owner still has to give a value for. There is no plan before.
 - `placeholder` asks too: a value of the file that is only an example. An empty answer under its name is an answer. `sample-value`, `address-here` are said, `address-elsewhere` and `hidden-character` refuse.
 
@@ -22,10 +24,13 @@ What a server app is after its file was read. Later parts see this and never the
 | `Service.Command`, `Service.Entrypoint`                      | `null` is the one of the image, and so is an empty command; an empty entrypoint is none, as Docker has it  |
 | `Text`                                                       | A string in JSON, or a list of parts when a secret is in it                                                |
 | `Part.Address`                                               | The address at which the app itself opens, `whole` or only its `host`. The runtime writes it (`run.Slot`)  |
+| `Part.Given`                                                 | The name of a value Popcan gives, as `PopcanS3Key`. It is handled as a secret (`run.Slot.Given`)           |
 | `Plan.First`                                                 | `signup`: whoever signs up first owns the app. Never beside `Admin`                                        |
 | `Web.Secure`                                                 | The page works only over https or at localhost                                                             |
 | `Web.Unforwarded`                                            | The app refuses the heads of a proxy; `forwarded: false` in the file                                       |
 | `Limits.Reserved`                                            | What the file reserves, only where the limit was made from it. `Plan.Memory` counts with it                |
+| `Limits.Soft`                                                | Where the kernel takes memory back (`memory.high`). No line of a file sets it                              |
+| `Plan.Storage`                                               | Files that can go into buckets. `Set` holds once `Use` is true                                             |
 | `Service.Names`                                              | More names in the app's network                                                                            |
 | `Folder.User`                                                | The owner by the file. Empty: the user of the image of the service `From`                                  |
 | `Folder.Name`, `Mount.Name`                                  | A path below the app's own folder, or below the shared ones, never with `..`. `.` is the whole             |

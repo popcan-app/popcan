@@ -1543,6 +1543,273 @@ export type BrowserSessions = {
   state: "ready" | "off" | "old" | "error"
 }
 
+export type BucketMoveBackRequest = {
+  lossy?: boolean
+}
+
+export type BucketMoveCleanRequest = {
+  remove: boolean
+}
+
+export type BucketMoveLookRequest = {
+  to: string
+}
+
+export type BucketMovePauseRequest = {
+  paused: boolean
+}
+
+export type BucketMoveStartRequest = {
+  move: string
+}
+
+export type BucketAccess = {
+  from?: string
+  kind: "app" | "program" | "person" | "link"
+  name: string
+  /** When the key was last used, 0 when never */
+  used: number
+  write: boolean
+}
+
+export type BucketBackup = {
+  /** When the last one was made, 0 when never */
+  last: number
+  on: boolean
+  /** false at a provider */
+  possible: boolean
+}
+
+export type BucketCard = {
+  /** The app it belongs to */
+  app?: string
+  bytes: number
+  files: number
+  /** Which files of the app these are, in the words of its file */
+  for?: string
+  /** Since when the app is gone */
+  gone?: number
+  kind: "own" | "outside"
+  /** When, 0 when never */
+  measured: number
+  /** The move that runs, or that can still go back or has old files */
+  move?: BucketMove
+  name: string
+  /** waits: a backup from before a move was restored, and the owner says what holds */
+  state: "works" | "making" | "no-writes" | "away" | "gone" | "waits"
+  storage: string
+  storageName: string
+  /** The name of that app, also when it is gone */
+  title?: string
+  warning?: "no-backup" | "same-disk" | "same-account"
+}
+
+export type BucketChange = {
+  backup?: boolean
+  side?: "new" | "old"
+}
+
+export type BucketCount = {
+  bytes: number
+  files: number
+  /** There are more than were counted */
+  more: boolean
+}
+
+export type BucketDelete = {
+  files?: string[]
+  folders?: string[]
+  /** The owner knows that a folder has more than 10,000 files */
+  large?: boolean
+}
+
+export type BucketDeleted = {
+  failed: string[]
+  files: number
+}
+
+export type BucketDetail = {
+  access: BucketAccess[]
+  /** The app it belongs to */
+  app?: string
+  /** The app asked for files everybody can read. They are not open */
+  askedOpen: boolean
+  backup: BucketBackup
+  bytes: number
+  canMoveTo: StorageOffer[]
+  files: number
+  /** Which files of the app these are, in the words of its file */
+  for?: string
+  /** Since when the app is gone */
+  gone?: number
+  kind: "own" | "outside"
+  /** When, 0 when never */
+  measured: number
+  /** The move that runs, or that can still go back or has old files */
+  move?: BucketMove
+  name: string
+  /** No app uses it and no move runs */
+  removeable: boolean
+  /** waits: a backup from before a move was restored, and the owner says what holds */
+  state: "works" | "making" | "no-writes" | "away" | "gone" | "waits"
+  storage: string
+  storageName: string
+  /** The name of that app, also when it is gone */
+  title?: string
+  warning?: "no-backup" | "same-disk" | "same-account"
+}
+
+export type BucketFile = {
+  changed: number
+  /** The whole name in the bucket */
+  name: string
+  size: number
+}
+
+export type BucketFiles = {
+  files: BucketFile[]
+  /** Whole names with a slash at the end */
+  folders: string[]
+  next?: string
+}
+
+export type BucketMove = {
+  /** Files that changed meanwhile and are copied once more */
+  again: number
+  /** It is on its way back: from is the side it was moved to */
+  back: boolean
+  bucket: string
+  busy?: BucketMoveBusy
+  bytes: number
+  /** An hour passed without a quiet moment, so the owner may switch now */
+  canNow: boolean
+  /** Why it stands still. It goes on by itself when that is over, or when the owner says so */
+  code?: "away" | "refused" | "full" | "room" | "names" | "not-trusted" | "test" | "other"
+  doneBytes: number
+  doneFiles: number
+  files: number
+  from: BucketMoveSide
+  id: string
+  /** Seconds left, 0 when not known */
+  left: number
+  /** Where the look is */
+  look?: "test" | "count" | "names" | "speed"
+  /** The files were in a backup and no longer are */
+  noBackup: boolean
+  /** The files of the other side are still there */
+  oldFiles: boolean
+  /** They are being deleted */
+  oldRemoves: boolean
+  paused: boolean
+  plan?: BucketMovePlan
+  /** The side the code is about */
+  side?: "from" | "to"
+  /** When this step, or the standstill, began */
+  since: number
+  step: "look" | "planned" | "copy" | "compare" | "wait" | "switch" | "open" | "over" | "ended"
+  /** When, 0 before */
+  switched: number
+  to: BucketMoveSide
+  /** Until when it can go back */
+  until: number
+  /** The side the app works with now */
+  uses: "from" | "to"
+  /** Milliseconds a write had to wait at the switch */
+  waited: number
+}
+
+export type BucketMoveBack = {
+  /** What has to be copied back */
+  bytes: number
+  changed: number
+  /** The side it is on does not answer: new files will be missing, changed ones as they were */
+  dead: boolean
+  deleted: number
+  /** 0 when not known */
+  free: number
+  /** Files from after the move */
+  new: number
+  room: boolean
+}
+
+export type BucketMoveBad = {
+  name: string
+  why: "folder" | "slashes" | "long" | "cold"
+}
+
+export type BucketMoveBusy = {
+  /** The size of the largest upload so far */
+  bytes: number
+  /** When the oldest of them began */
+  since: number
+  uploads: number
+  writes: number
+}
+
+export type BucketMovePlan = {
+  /** The first 100 names that cannot lie there */
+  bad: BucketMoveBad[]
+  badCount: number
+  bytes: number
+  /** Afterwards these files are in no backup */
+  endsBackup: boolean
+  files: number
+  /** 0 when not known */
+  free: number
+  largest: number
+  /** Files sent in parts, whose fingerprint changes */
+  marks: number
+  /** The room it needs, with some to spare */
+  needs: number
+  /** Why it cannot move */
+  no?: "names" | "room" | "locked" | "cold" | "conditions" | "not-empty" | "test"
+  /** Old versions that stay behind; -1 when there are some and nobody counted */
+  older: number
+  prices?: string
+  /** Bytes read from the old side */
+  reads: number
+  /** At the new side */
+  requests: number
+  /** How long copying takes, from the first 200 files; 0 when not known */
+  seconds: number
+  /** There are tags and the new side has none */
+  tags: boolean
+}
+
+export type BucketMoveSide = {
+  /** It does not answer */
+  dead: boolean
+  kind: "own" | "outside"
+  name: string
+  storage: string
+}
+
+export type BucketNames = {
+  files?: string[]
+  folders?: string[]
+}
+
+export type BucketUpload = {
+  done: number
+  id: string
+  name: string
+  part: number
+  size: number
+}
+
+export type BucketUploadStart = {
+  name: string
+  /** Replace a file of this name */
+  over?: boolean
+  size: number
+  type?: string
+}
+
+export type BucketUser = {
+  app: string
+  title: string
+}
+
 export type CA = {
   fingerprint: string
   pem: string
@@ -6507,6 +6774,8 @@ export type ServerAppApply = {
   plan: string
   /** Passwords the file asks for, or that are gone; only from the owner. With them the plan that runs can be sent again: the app is then started with them */
   secrets?: Record<string, string>
+  /** For each slot of the check the id of a storage, or empty for a folder of the app; only from the owner */
+  storage?: Record<string, string>
   /** The owner agrees to what the plan wishes and changes */
   yes?: boolean
 }
@@ -6521,6 +6790,20 @@ export type ServerAppBack = {
   since: number
   /** When it is deleted */
   until: number
+}
+
+export type ServerAppBucket = {
+  ask: string
+  bucket: string
+  /** As last measured */
+  bytes: number
+  kind: "own" | "outside"
+  /** When, 0 when never */
+  measured: number
+  slot: string
+  storage: string
+  storageName: string
+  warning?: "no-backup" | "same-disk" | "same-account"
 }
 
 export type ServerAppCard = {
@@ -6562,6 +6845,8 @@ export type ServerAppCheck = {
   /** What the file says to whoever installs it, plain text of a stranger; only for the owner */
   says?: string
   secrets: ServerAppSecret[]
+  /** The files the app can keep in buckets; only for the owner, absent when there are none */
+  storage?: ServerAppStorage
   title: string
   /** Variables that need a value */
   unanswered: string[]
@@ -6648,6 +6933,8 @@ export type ServerAppDetail = {
   asks: boolean
   /** The way back that is open now; only for the owner */
   back?: ServerAppBack
+  /** Where files of the app lie that are not in its folders; only for the owner */
+  buckets?: ServerAppBucket[]
   /** How somebody gets in for the first time; only for the owner, absent when there is nothing to say */
   card?: ServerAppCard
   /** checked: its file is one Popcan tested. changed: that file with changes beside it. Absent for every other file */
@@ -7178,6 +7465,22 @@ export type ServerAppSignInChange = {
   login?: string
   /** Kept in the Stash in place of the one Popcan knows. The app is not told */
   password?: string
+}
+
+export type ServerAppStorage = {
+  asks: ServerAppStorageAsk[]
+  /** The usual one first; empty while there is no storage */
+  offers: StorageOffer[]
+}
+
+export type ServerAppStorageAsk = {
+  /** Which files these are, plain text of a stranger */
+  ask: string
+  /** They lie in a folder of the app now, and the bucket would begin empty */
+  folder: boolean
+  /** The app cannot do without a bucket */
+  needed: boolean
+  slot: string
 }
 
 export type ServerAppTaker = {
@@ -8849,6 +9152,8 @@ export type Status = {
   prefs?: Record<string, string>
   running: boolean
   serverName: string
+  /** Buckets for server apps are built and on, so the panel shows their section */
+  storage?: boolean
   /** The latest chats and runs, newest first, with everything that still goes on (owner only) */
   tasks: RecentTask[]
   /** The chats or runs could not be read, so tasks is not all */
@@ -8862,9 +9167,164 @@ export type Step = {
   label: string
 }
 
+export type StorageAdd = {
+  disk?: string
+  machine?: string
+  name: string
+  /** The test that passed; empty for an own storage, which is made now */
+  try: string
+  usual?: boolean
+}
+
+export type StorageAsk = {
+  account?: string
+  address?: string
+  /** The one bucket the key opens, when it may not list them */
+  bucket?: string
+  disk?: string
+  id?: string
+  key?: string
+  kind: "own" | "outside"
+  machine?: string
+  provider?: string
+  region?: string
+  secret?: string
+}
+
+export type StorageCan = {
+  copyParts: "yes" | "no" | "unknown"
+  ifMatch: "yes" | "no" | "unknown"
+  ifNoneMatch: "yes" | "no" | "unknown"
+  listBuckets: "yes" | "no" | "unknown"
+  makeBuckets: "yes" | "no" | "unknown"
+  parts: "yes" | "no" | "unknown"
+  refusesHalf: "yes" | "no" | "unknown"
+  tags: "yes" | "no" | "unknown"
+  /** When, in Unix seconds */
+  tried: number
+}
+
+export type StorageCard = {
+  /** The public half of the key; only for the owner */
+  accessKey?: string
+  /** Only for the owner */
+  address?: string
+  /** The apps that cannot save or read their files now */
+  affected: BucketUser[]
+  buckets: number
+  can: StorageCan
+  /** The disk of an own storage; absent on that of the apps */
+  disk?: string
+  /** 0 for an outside storage */
+  free: number
+  id: string
+  kind: "own" | "outside"
+  /** How far an own storage is while it is made, or why that failed */
+  making?: StorageTry
+  /** When, 0 when never */
+  measured: number
+  name: string
+  /** The one bucket the key opens; only for the owner */
+  only?: string
+  /** Its address begins with http, so everyone in between can read the files */
+  plain: boolean
+  /** One of the providers, or other */
+  provider?: string
+  /** Only for the owner */
+  region?: string
+  /** The owner's word for the server of an own storage; absent on the main one */
+  server?: string
+  since: number
+  /** no-writes: reading and deleting go on. refused: it answers and does not take the key */
+  state: "works" | "making" | "nearly-full" | "no-writes" | "away" | "refused"
+  /** 0 for an outside storage */
+  total: number
+  /** What its buckets and old files take, in bytes, as last measured */
+  used: number
+  /** New apps are offered this one first */
+  usual: boolean
+  /** The first that is true */
+  warning?: "no-backup" | "same-disk" | "same-account"
+}
+
+export type StorageChange = {
+  name?: string
+  try?: string
+  usual?: boolean
+}
+
+export type StorageOffer = {
+  /** 0 for an outside storage */
+  free: number
+  id: string
+  kind: "own" | "outside"
+  name: string
+  provider?: string
+  usual: boolean
+  warning?: "no-backup" | "same-disk" | "same-account"
+  /** Why it cannot be chosen. conditions: the app needs what this storage does not do. one-bucket: its only bucket is taken or not empty */
+  why?: "away" | "room" | "conditions" | "parts" | "one-bucket"
+}
+
+export type StorageOldFiles = {
+  bucket: string
+  bytes: number
+  files: number
+  /** The owner chose to keep them */
+  kept: boolean
+  move: string
+  since: number
+  storage: string
+  storageName: string
+  /** Until when the move can go back; 0 once it cannot */
+  until: number
+}
+
 export type StoragePart = {
   bytes: number
   id: string
+}
+
+export type StorageProvider = {
+  form: string
+  id: string
+  keys: string
+  name: string
+  needs: "account" | "region" | "address"
+  prices: string
+}
+
+export type StorageRoom = {
+  bucket: string
+  frees: number
+  to: string
+  toName: string
+}
+
+export type StorageTried = {
+  /** no is a limit one can live with, failed stops the test, open was not tried */
+  answer: "yes" | "no" | "failed" | "open"
+  what: "reach" | "list" | "make" | "write" | "delete" | "changes" | "if-none-match" | "if-match" | "parts" | "copy-parts" | "tags" | "half" | "clock"
+}
+
+export type StorageTry = {
+  /** The empty buckets there, when Popcan may not make any */
+  buckets: string[]
+  can: StorageCan
+  /** Why it failed. backups: a backup place uses this bucket */
+  code?: "unreachable" | "address" | "unknown-key" | "may-not-list" | "may-not-write" | "may-not-delete" | "late" | "clock" | "not-empty" | "backups" | "download" | "no-start" | "disk" | "stopped" | "other"
+  id: string
+  /** What the test wrote and could not delete, by name */
+  left: string[]
+  /** With the code clock: how far the clock of this server is ahead, below 0 behind */
+  minutes?: number
+  results: StorageTried[]
+  status: "running" | "done" | "failed" | "stopped"
+  step: "reach" | "write" | "change" | "large" | "pull" | "start"
+  /** All steps in their order: reach, write, change and large for an outside storage; pull, start and write for an own one */
+  steps: string[]
+  /** The storage it is about, when that is there */
+  storage?: string
 }
 
 export type StorageUsage = {
@@ -8873,6 +9333,16 @@ export type StorageUsage = {
   incomplete?: boolean
   parts: StoragePart[]
   threshold: number
+}
+
+export type StoragesPage = {
+  /** What is free for a storage on this server, in bytes */
+  freeHere: number
+  old: StorageOldFiles[]
+  providers: StorageProvider[]
+  /** What to move when a storage is nearly full */
+  room?: StorageRoom
+  storages: StorageCard[]
 }
 
 export type StoreAccessSetRequest = {
@@ -10923,6 +11393,126 @@ export function browserSessionsShow(params: { id: string }, options?: RequestOpt
   return request<void>("POST", `/api/v1/browser-sessions/${encodeURIComponent(String(params.id))}/show`, undefined, undefined, options)
 }
 
+/** How many files these are, and how large, before they are deleted (owner only) */
+export function bucketFilesCount(params: { bucket: string }, body: BucketNames, options?: RequestOptions): Promise<BucketCount> {
+  return request<BucketCount>("POST", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/files/count`, undefined, body, options)
+}
+
+/** Delete files and whole folders. 409 state for a folder of more than 10,000 files without large (owner only) */
+export function bucketFilesDelete(params: { bucket: string }, body: BucketDelete, options?: RequestOptions): Promise<BucketDeleted> {
+  return request<BucketDeleted>("POST", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/files/delete`, undefined, body, options)
+}
+
+/** A file, always as a download (owner only) */
+export function bucketFilesGet(params: { bucket: string; name: string; small?: boolean }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/files/content`, { "name": params.name, "small": params.small }, undefined, options)
+}
+
+/** What is in a folder of a bucket (owner only) */
+export function bucketFilesList(params: { bucket: string; folder?: string; begins?: string; next?: string; most?: number }, options?: RequestOptions): Promise<BucketFiles> {
+  return request<BucketFiles>("GET", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/files`, { "folder": params.folder, "begins": params.begins, "next": params.next, "most": params.most }, undefined, options)
+}
+
+/** Send a file of up to 16 MiB; the body is its bytes. 409 exists when one is there and over is not set (owner only) */
+export function bucketFilesPut(params: { bucket: string; name: string; type?: string; over?: boolean }, options?: RequestOptions): Promise<BucketFile> {
+  return request<BucketFile>("PUT", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/files/content`, { "name": params.name, "type": params.type, "over": params.over }, undefined, options)
+}
+
+/** Go back to the side it was moved from, within seven days. With lossy, while the side it is on is dead, which needs a recent sign-in (owner only) */
+export function bucketMoveBack(params: { bucket: string }, body: BucketMoveBackRequest, options?: RequestOptions): Promise<BucketMove> {
+  return request<BucketMove>("POST", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/move/back`, undefined, body, options)
+}
+
+/** The names of the files that going back is about, one on a line (owner only) */
+export function bucketMoveBackList(params: { bucket: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("GET", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/move/back/list`, undefined, undefined, options)
+}
+
+/** What going back means (owner only) */
+export function bucketMoveBackLook(params: { bucket: string }, options?: RequestOptions): Promise<BucketMoveBack> {
+  return request<BucketMoveBack>("GET", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/move/back`, undefined, undefined, options)
+}
+
+/** Delete the old files of a move, which ends the way back, or keep them for good (owner only) */
+export function bucketMoveClean(params: { bucket: string }, body: BucketMoveCleanRequest, options?: RequestOptions): Promise<BucketMove> {
+  return request<BucketMove>("POST", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/move/clean`, undefined, body, options)
+}
+
+/** The latest move of a bucket (owner only) */
+export function bucketMoveGet(params: { bucket: string }, options?: RequestOptions): Promise<BucketMove> {
+  return request<BucketMove>("GET", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/move`, undefined, undefined, options)
+}
+
+/** Look at what a move to another storage means. Nothing is copied (owner only) */
+export function bucketMoveLook(params: { bucket: string }, body: BucketMoveLookRequest, options?: RequestOptions): Promise<BucketMove> {
+  return request<BucketMove>("POST", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/move/look`, undefined, body, options)
+}
+
+/** Switch although the app is not quiet. What it uploads in parts it has to send again (owner only) */
+export function bucketMoveNow(params: { bucket: string }, options?: RequestOptions): Promise<BucketMove> {
+  return request<BucketMove>("POST", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/move/now`, undefined, undefined, options)
+}
+
+/** Stop copying for a while, or go on (owner only) */
+export function bucketMovePause(params: { bucket: string }, body: BucketMovePauseRequest, options?: RequestOptions): Promise<BucketMove> {
+  return request<BucketMove>("POST", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/move/pause`, undefined, body, options)
+}
+
+/** Begin the move that was looked at. The app goes on meanwhile (owner only) */
+export function bucketMoveStart(params: { bucket: string }, body: BucketMoveStartRequest, options?: RequestOptions): Promise<BucketMove> {
+  return request<BucketMove>("POST", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/move/start`, undefined, body, options)
+}
+
+/** End a move before its switch and delete what was copied (owner only) */
+export function bucketMoveStop(params: { bucket: string }, options?: RequestOptions): Promise<BucketMove> {
+  return request<BucketMove>("POST", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/move/stop`, undefined, undefined, options)
+}
+
+/** Make a file of what was sent (owner only) */
+export function bucketUploadFinish(params: { bucket: string; id: string }, options?: RequestOptions): Promise<BucketFile> {
+  return request<BucketFile>("POST", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/uploads/${encodeURIComponent(String(params.id))}/finish`, undefined, undefined, options)
+}
+
+/** How much of it is there, to go on after a break (owner only) */
+export function bucketUploadGet(params: { bucket: string; id: string }, options?: RequestOptions): Promise<BucketUpload> {
+  return request<BucketUpload>("GET", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/uploads/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Send the next part; the body is its bytes (owner only) */
+export function bucketUploadPart(params: { bucket: string; id: string; at?: number }, options?: RequestOptions): Promise<BucketUpload> {
+  return request<BucketUpload>("PATCH", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/uploads/${encodeURIComponent(String(params.id))}`, { "at": params.at }, undefined, options)
+}
+
+/** Begin to send a large file (owner only) */
+export function bucketUploadStart(params: { bucket: string }, body: BucketUploadStart, options?: RequestOptions): Promise<BucketUpload> {
+  return request<BucketUpload>("POST", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/uploads`, undefined, body, options)
+}
+
+/** Stop sending and drop what is there (owner only) */
+export function bucketUploadStop(params: { bucket: string; id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}/uploads/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Turn its backup on or off, or say which side holds after an old backup of Popcan (owner only) */
+export function bucketsChange(params: { bucket: string }, body: BucketChange, options?: RequestOptions): Promise<BucketDetail> {
+  return request<BucketDetail>("PATCH", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}`, undefined, body, options)
+}
+
+/** One bucket, who can open it, its backup and where it can move (owner only) */
+export function bucketsGet(params: { bucket: string }, options?: RequestOptions): Promise<BucketDetail> {
+  return request<BucketDetail>("GET", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}`, undefined, undefined, options)
+}
+
+/** The buckets of the apps */
+export function bucketsList(options?: RequestOptions): Promise<BucketCard[]> {
+  return request<BucketCard[]>("GET", `/api/v1/buckets`, undefined, undefined, options)
+}
+
+/** Delete a bucket no app uses with all its files (owner only, recent sign-in) */
+export function bucketsRemove(params: { bucket: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/buckets/${encodeURIComponent(String(params.bucket))}`, undefined, undefined, options)
+}
+
 /** Create an event */
 export function calendarCreate(body: CalendarInput, options?: RequestOptions): Promise<CalendarEventItem> {
   return request<CalendarEventItem>("POST", `/api/v1/calendar`, undefined, body, options)
@@ -12814,8 +13404,8 @@ export function serverAppsMove(params: { app: string }, body: ServerAppMove, opt
 }
 
 /** Remove an app. Its data and passwords stay unless data is set, which needs a recent sign-in (owner only) */
-export function serverAppsRemove(params: { app: string; data?: boolean }, options?: RequestOptions): Promise<ServerJob> {
-  return request<ServerJob>("DELETE", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}`, { "data": params.data }, undefined, options)
+export function serverAppsRemove(params: { app: string; data?: boolean; buckets?: boolean }, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("DELETE", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}`, { "data": params.data, "buckets": params.buckets }, undefined, options)
 }
 
 /** Stop an app and start it again */
@@ -13621,6 +14211,46 @@ export function storageBreakdown(options?: RequestOptions): Promise<DiskBreakdow
 /** Disk use of the data directory by kind */
 export function storageUsage(options?: RequestOptions): Promise<StorageUsage> {
   return request<StorageUsage>("GET", `/api/v1/storage`, undefined, undefined, options)
+}
+
+/** Keep an outside storage whose test passed, or make one on a server (owner only) */
+export function storagesAdd(body: StorageAdd, options?: RequestOptions): Promise<StorageCard> {
+  return request<StorageCard>("POST", `/api/v1/storages`, undefined, body, options)
+}
+
+/** Rename a storage, make it the usual one or give it new keys from a test that passed, which needs a recent sign-in (owner only) */
+export function storagesChange(params: { storage: string }, body: StorageChange, options?: RequestOptions): Promise<StorageCard> {
+  return request<StorageCard>("PATCH", `/api/v1/storages/${encodeURIComponent(String(params.storage))}`, undefined, body, options)
+}
+
+/** One storage (owner only) */
+export function storagesGet(params: { storage: string }, options?: RequestOptions): Promise<StorageCard> {
+  return request<StorageCard>("GET", `/api/v1/storages/${encodeURIComponent(String(params.storage))}`, undefined, undefined, options)
+}
+
+/** The storages apps keep their files in, how full they are and what old files moves left */
+export function storagesList(options?: RequestOptions): Promise<StoragesPage> {
+  return request<StoragesPage>("GET", `/api/v1/storages`, undefined, undefined, options)
+}
+
+/** Forget an outside storage, or delete one on a server. 409 in-use while buckets or old files are in it (owner only, recent sign-in) */
+export function storagesRemove(params: { storage: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/storages/${encodeURIComponent(String(params.storage))}`, undefined, undefined, options)
+}
+
+/** Test an outside storage: write, change and delete small files of its own there. Answers at once (owner only) */
+export function storagesTry(body: StorageAsk, options?: RequestOptions): Promise<StorageTry> {
+  return request<StorageTry>("POST", `/api/v1/storages/tests`, undefined, body, options)
+}
+
+/** How far a test is, or the making of a storage (owner only) */
+export function storagesTryGet(params: { id: string }, options?: RequestOptions): Promise<StorageTry> {
+  return request<StorageTry>("GET", `/api/v1/storages/tests/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Stop it and take away what it made (owner only) */
+export function storagesTryStop(params: { id: string }, options?: RequestOptions): Promise<StorageTry> {
+  return request<StorageTry>("POST", `/api/v1/storages/tests/${encodeURIComponent(String(params.id))}/stop`, undefined, undefined, options)
 }
 
 /** How Popcan Store speaks to Google (owner only) */

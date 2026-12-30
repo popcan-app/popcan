@@ -5720,3 +5720,15 @@ Decided by the agent and may be revisited.
 - **Rejected**: 128 KiB, which took 159 MB with both directions stuck and was no faster for one connection, and only a higher limit: with 512 MB and unbounded buffers 256 connections still ended it.
 - **The price**: the 257th connection is refused until one ends.
 - **Not verified**: arm64.
+
+## 487. Files of server apps in buckets: the contract (2026-12-30)
+
+Decided by the owner as a direction, the details by the agent and may be revisited.
+
+- **An app speaks S3 to Popcan, never to the storage.** It gets one address, one key and names of buckets that never change, so its files can move to another storage without the app noticing.
+- **The address is `popcan.internal`**, a name only the network of the app knows, with a port for each service (`spec.PopcanHost`, the table in `spec/ways.go`). Only an app whose plan uses a service gets it. Later services are one more line there and one more entry in `objects.Inwards`.
+- **Values Popcan gives have a kind of their own** in a text (`spec.Part.Given`). They are no secrets of the owner in Stash and no answers, but containers get them as secrets.
+- **All variables that begin with `Popcan`, and the app names `popcan` and `popcan-…`, are Popcan's.** A file that used one before is refused now.
+- **`Limits.Soft` is no field of a compose file.** It is for the programs Popcan runs itself.
+- **Not built:** every part answers `not-built`, `x-popcan.storage` is refused as `later`, and the section Storage is hidden (`Status.storage`). Nobody counts yet how often it is opened, as the portal does not know the section.
+- **What the page Storage of the settings was is now Disk space.**

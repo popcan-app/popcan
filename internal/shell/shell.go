@@ -70,6 +70,7 @@ type Status struct {
 	Prefs       map[string]string `json:"prefs,omitempty"`
 	Helper      string            `json:"helper,omitempty" enum:"view,control" doc:"A helper sees the phone now through a help link, and whether they can act (owner only)"`
 	TasksFailed bool              `json:"tasksFailed,omitempty" doc:"The chats or runs could not be read, so tasks is not all"`
+	Storage     bool              `json:"storage,omitempty" doc:"Buckets for server apps are built and on, so the panel shows their section"`
 	Alerts      []Alert           `json:"alerts,omitempty" doc:"Calls, alarms and important notifications of the last two minutes, while a11y.visualAlerts is on (owner only)"`
 }
 

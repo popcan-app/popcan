@@ -18,21 +18,22 @@ const (
 	AddressHost AddressPart = "host"
 )
 
-// Part is one of three: words, the name of a value in the Stash, or the app's own address.
+// Part is one of four: words, the name of a value in the Stash, the app's own address, or the name of a value Popcan gives.
 type Part struct {
 	Text    string      `json:"text,omitempty"`
 	Secret  string      `json:"secret,omitempty"`
 	Address AddressPart `json:"address,omitempty"`
+	Given   string      `json:"given,omitempty"`
 }
 
 func (p Part) ok() bool {
 	n := 0
-	for _, there := range []bool{p.Text != "", p.Secret != "", p.Address != ""} {
+	for _, there := range []bool{p.Text != "", p.Secret != "", p.Address != "", p.Given != ""} {
 		if there {
 			n++
 		}
 	}
-	return n == 1 && (p.Address == "" || p.Address == AddressWhole || p.Address == AddressHost)
+	return n == 1 && (p.Address == "" || p.Address == AddressWhole || p.Address == AddressHost) && (p.Given == "" || givenForm.MatchString(p.Given))
 }
 
 type Text []Part
@@ -44,11 +45,11 @@ func Plain(s string) Text {
 	return Text{{Text: s}}
 }
 
-// Plain is false for a text that holds a secret or an address.
+// Plain is false for a text that holds a secret, an address or a value Popcan gives.
 func (t Text) Plain() (string, bool) {
 	var b strings.Builder
 	for _, p := range t {
-		if p.Secret != "" || p.Address != "" {
+		if p.Secret != "" || p.Address != "" || p.Given != "" {
 			return "", false
 		}
 		b.WriteString(p.Text)
@@ -65,6 +66,9 @@ func (t Text) String() string {
 		}
 		if p.Address != "" {
 			b.WriteString("[address:" + string(p.Address) + "]")
+		}
+		if p.Given != "" {
+			b.WriteString("[given:" + p.Given + "]")
 		}
 	}
 	return b.String()

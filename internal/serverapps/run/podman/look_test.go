@@ -150,3 +150,21 @@ func TestARegistryThatRefusesIsToldFromAWayThatIsCut(t *testing.T) {
 		}
 	}
 }
+
+func TestGivenValuesAndTheSoftLimit(t *testing.T) {
+	t.Parallel()
+	p := once("one", nil, spec.RestartUnasked)
+	x := &p.Services[0]
+	x.Env = []spec.Var{{Name: "KEY", Value: spec.Text{{Given: "PopcanS3Secret"}}}}
+	x.Limits.Soft = 300 << 20
+	s := run.Slot{Plan: p, Placement: 1, Given: map[string]string{"PopcanS3Secret": "s3cret"}}
+	kept := []string{}
+	c := offline(t, t.TempDir()).service(s, "m", *x, imageConfig{}, func(v string) string { kept = append(kept, v); return "name" })
+	if strings.Join(kept, " ") != "s3cret" || c.SecretEnv["KEY"] == "" || c.Limits.Unified["memory.high"] != "314572800" {
+		t.Errorf("%q %+v", kept, c)
+	}
+	was := mark("salt", "h", s)
+	if s.Given = map[string]string{"PopcanS3Secret": "other", "PopcanS3Browser": "unused"}; mark("salt", "h", s) == was {
+		t.Error("another secret changes nothing")
+	}
+}

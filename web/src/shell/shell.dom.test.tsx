@@ -219,6 +219,7 @@ for (const [way, go] of [
 ] as const)
   test(`every section is reached by ${way}`, async () => {
     status.prefs = { "panel.pinned": "wallet,files" }
+    status.storage = true
     for (const { id } of SECTIONS) {
       await open(id === "home" ? "/files" : "/")
       await start(id, go)
@@ -313,7 +314,7 @@ test("a pin is kept in the settings and shows at once", async () => {
   status.prefs = { "panel.pinned": "files" }
   await open("/")
   await click(await until(() => named(t("ui.sectionGroup.moreLabel"), "button", place()), "More"))
-  expect([...document.querySelectorAll('[data-slot="section-open"]')]).toHaveLength(sectionsIn("yours").length)
+  expect([...document.querySelectorAll('[data-slot="section-open"]')]).toHaveLength(sectionsIn("yours").length - 1)
   await click(
     await until(
       () =>

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
@@ -258,9 +259,10 @@ type ServerAppDetail struct {
 	SharedDisk int64          `json:"sharedDisk" doc:"What lies in them, in bytes; 0 when that is not known"`
 	Files      ServerAppFiles `json:"files" doc:"The newest draft"`
 	// Draft is there when the newest plan is not the one that runs.
-	Draft  *ServerAppPlan   `json:"draft,omitempty"`
-	Places []ServerAppPlace `json:"places" doc:"The machines the draft can go to; empty while there is only one, for an app that has data on one, and for everybody but the owner"`
-	Back   *ServerAppBack   `json:"back,omitempty" doc:"The way back that is open now; only for the owner"`
+	Draft   *ServerAppPlan    `json:"draft,omitempty"`
+	Places  []ServerAppPlace  `json:"places" doc:"The machines the draft can go to; empty while there is only one, for an app that has data on one, and for everybody but the owner"`
+	Back    *ServerAppBack    `json:"back,omitempty" doc:"The way back that is open now; only for the owner"`
+	Buckets []ServerAppBucket `json:"buckets,omitempty" doc:"Where files of the app lie that are not in its folders; only for the owner"`
 }
 
 // ServerAppCheck is what became of a file. Without a plan either a line was refused or a value is missing.
@@ -276,8 +278,35 @@ type ServerAppCheck struct {
 	Web        *spec.Web         `json:"web,omitempty" doc:"The page the plan opens"`
 	Checked    Checked           `json:"checked,omitempty" enum:"checked,changed" doc:"As for an app"`
 	Says       string            `json:"says,omitempty" doc:"What the file says to whoever installs it, plain text of a stranger; only for the owner"`
+	Storage    *ServerAppStorage `json:"storage,omitempty" doc:"The files the app can keep in buckets; only for the owner, absent when there are none"`
 	Room       ServerAppRoom     `json:"room"`
 	Places     []ServerAppPlace  `json:"places" doc:"The machines a new app can go to; empty while there is only one, and for everybody but the owner"`
+}
+
+// ServerAppStorage asks where files of an app go: a folder of the app, or a bucket in one of the storages.
+type ServerAppStorage struct {
+	Asks   []ServerAppStorageAsk  `json:"asks"`
+	Offers []objects.StorageOffer `json:"offers" doc:"The usual one first; empty while there is no storage"`
+}
+
+type ServerAppStorageAsk struct {
+	Slot   string `json:"slot"`
+	Ask    string `json:"ask" doc:"Which files these are, plain text of a stranger"`
+	Needed bool   `json:"needed" doc:"The app cannot do without a bucket"`
+	Folder bool   `json:"folder" doc:"They lie in a folder of the app now, and the bucket would begin empty"`
+}
+
+// ServerAppBucket is a bucket of an app, by the name it has in the list of buckets.
+type ServerAppBucket struct {
+	Slot        string          `json:"slot"`
+	Ask         string          `json:"ask"`
+	Bucket      string          `json:"bucket"`
+	Storage     string          `json:"storage"`
+	StorageName string          `json:"storageName"`
+	Kind        objects.Kind    `json:"kind" enum:"own,outside"`
+	Bytes       int64           `json:"bytes" doc:"As last measured"`
+	Measured    int64           `json:"measured" doc:"When, 0 when never"`
+	Warning     objects.Warning `json:"warning,omitempty" enum:"no-backup,same-disk,same-account"`
 }
 
 type ServerAppPart struct {
@@ -300,6 +329,7 @@ type ServerAppApply struct {
 	Secrets map[string]string `json:"secrets,omitempty" doc:"Passwords the file asks for, or that are gone; only from the owner. With them the plan that runs can be sent again: the app is then started with them"`
 	Again   bool              `json:"again,omitempty" doc:"Bring back a removed app with its data; only from the owner"`
 	Machine string            `json:"machine,omitempty" maxLength:"40" doc:"Where a new app goes, one of the places of the check; only from the owner. Without it an app stays where it is, and a new one goes to the machine of the server"`
+	Storage map[string]string `json:"storage,omitempty" doc:"For each slot of the check the id of a storage, or empty for a folder of the app; only from the owner"`
 }
 
 // ServerAppApplied has a job, or says that the owner is asked.

@@ -64,6 +64,8 @@ type Slot struct {
 	// Address is where the page of the app opens, scheme, host and port, or nothing while it has none. Containers depend on
 	// it only when Plan.HoldsAddress.
 	Address string `json:"address,omitzero"`
+	// Given are the values Popcan gives the app, by the names in Plan.Given. They are handled as secrets.
+	Given map[string]string `json:"given,omitempty"`
 	// Came says that the folders came from another machine or a copy, so they can have places that no image here names.
 	Came bool `json:"came,omitempty"`
 }
@@ -74,6 +76,7 @@ func (s Slot) Fill(t spec.Text) string {
 	for _, p := range t {
 		b.WriteString(p.Text)
 		b.WriteString(s.Secrets[p.Secret])
+		b.WriteString(s.Given[p.Given])
 		switch p.Address {
 		case spec.AddressWhole:
 			b.WriteString(s.Address)
@@ -101,6 +104,11 @@ func (s Slot) Check() error {
 	}
 	for _, x := range s.Plan.Secrets {
 		if s.Secrets[x.Ref] == "" {
+			return ErrInvalid
+		}
+	}
+	for _, name := range s.Plan.Given() {
+		if s.Given[name] == "" {
 			return ErrInvalid
 		}
 	}

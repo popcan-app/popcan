@@ -96,9 +96,10 @@ type pidsLimit struct {
 }
 
 type limits struct {
-	Memory memoryLimit `json:"memory"`
-	CPU    *cpuLimit   `json:"cpu,omitempty"`
-	Pids   pidsLimit   `json:"pids"`
+	Memory  memoryLimit       `json:"memory"`
+	CPU     *cpuLimit         `json:"cpu,omitempty"`
+	Pids    pidsLimit         `json:"pids"`
+	Unified map[string]string `json:"unified,omitempty"`
 }
 
 type healthConfig struct {
@@ -192,8 +193,8 @@ func network(p spec.Plan) string {
 	return networks(p.App)[1]
 }
 
-// mark tells one set of containers from the next: the plan with the places it keeps, the values of its secrets and the
-// address where it holds it.
+// mark tells one set of containers from the next: the plan with the places it keeps, the values of its secrets, those
+// Popcan gives it and the address where it holds it.
 func mark(salt, hash string, s run.Slot) string {
 	h := hmac.New(sha256.New, []byte(salt))
 	h.Write([]byte(hash))
@@ -205,6 +206,11 @@ func mark(salt, hash string, s run.Slot) string {
 	for _, x := range s.Plan.Secrets {
 		v := sha256.Sum256([]byte(s.Secrets[x.Ref]))
 		h.Write([]byte(x.Ref + "\x00"))
+		h.Write(v[:])
+	}
+	for _, name := range s.Plan.Given() {
+		v := sha256.Sum256([]byte(s.Given[name]))
+		h.Write([]byte("\x00" + name + "\x00"))
 		h.Write(v[:])
 	}
 	if s.Plan.HoldsAddress() {
@@ -326,6 +332,9 @@ func (r *Runtime) service(s run.Slot, m string, x spec.Service, i imageConfig, s
 	}
 	if n := x.Limits.MilliCPU; n > 0 {
 		c.Limits.CPU = &cpuLimit{Quota: n * 100, Period: 100_000}
+	}
+	if n := x.Limits.Soft; n > 0 {
+		c.Limits.Unified = map[string]string{"memory.high": strconv.FormatInt(n, 10)}
 	}
 	if n := x.Limits.OpenFiles; n > 0 {
 		c.Rlimits = []rlimit{{"RLIMIT_NOFILE", uint64(n), uint64(or(x.Limits.OpenFilesFirst, n))}}

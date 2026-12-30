@@ -17,7 +17,7 @@ import (
 // keptApps is there from a restore until KeepApps has settled its server apps and people.
 const keptApps = "restore.serverapps"
 
-const ownedSecrets = "SELECT secret FROM %server_app_secrets UNION SELECT secret FROM %people_logins"
+const ownedSecrets = "SELECT secret FROM %server_app_secrets UNION SELECT secret FROM %people_logins UNION SELECT secret FROM %storage_places UNION SELECT secret FROM %storage_keys"
 
 // freeSlug renames a password whose slug an entry of the backup has: the data of the app still needs it.
 const freeSlug = `CASE WHEN "slug" IN (SELECT slug FROM main.stash_entries) THEN "slug" || '-' || lower(hex(randomblob(4))) ELSE "slug" END`
@@ -26,6 +26,7 @@ var appTables = []string{
 	"server_apps", "server_app_names", "server_app_plans", "server_app_secrets", "server_jobs", "ways_back", "server_app_versions", "server_app_setups", "server_app_recipes",
 	"door_cookies", "door_paths", "door_key",
 	"people", "people_passkeys", "people_invites", "people_apps", "people_logins", "people_sessions",
+	"storage_places", "storage_buckets", "storage_keys", "storage_moves",
 }
 
 // KeepApps settles the server apps and people after a restore, before anything reads them. A backup holds neither the
@@ -79,6 +80,7 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(b
 			"DELETE FROM people_invites",
 			"DELETE FROM door_key",
 			"DELETE FROM ways_back WHERE kind = 'move' AND machine = ''",
+			"UPDATE storage_buckets SET closed = 'unseen' WHERE closed = ''",
 		)
 	}
 	for _, s := range run {
