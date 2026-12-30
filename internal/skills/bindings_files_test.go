@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -42,9 +41,9 @@ type sentBody struct{ kind, body string }
 func filesEnv(t *testing.T) (env, *fake.Files, *[]sentBody) {
 	t.Helper()
 	phone := fake.NewFiles(
-		fake.File{PhoneFile: agenttools.PhoneFile{Path: "/Download/a.txt", App: "com.example.shop", Saved: "saved"}, Data: []byte("héllo")},
-		fake.File{PhoneFile: agenttools.PhoneFile{Path: "/Download/c.pdf", App: "com.example.shop", Saved: "download", Type: "application/pdf"}, Data: []byte("%PDF")},
-		fake.File{PhoneFile: agenttools.PhoneFile{Path: "/Download/a.txt", Profile: 10}, Data: []byte("other")},
+		fake.File{Path: "/Download/a.txt", App: "com.example.shop", Saved: "saved", Data: []byte("héllo")},
+		fake.File{Path: "/Download/c.pdf", App: "com.example.shop", Saved: "download", Type: "application/pdf", Data: []byte("%PDF")},
+		fake.File{Path: "/Download/a.txt", Profile: 10, Data: []byte("other")},
 	)
 	phone.Apps, phone.Takes = []string{"paperless"}, true
 	sent := &[]sentBody{}

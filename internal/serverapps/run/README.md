@@ -19,4 +19,5 @@ The contract of what runs server apps on one machine (MOD-1): interfaces, types,
 - `WhyEngine` and `ErrEngine` are an engine that answers and runs nothing, `ErrRegistry` and `ErrRegistryLimit` a registry that gives no image. `AppState.Host` is the inner host a page takes when it refuses that of its visitors, `localhost` with or without a port.
 - `Carries` and `Copies` (`folders.go`) are parts a runtime may have beside the contract: one side of a move, and the folders of an app into the backups and back. `Parts` (`parts.go`) are the folders a move takes, in the same order on both sides. Without them `CarriesOf` and `CopiesOf` answer `errors.ErrUnsupported`.
 - `Shares` is a part too: `Settle` puts a copy that `Bring` laid beside among the shared folders. `AppState.AllShared` is what all of them hold.
+- `Hands` is a part too: `Hand` puts a file into the folder of `Plan.Takes`, `Handed` waits until the app took it away. The helper sees the folders of that app and no others.
 - Errors are those of this package; none of the engine's comes along.

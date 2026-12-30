@@ -86,13 +86,17 @@ func (noFiles) List(context.Context, int, string, FileQuery) (PhoneFolder, error
 }
 func (noFiles) Saved(context.Context, FileQuery) ([]PhoneFile, error) { return nil, errNoFiles }
 func (noFiles) Stat(context.Context, int, string) (PhoneFile, error)  { return PhoneFile{}, errNoFiles }
+
 func (noFiles) Open(context.Context, int, string, int64, int64) (OpenFile, error) {
 	return OpenFile{}, errNoFiles
 }
+
 func (noFiles) Rename(context.Context, int, string, string) (string, error) { return "", errNoFiles }
-func (noFiles) Move(context.Context, int, string, string) (string, error)   { return "", errNoFiles }
-func (noFiles) Remove(context.Context, int, string) error                   { return errNoFiles }
-func (noFiles) Takers(context.Context) ([]FileTaker, error)                 { return nil, errNoFiles }
+
+func (noFiles) Move(context.Context, int, string, string) (string, error) { return "", errNoFiles }
+func (noFiles) Remove(context.Context, int, string) error                 { return errNoFiles }
+func (noFiles) Takers(context.Context) ([]FileTaker, error)               { return nil, errNoFiles }
+
 func (noFiles) Send(context.Context, int, string, string, time.Duration) (FileSent, error) {
 	return FileSent{}, errNoFiles
 }

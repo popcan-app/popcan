@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -46,9 +47,7 @@ func (f *Files) Sent() map[string][]byte {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := map[string][]byte{}
-	for k, v := range f.sent {
-		out[k] = v
-	}
+	maps.Copy(out, f.sent)
 	return out
 }
 

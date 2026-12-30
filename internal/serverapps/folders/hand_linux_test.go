@@ -96,8 +96,12 @@ func TestAFileGoesNowhereElse(t *testing.T) {
 		h    Handed
 		want error
 	}{
-		{Handed{Folder: "docs/inbox", Name: "a"}, ErrLink}, {Handed{Folder: "docs/none", Name: "a"}, ErrNone}, {Handed{Folder: "docs/../wiki", Name: "a"}, ErrJob},
-		{Handed{Folder: ".", Name: "a"}, ErrJob}, {Handed{Folder: "wiki/data", Name: "../a"}, ErrJob}, {Handed{Folder: "wiki/data", Name: ".a"}, ErrJob},
+		{Handed{Folder: "docs/inbox", Name: "a"}, ErrLink},
+		{Handed{Folder: "docs/none", Name: "a"}, ErrNone},
+		{Handed{Folder: "docs/../wiki", Name: "a"}, ErrJob},
+		{Handed{Folder: ".", Name: "a"}, ErrJob},
+		{Handed{Folder: "wiki/data", Name: "../a"}, ErrJob},
+		{Handed{Folder: "wiki/data", Name: ".a"}, ErrJob},
 	} {
 		if _, err := tr.hand(x.h, strings.NewReader("x")); !errors.Is(err, x.want) {
 			t.Errorf("%+v: %v", x.h, err)

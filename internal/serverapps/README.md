@@ -113,6 +113,11 @@ A registry that has some trouble is asked twice more, and is `registry` or `regi
 - An app whose machine was removed as lost is `failing` with the code `lost`, and everything but its removal, its way back and a restore is `ErrLost`. The removal asks nobody. The panel offers its newest copy first. One that was removed after that is `no-data` and not installed anew without `StartEmpty`, since its data went with the machine. Such an app counts for nobody in `elsewhere`, so apps that shared a folder there come back in any order.
 - Agents see no places, only the name of the machine an app is on.
 
+## Files for an app
+
+- `x-popcan.takes` names the folder an app takes new files from. `Takers` lists the installed apps that have one, `Give` puts a file there. It is refused while a job of the app runs, and for an app on another machine (`ErrElsewhere`).
+- With a wait `Give` also looks whether the file left the folder, which is how such an app says that it took it. Whether it made something of it, only the app knows.
+
 ## Two apps
 
 - `x-popcan.connect` lets a service talk to one of another app. The owner says yes to it with the plan, there is no list beside it. The app that is not there, or has no such service, is only said (`other-app-missing`): the connection begins when it comes.

@@ -8,5 +8,8 @@ HTTP operations on files under `/api/v1/files`, backed directly by the phone's s
 - `files-thumbnail` `GET /api/v1/files/thumbnail?path=&side=`: reads a picture up to `images.MaxInputBytes` through the server's decoder and re-encodes it as a JPEG thumbnail (`image/jpeg`, `nosniff`, 2 at a time); bombs and corrupted files are rejected with 422.
 - `files-archive` `GET /api/v1/files/archive?path=…`: streams a ZIP archive of selected files and folders under the same item and size budget as `files-transfer`.
 - `files-install` `POST /api/v1/files/install`: gives an app file of the phone's storage to `internal/appinstall`, which reads and compares it like an uploaded one, and answers that `AppFile`. Nothing is installed: `apps-files-install` does it by the file's id.
+- `files-saved` `GET /api/v1/files/saved`: what apps saved, downloaded or printed, the newest first, from `internal/savedfiles`. `files-list` and `files-stat` carry the same as `saved`, and `files-list` takes `app` and `kind`.
+- `files-takers` and `files-send`: the server apps with a folder for new files, and a copy of a file into it (`Options`' `Takers`, `serverapps.Manager.Give`).
+- `files.go` holds the operations without HTTP (`List`, `Stat`, `Open`, `Rename`, `Move`, `Remove`, `Send`), which the tools of agents and the module `files` of skills use through `internal/app`, so there is one set of path checks. `InProfile` picks the Android profile.
 
 Errors match the devices API: 403 on a device refusal (`rejected`), 404 when the path is missing, 409 when the phone is not running or a target exists, 411/413 on missing length or oversized uploads, 422 on invalid paths, 507 on full storage, 503 when all transfer slots are busy.

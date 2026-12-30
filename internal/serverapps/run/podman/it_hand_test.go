@@ -14,11 +14,15 @@ import (
 
 func TestITServerAppsTakeAFile(t *testing.T) {
 	b := itRuntime(t)
-	script := `mkdir -p /data/in; echo ready
-until [ -e "/data/in/Bill 1.pdf" ]; do ls -A /data/in | grep -v '^[.]popcan' && echo early; done
-stat -c '%u %g %a' "/data/in/Bill 1.pdf"; wc -c <"/data/in/Bill 1.pdf"; ls -A /data/in | wc -l
-cat "/data/in/Bill 1.pdf" >/dev/null && rm "/data/in/Bill 1.pdf"; echo end; sleep 1000`
-	s := b.shell("one", as33(script), func(p *spec.Plan) { p.Takes = "data/in" })
+	script := `echo ready
+until [ -e "/in/Bill 1.pdf" ]; do ls -A /in | grep -v "^[.]popcan" && echo early; done
+stat -c "%u %g %a" "/in/Bill 1.pdf"; wc -c <"/in/Bill 1.pdf"; ls -A /in | wc -l
+cat "/in/Bill 1.pdf" >/dev/null && rm "/in/Bill 1.pdf"; echo end; sleep 1000`
+	s := b.shell("one", "chown 33:33 /in; "+as33(script), func(p *spec.Plan) {
+		p.Folders = append(p.Folders, spec.Folder{Kind: spec.Own, Name: "in", From: "web"})
+		p.Services[0].Mounts = append(p.Services[0].Mounts, spec.Mount{Kind: spec.FromOwn, Name: "in", Target: "/in"})
+		p.Takes = "in"
+	})
 	if err := b.start(t, s); err != nil {
 		t.Fatal(err)
 	}

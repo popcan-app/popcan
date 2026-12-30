@@ -226,8 +226,15 @@ func TestEveryCodeGoes(t *testing.T) {
 
 func TestAFilterForFilesIsNarrow(t *testing.T) {
 	for _, f := range []Filter{
-		{On: File}, {On: File, Kind: "saved"}, {On: File, Kind: "fax"}, {On: File, Type: "pdf"}, {On: File, Type: "*/*"}, {On: File, App: "no app"},
-		{On: File, Kind: "print", From: []string{"ann"}}, {On: SMS, Words: []string{"code"}, Kind: "print"}, {On: Mail, Words: []string{"code"}, Type: "image/*"},
+		{On: File},
+		{On: File, Kind: "saved"},
+		{On: File, Kind: "fax"},
+		{On: File, Type: "pdf"},
+		{On: File, Type: "*/*"},
+		{On: File, App: "no app"},
+		{On: File, Kind: "print", From: []string{"ann"}},
+		{On: SMS, Words: []string{"code"}, Kind: "print"},
+		{On: Mail, Words: []string{"code"}, Type: "image/*"},
 	} {
 		if got, err := f.Valid(); err == nil {
 			t.Errorf("%+v is taken as %+v", f, got)
