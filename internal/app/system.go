@@ -143,8 +143,13 @@ func (a *App) restartQuietly(ctx context.Context, m osupdates.Machine) (upkeep.O
 	if m.Main || m.Phone {
 		defer a.holdForPhone()()
 	}
-	if !a.until(ctx, func() bool { return len(a.machineBusy(ctx, m)) == 0 }) {
+	asked := a.System.Quiet(m.ID)
+	revoked := func() bool { return asked && !a.System.Quiet(m.ID) }
+	if !a.until(ctx, func() bool { return revoked() || len(a.machineBusy(ctx, m)) == 0 }) {
 		return upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, nil
+	}
+	if revoked() {
+		return upkeep.Outcome{Status: upkeep.Skipped}, nil
 	}
 	if upkeep.Over(ctx) {
 		return upkeep.Outcome{Status: upkeep.Late}, nil

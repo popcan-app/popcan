@@ -448,6 +448,29 @@ func (s *Service) RestartQuiet(ctx context.Context, id string) error {
 	return nil
 }
 
+// RestartNot takes back what RestartQuiet asked for, as long as the restart has not begun.
+func (s *Service) RestartNot(ctx context.Context, id string) error {
+	m, err := s.machine(ctx, id)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	quiet := s.quiet[m.ID]
+	s.mu.Unlock()
+	if !quiet {
+		return ErrNothing
+	}
+	s.Quieted(m.ID)
+	return nil
+}
+
+// Quiet says that the owner still waits for this restart.
+func (s *Service) Quiet(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.quiet[id]
+}
+
 // Quieted takes back that a restart waits for this machine.
 func (s *Service) Quieted(id string) {
 	s.mu.Lock()

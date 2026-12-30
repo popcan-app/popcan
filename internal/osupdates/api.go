@@ -11,7 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/upkeep"
 )
 
-type which struct {
+type SystemWhich struct {
 	Machine string `json:"machine,omitempty" maxLength:"64" doc:"The id of the server; empty for the one Popcan runs on"`
 }
 
@@ -26,14 +26,14 @@ func Register(s *api.Server, svc *Service, recent func(ctx context.Context) erro
 			return &struct{ Body SystemUpdates }{Body: v}, apiErr(err)
 		})
 	api.Register(s, op("system-updates-check", http.MethodPost, "/check", "Ask Alpine now (owner session only)"),
-		func(ctx context.Context, in *struct{ Body which }) (*struct{}, error) {
+		func(ctx context.Context, in *struct{ Body SystemWhich }) (*struct{}, error) {
 			if err := api.OwnerOnly(ctx); err != nil {
 				return nil, err
 			}
 			return nil, apiErr(svc.Look(ctx, in.Body.Machine))
 		})
 	api.Register(s, op("system-updates-install", http.MethodPost, "/install", "Install what waits, except for a kernel; the phone goes on (owner session signed in recently)"),
-		func(ctx context.Context, in *struct{ Body which }) (*struct{}, error) {
+		func(ctx context.Context, in *struct{ Body SystemWhich }) (*struct{}, error) {
 			if err := recent(ctx); err != nil {
 				return nil, err
 			}
@@ -42,8 +42,8 @@ func Register(s *api.Server, svc *Service, recent func(ctx context.Context) erro
 	api.Register(s, op("system-machine-restart", http.MethodPost, "/restart", "Restart a server, with its new kernel when one waits (owner session signed in recently)"),
 		func(ctx context.Context, in *struct {
 			Body struct {
-				which
-				When   string `json:"when" enum:"now,quiet" doc:"quiet waits until nobody uses the phone and no chat or run is going on, at most as long as service time lasts"`
+				SystemWhich
+				When   string `json:"when" enum:"now,quiet,not" doc:"not takes back quiet, which waits until nobody uses the phone and no chat or run is going on, at most as long as service time lasts"`
 				Anyway bool   `json:"anyway,omitempty" doc:"With now: cut off what is going on"`
 			}
 		},
@@ -51,8 +51,11 @@ func Register(s *api.Server, svc *Service, recent func(ctx context.Context) erro
 			if err := recent(ctx); err != nil {
 				return nil, err
 			}
-			if in.Body.When == "quiet" {
+			switch in.Body.When {
+			case "quiet":
 				return nil, apiErr(svc.RestartQuiet(ctx, in.Body.Machine))
+			case "not":
+				return nil, apiErr(svc.RestartNot(ctx, in.Body.Machine))
 			}
 			return nil, apiErr(svc.Restart(ctx, in.Body.Machine, in.Body.Anyway))
 		})

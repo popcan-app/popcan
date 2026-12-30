@@ -85,6 +85,13 @@ func TestThePanelTellsRootToUpdateAndToRestart(t *testing.T) {
 	if code, body := e.ask(e.owner, http.MethodPost, "/api/v1/system/updates/restart", `{"when":"now"}`); code != http.StatusConflict || !strings.Contains(body, "used") {
 		t.Fatal(code, body)
 	}
+	if code, body := e.ask(e.owner, http.MethodPost, "/api/v1/system/updates/restart", `{"when":"quiet","machine":""}`); code != http.StatusNoContent || !e.state().Quiet {
+		t.Fatal(code, body, e.state())
+	}
+	if code, body := e.ask(e.owner, http.MethodPost, "/api/v1/system/updates/restart", `{"when":"not"}`); code != http.StatusNoContent || e.state().Quiet {
+		t.Fatal(code, body, e.state())
+	}
+	e.until("nothing waits for the restart", func() bool { return !e.a.Upkeep.Holding() })
 	if code, body := e.ask(e.owner, http.MethodPost, "/api/v1/system/updates/restart", `{"when":"now","anyway":true}`); code != http.StatusNoContent {
 		t.Fatal(code, body)
 	}

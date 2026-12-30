@@ -117,7 +117,7 @@ func (q *Queries) ServerAppAwayOfCopy(ctx context.Context, copy string) (string,
 }
 
 const serverAppAwayOver = `-- name: ServerAppAwayOver :execrows
-UPDATE server_apps_away SET way = '', job = '' WHERE job = ?1 AND job != ''
+UPDATE server_apps_away SET way = '', job = '' WHERE job = ?1 AND way != ''
 `
 
 func (q *Queries) ServerAppAwayOver(ctx context.Context, job string) (int64, error) {

@@ -32,26 +32,28 @@ const (
 
 // ServerAppAway is an app that was put away: its last copy is all there is of it.
 type ServerAppAway struct {
-	ID      string   `json:"id"`
-	App     string   `json:"app" doc:"The id it had, and has again once it is back"`
-	Title   string   `json:"title"`
-	Icon    string   `json:"icon"`
-	Images  []string `json:"images" doc:"What it ran, as name:tag"`
-	Machine string   `json:"machine" doc:"The id of the machine it was on; empty is the one of the server"`
-	Was     State    `json:"was" enum:"running,stopped,failing" doc:"How it was. One that was failing comes back stopped"`
-	Code    string   `json:"code" doc:"Why it was failing"`
-	Put     int64    `json:"put"`
-	Days    int64    `json:"days" doc:"How long it stays, 0 for ever"`
-	Until   int64    `json:"until" doc:"When it is deleted for good by itself, 0 never"`
-	Copy    string   `json:"copy" doc:"The id of its last copy"`
-	Copied  int64    `json:"copied"`
-	Proved  bool     `json:"proved" doc:"The last copy was put back once and came out whole"`
-	Size    int64    `json:"size" doc:"The size of its data in bytes"`
-	Going   bool     `json:"going" doc:"It is being deleted for good. That goes on by itself until it is done"`
+	ID    string `json:"id"`
+	App   string `json:"app" doc:"The id it had, and has again once it is back"`
+	Title string `json:"title"`
+	Icon  string `json:"icon"`
+	// IconPath is the picture of the shop for its name.
+	IconPath string   `json:"iconPath,omitempty" doc:"Its icon as WebP, a path of this server; absent when the shop has none for this name"`
+	Images   []string `json:"images" doc:"What it ran, as name:tag"`
+	Machine  string   `json:"machine" doc:"The id of the machine it was on; empty is the one of the server"`
+	Was      State    `json:"was" enum:"running,stopped,failing" doc:"How it was. One that was failing comes back stopped"`
+	Code     string   `json:"code" doc:"Why it was failing"`
+	Put      int64    `json:"put"`
+	Days     int64    `json:"days" doc:"How long it stays, 0 for ever"`
+	Until    int64    `json:"until" doc:"When it is deleted for good by itself, 0 never"`
+	Copy     string   `json:"copy" doc:"The id of its last copy"`
+	Copied   int64    `json:"copied"`
+	Proved   bool     `json:"proved" doc:"The last copy was put back once and came out whole"`
+	Size     int64    `json:"size" doc:"The size of its data in bytes"`
+	Going    bool     `json:"going" doc:"It is being deleted for good. That goes on by itself until it is done"`
 	// Taken says that an app of its name is here, which has to go first.
 	Taken bool       `json:"taken" doc:"Another app has its name now. It comes back once that one is put away or deleted"`
 	Way   string     `json:"way" enum:",out,back" doc:"out while what is left of it on its machine goes, back while it is brought back"`
-	Job   *ServerJob `json:"job,omitempty" doc:"The job that does that"`
+	Job   *ServerJob `json:"job,omitempty" doc:"The job that does that; without a way the one that did not bring it back"`
 }
 
 type ServerAppAwayDetail struct {
@@ -313,7 +315,7 @@ func (m *Manager) awayOf(ctx context.Context, r db.ServerAppsAway) (ServerAppAwa
 	}
 	out := ServerAppAway{
 		ID: r.ID, App: r.App, Title: r.Title, Images: []string{}, Machine: r.Machine, Was: State(r.Was), Code: r.Code, Put: r.PutAt, Days: r.Days, Until: r.Until,
-		Copy: r.Copy, Copied: r.CopiedAt, Proved: r.Proved == 1, Size: r.Size, Way: r.Way, Going: r.Until == awayGoes,
+		Copy: r.Copy, Copied: r.CopiedAt, Proved: r.Proved == 1, Size: r.Size, Way: r.Way, Going: r.Until == awayGoes, IconPath: m.iconPath(r.App),
 	}
 	if p := k.runs(); p != nil {
 		out.Icon = p.plan.Icon

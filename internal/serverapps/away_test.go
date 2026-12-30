@@ -42,11 +42,13 @@ func (f *fakeService) GetAway(context.Context, string) (serverapps.ServerAppAway
 	return serverapps.ServerAppAwayDetail{}, serverapps.ErrNotBuilt
 }
 
-func (f *fakeService) KeepAway(context.Context, string, int64, serverapps.By) (serverapps.ServerAppAway, error) {
+func (f *fakeService) KeepAway(_ context.Context, id string, _ int64, _ serverapps.By) (serverapps.ServerAppAway, error) {
+	f.ids = append(f.ids, "keep "+id)
 	return serverapps.ServerAppAway{}, serverapps.ErrNotBuilt
 }
 
-func (f *fakeService) BringAway(context.Context, string, serverapps.ServerAppBringAway, serverapps.By) (serverapps.ServerJob, error) {
+func (f *fakeService) BringAway(_ context.Context, id string, _ serverapps.ServerAppBringAway, _ serverapps.By) (serverapps.ServerJob, error) {
+	f.ids = append(f.ids, "bring "+id)
 	return serverapps.ServerJob{}, serverapps.ErrNotBuilt
 }
 
@@ -76,7 +78,7 @@ func (r *rig) awaySecrets() int {
 	r.t.Helper()
 	n := 0
 	for _, a := range did[[]db.ServerAppsAway](r.t)(r.st.Q.ServerAppsAway(r.t.Context())) {
-		if a.Way != "" || a.Job != "" {
+		if a.Way != "" {
 			r.t.Fatalf("a job of an app that was put away is over: %+v", a)
 		}
 		n += len(did[[]db.ServerAppAwaySecret](r.t)(r.st.Q.ServerAppAwaySecrets(r.t.Context(), a.ID)))
@@ -218,6 +220,7 @@ func TestAnAppThatDoesNotComeBackStaysPutAway(t *testing.T) {
 			}
 			r.isGone()
 			now := did[[]db.ServerAppsAway](t)(r.st.Q.ServerAppsAway(t.Context()))[0]
+			was.Job = j.ID
 			if j.Status != serverapps.JobBack || j.Code != serverapps.CodeEnded || now != was || len(r.box.Beside()) != 0 {
 				t.Fatalf("%+v\n%+v\n%+v", j, was, now)
 			}

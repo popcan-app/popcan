@@ -447,7 +447,15 @@ func (m *Manager) refold(ctx context.Context, q *db.Queries, id string) (string,
 			return "", err
 		}
 	}
-	_, err = q.ServerAppAwayWay(ctx, db.ServerAppAwayWayParams{ID: id})
+	did, err := some(q.ServerJobGet(ctx, a.Job))
+	if err != nil {
+		return "", err
+	}
+	job := ""
+	if did != nil {
+		job = did.ID
+	}
+	_, err = q.ServerAppAwayWay(ctx, db.ServerAppAwayWayParams{Job: job, ID: id})
 	return a.Title, err
 }
 

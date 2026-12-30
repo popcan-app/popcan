@@ -11,7 +11,7 @@ import (
 
 const CodeNoPlace = "place"
 
-type awayPath struct {
+type AwayPath struct {
 	ID string `path:"id" maxLength:"40"`
 }
 
@@ -36,12 +36,12 @@ func registerAway(s *api.Server, svc AwayService, op operation, recent func(cont
 	api.Register(s, away("server-apps-away-list", http.MethodGet, "", "The apps that were put away, the last one first"),
 		func(ctx context.Context, _ *none) (*body[[]ServerAppAway], error) { return answer(svc.Away(ctx)) })
 	api.Register(s, away("server-apps-away-get", http.MethodGet, "/{id}", "One app that was put away, with its copies"),
-		func(ctx context.Context, in *awayPath) (*body[ServerAppAwayDetail], error) {
+		func(ctx context.Context, in *AwayPath) (*body[ServerAppAwayDetail], error) {
 			return answer(svc.GetAway(ctx, in.ID))
 		})
 	api.Register(s, away("server-apps-away-keep", http.MethodPut, "/{id}/keep", "Say how long an app that was put away stays from now on"),
 		func(ctx context.Context, in *struct {
-			awayPath
+			AwayPath
 			Body ServerAppKeepAway
 		},
 		) (*body[ServerAppAway], error) {
@@ -49,14 +49,14 @@ func registerAway(s *api.Server, svc AwayService, op operation, recent func(cont
 		})
 	api.Register(s, away("server-apps-away-bring", http.MethodPost, "/{id}/bring", "Bring an app back with its data, settings, files and passwords. 409 with the code there while another app has its name"),
 		func(ctx context.Context, in *struct {
-			awayPath
+			AwayPath
 			Body ServerAppBringAway
 		},
 		) (*body[ServerJob], error) {
 			return answer(svc.BringAway(ctx, in.ID, in.Body, byOf(ctx)))
 		})
 	api.Register(s, away("server-apps-away-delete", http.MethodDelete, "/{id}", "Delete an app that was put away for good, with all its copies and passwords; needs a recent sign-in"),
-		func(ctx context.Context, in *awayPath) (*none, error) {
+		func(ctx context.Context, in *AwayPath) (*none, error) {
 			if err := recent(ctx); err != nil {
 				return nil, err
 			}

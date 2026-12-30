@@ -6636,10 +6636,12 @@ export type ServerAppAway = {
   /** It is being deleted for good. That goes on by itself until it is done */
   going: boolean
   icon: string
+  /** Its icon as WebP, a path of this server; absent when the shop has none for this name */
+  iconPath?: string
   id: string
   /** What it ran, as name:tag */
   images: string[]
-  /** The job that does that */
+  /** The job that does that; without a way the one that did not bring it back */
   job?: ServerJob
   /** The id of the machine it was on; empty is the one of the server */
   machine: string
@@ -6674,10 +6676,12 @@ export type ServerAppAwayDetail = {
   /** It is being deleted for good. That goes on by itself until it is done */
   going: boolean
   icon: string
+  /** Its icon as WebP, a path of this server; absent when the shop has none for this name */
+  iconPath?: string
   id: string
   /** What it ran, as name:tag */
   images: string[]
-  /** The job that does that */
+  /** The job that does that; without a way the one that did not bring it back */
   job?: ServerJob
   /** The id of the machine it was on; empty is the one of the server */
   machine: string
@@ -9230,8 +9234,10 @@ export type StoreVersionState = {
 export type SystemMachineRestartRequest = {
   /** With now: cut off what is going on */
   anyway?: boolean
-  /** quiet waits until nobody uses the phone and no chat or run is going on, at most as long as service time lasts */
-  when: "now" | "quiet"
+  /** The id of the server; empty for the one Popcan runs on */
+  machine?: string
+  /** not takes back quiet, which waits until nobody uses the phone and no chat or run is going on, at most as long as service time lasts */
+  when: "now" | "quiet" | "not"
 }
 
 export type SystemResetRequest = {
@@ -9292,6 +9298,11 @@ export type SystemUpdates = {
   /** When Alpine's list of closed holes was read, in Unix seconds; 0 for never, and then no update names a hole */
   listedAt: number
   machines: SystemMachine[]
+}
+
+export type SystemWhich = {
+  /** The id of the server; empty for the one Popcan runs on */
+  machine?: string
 }
 
 export type SystemWork = {
@@ -10417,11 +10428,6 @@ export type WebhookInput = {
 export type WebhookTest = {
   error?: string
   ok: boolean
-}
-
-export type Which = {
-  /** The id of the server; empty for the one Popcan runs on */
-  machine?: string
 }
 
 export type Widget = {
@@ -13003,8 +13009,8 @@ export function serverAppsApply(params: { app: string }, body: ServerAppApply, o
 }
 
 /** Bring an app back with its data, settings, files and passwords. 409 with the code there while another app has its name (owner only) */
-export function serverAppsAwayBring(body: ServerAppBringAway, options?: RequestOptions): Promise<ServerJob> {
-  return request<ServerJob>("POST", `/api/v1/server-apps-away/{id}/bring`, undefined, body, options)
+export function serverAppsAwayBring(params: { id: string }, body: ServerAppBringAway, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("POST", `/api/v1/server-apps-away/${encodeURIComponent(String(params.id))}/bring`, undefined, body, options)
 }
 
 /** Delete an app that was put away for good, with all its copies and passwords; needs a recent sign-in (owner only) */
@@ -13018,8 +13024,8 @@ export function serverAppsAwayGet(params: { id: string }, options?: RequestOptio
 }
 
 /** Say how long an app that was put away stays from now on (owner only) */
-export function serverAppsAwayKeep(body: ServerAppKeepAway, options?: RequestOptions): Promise<ServerAppAway> {
-  return request<ServerAppAway>("PUT", `/api/v1/server-apps-away/{id}/keep`, undefined, body, options)
+export function serverAppsAwayKeep(params: { id: string }, body: ServerAppKeepAway, options?: RequestOptions): Promise<ServerAppAway> {
+  return request<ServerAppAway>("PUT", `/api/v1/server-apps-away/${encodeURIComponent(String(params.id))}/keep`, undefined, body, options)
 }
 
 /** The apps that were put away, the last one first (owner only) */
@@ -14078,12 +14084,12 @@ export function systemUpdates(options?: RequestOptions): Promise<SystemUpdates> 
 }
 
 /** Ask Alpine now (owner session only) */
-export function systemUpdatesCheck(body: Which, options?: RequestOptions): Promise<void> {
+export function systemUpdatesCheck(body: SystemWhich, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/system/updates/check`, undefined, body, options)
 }
 
 /** Install what waits, except for a kernel; the phone goes on (owner session signed in recently) */
-export function systemUpdatesInstall(body: Which, options?: RequestOptions): Promise<void> {
+export function systemUpdatesInstall(body: SystemWhich, options?: RequestOptions): Promise<void> {
   return request<void>("POST", `/api/v1/system/updates/install`, undefined, body, options)
 }
 

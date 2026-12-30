@@ -21,7 +21,7 @@ UPDATE server_apps_away SET told_at = sqlc.arg(now) WHERE id = sqlc.arg(id) AND 
 UPDATE server_apps_away SET way = sqlc.arg(way), job = sqlc.arg(job) WHERE id = sqlc.arg(id);
 
 -- name: ServerAppAwayOver :execrows
-UPDATE server_apps_away SET way = '', job = '' WHERE job = sqlc.arg(job) AND job != '';
+UPDATE server_apps_away SET way = '', job = '' WHERE job = sqlc.arg(job) AND way != '';
 
 -- name: ServerAppAwayDelete :execrows
 DELETE FROM server_apps_away WHERE id = ?;

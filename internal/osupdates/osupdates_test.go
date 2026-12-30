@@ -287,6 +287,15 @@ func TestTheNightRestartsWhatNeedsItAndThisMachineLast(t *testing.T) {
 	if err := w.RestartQuiet(ctx, "b"); err != nil || w.soon != 1 {
 		t.Error(err, w.soon)
 	}
+	if err := w.RestartNot(ctx, "b"); err != nil || ids(false) != nil {
+		t.Error("taken back:", err, ids(false))
+	}
+	if err := w.RestartNot(ctx, "b"); !errors.Is(err, ErrNothing) {
+		t.Error("nothing to take back:", err)
+	}
+	if err := w.RestartQuiet(ctx, "b"); err != nil {
+		t.Error(err)
+	}
 	if got := ids(false); !reflect.DeepEqual(got, []string{"b"}) {
 		t.Error("only the one the owner asked for:", got)
 	}

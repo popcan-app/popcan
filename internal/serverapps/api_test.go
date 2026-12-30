@@ -3,6 +3,7 @@ package serverapps_test
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,6 +17,7 @@ import (
 type fakeService struct {
 	serverapps.Service
 	calls []string
+	ids   []string
 	err   error
 }
 
@@ -117,6 +119,11 @@ func TestTheRightsOfServerApps(t *testing.T) {
 	for _, x := range awayCalls {
 		do(token, x.method, away+x.path, x.body, http.StatusForbidden, "")
 		do(owner, x.method, away+x.path, x.body, http.StatusNotImplemented, `"code":"not-built"`)
+	}
+	for _, want := range []string{"keep aw_1", "bring aw_1"} {
+		if !slices.Contains(f.ids, want) {
+			t.Errorf("%q never came: %q", want, f.ids)
+		}
 	}
 	do(token, http.MethodPost, at+"/notes/update", `{"plan":"`+strings.Repeat("a", 64)+`","yes":true}`, http.StatusForbidden, "")
 	recent = huma.NewError(http.StatusPreconditionRequired, "sign in again")

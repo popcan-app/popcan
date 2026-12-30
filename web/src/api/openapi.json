@@ -24194,6 +24194,10 @@
           "icon": {
             "type": "string"
           },
+          "iconPath": {
+            "description": "Its icon as WebP, a path of this server; absent when the shop has none for this name",
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -24206,7 +24210,7 @@
           },
           "job": {
             "$ref": "#/components/schemas/ServerJob",
-            "description": "The job that does that"
+            "description": "The job that does that; without a way the one that did not bring it back"
           },
           "machine": {
             "description": "The id of the machine it was on; empty is the one of the server",
@@ -24316,6 +24320,10 @@
           "icon": {
             "type": "string"
           },
+          "iconPath": {
+            "description": "Its icon as WebP, a path of this server; absent when the shop has none for this name",
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -24328,7 +24336,7 @@
           },
           "job": {
             "$ref": "#/components/schemas/ServerJob",
-            "description": "The job that does that"
+            "description": "The job that does that; without a way the one that did not bring it back"
           },
           "machine": {
             "description": "The id of the machine it was on; empty is the one of the server",
@@ -33276,11 +33284,17 @@
             "description": "With now: cut off what is going on",
             "type": "boolean"
           },
+          "machine": {
+            "description": "The id of the server; empty for the one Popcan runs on",
+            "maxLength": 64,
+            "type": "string"
+          },
           "when": {
-            "description": "quiet waits until nobody uses the phone and no chat or run is going on, at most as long as service time lasts",
+            "description": "not takes back quiet, which waits until nobody uses the phone and no chat or run is going on, at most as long as service time lasts",
             "enum": [
               "now",
-              "quiet"
+              "quiet",
+              "not"
             ],
             "type": "string"
           }
@@ -33490,6 +33504,17 @@
           "machines",
           "listedAt"
         ],
+        "type": "object"
+      },
+      "SystemWhich": {
+        "additionalProperties": false,
+        "properties": {
+          "machine": {
+            "description": "The id of the server; empty for the one Popcan runs on",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "SystemWork": {
@@ -37683,17 +37708,6 @@
         "required": [
           "ok"
         ],
-        "type": "object"
-      },
-      "Which": {
-        "additionalProperties": false,
-        "properties": {
-          "machine": {
-            "description": "The id of the server; empty for the one Popcan runs on",
-            "maxLength": 64,
-            "type": "string"
-          }
-        },
         "type": "object"
       },
       "Widget": {
@@ -62536,6 +62550,17 @@
     "/api/v1/server-apps-away/{id}/bring": {
       "post": {
         "operationId": "server-apps-away-bring",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -62577,6 +62602,17 @@
     "/api/v1/server-apps-away/{id}/keep": {
       "put": {
         "operationId": "server-apps-away-keep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -73270,7 +73306,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Which"
+                "$ref": "#/components/schemas/SystemWhich"
               }
             }
           },
@@ -73304,7 +73340,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Which"
+                "$ref": "#/components/schemas/SystemWhich"
               }
             }
           },
