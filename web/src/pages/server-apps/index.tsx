@@ -94,7 +94,7 @@ function ListPage({ view }: { view: Extract<ServerView, { kind: "shop" | "mine" 
         <Loaded q={q}>
           {(apps) =>
             view.kind === "shop" ? (
-              <AfterNotice>
+              <AfterNotice onAgreed={shelf.reload}>
                 <Shop
                   apps={apps}
                   shelf={shelf}

@@ -10,7 +10,7 @@ import { Out } from "./bits"
 import { MINE_PATH } from "./paths"
 
 /** Shows the shop, or an app of it, once the owner agreed to its notice, which the server remembers. */
-export function AfterNotice({ children }: { children: ReactNode }) {
+export function AfterNotice({ onAgreed, children }: { onAgreed?: () => void; children: ReactNode }) {
   const q = useQuery("server-shelf-notice", () => serverShelfNotice())
   const { busy, error, act } = useAct(q.reload)
   return (
@@ -28,7 +28,7 @@ export function AfterNotice({ children }: { children: ReactNode }) {
                 onCancel={() => navigate(MINE_PATH, true)}
                 label={t("serverapps.notice.agree")}
                 busy={busy !== undefined}
-                onDo={() => act("agree", () => serverShelfNoticeAgree({ version }))}
+                onDo={() => act("agree", () => serverShelfNoticeAgree({ version }).then(onAgreed))}
               />
             }
           >

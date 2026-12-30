@@ -236,6 +236,20 @@ test("a picture that does not come leaves nothing behind", async () => {
   expect(has("did not load")).toBe(false)
 })
 
+test("the picture of the first app is there right after the yes", async () => {
+  let agreed = false
+  await shop({
+    "/server-shelf/notice": () => notice({ agreed }),
+    "POST /server-shelf/notice": () => {
+      agreed = true
+      return notice()
+    },
+    "/server-shelf": () => shelf({ apps: agreed ? APPS : [offered()] }),
+  })
+  await click(await inDialog("I agree"))
+  await until(() => document.querySelector(`img[src="${picture.path}"]`), "the picture")
+})
+
 for (const path of ["/apps/server", "/apps/server/shop/album", "/apps/server/more/radio"])
   test(`the notice comes before ${path}, once, and the server remembers the yes`, async () => {
     let agreed = false
