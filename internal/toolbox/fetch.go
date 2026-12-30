@@ -24,7 +24,7 @@ func fetchTool(d Deps) Tool {
 			"headers":  freeObject("Request headers"),
 			"body":     str("Request body", 1<<20),
 			"file":     filePart(),
-			"fields":   freeObject("Form fields beside file"),
+			"fields":   freeObject(""),
 			"format":   enum("", "readable", "raw"),
 			"session":  session(),
 			"keep":     keep(),
@@ -115,7 +115,7 @@ func fetchTool(d Deps) Tool {
 }
 
 func filePart() prop {
-	return object("A file of the phone in place of body, up to 64 MiB; you need not read it. With field it is a part of a form, beside fields", map[string]prop{
+	return object("A file of the phone in place of body, up to 64 MiB; you need not read it. With field it is a form part beside fields", map[string]prop{
 		"path": str("", 4096), "field": str("", 100), "name": str("", 200), "type": str("", 100), "profile": integer("", 0, 999),
 	}, "path")
 }
