@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -75,6 +76,7 @@ type Manager struct {
 
 	mu      sync.Mutex
 	image   string
+	ours    *List
 	list    *List
 	newest  struct{ version, image string }
 	checked int64
@@ -112,22 +114,27 @@ func Open(ctx context.Context, o Options) (*Manager, error) {
 	if o.Fixed == nil {
 		o.Fixed = func(context.Context) bool { return false }
 	}
+	ours, err := shippedList()
+	if err != nil {
+		return nil, err
+	}
 	d := folders{o.Dir}
 	if err := d.make(); err != nil {
 		return nil, err
 	}
-	m := &Manager{o: o, d: d, x: fetcher{client: o.Client, d: d}, wake: make(chan struct{}, 1), list: shippedList(), terms: map[string]bool{}}
+	m := &Manager{o: o, d: d, x: fetcher{client: o.Client, d: d}, wake: make(chan struct{}, 1), ours: ours, list: ours, terms: map[string]bool{}}
 	p, err := o.Q.SpeechProgram(ctx)
 	if err != nil {
 		return nil, err
 	}
 	m.newest.version, m.newest.image, m.checked = p.NewestVersion, p.NewestImage, p.CheckedAt
 	if p.Image != "" {
-		l, err := ParseList(p.List)
-		if err != nil {
-			return nil, err
+		// A list this version cannot read is replaced with the one it brings, and so is the program.
+		if l, err := ParseList(p.List); err == nil {
+			m.image, m.list = p.Image, l
+		} else {
+			o.Log.Warn("the list of local speech cannot be read", "err", err)
 		}
-		m.image, m.list = p.Image, l
 	}
 	rows, err := o.Q.SpeechLanguages(ctx)
 	if err != nil {
@@ -218,9 +225,7 @@ func (m *Manager) Voices() map[string]string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := make(map[string]string, len(m.speaks))
-	for k, v := range m.speaks {
-		out[k] = v
-	}
+	maps.Copy(out, m.speaks)
 	return out
 }
 
@@ -580,7 +585,7 @@ func (m *Manager) Add(ctx context.Context, a Add) (Job, error) {
 		}
 		choices[i], codes[i] = Choice{Language: c.g.Code, Understand: &c.understand, Voice: &id}, c.g.Code
 	}
-	return m.queue(ctx, &task{Job: Job{Kind: JobAdd, Languages: codes, Total: p.Bytes}, choices: choices})
+	return m.queue(ctx, &task{Kind: JobAdd, Languages: codes, Total: p.Bytes, choices: choices})
 }
 
 // queue is called with m.mu held.
@@ -832,7 +837,7 @@ func (m *Manager) Terms(ctx context.Context, id string) (TermsText, error) {
 		return TermsText{}, ErrNotFound
 	}
 	b, err := m.x.small(ctx, t.URL, t.Bytes, t.SHA256)
-	return TermsText{Terms: Terms{ID: id, Title: t.Title, Link: t.URL}, Text: strings.ToValidUTF8(string(b), "")}, err
+	return TermsText{ID: id, Title: t.Title, Link: t.URL, Text: strings.ToValidUTF8(string(b), "")}, err
 }
 
 func (m *Manager) Job(_ context.Context, id string) (Job, error) {
@@ -960,7 +965,7 @@ func (m *Manager) Update(ctx context.Context) (Job, error) {
 	case slices.ContainsFunc(m.tasks, func(t *task) bool { return t.open() && t.Kind == JobUpdate }):
 		return Job{}, ErrBusy
 	}
-	return m.queue(ctx, &task{Job: Job{Kind: JobUpdate, From: m.list.Version, To: m.newest.version, Total: imageBytes}})
+	return m.queue(ctx, &task{Kind: JobUpdate, From: m.list.Version, To: m.newest.version, Total: imageBytes})
 }
 
 // Night looks for a new version and, unless the owner keeps the one that is here, begins to update to it. It says whether it did.
@@ -1010,7 +1015,7 @@ func (m *Manager) Remove(ctx context.Context) error {
 		return err
 	}
 	image := m.image
-	m.image, m.list, m.owned = "", shippedList(), nil
+	m.image, m.list, m.owned = "", m.ours, nil
 	m.refresh()
 	m.bell.Ring("")
 	m.dropImage(ctx, image)

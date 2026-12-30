@@ -56,9 +56,11 @@ RUN install -D -m 0644 "$(go env GOROOT)/LICENSE" /out/licenses/go/LICENSE \
       test -n "$found" || { echo "no licence file: $mod $version" >&2; exit 1; }; \
     done < /tmp/modules
 ARG VERSION=dev
+ARG VOICE_IMAGE=
 RUN printf '%s\n' "$VERSION" | grep -qxE '[A-Za-z0-9._+-]{1,64}' \
+ && printf '%s\n' "$VOICE_IMAGE" | grep -qxE '(ghcr\.io/popcan-app/voice@sha256:[0-9a-f]{64}|localhost/[a-z0-9._/:-]{1,100})?' \
  && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
-      -ldflags="-s -w -X github.com/popcan-app/popcan/internal/app.Version=$VERSION" -o /out/popcan ./cmd/popcan \
+      -ldflags="-s -w -X github.com/popcan-app/popcan/internal/app.Version=$VERSION -X github.com/popcan-app/popcan/internal/speech/local.Image=$VOICE_IMAGE" -o /out/popcan ./cmd/popcan \
  && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/popcan-pipe ./cmd/popcan-pipe
 
 FROM ${ALPINE_IMAGE} AS openvpn

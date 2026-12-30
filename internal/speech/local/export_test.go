@@ -7,6 +7,6 @@ func Ship(image string, list []byte) func() {
 	if err != nil {
 		panic(err)
 	}
-	Image, shippedList = image, func() *List { return l }
+	Image, shippedList = image, func() (*List, error) { return l, nil }
 	return func() { Image, shippedList = oldImage, old }
 }

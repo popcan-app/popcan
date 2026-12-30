@@ -223,7 +223,7 @@ func evil(t *testing.T, name string, answer []byte) *engine.Speech {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	l, err := net.Listen("unix", filepath.Join(dir, name))
+	l, err := (&net.ListenConfig{}).Listen(t.Context(), "unix", filepath.Join(dir, name))
 	if err != nil {
 		t.Fatal(err)
 	}

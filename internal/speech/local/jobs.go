@@ -60,12 +60,12 @@ func (m *Manager) begin(ctx context.Context) {
 	m.mu.Lock()
 	image, models := m.image, m.d.set(m.list.Version)
 	m.mu.Unlock()
-	if image == "" {
-		return
-	}
-	p, err := m.o.Programs.Image(ctx, image)
-	if err == nil {
-		err = m.o.Programs.Use(ctx, image, models)
+	var p Program
+	var err error
+	if image != "" {
+		if p, err = m.o.Programs.Image(ctx, image); err == nil {
+			err = m.o.Programs.Use(ctx, image, models)
+		}
 	}
 	if err != nil {
 		m.o.Log.Warn("local speech did not start", "err", err)
@@ -80,10 +80,9 @@ func (m *Manager) begin(ctx context.Context) {
 	if (left == 0 && (err != nil || p.Here)) || m.busy("") || len(m.owned) == 0 {
 		return
 	}
-	t := &task{Job: Job{Kind: JobAdd, Total: left}}
+	t := &task{Kind: JobAdd, Total: left}
 	for _, w := range m.owned {
-		if g := m.list.languages[w.code]; g != nil {
-			t.choices = append(t.choices, Choice{Language: w.code, Understand: &w.understood, Voice: &w.voice})
+		if m.list.languages[w.code] != nil {
 			t.Languages = append(t.Languages, w.code)
 		}
 	}

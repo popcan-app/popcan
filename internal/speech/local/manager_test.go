@@ -24,6 +24,7 @@ import (
 	"github.com/popcan-app/popcan/internal/speech/local/engine"
 	"github.com/popcan-app/popcan/internal/speech/local/engine/enginetest"
 	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 const (
@@ -566,6 +567,21 @@ func TestModelsThatAreGoneAfterARestoreComeBack(t *testing.T) {
 	for end := time.Now().Add(20 * time.Second); len(w.m.Understood()) != 1 || len(w.m.Voices()) != 1; time.Sleep(2 * time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("they do not come back")
+		}
+	}
+}
+
+func TestAListThatCannotBeReadIsReplaced(t *testing.T) {
+	w := newWorld(t)
+	w.mustAdd(nil, "en")
+	w.end()
+	if err := w.st.Q.UseSpeechProgram(t.Context(), db.UseSpeechProgramParams{Image: oldImage, List: []byte("{}")}); err != nil {
+		t.Fatal(err)
+	}
+	w.start()
+	for end := time.Now().Add(20 * time.Second); len(w.m.Understood()) != 1; time.Sleep(2 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("it does not come back")
 		}
 	}
 }

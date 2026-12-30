@@ -115,7 +115,7 @@ func (c *Containers) RemoveImage(_ context.Context, image string) error {
 	return nil
 }
 
-func (c *Containers) Start(_ context.Context, role string, r local.Run) error {
+func (c *Containers) Start(ctx context.Context, role string, r local.Run) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if _, ok := c.Images[r.Image]; !ok {
@@ -125,10 +125,11 @@ func (c *Containers) Start(_ context.Context, role string, r local.Run) error {
 		return nil
 	}
 	b := &box{image: r.Image}
+	var lc net.ListenConfig
 	for name, serve := range map[string]func(net.Conn, string){"recognize.sock": c.hear, "speak.sock": c.speak} {
 		at := filepath.Join(r.Sockets, name)
 		_ = os.Remove(at)
-		l, err := net.Listen("unix", at)
+		l, err := lc.Listen(ctx, "unix", at)
 		if err != nil {
 			return err
 		}

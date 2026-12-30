@@ -33,13 +33,7 @@ const imageBytes = 45 << 20
 //go:embed languages.json
 var shipped []byte
 
-var shippedList = sync.OnceValue(func() *List {
-	l, err := ParseList(shipped)
-	if err != nil {
-		panic(err)
-	}
-	return l
-})
+var shippedList = sync.OnceValues(func() (*List, error) { return ParseList(shipped) })
 
 type packed struct {
 	Encoding string `json:"encoding"`

@@ -164,5 +164,5 @@ func (d folders) free() int64 {
 	if syscall.Statfs(d.root, &st) != nil {
 		return 0
 	}
-	return int64(min(uint64(st.Bavail)*uint64(st.Bsize), 1<<62))
+	return int64(min(st.Bavail*uint64(st.Bsize), 1<<62))
 }
