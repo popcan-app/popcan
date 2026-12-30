@@ -200,7 +200,7 @@ func (v *visit) list(m mark, finish func(out *listing, p objects.Page, plain fun
 			if err != nil {
 				return err
 			}
-			if p, err = list(ctx, c, b, prefix, delimiter, m, most); err != nil {
+			if p, err = v.g.list(ctx, c, b, prefix, delimiter, m, most); err != nil {
 				return err
 			}
 		}

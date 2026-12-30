@@ -91,7 +91,7 @@ func (i inside) List(ctx context.Context, bucket, prefix, delimiter, next string
 	if err != nil {
 		return objects.Page{}, err
 	}
-	return list(ctx, c, b, prefix, delimiter, m, most)
+	return i.g.list(ctx, c, b, prefix, delimiter, m, most)
 }
 
 func (i inside) Head(ctx context.Context, bucket, key string) (objects.Object, error) {

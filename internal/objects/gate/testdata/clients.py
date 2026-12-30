@@ -82,7 +82,7 @@ def _():
     t = TransferConfig(multipart_threshold=6 << 20, multipart_chunksize=5 << 20)
     s3.copy({"Bucket": "files", "Key": "big"}, "other", "big copy/ü", Config=t)
     assert s3.get_object(Bucket="other", Key="big copy/ü")["Body"].read() == BIG
-    s3.copy_object(Bucket="other", Key="big copy/ü", CopySource="other/big%20copy/%C3%BC", MetadataDirective="REPLACE", ContentType="t/u", Metadata={"n": "1"})
+    s3.copy_object(Bucket="other", Key="big copy/ü", CopySource={"Bucket": "other", "Key": "big copy/ü"}, MetadataDirective="REPLACE", ContentType="t/u", Metadata={"n": "1"})
     h = s3.head_object(Bucket="other", Key="big copy/ü")
     assert h["ContentType"] == "t/u" and h["Metadata"] == {"n": "1"}, h
 

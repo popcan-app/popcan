@@ -38,10 +38,11 @@ const (
 )
 
 type gate struct {
-	o      Options
-	nobody string
-	all    chan struct{}
-	tries  tries
+	o       Options
+	nobody  string
+	sealing []byte
+	all     chan struct{}
+	tries   tries
 
 	waiting atomic.Int64
 
@@ -70,7 +71,7 @@ func New(o Options) objects.Gate {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
 	return &gate{
-		o: o, nobody: rand.Text(), all: make(chan struct{}, maxRequests), tries: tries{now: o.Now, of: map[netip.Prefix]*tried{}},
+		o: o, nobody: rand.Text(), sealing: []byte(rand.Text()), all: make(chan struct{}, maxRequests), tries: tries{now: o.Now, of: map[netip.Prefix]*tried{}},
 		rooms: map[string]*room{}, keys: map[string]*turns{}, callers: map[string]caller{},
 	}
 }

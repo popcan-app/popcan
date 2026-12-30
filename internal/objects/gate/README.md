@@ -28,7 +28,7 @@ What apps speak S3 to. It checks the key of the app, writes the real bucket and 
 - A write that began runs until the storage answered, also when its client is gone, and counts in `Busy` and `Hold`.
 - After a `Switch` whose commit failed, `Table.Bucket` is asked. While it does not know the bucket, writes stay refused. So a table must not answer from memory when nobody knows what a commit did.
 - `Watch` also hears of the writes that run already. `End` has `clear=false` after `ErrUnclear` and after a cut body at a storage without `RefusesHalf`. Parts of an upload are not told, its "complete" is.
-- Uploads carry the `Gen` of their side and are gone after a switch. Marks of lists carry it too: a list goes on behind its last name at the new side.
+- Uploads carry the `Gen` of their side and are gone after a switch. Marks of lists carry it too: a list goes on behind its last name at the new side, and so it does when the mark was not sealed by this gate, as after a restart.
 - Names that begin with `objects.Mark` are Popcan's: in no list, not readable, not writable.
 
 ## Limits

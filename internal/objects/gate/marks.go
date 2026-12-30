@@ -2,6 +2,8 @@ package gate
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"strconv"
@@ -13,11 +15,13 @@ import (
 
 const maxMark = 16 << 10
 
-// mark is where a list goes on: with the storage's own mark while the bucket is at the same side, else behind Last.
+// mark is where a list goes on: with the storage's own mark while the bucket is at the same side, else behind Last. A mark of the
+// storage that this gate did not seal is not passed on.
 type mark struct {
 	Gen   int64  `json:"g"`
 	Last  string `json:"l"`
 	Token string `json:"t"`
+	Seal  []byte `json:"s,omitempty"`
 }
 
 func (m mark) String() string {
@@ -26,6 +30,12 @@ func (m mark) String() string {
 		return ""
 	}
 	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
+func (g *gate) seal(b objects.Bucket, m mark) []byte {
+	sum := hmac.New(sha256.New, g.sealing)
+	_ = json.NewEncoder(sum).Encode([]any{b.At.Storage, b.At.Bucket, m.Gen, m.Last, m.Token})
+	return sum.Sum(nil)
 }
 
 func readMark(text string) (mark, error) {
@@ -43,6 +53,8 @@ func readMark(text string) (mark, error) {
 // hidden are names of Popcan in a bucket.
 func hidden(key string) bool { return strings.HasPrefix(key, objects.Mark) }
 
+func unseen(name string) bool { return hidden(name) || s3.Dots(name) }
+
 type listsAfter interface {
 	ListAfter(ctx context.Context, bucket, prefix, delimiter, after string, most int) (objects.Page, error)
 }
@@ -50,12 +62,16 @@ type listsAfter interface {
 const maxPages = 100000
 
 // list gives the next page with entries. Behind a name it repeats nothing, whatever the storage makes of it.
-func list(ctx context.Context, c objects.Client, b objects.Bucket, prefix, delimiter string, m mark, most int) (objects.Page, error) {
+func (g *gate) list(ctx context.Context, c objects.Client, b objects.Bucket, prefix, delimiter string, m mark, most int) (objects.Page, error) {
+	if s3.Dots(prefix[:strings.LastIndexAny(prefix, `/\`)+1]) {
+		return objects.Page{}, nil
+	}
 	after, token := m.Last, ""
-	if m.Token != "" && m.Gen == b.At.Gen {
+	if m.Token != "" && m.Gen == b.At.Gen && hmac.Equal(m.Seal, g.seal(b, m)) {
 		after, token = "", m.Token
 	}
 	from, quick := c.(listsAfter)
+	quick = quick && !s3.Dots(after)
 	for range maxPages {
 		var p objects.Page
 		var err error
@@ -70,18 +86,20 @@ func list(ctx context.Context, c objects.Client, b objects.Bucket, prefix, delim
 		out := objects.Page{}
 		for _, o := range p.Objects {
 			m.Last = max(m.Last, o.Key)
-			if o.Key > after && !hidden(o.Key) {
+			if o.Key > after && !unseen(o.Key) {
 				out.Objects = append(out.Objects, o)
 			}
 		}
 		for _, f := range p.Folders {
 			m.Last = max(m.Last, f)
-			if f > after && !hidden(f) {
+			if f > after && !unseen(f) {
 				out.Folders = append(out.Folders, f)
 			}
 		}
 		if p.Next != "" {
-			out.Next = mark{Gen: b.At.Gen, Last: m.Last, Token: p.Next}.String()
+			next := mark{Gen: b.At.Gen, Last: m.Last, Token: p.Next}
+			next.Seal = g.seal(b, next)
+			out.Next = next.String()
 		}
 		if len(out.Objects)+len(out.Folders) > 0 || p.Next == "" {
 			return out, nil

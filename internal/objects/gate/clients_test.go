@@ -45,8 +45,7 @@ func TestITClients(t *testing.T) {
 	})
 	cmd := exec.CommandContext(t.Context(), "bash", "-c", command)
 	cmd.Env = append(os.Environ(), "S3_ENDPOINT=http://"+at, "S3_HOST="+at, "AWS_ACCESS_KEY_ID="+k.ID, "AWS_SECRET_ACCESS_KEY="+k.Secret.Open(),
-		"AWS_REGION=us-east-1", "AWS_DEFAULT_REGION=us-east-1", "AWS_ENDPOINT_URL=http://"+at, "FOREIGN_KEY="+f.ID, "FOREIGN_SECRET="+f.Secret.Open(),
-		"AWS_CA_BUNDLE=")
+		"AWS_REGION=us-east-1", "AWS_DEFAULT_REGION=us-east-1", "AWS_ENDPOINT_URL=http://"+at, "FOREIGN_KEY="+f.ID, "FOREIGN_SECRET="+f.Secret.Open())
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)

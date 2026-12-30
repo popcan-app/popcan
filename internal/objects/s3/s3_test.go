@@ -54,7 +54,8 @@ func TestAmazonsExamples(t *testing.T) {
 func TestNames(t *testing.T) {
 	t.Parallel()
 	for name, ok := range map[string]bool{
-		"a": true, "a/b c/ü": true, "a/": true, "..a/b..": true, "...": true, "a\\..\\b": true, "%2e%2e/a": true, "line\nend": true,
+		"a": true, "a/b c/ü": true, "a/": true, "..a/b..": true, "...": true, "a\\b": true, "a\\..b": true, "%2e%2e/a": true, "line\nend": true,
+		"a\\..\\b": false, "..\\b": false, "a/..\\b": false, "a\\.": false, "\\a": false, "a\\\\b": false, "a/\\b": false,
 		"": false, "/a": false, "a//b": false, ".": false, "..": false, "a/../b": false, "a/..": false, "./a": false, "a/.": false,
 		"a\x00": false, "a\x1b": false, "a\xff": false, strings.Repeat("a", 1024): true, strings.Repeat("a", 1025): false,
 	} {

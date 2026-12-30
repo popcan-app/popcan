@@ -11,16 +11,25 @@ const MaxKey = 1024
 // Name says whether a file may be called key. Names that a storage on a disk could read as another path are refused for
 // every storage, and so is what a list in XML cannot say.
 func Name(key string) bool {
-	if key == "" || len(key) > MaxKey || key[0] == '/' || strings.Contains(key, "//") || !utf8.ValidString(key) {
+	if key == "" || len(key) > MaxKey || !utf8.ValidString(key) || Dots(key) {
 		return false
 	}
-	for part := range strings.SplitSeq(key, "/") {
+	path := slashes(key)
+	return path[0] != '/' && !strings.Contains(path, "//") && Text(key)
+}
+
+// Dots says whether a whole part of the path is "." or "..".
+func Dots(path string) bool {
+	for part := range strings.SplitSeq(slashes(path), "/") {
 		if part == "." || part == ".." {
-			return false
+			return true
 		}
 	}
-	return Text(key)
+	return false
 }
+
+// slashes reads a name like SeaweedFS does, which keeps "a\b" as "a/b".
+func slashes(name string) string { return strings.ReplaceAll(name, `\`, "/") }
 
 // Text says whether XML can carry it.
 func Text(s string) bool {

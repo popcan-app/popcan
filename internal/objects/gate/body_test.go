@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -158,7 +159,7 @@ func FuzzMarks(f *testing.F) {
 		if err != nil || text == "" {
 			return
 		}
-		if again, err := readMark(m.String()); err != nil || again != m {
+		if again, err := readMark(m.String()); err != nil || !reflect.DeepEqual(again, m) {
 			t.Fatalf("%+v %+v %v", m, again, err)
 		}
 	})

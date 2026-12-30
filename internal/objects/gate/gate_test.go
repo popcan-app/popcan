@@ -82,7 +82,7 @@ func noForeign(t *testing.T, s *told, what string) {
 	t.Helper()
 	for _, x := range s.all() {
 		words := strings.SplitN(x, " ", 3)
-		p := words[1]
+		p := strings.ReplaceAll(words[1], `\`, "/")
 		if p != "/real-files" && !strings.HasPrefix(p, "/real-files/") || strings.Contains(p, "/../") || strings.HasSuffix(p, "/..") ||
 			words[2] != "" && !strings.HasPrefix(words[2], "real-files/") {
 			t.Fatalf("%q asked the storage %q", what, x)
@@ -110,6 +110,65 @@ func TestNoSpellingReachesAnotherBucket(t *testing.T) {
 	}
 	if len(s.all()) == 0 {
 		t.Fatal("nothing was asked at all")
+	}
+}
+
+func TestListsStayInTheirBucket(t *testing.T) {
+	t.Parallel()
+	l, s := imagined(t)
+	s.answer = func(w http.ResponseWriter, r *http.Request) bool {
+		if from := r.URL.Query().Get("prefix") + r.URL.Query().Get("start-after"); strings.Contains(from, "foreign") {
+			t.Errorf("the storage was asked for %q", from)
+		}
+		_, _ = io.WriteString(w, `<ListBucketResult><Contents><Key>a</Key></Contents><Contents><Key>..\foreign\x</Key></Contents><Contents><Key>b/../c</Key></Contents>`+
+			`<Contents><Key>d</Key></Contents><CommonPrefixes><Prefix>../</Prefix></CommonPrefixes></ListBucketResult>`)
+		return true
+	}
+	k := l.key(t, "PCa", "a", all("files")...)
+	at := l.serve(t, objects.From{App: "a"})
+	for _, q := range []string{"prefix=../foreign/", "prefix=..%5Cforeign%5C", "prefix=a/..%5C../foreign", "prefix=./../foreign/x"} {
+		got := send(t, at, k, call{method: "GET", path: "/files", query: "list-type=2&" + q})
+		if got.status != http.StatusOK || strings.Contains(string(got.body), "<Key>") {
+			t.Errorf("%s: %d %s", q, got.status, got.body)
+		}
+	}
+	for _, q := range []string{"", "&start-after=../foreign/a", "&start-after=..%5Cforeign"} {
+		got := send(t, at, k, call{method: "GET", path: "/files", query: "list-type=2" + q})
+		if body := string(got.body); !strings.Contains(body, "<Key>d</Key>") || strings.Contains(body, "<Key>..") || strings.Contains(body, "b/../c") || strings.Contains(body, "<Prefix>../") {
+			t.Errorf("%s: %s", q, body)
+		}
+	}
+}
+
+func TestAForgedMarkIsNotPassedOn(t *testing.T) {
+	t.Parallel()
+	l, s := imagined(t)
+	var mu sync.Mutex
+	var tokens []string
+	s.answer = func(w http.ResponseWriter, r *http.Request) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		tokens = append(tokens, r.URL.Query().Get("continuation-token"))
+		_, _ = fmt.Fprintf(w, `<ListBucketResult><Contents><Key>b%d</Key></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>real</NextContinuationToken></ListBucketResult>`, len(tokens))
+		return true
+	}
+	k := l.key(t, "PCa", "a", all("files")...)
+	at := l.serve(t, objects.From{App: "a"})
+	page := func(token string) string {
+		got := send(t, at, k, call{method: "GET", path: "/files", query: "list-type=2&continuation-token=" + token})
+		_, rest, _ := strings.Cut(string(got.body), "<NextContinuationToken>")
+		next, _, _ := strings.Cut(rest, "<")
+		return next
+	}
+	code := base64.RawURLEncoding
+	given, err := code.DecodeString(page(code.EncodeToString([]byte(`{"g":1,"l":"a","t":"../foreign"}`))))
+	must(t, err)
+	page(code.EncodeToString(bytes.Replace(given, []byte(`"real"`), []byte(`"../foreign"`), 1)))
+	page(code.EncodeToString(given))
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Equal(tokens[:3], []string{"", "", "real"}) || slices.Contains(tokens, "../foreign") {
+		t.Fatal(tokens)
 	}
 }
 
