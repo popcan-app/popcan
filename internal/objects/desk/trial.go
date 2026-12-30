@@ -63,9 +63,9 @@ func (t *trial) shown() objects.StorageTry {
 
 // trying wants mu held.
 func (d *Desk) trying(s objects.Storage, steps []string) *trial {
-	t := &trial{StorageTry: objects.StorageTry{
-		ID: ids.New(objects.TrialPrefix), Storage: s.ID, Steps: steps, Step: steps[0], Status: running, Results: []objects.StorageTried{}, Left: []string{}, Buckets: []string{},
-	}, storage: s, stop: func() {}, ended: make(chan struct{}), at: d.o.Now()}
+	t := &trial{
+		ID: ids.New(objects.TrialPrefix), Storage: s.ID, Steps: steps, Step: steps[0], Status: running, Results: []objects.StorageTried{}, Left: []string{}, Buckets: []string{}, storage: s, stop: func() {}, ended: make(chan struct{}), at: d.o.Now(),
+	}
 	for _, w := range try.Whats {
 		if s.Kind == objects.Outside {
 			t.Results = append(t.Results, objects.StorageTried{What: w, Answer: try.Open})
@@ -232,7 +232,7 @@ func (d *Desk) ours(id, real string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for _, b := range d.buckets {
-		if id != "" && b.StorageBucket.Storage == id && b.StorageBucket.Bucket == real {
+		if id != "" && b.Storage == id && b.Bucket == real {
 			return true
 		}
 	}
@@ -261,7 +261,7 @@ func (d *Desk) keepCan(ctx context.Context, id string, can objects.Can) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if p := d.places[id]; p != nil {
-		p.StoragePlace.Can = string(raw)
+		p.Can = string(raw)
 	}
 }
 
@@ -278,6 +278,8 @@ func codeOf(ctx context.Context, err error) string {
 		return stopped
 	case errors.Is(err, objects.ErrClock):
 		return "clock"
+	case errors.Is(err, objects.ErrFull):
+		return "disk"
 	case errors.Is(err, errForbidden):
 		return "address"
 	case errors.Is(err, objects.ErrAway), errors.Is(err, objects.ErrUnclear), errors.Is(err, context.DeadlineExceeded):
@@ -383,7 +385,7 @@ func (d *Desk) Add(ctx context.Context, in objects.StorageAdd) (objects.StorageC
 			return objects.StorageCard{}, objects.ErrState
 		}
 		s = t.storage
-		raw, err := json.Marshal(t.StorageTry.Can)
+		raw, err := json.Marshal(t.Can)
 		d.mu.Unlock()
 		if err != nil {
 			return objects.StorageCard{}, err
@@ -545,11 +547,11 @@ func (d *Desk) rekey(ctx context.Context, was objects.Storage, id string) (objec
 		d.mu.Unlock()
 		return none, objects.ErrState
 	}
-	s, can := t.storage, t.StorageTry.Can
+	s, can := t.storage, t.Can
 	reals := []string{}
 	for _, b := range d.buckets {
-		if b.StorageBucket.Storage == was.ID && b.State == "ready" {
-			reals = append(reals, b.StorageBucket.Bucket)
+		if b.Storage == was.ID && b.State == "ready" {
+			reals = append(reals, b.Bucket)
 		}
 	}
 	at := d.places[was.ID].Secret
@@ -615,7 +617,7 @@ func (d *Desk) RemoveStorage(ctx context.Context, id string) error {
 	}
 	inUse := slices.ContainsFunc(moves, func(m db.StorageMove) bool { return m.FromStorage == id || m.ToStorage == id })
 	for _, b := range d.buckets {
-		inUse = inUse || b.StorageBucket.Storage == id
+		inUse = inUse || b.Storage == id
 	}
 	if inUse {
 		d.mu.Unlock()

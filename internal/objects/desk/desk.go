@@ -355,7 +355,7 @@ func (d *Desk) whole(b *bucket) objects.Bucket {
 }
 
 func (b *bucket) side() objects.Side {
-	return objects.Side{Storage: b.StorageBucket.Storage, Bucket: b.StorageBucket.Bucket, Gen: b.Gen}
+	return objects.Side{Storage: b.Storage, Bucket: b.Bucket, Gen: b.Gen}
 }
 
 // settle reads a bucket anew when the mover may have changed its row, or when nobody knows what the last switch did: then
@@ -436,7 +436,7 @@ func (d *Desk) Wrote(name string, bytes int64, conditional bool) {
 		return
 	}
 	b.wrote += max(bytes, 0)
-	if p := d.places[b.StorageBucket.Storage]; p != nil {
+	if p := d.places[b.Storage]; p != nil {
 		p.owes = true
 	}
 	if conditional && b.Asked == 0 {
@@ -460,14 +460,14 @@ func (p *place) whole() objects.Storage {
 		ID: p.ID, Name: p.Name, Kind: objects.Kind(p.Kind), Machine: p.Machine, Disk: p.Disk, Provider: p.Provider, Address: p.Address, Region: p.Region,
 		AccessKey: p.AccessKey, Secret: p.secret, Only: p.OnlyBucket,
 	}
-	_ = json.Unmarshal([]byte(p.StoragePlace.Can), &s.Can)
+	_ = json.Unmarshal([]byte(p.Can), &s.Can)
 	if s.Kind == objects.Own {
 		s.Address, s.Region, s.AccessKey = own.Address, objects.Region, own.AccessKey
 	}
 	return s
 }
 
-func (p *place) ready() bool { return p.StoragePlace.State == "ready" }
+func (p *place) ready() bool { return p.State == "ready" }
 
 // low says that nothing more is written to a disk of ours. A disk nobody could measure is not full.
 func (p *place) low() bool { return p.Kind == string(objects.Own) && p.total > 0 && p.free < own.Floor }

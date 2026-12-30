@@ -76,7 +76,7 @@ func TestAStorageThatDoesNotStartSaysWhyAndIsTriedAgain(t *testing.T) {
 	c, err = r.Add(t.Context(), objects.StorageAdd{Name: "Second"})
 	r.must(err)
 	r.Desk.mu.Lock()
-	r.Desk.places[c.ID].making.stop()
+	r.places[c.ID].making.stop()
 	r.Desk.mu.Unlock()
 	r.again()
 	r.once()
@@ -219,6 +219,19 @@ func TestABucketIsMadeOnce(t *testing.T) {
 	r.once()
 	if b, _ := r.Bucket("notes-files"); b.Closed != "" {
 		t.Fatal(b)
+	}
+}
+
+func TestABackupKeepsAwayFromTheBucketsOfApps(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	id := r.provider("Cloud")
+	b, err := r.Make(t.Context(), objects.Bucket{Name: "notes-files", App: "notes", Slot: "files", At: objects.Side{Storage: id}})
+	r.must(err)
+	r.home("Home")
+	r.again()
+	if !r.HasBucket(away, b.At.Bucket) || r.HasBucket(away, "copies") || r.HasBucket("https://elsewhere.example.com", b.At.Bucket) || r.HasBucket("", "copies") {
+		t.Fatal("the buckets of apps are not told from others")
 	}
 }
 
@@ -407,7 +420,9 @@ func TestTheFloorOfTheDiskAndTheSizes(t *testing.T) {
 	r.once()
 	p, err := r.Page(t.Context())
 	r.must(err)
-	if p.Storages[0].State != objects.NearlyFull || p.Storages[0].Used != 10_000 || p.Room == nil || p.Room.Bucket != "notes-files" || p.Room.To != cloud || p.FreeHere != 12<<30 || len(p.Providers) != 6 {
+	h, err := r.Card(t.Context(), home)
+	r.must(err)
+	if h.State != objects.NearlyFull || h.Used != 10_000 || p.Room == nil || p.Room.Bucket != "notes-files" || p.Room.To != cloud || p.FreeHere != 12<<30 || len(p.Providers) != 6 {
 		t.Fatalf("%+v", p)
 	}
 	r.mu.Lock()

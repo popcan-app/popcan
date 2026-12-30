@@ -11,6 +11,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/objects"
@@ -174,13 +175,39 @@ func (d *Desk) used(ctx context.Context, storage, real string) (bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for _, b := range d.buckets {
-		if b.StorageBucket.Storage == storage && b.StorageBucket.Bucket == real {
+		if b.Storage == storage && b.Bucket == real {
 			return true, nil
 		}
 	}
 	return slices.ContainsFunc(moves, func(m db.StorageMove) bool {
 		return m.FromStorage == storage && m.FromBucket == real || m.ToStorage == storage && m.ToBucket == real
 	}), nil
+}
+
+// HasBucket says that apps keep files in a bucket at this address, or may. No backup may go there.
+func (d *Desk) HasBucket(address, name string) bool {
+	ctx, stop := context.WithTimeout(context.Background(), dialWait)
+	defer stop()
+	if d.ready(ctx) != nil {
+		return true
+	}
+	at := []string{}
+	d.mu.Lock()
+	for id, p := range d.places {
+		if p.Kind != string(objects.Outside) || p.Address != address {
+			continue
+		}
+		if p.OnlyBucket == name {
+			d.mu.Unlock()
+			return true
+		}
+		at = append(at, id)
+	}
+	d.mu.Unlock()
+	return slices.ContainsFunc(at, func(id string) bool {
+		is, err := d.used(ctx, id, name)
+		return is || err != nil
+	})
 }
 
 func isEmpty(ctx context.Context, c objects.Client, name string) (bool, error) {
@@ -387,9 +414,9 @@ func (d *Desk) Give(ctx context.Context, k objects.Key) (objects.Key, error) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.keys[k.ID] = &key{StorageKey: db.StorageKey{
-		ID: k.ID, Secret: at, Kind: string(k.Kind), Name: title, App: k.App, Rights: string(rights), EndsAt: k.Ends, CreatedAt: d.o.Now().Unix(),
-	}, secret: k.Secret, rights: slices.Clone(k.Rights)}
+	d.keys[k.ID] = &key{
+		ID: k.ID, Secret: at, Kind: string(k.Kind), Name: title, App: k.App, Rights: string(rights), EndsAt: k.Ends, CreatedAt: d.o.Now().Unix(), secret: k.Secret, rights: slices.Clone(k.Rights),
+	}
 	return k, nil
 }
 
@@ -531,7 +558,7 @@ func (f forApps) Give(ctx context.Context, app string, want []spec.Storage, at s
 	}
 	defer done()
 	v := objects.Values{
-		Address: fmt.Sprintf("http://%s:%d", spec.PopcanHost, port()), Host: spec.PopcanHost, Port: fmt.Sprint(port()), Region: objects.Region, Buckets: map[string]string{},
+		Address: fmt.Sprintf("http://%s:%d", spec.PopcanHost, port()), Host: spec.PopcanHost, Port: strconv.Itoa(port()), Region: objects.Region, Buckets: map[string]string{},
 	}
 	rights := []objects.Right{}
 	for _, w := range want {

@@ -261,7 +261,7 @@ func (d *Desk) offers(b db.StorageBucket, buckets int) []objects.StorageOffer {
 		}
 		taken := false
 		for _, x := range d.buckets {
-			taken = taken || s.Only != "" && x.StorageBucket.Storage == s.ID
+			taken = taken || s.Only != "" && x.Storage == s.ID
 		}
 		switch state := p.shownState(); {
 		case state == objects.Away || state == objects.Refused:

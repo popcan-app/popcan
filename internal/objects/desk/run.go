@@ -445,7 +445,7 @@ func (d *Desk) hold(ctx context.Context, id string) (func(), error) {
 	d.mu.Lock()
 	names := []string{}
 	for _, b := range d.buckets {
-		if b.StorageBucket.Storage == id {
+		if b.Storage == id {
 			names = append(names, b.Name)
 		}
 	}
@@ -478,8 +478,8 @@ func (d *Desk) ask(ctx context.Context, s objects.Storage) bool {
 	write := now.Sub(p.tried).Abs() >= writeEvery && mine && !p.low() || !mine && due
 	at := ""
 	for _, b := range d.buckets {
-		if b.StorageBucket.Storage == s.ID && b.State == "ready" && b.Closed == "" && !b.moving {
-			at = b.StorageBucket.Bucket
+		if b.Storage == s.ID && b.State == "ready" && b.Closed == "" && !b.moving {
+			at = b.Bucket
 		}
 	}
 	works := p.state == objects.Works
@@ -561,7 +561,7 @@ func (d *Desk) lookAt(ctx context.Context, s objects.Storage) {
 	d.mu.Lock()
 	rows := []db.StorageBucket{}
 	for _, b := range d.buckets {
-		if b.StorageBucket.Storage == s.ID {
+		if b.Storage == s.ID {
 			rows = append(rows, b.StorageBucket)
 		}
 	}
@@ -627,7 +627,7 @@ func (d *Desk) measure(ctx context.Context, s objects.Storage) {
 	for _, b := range d.buckets {
 		old := now.Sub(time.Unix(b.MeasuredAt, 0)).Abs()
 		due := b.MeasuredAt == 0 || old >= measureOutside || old >= every && b.wrote > 0
-		if b.StorageBucket.Storage == s.ID && b.State == "ready" && b.Closed == "" && due {
+		if b.Storage == s.ID && b.State == "ready" && b.Closed == "" && due {
 			rows = append(rows, b.StorageBucket)
 		}
 	}
@@ -674,7 +674,7 @@ func (d *Desk) count(ctx context.Context, r db.StorageBucket) error {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if b := d.buckets[r.Name]; b != nil && b.StorageBucket.Bucket == r.Bucket && b.StorageBucket.Storage == r.Storage {
+	if b := d.buckets[r.Name]; b != nil && b.Bucket == r.Bucket && b.Storage == r.Storage {
 		b.Bytes, b.Files, b.MeasuredAt, b.wrote = bytes, files, at, max(b.wrote-before, 0)
 	}
 	return nil

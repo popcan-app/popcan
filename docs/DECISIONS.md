@@ -5919,3 +5919,13 @@ Decided by the agent, may be revisited.
 - **Names with `//` or a part `.` or `..` are refused for every storage**, also where Amazon takes them. One key of Popcan opens all buckets of a storage. `\` counts as `/` there, since SeaweedFS takes it for one.
 - **A checksum is compared and not kept.** So the storage need not know it, and a head does not have it.
 - **A cut body counts as unclear for a move** unless the storage passed the test that it refuses halves.
+## Storages, buckets and keys (2026-12-30)
+
+Decided by the agent and may be revisited.
+
+- **The storage on a server of the owner is versitygw as it is**, in an app of its own that is in no list, without a way out, with 1 GiB at most and 512 MiB before the kernel takes its file cache back.
+- **A storage is tested before it is kept, and only what the test showed is believed.** Writing, reading back, deleting and seeing each change at once are needed. Conditions, parts, tags and the refusal of half a file are noted, and what is missing is refused to the app. A storage that is full or asks to slow down ends the test, because its other answers would be taken for limits it does not have.
+- **No condition from the panel.** Whether a file is there is asked before. Two people who write the same name in the same moment overwrite each other; otherwise the bucket could no longer move to a provider without conditions.
+- **Uploads of the panel are not kept over a restart of Popcan.** The app's own are not touched by this.
+- **After a restore on the same server the places of files stay those of now**, not those of the backup, because a move since then took the files elsewhere. On another server the owner says which side holds them, and moves that were under way end.
+- **Not verified:** real providers, arm64, storages on joined servers and other disks.

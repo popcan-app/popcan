@@ -254,15 +254,21 @@ func (t *test) files(ctx context.Context) (string, error) {
 		into *objects.Answer
 		does func(context.Context) (bool, error)
 	}{
-		{IfNoneMatch, &t.can.IfNoneMatch, t.ifNone}, {IfMatch, &t.can.IfMatch, t.ifMatch}, {Tags, &t.can.Tags, t.tags},
-		{Half, &t.can.RefusesHalf, t.half}, {Parts, &t.can.Parts, t.parts}, {CopyParts, &t.can.CopyParts, t.copyParts},
+		{IfNoneMatch, &t.can.IfNoneMatch, t.ifNone},
+		{IfMatch, &t.can.IfMatch, t.ifMatch},
+		{Tags, &t.can.Tags, t.tags},
+		{Half, &t.can.RefusesHalf, t.half},
+		{Parts, &t.can.Parts, t.parts},
+		{CopyParts, &t.can.CopyParts, t.copyParts},
 	} {
 		yes, err := x.does(ctx)
 		if err := ctx.Err(); err != nil {
 			return x.what, err
 		}
-		if errors.Is(err, objects.ErrAway) || errors.Is(err, objects.ErrUnclear) {
-			return x.what, err
+		for _, end := range []error{objects.ErrAway, objects.ErrUnclear, objects.ErrFull, objects.ErrSlow} {
+			if errors.Is(err, end) {
+				return x.what, err
+			}
 		}
 		t.answer(x.what, x.into, yes && err == nil)
 	}

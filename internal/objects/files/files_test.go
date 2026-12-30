@@ -84,7 +84,7 @@ func TestFoldersAndNames(t *testing.T) {
 	if err != nil || c.Files != 5 || c.Bytes != 4 || c.More {
 		t.Fatal(c, err)
 	}
-	d, err := r.Delete(t.Context(), "notes-files", objects.BucketDelete{BucketNames: objects.BucketNames{Files: []string{"a.txt"}, Folders: []string{"photos/"}}})
+	d, err := r.Delete(t.Context(), "notes-files", objects.BucketDelete{Files: []string{"a.txt"}, Folders: []string{"photos/"}})
 	if left := r.store.Files("real"); err != nil || d.Files != 5 || len(d.Failed) != 0 || len(left) != 3 || left["photos-private/4.jpg"] == "" {
 		t.Fatal(d, err, left)
 	}
@@ -102,7 +102,7 @@ func TestNamesThatAreNone(t *testing.T) {
 		}
 	}
 	for _, f := range []string{"a", "../", "/", "a//"} {
-		if _, err := r.Delete(t.Context(), "notes-files", objects.BucketDelete{BucketNames: objects.BucketNames{Folders: []string{f}}}); !errors.Is(err, objects.ErrInvalid) {
+		if _, err := r.Delete(t.Context(), "notes-files", objects.BucketDelete{Folders: []string{f}}); !errors.Is(err, objects.ErrInvalid) {
 			t.Errorf("%q: %v", f, err)
 		}
 	}

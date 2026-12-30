@@ -79,7 +79,8 @@ func (d *Desk) outside(in objects.StorageAsk) (objects.Storage, error) {
 // outsideForm is wider than the form of our own names, since the bucket is there already.
 var outsideForm = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 
-func priceOf(provider string) string {
+// Prices is the page of a provider that says what it costs, empty when nobody knows it.
+func Prices(provider string) string {
 	for _, p := range providers {
 		if p.ID == provider {
 			return p.Prices

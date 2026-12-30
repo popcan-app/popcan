@@ -2,6 +2,7 @@ package files
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
@@ -82,7 +83,7 @@ func (s *service) Files(ctx context.Context, bucket string, in objects.BucketFil
 	if in.Folder != "" && !isFolder(in.Folder) || len(in.Begins) > maxName || strings.Contains(in.Begins, "/") {
 		return objects.BucketFiles{}, objects.ErrInvalid
 	}
-	p, err := s.c.List(ctx, bucket, in.Folder+in.Begins, "/", in.Next, min(max(in.Most, 1), page))
+	p, err := s.c.List(ctx, bucket, in.Folder+in.Begins, "/", in.Next, min(cmp.Or(max(in.Most, 0), page), page))
 	if err != nil {
 		return objects.BucketFiles{}, err
 	}

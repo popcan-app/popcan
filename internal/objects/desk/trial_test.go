@@ -79,7 +79,7 @@ func TestAStorageWhoseTestSaysNoIsNotKept(t *testing.T) {
 		code   string
 	}{
 		"gone":               {silent, "", "unreachable"},
-		"full":               {full, "", "other"},
+		"full":               {full, "", "disk"},
 		"lists come late":    {old, "", "late"},
 		"unknown key":        {&denies{Store: objectstest.NewStore(), all: true}, "", "unknown-key"},
 		"unknown key, named": {&denies{Store: objectstest.NewStore("mine"), all: true}, "mine", "unknown-key"},
