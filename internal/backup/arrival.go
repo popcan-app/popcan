@@ -92,7 +92,10 @@ type leftIn struct {
 	// home is the folder of the server in a place, empty for a file.
 	home   string
 	placed bool
-	other  bool
+	// from is the place it lies in, nil for a file.
+	from  *places.Place
+	name  string
+	other bool
 	// before is a phone the owner replaced with a restore.
 	before bool
 }
@@ -369,15 +372,13 @@ func (p *Popcan) unpackFile(ctx context.Context, at string, said func(done, size
 
 // UsePlace looks for backups of any Popcan in a place and writes nothing there.
 func (p *Popcan) UsePlace(ctx context.Context, in BackupPlaceInput) (BackupArrival, error) {
-	if places.Kind(in.Kind).Door() {
-		return BackupArrival{}, ErrNotBuilt
-	}
 	if err := p.StopArrival(ctx, false); err != nil {
 		return BackupArrival{}, err
 	}
-	pl := places.Place{
-		Kind: places.Kind(in.Kind), Name: in.Name, Folder: in.Folder, Host: in.Host, Port: in.Port, User: in.User, HostKey: in.HostKey,
-		Address: in.Address, Region: in.Region, Bucket: in.Bucket, AccessKey: in.AccessKey, Password: engine.NewSecret(in.Password), Secret: engine.NewSecret(in.Secret),
+	pl := placeOf(in)
+	pl.ByKey = false
+	if _, err := p.signed(&pl, in.SignIn); err != nil {
+		return BackupArrival{}, err
 	}
 	if err := p.book.Usable(pl); err != nil {
 		return BackupArrival{}, err
@@ -451,6 +452,8 @@ func (p *Popcan) openAll(ctx context.Context, key engine.Secret) (found, phones 
 		area  engine.Area
 		thing string
 		home  string
+		from  *places.Place
+		name  string
 	}
 	var doors []door
 	for _, l := range left {
@@ -463,13 +466,13 @@ func (p *Popcan) openAll(ctx context.Context, key engine.Secret) (found, phones 
 			if err != nil {
 				return nil, nil, false, err
 			}
-			doors = append(doors, door{a, thing, l.Place.Server})
+			doors = append(doors, door{a, thing, l.Place.Server, &l.Place, name})
 		}
 	}
 	if len(left) == 0 {
 		for _, thing := range []string{ThingPopcan, ThingPhone} {
 			if at := p.arrivalAt(dirIn, thing); thing == ThingPopcan || isFolder(at) {
-				doors = append(doors, door{engine.Area{Name: thing + "-arrival", Reach: engine.Reach{Folder: at}, Key: key}, thing, ""})
+				doors = append(doors, door{engine.Area{Name: thing + "-arrival", Reach: engine.Reach{Folder: at}, Key: key}, thing, "", nil, thing})
 			}
 		}
 	}
@@ -502,7 +505,7 @@ func (p *Popcan) openAll(ctx context.Context, key engine.Secret) (found, phones 
 			if !ok {
 				continue
 			}
-			b := leftIn{ID: id, Made: s.At.Unix(), Size: s.Size, area: x.area, snapshot: s.ID, home: x.home, placed: len(left) > 0, other: otherArch(s.Tags), before: slices.Contains(s.Tags, tagWhy+triggerRestore)}
+			b := leftIn{ID: id, Made: s.At.Unix(), Size: s.Size, area: x.area, snapshot: s.ID, home: x.home, placed: len(left) > 0, from: x.from, name: x.name, other: otherArch(s.Tags), before: slices.Contains(s.Tags, tagWhy+triggerRestore)}
 			if len(left) > 1 {
 				b.Server = x.home
 			}
@@ -550,6 +553,16 @@ func (x leftIn) phoneNeeds() int64 {
 	return 3 * x.Size
 }
 
+// reopen is the way to an area that was found some time ago: one through a door ends when nobody uses it for hours.
+func (p *Popcan) reopen(ctx context.Context, x leftIn) (engine.Area, error) {
+	if x.from == nil {
+		return x.area, nil
+	}
+	a, err := p.book.AreaLeft(ctx, *x.from, x.name, x.area.Key)
+	a.Hint = x.area.Hint
+	return a, err
+}
+
 func (p *Popcan) leftBackup(id string) (leftIn, string, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -586,7 +599,11 @@ func (p *Popcan) ShowArrival(ctx context.Context, id string) (BackupLeftFacts, e
 }
 
 func (p *Popcan) manifestOf(ctx context.Context, x leftIn) (Manifest, error) {
-	b, err := p.eng.Read(ctx, x.area, x.snapshot, nameManifest, maxManifest)
+	var b []byte
+	at, err := p.reopen(ctx, x)
+	if err == nil {
+		b, err = p.eng.Read(ctx, at, x.snapshot, nameManifest, maxManifest)
+	}
 	if err != nil {
 		return Manifest{}, err
 	}
@@ -662,7 +679,11 @@ func (p *Popcan) bringIn(ctx context.Context, x leftIn, ph *leftIn, key string) 
 		return err
 	}
 	return p.unpack(ctx, x.ID, func(dir string, said func(engine.Progress)) error {
-		return p.eng.Restore(ctx, x.area, x.snapshot, "", engine.Target{Folder: dir}, said)
+		at, err := p.reopen(ctx, x)
+		if err != nil {
+			return err
+		}
+		return p.eng.Restore(ctx, at, x.snapshot, "", engine.Target{Folder: dir}, said)
 	}, func(dir string) error {
 		if err := p.unowned(ctx); err != nil {
 			return err
@@ -682,6 +703,11 @@ func (p *Popcan) bringIn(ctx context.Context, x leftIn, ph *leftIn, key string) 
 		raw, err := os.ReadFile(filepath.Join(dir, namePlaces))
 		if err == nil {
 			err = p.book.Suggest(raw)
+		}
+		if x.from != nil && x.from.Kind.Cloud() {
+			if err := p.book.Regrant(*x.from); err != nil && !errors.Is(err, places.ErrNotFound) {
+				p.o.Log.WarnContext(ctx, "a suggested place keeps its earlier sign-in", "err", err)
+			}
 		}
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			p.o.Log.WarnContext(ctx, "the places of the other server are not known", "err", err)

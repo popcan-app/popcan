@@ -8,13 +8,20 @@ import (
 	"net/netip"
 	"os"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/backup/clouds"
+	"github.com/popcan-app/popcan/internal/backup/clouds/dropbox"
+	"github.com/popcan-app/popcan/internal/backup/clouds/google"
+	"github.com/popcan-app/popcan/internal/backup/clouds/onedrive"
+	"github.com/popcan-app/popcan/internal/backup/doors"
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/engine/restic"
 	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/backup/rest"
 	"github.com/popcan-app/popcan/internal/devices/docker"
 	"github.com/popcan-app/popcan/internal/dialguard"
 	"github.com/popcan-app/popcan/internal/home"
@@ -23,6 +30,7 @@ import (
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/stats"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/tunnel/fence"
 	"github.com/popcan-app/popcan/internal/upkeep"
 	"github.com/popcan-app/popcan/internal/vault"
 	"github.com/popcan-app/popcan/internal/webhooks"
@@ -60,10 +68,35 @@ func ownNetworks(addrs ifaceAddrs, contained bool) func(netip.Addr) bool {
 	}
 }
 
-func (a *App) openPlaces(contained bool) (*places.Book, error) {
-	return places.Open(places.Options{
-		Keys: backup.KeysDir(a.Config.DataDir), Areas: backup.AreasDir(a.Config.DataDir), Disks: backupDisks, Allow: ownNetworks(net.InterfaceAddrs, contained),
+func providers() map[clouds.Cloud]clouds.Provider {
+	c := doors.PublicClient()
+	return map[clouds.Cloud]clouds.Provider{clouds.Google: google.New(c), clouds.Dropbox: dropbox.New(c), clouds.OneDrive: onedrive.New(c)}
+}
+
+// openPlaces answers the places and the door to those the backup program does not reach by itself.
+func (a *App) openPlaces(contained bool) (*places.Book, *rest.Door, error) {
+	door, allow := rest.New(time.Now), ownNetworks(net.InterfaceAddrs, contained)
+	var book *places.Book
+	ways := doors.New(doors.Options{
+		Door: door, Providers: providers(), Clients: clouds.Clients(), Cloud: doors.PublicClient(), Allow: allow, Now: time.Now,
+		Renew: func(id string, was, now engine.Secret) error { return book.Renew(id, was, now) },
 	})
+	book, err := places.Open(places.Options{
+		Keys: backup.KeysDir(a.Config.DataDir), Areas: backup.AreasDir(a.Config.DataDir), Disks: backupDisks, Allow: allow, Doors: ways,
+	})
+	return book, door, err
+}
+
+// backupsWay leads the runs of the backup program: to the door inside this process, or to the network.
+func backupsWay(door *rest.Door) func(context.Context, string) (net.Conn, error) {
+	out := &net.Dialer{Timeout: 10 * time.Second, Control: dialguard.Network.Control(fence.ErrRefused)}
+	inside := net.JoinHostPort(rest.Host, strconv.Itoa(rest.Port))
+	return func(ctx context.Context, address string) (net.Conn, error) {
+		if address == inside {
+			return door.Dial(ctx)
+		}
+		return out.DialContext(ctx, "tcp", address)
+	}
 }
 
 func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
@@ -81,7 +114,8 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 		a.emit(ctx, webhooks.EventBackupFinished, map[string]string{"backup": id})
 	}
 	contained := inContainer(os.Stat)
-	book, err := a.openPlaces(contained)
+	book, door, err := a.openPlaces(contained)
+	a.closers = append(a.closers, func() error { door.Close(); return nil })
 	if err != nil {
 		a.Log.Error("the places of the backups cannot be read; only this server is used", "err", err)
 	}
@@ -102,7 +136,7 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 			c := reach(ctx)
 			c.SidecarImage = a.Settings.Get(ctx, "devices.sidecarImage")
 			return c
-		})
+		}).Through(backupsWay(door), 0)
 		eng, sweep = restic.New(runner), runner.Sweep
 	}
 	if eng, err = a.phoneElsewhere(eng); err != nil {
@@ -110,7 +144,7 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 	}
 	a.serverSide.comes = make(chan struct{}, 1)
 	own := svc.Own(backup.Options{
-		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, KeyBack: a.backupKeyBack, Failed: failed, Finished: finished, Coming: a.appsCome, About: a.aboutServer, Phone: a.machinesOn, Settled: a.phoneIsUp, Came: handover.CameFile(machineDir(a.Config)),
+		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, KeyBack: a.backupKeyBack, Failed: failed, Finished: finished, Coming: a.appsCome, About: a.aboutServer, Phone: a.machinesOn, Clouds: providers(), Clients: clouds.Clients(), Settled: a.phoneIsUp, Came: handover.CameFile(machineDir(a.Config)),
 		Packed: func() { a.Stats.Mark(stats.BackupMovedOut) }, Dropped: func() { a.Stats.Mark(stats.RestoreDropped) },
 	})
 	a.Surfaces.Own = own
@@ -207,6 +241,8 @@ func backupWords(n backup.Notice) (title, body string) {
 		return "No room for backups", "There is no room left for the backups " + where + "."
 	case backup.TroubleHostKey:
 		return "A backup server has another key", "The server for the backups " + where + " shows another host key than the one you accepted. Nothing is sent there until you compare it and change the place."
+	case backup.TroubleSignedOut:
+		return "Sign in again for backups", "The backups " + where + " take the sign-in no more. Open Backups and sign in again. Backups go on in the other places."
 	case backup.TroubleGone:
 		return "Backups are gone", "The backups " + where + " are not there any more. Open Backups and test the place to begin new ones."
 	case backup.TroubleTaken:

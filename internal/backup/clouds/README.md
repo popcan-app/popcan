@@ -1,6 +1,6 @@
 # clouds
 
-The sign-in to Google Drive, Dropbox and OneDrive, and the way to the files there. The providers are not built yet: each answers `ErrNotBuilt`.
+The sign-in to Google Drive, Dropbox and OneDrive, and the way to the files there. `call` has what they share.
 
 | Package    | Sign-in                                     | What Popcan may reach    |
 | ---------- | ------------------------------------------- | ------------------------ |

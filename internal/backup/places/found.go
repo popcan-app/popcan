@@ -39,6 +39,8 @@ func (b *Book) Suggest(raw []byte) error {
 }
 
 func (b *Book) keepFound(l list) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
 	at := filepath.Join(b.o.Keys, fileFound)
 	if len(l.Places) == 0 {
 		if err := os.Remove(at); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -56,8 +58,43 @@ func (b *Book) keepFound(l list) error {
 			return err
 		}
 	}
+	b.found = l
+	return nil
+}
+
+// Regrant gives the suggested places of the account of p its sign-in, which is newer than the one in the backup.
+func (b *Book) Regrant(p Place) error {
+	if !p.Kind.Cloud() || p.Grant.Empty() || p.Account == "" {
+		return ErrInvalid
+	}
+	return b.refind(func(q *Place) bool {
+		if q.Kind != p.Kind || q.Client != p.Client || q.Account != p.Account {
+			return false
+		}
+		q.Grant, q.AccountName = p.Grant, p.AccountName
+		return true
+	})
+}
+
+// refind changes suggested places. ErrNotFound says that change took none.
+func (b *Book) refind(change func(*Place) bool) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	l, hit := b.found, false
+	l.Places = slices.Clone(l.Places)
+	for i := range l.Places {
+		hit = change(&l.Places[i]) || hit
+	}
+	if !hit {
+		return ErrNotFound
+	}
+	raw, err := l.encode()
+	if err != nil {
+		return err
+	}
+	if err := put(filepath.Join(b.o.Keys, fileFound), raw, 0o600); err != nil {
+		return err
+	}
 	b.found = l
 	return nil
 }

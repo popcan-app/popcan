@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/backup/clouds"
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/places"
 	"github.com/popcan-app/popcan/internal/devices"
@@ -78,6 +79,9 @@ type Options struct {
 	Dropped func()
 	// Settled says that the phone is up or is not to be, so that the first backup takes nothing from its start.
 	Settled func(ctx context.Context) bool
+	// Clouds are where the owner can sign in, Clients the registrations of this build there.
+	Clouds  map[clouds.Cloud]clouds.Provider
+	Clients map[clouds.Cloud]clouds.Client
 	Log     *slog.Logger
 }
 
@@ -118,6 +122,7 @@ type Popcan struct {
 	move      move
 	arrival   arrival
 	accepting map[string]accepting
+	signs     []*signIn
 	wish      func(ctx context.Context, app string) AppWish
 	appsMu    sync.Mutex
 	// glance is how long the panel waits for the machine of a phone elsewhere.

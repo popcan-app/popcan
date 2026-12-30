@@ -28,6 +28,7 @@ const (
 
 const (
 	tryLimit  = time.Minute
+	cloudWait = 2
 	probeName = "popcan-test"
 )
 
@@ -68,7 +69,7 @@ type Tried struct {
 
 // Try asks a place for all a backup needs: to be reached, written, read and cleaned.
 func (b *Book) Try(ctx context.Context, e engine.Engine, p Place, t Trial) (Tried, error) {
-	ctx, cancel := context.WithTimeoutCause(ctx, b.limit, ErrSlow)
+	ctx, cancel := context.WithTimeoutCause(ctx, b.most(p), ErrSlow)
 	defer cancel()
 	if err := b.knock(ctx, p); err != nil {
 		return Tried{}, trouble(ctx, StepReach, err)
@@ -82,6 +83,14 @@ func (b *Book) Try(ctx context.Context, e engine.Engine, p Place, t Trial) (Trie
 		return prove(ctx, e, a, t.Like)
 	}
 	return got, err
+}
+
+// most is how long a place may take for a test: a cloud answers each of its many small questions slowly.
+func (b *Book) most(p Place) time.Duration {
+	if p.Kind.Cloud() {
+		return cloudWait * b.limit
+	}
+	return b.limit
 }
 
 // owns says that a lock in an area is one this server left behind: it alone writes there, and the caller has the turn of

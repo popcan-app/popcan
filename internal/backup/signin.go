@@ -74,20 +74,3 @@ func RegisterSignIns(s *api.Server, own SignIns, signIns api.SignIns, window fun
 	route(s, op("backups-places-sign-in-drop", http.MethodDelete, path+"/{id}", "Forget a sign-in no place uses (owner session)", write), api.OwnerOnly,
 		func(ctx context.Context, in *idIn) (*none, error) { return &none{}, ownErr(own.DropSignIn(ctx, in.ID)) })
 }
-
-func (p *Popcan) Clouds(context.Context) (BackupClouds, error) {
-	return BackupClouds{Items: []string{}}, nil
-}
-
-func (p *Popcan) StartSignIn(context.Context, BackupSignInStart) (BackupSignIn, error) {
-	return BackupSignIn{}, ErrNotBuilt
-}
-
-func (p *Popcan) SignIn(context.Context, string) (BackupSignIn, error) {
-	return BackupSignIn{}, ErrNotFound
-}
-
-func (p *Popcan) SignInCode(context.Context, string, string) (BackupSignIn, error) {
-	return BackupSignIn{}, ErrNotFound
-}
-func (p *Popcan) DropSignIn(context.Context, string) error { return ErrNotFound }

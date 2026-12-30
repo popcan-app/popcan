@@ -21,7 +21,7 @@ const (
 	// newPlace is the turn of a place that has no id yet.
 	newPlace = "new"
 	// firmWork is longer than the test of a place takes.
-	firmWork = 2 * time.Minute
+	firmWork = 3 * time.Minute
 	// wantFor is how long no new reader gets an area that waits to be alone.
 	wantFor = 10 * time.Minute
 )

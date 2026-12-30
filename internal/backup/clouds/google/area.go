@@ -27,7 +27,7 @@ type area struct {
 
 	mu sync.Mutex
 	// files are all files of a name, the oldest first.
-	files  map[string][]item
+	files map[string][]item
 	// ids are those a cut upload may have used already.
 	ids map[string]string
 }

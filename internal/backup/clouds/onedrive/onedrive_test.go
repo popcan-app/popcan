@@ -58,4 +58,7 @@ func TestTheOwnerSignsIn(t *testing.T) {
 	if err := p.End(t.Context(), c, g); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := p.Open(c, g, clouds.Options{HTTP: w.Client(), Now: time.Now}).Knock(t.Context()); err != nil {
+		t.Fatal("another server of the owner was signed out:", err)
+	}
 }

@@ -397,7 +397,7 @@ func (p *Popcan) await(ctx context.Context, thing, place, id string) error {
 
 // tellOnce is for a place without an area, where nothing keeps what was said already.
 func (p *Popcan) tellOnce(ctx context.Context, place string, err error) {
-	if t := TroubleOf(err); ctx.Err() == nil && !passing(t) {
+	if t := TroubleOf(err); ctx.Err() == nil && !passing(t) && t != TroubleLimited {
 		p.tell(ctx, Notice{Place: place, Why: t})
 	}
 }

@@ -22,6 +22,8 @@ import (
 
 const (
 	knockLimit = 10 * time.Second
+	// doorLimit leaves time for a new access token and a second try.
+	doorLimit  = 40 * time.Second
 	maxHostKey = 16 << 10
 	keyComment = "popcan-backup"
 )
@@ -139,7 +141,11 @@ func (b *Book) dial(ctx context.Context, h string, port int) (net.Conn, error) {
 
 // knock finds within seconds, and by name, what the engine would only call a place that is away.
 func (b *Book) knock(ctx context.Context, p Place) error {
-	ctx, cancel := context.WithTimeout(ctx, knockLimit)
+	most := knockLimit
+	if p.Kind.Door() {
+		most = doorLimit
+	}
+	ctx, cancel := context.WithTimeout(ctx, most)
 	defer cancel()
 	switch p.Kind {
 	case KindSFTP:

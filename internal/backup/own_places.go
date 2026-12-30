@@ -74,6 +74,9 @@ func (p *Popcan) showPlace(pl places.Place, plan BackupPlan, areas []db.BackupAr
 		Used: slices.Contains(plan.Places, pl.ID), SameDisk: p.book.OnThisDisk(pl),
 	}
 	x.PublicKey, _ = pl.PublicKey()
+	if used, total := p.book.Room(pl); total > 0 {
+		x.Room = &BackupRoom{Used: used, Total: total}
+	}
 	x.Work = p.laneWork(pl.ID)
 	for _, a := range areas {
 		if a.Place != pl.ID || a.Old == areaLeft {
@@ -187,12 +190,17 @@ func answerOf(err error) (BackupPlaceTest, error) {
 	return BackupPlaceTest{Step: string(t.Step), Error: TroubleOf(t.Err)}, nil
 }
 
+func placeOf(in BackupPlaceInput) places.Place {
+	return places.Place{
+		Kind: places.Kind(in.Kind), Name: in.Name, Folder: in.Folder, Host: in.Host, Port: in.Port, User: in.User, HostKey: in.HostKey, ByKey: in.ByKey,
+		Address: in.Address, Region: in.Region, Bucket: in.Bucket, AccessKey: in.AccessKey, Machine: in.Machine,
+		Password: engine.NewSecret(in.Password), Secret: engine.NewSecret(in.Secret),
+	}
+}
+
 func (p *Popcan) SavePlace(ctx context.Context, id string, in BackupPlaceInput) (BackupPlaceTest, error) {
 	if id == places.Here {
 		return BackupPlaceTest{}, ErrInvalid
-	}
-	if places.Kind(in.Kind).Door() {
-		return BackupPlaceTest{}, ErrNotBuilt
 	}
 	ctx, end, err := p.turnOf(ctx, cmp.Or(id, newPlace), rankFirm)
 	if err != nil {
@@ -200,11 +208,14 @@ func (p *Popcan) SavePlace(ctx context.Context, id string, in BackupPlaceInput) 
 	}
 	defer p.again()
 	defer end()
+	typed := placeOf(in)
+	typed.ID = id
+	used, err := p.signed(&typed, in.SignIn)
+	if err != nil {
+		return BackupPlaceTest{}, err
+	}
 	var got tried
-	pl, err := p.book.Save(ctx, places.Place{
-		ID: id, Kind: places.Kind(in.Kind), Name: in.Name, Folder: in.Folder, Host: in.Host, Port: in.Port, User: in.User, HostKey: in.HostKey, ByKey: in.ByKey,
-		Address: in.Address, Region: in.Region, Bucket: in.Bucket, AccessKey: in.AccessKey, Password: engine.NewSecret(in.Password), Secret: engine.NewSecret(in.Secret),
-	}, func(ctx context.Context, pl places.Place) error {
+	pl, err := p.book.Save(ctx, typed, func(ctx context.Context, pl places.Place) error {
 		var err error
 		got, err = p.ask(ctx, pl)
 		return err
@@ -212,6 +223,7 @@ func (p *Popcan) SavePlace(ctx context.Context, id string, in BackupPlaceInput) 
 	if err != nil {
 		return answerOf(err)
 	}
+	used()
 	p.step("place kept")
 	if in.Phone && id == "" {
 		if err := p.usePlace(ctx, ThingPhone, pl.ID); err != nil {
@@ -338,10 +350,22 @@ func (p *Popcan) RemovePlace(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	was, err := p.book.Get(id)
+	if err != nil {
+		return err
+	}
 	if err := p.book.Remove(id); err != nil {
 		return err
 	}
 	p.step("place removed")
+	p.s.bg.Go(func() {
+		// The place is forgotten here whatever the cloud says.
+		ctx, stop := context.WithTimeout(p.s.life, oneAnswer)
+		defer stop()
+		if err := p.book.Leave(ctx, was); err != nil {
+			p.o.Log.Warn("the sign-in of a place that was removed is still there at its cloud", "place", id, "err", err)
+		}
+	})
 	phone, err := p.planOf(ctx, ThingPhone)
 	if err != nil {
 		return err

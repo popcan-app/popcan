@@ -33,7 +33,7 @@ func (b *Book) Browse(ctx context.Context, in Place) ([]Left, error) {
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeoutCause(ctx, b.limit, ErrSlow)
+	ctx, cancel := context.WithTimeoutCause(ctx, b.most(in), ErrSlow)
 	defer cancel()
 	if err := b.knock(ctx, in); err != nil {
 		return nil, trouble(ctx, StepReach, err)

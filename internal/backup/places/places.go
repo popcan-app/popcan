@@ -118,6 +118,10 @@ type Doors interface {
 	Folders(ctx context.Context, p Place, folder string) ([]string, error)
 	ReadNote(ctx context.Context, p Place, name string) ([]byte, error)
 	WriteNote(ctx context.Context, p Place, name string, raw []byte) error
+	// Room is what the account of a place had when it last said so; total is 0 when it does not say.
+	Room(p Place) (used, total int64)
+	// Leave takes back what the owner allowed Popcan there, where the place can do that.
+	Leave(ctx context.Context, p Place) error
 }
 
 // ErrNotBuilt is a kind of place this version cannot reach yet.
@@ -134,6 +138,24 @@ func (Closed) Reach(context.Context, Place, string) (engine.Reach, error) {
 func (Closed) Folders(context.Context, Place, string) ([]string, error) { return nil, ErrNotBuilt }
 func (Closed) ReadNote(context.Context, Place, string) ([]byte, error)  { return nil, ErrNotBuilt }
 func (Closed) WriteNote(context.Context, Place, string, []byte) error   { return ErrNotBuilt }
+func (Closed) Room(Place) (used, total int64)                           { return 0, 0 }
+func (Closed) Leave(context.Context, Place) error                       { return ErrNotBuilt }
+
+// Room is what the account of a place behind a door has, 0 and 0 when nobody said.
+func (b *Book) Room(p Place) (used, total int64) {
+	if !p.Kind.Door() {
+		return 0, 0
+	}
+	return b.o.Doors.Room(p)
+}
+
+// Leave takes the grant of a place that was removed back at its cloud.
+func (b *Book) Leave(ctx context.Context, p Place) error {
+	if !p.Kind.Cloud() {
+		return nil
+	}
+	return b.o.Doors.Leave(ctx, p)
+}
 
 // Book is the list of places. It is safe for concurrent use.
 type Book struct {
@@ -429,10 +451,25 @@ func (b *Book) Renew(id string, was, now engine.Secret) error {
 		l.Places[at].Grant = now
 		return nil
 	})
-	if tried && errors.Is(err, ErrNotFound) {
+	if !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	b.mu.Lock()
+	found := slices.IndexFunc(b.found.Places, is) >= 0
+	b.mu.Unlock()
+	if found {
+		return b.refind(func(p *Place) bool {
+			if !is(*p) {
+				return false
+			}
+			p.Grant = now
+			return true
+		})
+	}
+	if tried {
 		return nil
 	}
-	return err
+	return ErrNotFound
 }
 
 // edit changes the list as it is now and keeps it.

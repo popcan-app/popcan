@@ -65,8 +65,6 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s.Auth.Device(w, r, "verification_url", "https://www.google.com/device")
 		case "/token":
 			s.Auth.Token(w, r, nil)
-		case "/revoke":
-			s.Auth.TakeBack()
 		}
 		return
 	}

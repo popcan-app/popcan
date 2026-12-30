@@ -57,7 +57,8 @@ func meets(ctx context.Context, cfg config.Config, log *slog.Logger, most time.D
 	if err != nil || !a.machinesOn(ctx) {
 		return err
 	}
-	book, err := a.openPlaces(inContainer(os.Stat))
+	book, door, err := a.openPlaces(inContainer(os.Stat))
+	defer door.Close()
 	if err != nil {
 		log.Error("the backup places are not asked whether another server took over", "error", err)
 	}

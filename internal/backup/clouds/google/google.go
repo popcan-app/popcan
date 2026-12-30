@@ -17,7 +17,6 @@ import (
 const (
 	codeAt   = "https://oauth2.googleapis.com/device/code"
 	tokenAt  = "https://oauth2.googleapis.com/token"
-	revokeAt = "https://oauth2.googleapis.com/revoke"
 	filesAt  = "https://www.googleapis.com/drive/v3/files"
 	aboutAt  = "https://www.googleapis.com/drive/v3/about"
 	uploadAt = "https://www.googleapis.com/upload/drive/v3/files"
@@ -47,13 +46,8 @@ func (p provider) Finish(ctx context.Context, c clouds.Client, a clouds.Asked, _
 	return clouds.Grant{Refresh: engine.NewSecret(got.Refresh), Account: who.ID, Name: who.Mail}, nil
 }
 
-func (p provider) End(ctx context.Context, _ clouds.Client, g clouds.Grant) error {
-	err := call.Ask(ctx, p.http, revokeAt, url.Values{"token": {g.Refresh.Open()}}, nil)
-	if _, ok := errors.AsType[*call.Refusal](err); ok {
-		return nil
-	}
-	return err
-}
+// End does nothing: Google would take back what the owner allowed every server and every client of the same registration.
+func (provider) End(context.Context, clouds.Client, clouds.Grant) error { return nil }
 
 func (p provider) Open(c clouds.Client, g clouds.Grant, o clouds.Options) clouds.Drive {
 	t := call.NewTokens(&call.Tokens{
@@ -138,4 +132,3 @@ func get(at string) call.Request {
 		return http.NewRequestWithContext(ctx, http.MethodGet, at, nil)
 	}
 }
-

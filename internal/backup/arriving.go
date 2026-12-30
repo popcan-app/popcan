@@ -75,7 +75,11 @@ func (p *Popcan) fetchLeftPhone(ctx context.Context, x *leftIn) error {
 	}
 	if x.placed {
 		to := engine.Area{Name: "phone-coming", Reach: engine.Reach{Folder: p.arrivalAt(dirPhone)}, Key: x.area.Key}
-		if err := p.copyOne(ctx, x.area, to, x.snapshot); err != nil {
+		from, err := p.reopen(ctx, *x)
+		if err != nil {
+			return err
+		}
+		if err := p.copyOne(ctx, from, to, x.snapshot); err != nil {
 			return err
 		}
 		if err := syncTree(p.arrivalAt(dirPhone), p.s.sync); err != nil {

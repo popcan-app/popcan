@@ -215,11 +215,11 @@ func (p *Popcan) note(ctx context.Context, row *db.BackupArea, err error) error 
 	if ctx.Err() != nil || passing(t) || errors.Is(err, engine.ErrElsewhere) || errors.Is(err, engine.ErrNotFound) || errors.Is(err, places.ErrNotFound) || string(t) == row.Error {
 		return err
 	}
-	if row.Error == string(TroubleDamaged) && (t == TroubleAway || t == TroubleSlow) {
+	if row.Error == string(TroubleDamaged) && (t == TroubleAway || t == TroubleSlow || t == TroubleLimited) {
 		return err
 	}
 	row.Error, row.Since = string(t), p.s.now().UnixMilli()
-	if t != TroubleDamaged && !p.saidOf(ctx, row, t) {
+	if t != TroubleDamaged && t != TroubleLimited && !p.saidOf(ctx, row, t) {
 		p.tell(ctx, Notice{Place: row.Place, Why: t})
 	}
 	return errors.Join(err, p.put(ctx, row))
