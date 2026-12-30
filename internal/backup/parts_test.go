@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -808,7 +809,7 @@ func TestAPartGoesBackWhateverFails(t *testing.T) {
 					r.svc.rename, r.svc.sync = os.Rename, syncPath
 					r.c.t = r.c.t.Add(time.Hour)
 					r.tick(t.Context())
-					if !t.Run(fmt.Sprint(n), func(t *testing.T) {
+					if !t.Run(strconv.Itoa(n), func(t *testing.T) {
 						r.t = t
 						if (r.newest().State == partDone) == hit {
 							t.Errorf("%+v", r.newest())

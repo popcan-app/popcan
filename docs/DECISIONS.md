@@ -5478,4 +5478,4 @@ The owner decided that Popcan sends statistics from the start, that the setup sa
 - **WebDAV without encryption** is taken at home addresses alone, since the password goes with each request.
 - **A machine with backups of others on it does not become the main one** before somebody ran `popcan shelf allow` there, as the main one could delete them. `popcan shelf export` writes them into a folder for a new server without a link.
 - **Not tried with a real account**: all of it was measured against small clouds of our own. Whether Microsoft takes upload sessions with `Files.ReadWrite.AppFolder` is open, since its table names `Files.ReadWrite`.
-- **Not built yet**: one part put back alone, and recordings. Their operations answer `not-built`.
+- **An app without its keys**: they are bound to the time of the backup and to the server they were made on, so an app may ask for a new sign-in. An undo returns the keys, since the app may have made others.

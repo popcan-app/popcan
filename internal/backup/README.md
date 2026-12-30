@@ -6,7 +6,8 @@ Backups of Popcan and of its phone. `Service` is what both share (the turns, the
 
 A backup is a snapshot of restic in an area, the folder `popcan` of a place. It holds
 
-- `popcan.db`: a copy of the database made with SQLite's backup function while the server runs, call transcripts included; the recordings (`$POPCAN_DATA/calls`) are in no backup;
+- `popcan.db`: a copy of the database made with SQLite's backup function while the server runs, call transcripts included;
+- `calls/...`: the recordings of calls (`$POPCAN_DATA/calls`), only while the plan says so (`Sound`, off at first), as hard links;
 - `stash.key`, when it exists, so a restore can open the Stash again;
 - `skills/...` with `.git`, regular files only, and `assets/...`, the pictures;
 - `agentdata/...`, `storage/...`, `appfiles/...`: what skills declared (DECISIONS 150), see below;
@@ -58,6 +59,20 @@ A restore that was cut before `PENDING` did not happen and says `interrupted`. T
 **Who may do what**: reading and `backups-own-create` need `backups.read` and `backups.write`. Everything about places and the key, the plan and pins is the owner's session alone; what deletes, restores, reaches a place or shows the key needs a recent sign-in (`TestWhoMayDoWhatWithPopcansBackups`). While something goes on the rest answers 409 `busy`; other refusals are 409 with a code: `not-done`, `pinned`, `duplicate`, `limit` or a `BackupTrouble`.
 
 **Stops.** `Popcan.step` names every point at which a server can be cut. `stops_test.go` cuts it at each, and before and after each call of the engine, and starts anew. New work that writes gets a step.
+
+## One part alone
+
+`PutPart` puts one app of the phone, one skill or one page back while the rest goes on (DECISIONS 459). `parts_work.go` has the order for all of them, `parts_skill.go` and `parts_app.go` what they do. Files lie in `backups/parts/<id>`, the row in `backup_parts` says how far it is, and at most one part goes on.
+
+1. `looking`: the part is taken out of the backup into `fetched/` and checked. Nothing here is touched. Limits: 4 MiB and 512 files of code, `DefaultLimits` for data, databases that pass `quick_check`, `packages.xml` up to 32 MiB with 5000 apps, 500000 files in 64 folders of depth for an app. 1 GiB of the disk stays free.
+2. `keeping`: what is here is kept in `kept/`. For an app that is the archive the phone makes, with the keys Android keeps for it.
+3. `putting`: the part takes its place. An error, or a server that stopped, makes it `undoing`.
+4. `done`: `UndoPart` works for 7 days (`PartKept`), `DropPart` ends that earlier.
+5. `undoing`: what was kept goes back. It may be cut and run again. While the phone is away it is tried again with longer rests, and no other part begins.
+
+- **A skill or a page**: `Workspace.Offer` asks the owner about the code, which is never used by itself. Files of the backup go over those of the same name, all others stay. The new folder is made beside the old one and takes its place by a rename, while nobody has a database of that owner open; `moves.json` is written before the first rename. When code that is here is only refused (`ErrNotOffered`), the data still comes back and the part says `refused`. A skill that is gone comes back with code or not at all. What the owner accepted stays after an undo.
+- **An app**: it must be on the phone, by the same signer (an earlier certificate counts) and no older than its data. Its data and its device-protected data are replaced, without its keys, its caches and its files in the shared storage. An undo gives the keys back too. An app that is gone by then, or came from another signer, gets nothing.
+- `tidyParts` runs with each tick: it ends what the last server began and removes what nobody needs. Work that was cut before `putting` is `failed` with `interrupted`.
 
 ## What skills declared
 
