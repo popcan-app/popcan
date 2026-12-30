@@ -40,8 +40,10 @@ type Containers struct {
 	// Images are those that are here, with the list each carries.
 	Images map[string][]byte
 	// Remote are those that can be downloaded.
-	Remote  map[string][]byte
-	running map[string]*box
+	Remote map[string][]byte
+	// Browsers has what an image carries for a browser.
+	Browsers map[string]map[string][]byte
+	running  map[string]*box
 
 	// Text is what is heard, Rate the rate of the voice.
 	Text string
@@ -105,6 +107,20 @@ func (c *Containers) List(_ context.Context, image string) ([]byte, error) {
 		return nil, errMissing
 	}
 	return b, nil
+}
+
+func (c *Containers) Browser(_ context.Context, image, dir string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.Browsers[image]) == 0 {
+		return local.ErrNoBrowser
+	}
+	for name, b := range c.Browsers[image] {
+		if err := os.WriteFile(filepath.Join(dir, name), b, 0o600); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c *Containers) RemoveImage(_ context.Context, image string) error {

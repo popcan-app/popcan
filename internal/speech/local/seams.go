@@ -42,6 +42,8 @@ type Programs interface {
 	Fetch(ctx context.Context, image string, said func(done, total int64)) error
 	// List is the file languages.json that image carries.
 	List(ctx context.Context, image string) ([]byte, error)
+	// Browser puts the files image carries for a browser into dir, or answers ErrNoBrowser.
+	Browser(ctx context.Context, image, dir string) error
 	// Try starts image over models beside the one in use, and lets it hear and speak.
 	Try(ctx context.Context, image, models string, t Trial) error
 	// Use makes this image over these models the one that starts from now on. Without an image nothing starts.

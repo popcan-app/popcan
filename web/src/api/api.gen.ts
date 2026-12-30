@@ -7989,6 +7989,22 @@ export type SpeechAdd = {
   terms?: string[]
 }
 
+export type SpeechAsset = {
+  bytes: number
+  file: string
+  sha256: string
+}
+
+export type SpeechBuild = {
+  bytes: number
+  file: string
+  /** What a device must have beyond plain SIMD */
+  needs: "relaxed-simd"[]
+  /** A tiny WebAssembly module in Base64. Take the first build whose probe passes WebAssembly.validate */
+  probe: string
+  sha256: string
+}
+
 export type SpeechChange = {
   understand?: boolean
   /** A voice that is here, or empty for none */
@@ -8001,6 +8017,16 @@ export type SpeechChoice = {
   understand?: boolean
   /** The id of a voice. Absent: the one in use, else the proposed one. Empty: none */
   voice?: string
+}
+
+export type SpeechClip = {
+  bytes: number
+  file: string
+  /** One of codes, for the program */
+  language: string
+  sha256: string
+  /** What the program has to write for it */
+  text: string
 }
 
 export type SpeechComponents = {
@@ -8029,6 +8055,24 @@ export type SpeechCredit = {
   link: string
   /** Names of the voices; absent for a model that understands */
   voices?: string[]
+}
+
+export type SpeechDeviceLanguage = {
+  /** As the settings know it */
+  code: string
+  /** As the program knows it */
+  codes: string[]
+}
+
+export type SpeechDeviceModel = {
+  /** Of a recognizer: 16 kHz mono PCM16 little-endian, for the trial of a device */
+  clip?: SpeechClip
+  files: SpeechAsset[]
+  /** speech finds voices and language guesses the language; both belong to every recognizer */
+  kind: "recognizer" | "speech" | "language"
+  /** Of a recognizer: those the owner has. When two know a language the first counts */
+  languages?: SpeechDeviceLanguage[]
+  name: string
 }
 
 export type SpeechHearing = {
@@ -9589,11 +9633,40 @@ export type VoiceNode = {
   role: string
 }
 
+export type VoicePermit = {
+  /** The device may do it */
+  device: boolean
+  /** Why not, the first that is true. consent: this may not be written down at all. key: the owner gave the work to a model by key. here: device and server are one machine, which the owner may overrule */
+  reason?: "consent" | "key" | "here"
+}
+
+export type VoicePermits = {
+  /** The other side of a call */
+  call: VoicePermit
+  chat: VoicePermit
+  /** The sound of the phone */
+  phone: VoicePermit
+}
+
 export type VoicePhrase = {
   createdAt: number
   id: string
   means: string
   said: string
+}
+
+export type VoicePlace = {
+  /** The request came to an address of this machine. It decides a place and gives no right */
+  here: boolean
+  /** The server sends the words of a phrase for the chat while it is being said */
+  live: boolean
+  /** Those of the languages the owner has */
+  models: SpeechDeviceModel[]
+  /** The best first; empty while this version of the program brings none */
+  programs: SpeechBuild[]
+  uses: VoicePermits
+  /** The script of the worker; absent while programs is empty */
+  worker?: SpeechAsset
 }
 
 export type VoiceRequest = {
@@ -13209,6 +13282,16 @@ export function speechLanguageRemove(params: { code: string }, options?: Request
 /** Every language Popcan can understand or speak, and which ones the owner has (owner only) */
 export function speechLanguages(options?: RequestOptions): Promise<SpeechLanguages> {
   return request<SpeechLanguages>("GET", `/api/v1/speech/languages`, undefined, undefined, options)
+}
+
+/** What the server leaves to this device to write down itself, and the files for it (owner only) */
+export function speechPlace(options?: RequestOptions): Promise<VoicePlace> {
+  return request<VoicePlace>("GET", `/api/v1/speech/place`, undefined, undefined, options)
+}
+
+/** Note that this device wrote speech down today; statistics keep a yes for the day and nothing else (owner only) */
+export function speechPlaceUsed(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/speech/place/used`, undefined, undefined, options)
 }
 
 /** What languages would cost to add, or a proposal from those of the browser; nothing changes (owner only) */

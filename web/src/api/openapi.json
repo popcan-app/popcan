@@ -28916,6 +28916,64 @@
         ],
         "type": "object"
       },
+      "SpeechAsset": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "file": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "bytes",
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "SpeechBuild": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "file": {
+            "type": "string"
+          },
+          "needs": {
+            "description": "What a device must have beyond plain SIMD",
+            "items": {
+              "enum": [
+                "relaxed-simd"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "probe": {
+            "description": "A tiny WebAssembly module in Base64. Take the first build whose probe passes WebAssembly.validate",
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "needs",
+          "probe",
+          "file",
+          "bytes",
+          "sha256"
+        ],
+        "type": "object"
+      },
       "SpeechChange": {
         "additionalProperties": false,
         "properties": {
@@ -28950,6 +29008,37 @@
         },
         "required": [
           "language"
+        ],
+        "type": "object"
+      },
+      "SpeechClip": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "file": {
+            "type": "string"
+          },
+          "language": {
+            "description": "One of codes, for the program",
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "text": {
+            "description": "What the program has to write for it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "language",
+          "text",
+          "file",
+          "bytes",
+          "sha256"
         ],
         "type": "object"
       },
@@ -29038,6 +29127,67 @@
           "author",
           "licence",
           "link"
+        ],
+        "type": "object"
+      },
+      "SpeechDeviceLanguage": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "As the settings know it",
+            "type": "string"
+          },
+          "codes": {
+            "description": "As the program knows it",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "codes"
+        ],
+        "type": "object"
+      },
+      "SpeechDeviceModel": {
+        "additionalProperties": false,
+        "properties": {
+          "clip": {
+            "$ref": "#/components/schemas/SpeechClip",
+            "description": "Of a recognizer: 16 kHz mono PCM16 little-endian, for the trial of a device"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/SpeechAsset"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "description": "speech finds voices and language guesses the language; both belong to every recognizer",
+            "enum": [
+              "recognizer",
+              "speech",
+              "language"
+            ],
+            "type": "string"
+          },
+          "languages": {
+            "description": "Of a recognizer: those the owner has. When two know a language the first counts",
+            "items": {
+              "$ref": "#/components/schemas/SpeechDeviceLanguage"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "files"
         ],
         "type": "object"
       },
@@ -34772,6 +34922,50 @@
         ],
         "type": "object"
       },
+      "VoicePermit": {
+        "additionalProperties": false,
+        "properties": {
+          "device": {
+            "description": "The device may do it",
+            "type": "boolean"
+          },
+          "reason": {
+            "description": "Why not, the first that is true. consent: this may not be written down at all. key: the owner gave the work to a model by key. here: device and server are one machine, which the owner may overrule",
+            "enum": [
+              "consent",
+              "key",
+              "here"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "device"
+        ],
+        "type": "object"
+      },
+      "VoicePermits": {
+        "additionalProperties": false,
+        "properties": {
+          "call": {
+            "$ref": "#/components/schemas/VoicePermit",
+            "description": "The other side of a call"
+          },
+          "chat": {
+            "$ref": "#/components/schemas/VoicePermit"
+          },
+          "phone": {
+            "$ref": "#/components/schemas/VoicePermit",
+            "description": "The sound of the phone"
+          }
+        },
+        "required": [
+          "chat",
+          "call",
+          "phone"
+        ],
+        "type": "object"
+      },
       "VoicePhrase": {
         "additionalProperties": false,
         "properties": {
@@ -34794,6 +34988,48 @@
           "said",
           "means",
           "createdAt"
+        ],
+        "type": "object"
+      },
+      "VoicePlace": {
+        "additionalProperties": false,
+        "properties": {
+          "here": {
+            "description": "The request came to an address of this machine. It decides a place and gives no right",
+            "type": "boolean"
+          },
+          "live": {
+            "description": "The server sends the words of a phrase for the chat while it is being said",
+            "type": "boolean"
+          },
+          "models": {
+            "description": "Those of the languages the owner has",
+            "items": {
+              "$ref": "#/components/schemas/SpeechDeviceModel"
+            },
+            "type": "array"
+          },
+          "programs": {
+            "description": "The best first; empty while this version of the program brings none",
+            "items": {
+              "$ref": "#/components/schemas/SpeechBuild"
+            },
+            "type": "array"
+          },
+          "uses": {
+            "$ref": "#/components/schemas/VoicePermits"
+          },
+          "worker": {
+            "$ref": "#/components/schemas/SpeechAsset",
+            "description": "The script of the worker; absent while programs is empty"
+          }
+        },
+        "required": [
+          "here",
+          "live",
+          "uses",
+          "programs",
+          "models"
         ],
         "type": "object"
       },
@@ -68404,6 +68640,61 @@
           }
         },
         "summary": "Use another voice that is here, or stop understanding a language. 409 with the code missing for what is not downloaded (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      }
+    },
+    "/api/v1/speech/place": {
+      "get": {
+        "operationId": "speech-place",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoicePlace"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What the server leaves to this device to write down itself, and the files for it (owner only)",
+        "tags": [
+          "Speech"
+        ]
+      }
+    },
+    "/api/v1/speech/place/used": {
+      "post": {
+        "operationId": "speech-place-used",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Note that this device wrote speech down today; statistics keep a yes for the day and nothing else (owner only)",
         "tags": [
           "Speech"
         ]

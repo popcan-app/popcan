@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/speech/hear"
 	"github.com/popcan-app/popcan/internal/speech/local"
 	"github.com/popcan-app/popcan/internal/speech/local/engine"
+	"github.com/popcan-app/popcan/internal/stats"
 	"github.com/popcan-app/popcan/internal/upkeep"
 )
 
@@ -48,6 +49,7 @@ func (a *App) wireVoice(ctx context.Context) error {
 	a.localSpeech = m
 	a.closers = append(a.closers, func() error { m.Close(); return nil })
 	local.Register(a.API, m)
+	speech.RegisterPlace(a.API, v, m, func() { a.Stats.Mark(stats.UsedDeviceSpeech) })
 	a.background(ctx, m.Run)
 	return nil
 }

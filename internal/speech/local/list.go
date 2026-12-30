@@ -21,6 +21,8 @@ const (
 	maxFileBytes = 4 << 30
 	maxSmall     = 1 << 20
 	maxWord      = 300
+	maxCodes     = 32
+	maxCode      = 40
 )
 
 // Image is the program of this release as name@sha256:digest, with the list that is embedded here. The build argument VOICE_IMAGE names
@@ -86,6 +88,7 @@ type listLanguage struct {
 	Native     string `json:"native"`
 	Understood *struct {
 		Models []string `json:"models"`
+		Codes  []string `json:"codes"`
 	} `json:"understood"`
 	Voices []listVoice `json:"voices"`
 }
@@ -204,6 +207,9 @@ func (l *List) language(g *listLanguage, ids map[string]bool) bool {
 		return false
 	}
 	if g.Understood != nil && (len(g.Understood.Models) == 0 || slices.ContainsFunc(g.Understood.Models, func(n string) bool { return l.models[n] == nil })) {
+		return false
+	}
+	if g.Understood != nil && (len(g.Understood.Codes) > maxCodes || slices.ContainsFunc(g.Understood.Codes, func(c string) bool { return len(c) > maxCode || !words(c) })) {
 		return false
 	}
 	for _, v := range g.Voices {

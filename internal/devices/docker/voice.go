@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -30,7 +31,10 @@ const (
 	voiceSockets = "/run/voice"
 	voiceModels  = "/models"
 	voiceList    = "/opt/voice/share/voice/languages.json"
+	voiceBrowser = "/opt/voice/share/voice/browser"
 	voiceStop    = 30 * time.Second
+
+	maxBrowserFiles = 200
 )
 
 // Voice runs the program of local speech: a container without a network and without rights that sees the models and the
@@ -87,29 +91,72 @@ func (v *Voice) Fetch(ctx context.Context, ref string, said func(done, total int
 	return v.p.pull(ctx, e, ref, func(f devices.Fetched) { said(f.Bytes, f.Total) })
 }
 
-// List reads the list of languages out of an image without starting it.
-func (v *Voice) List(ctx context.Context, ref string) ([]byte, error) {
+// carried reads the files at a path of an image without starting it. take gets the name of each below that path.
+func (v *Voice) carried(ctx context.Context, ref, at string, limit int64, take func(name string, r io.Reader) error) error {
 	_, e := v.p.config(ctx)
 	name := randomID("popcan-voice-list-")
 	if err := v.p.createContainer(ctx, e, name, confined(ref, "none", map[string]string{labelVoice: v.owner})); err != nil {
-		return nil, err
+		return err
 	}
 	defer v.drop(ctx, e, name)
-	res, err := e.request(ctx, http.MethodGet, "/containers/"+url.PathEscape(name)+"/archive", url.Values{"path": {voiceList}}, nil, "")
+	res, err := e.request(ctx, http.MethodGet, "/containers/"+url.PathEscape(name)+"/archive", url.Values{"path": {at}}, nil, "")
 	if err != nil {
-		return nil, mapErr(err)
+		return err
 	}
 	defer func() { _ = res.Body.Close() }()
-	tr := tar.NewReader(io.LimitReader(res.Body, 2*local.MaxList))
+	tr := tar.NewReader(io.LimitReader(res.Body, limit))
 	for {
 		h, err := tr.Next()
-		if err != nil {
-			return nil, devices.ErrInvalid
+		switch {
+		case errors.Is(err, io.EOF):
+			return nil
+		case err != nil:
+			return devices.ErrInvalid
+		case h.Typeflag != tar.TypeReg:
+			continue
 		}
-		if h.Typeflag == tar.TypeReg {
-			return io.ReadAll(io.LimitReader(tr, local.MaxList+1))
+		if err := take(strings.TrimPrefix(path.Clean(h.Name), path.Base(at)+"/"), tr); err != nil {
+			return err
 		}
 	}
+}
+
+// List reads the list of languages out of an image without starting it.
+func (v *Voice) List(ctx context.Context, ref string) ([]byte, error) {
+	var out []byte
+	err := v.carried(ctx, ref, voiceList, 2*local.MaxList, func(_ string, r io.Reader) (err error) {
+		if out == nil {
+			out, err = io.ReadAll(io.LimitReader(r, local.MaxList+1))
+		}
+		return err
+	})
+	if err == nil && out == nil {
+		return nil, devices.ErrInvalid
+	}
+	return out, mapErr(err)
+}
+
+// Browser puts the files an image carries for a browser into dir.
+func (v *Voice) Browser(ctx context.Context, ref, dir string) error {
+	n := 0
+	err := v.carried(ctx, ref, voiceBrowser, local.MaxBrowser, func(name string, r io.Reader) error {
+		if n++; n > maxBrowserFiles || strings.HasPrefix(name, ".") || strings.ContainsAny(name, `/\`) {
+			return devices.ErrInvalid
+		}
+		f, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+		if err != nil {
+			return err
+		}
+		size, err := io.Copy(f, io.LimitReader(r, local.MaxBrowserFile+1))
+		if err == nil && size > local.MaxBrowserFile {
+			err = devices.ErrInvalid
+		}
+		return errors.Join(err, f.Close())
+	})
+	if errors.Is(err, errMissing) || err == nil && n == 0 {
+		return local.ErrNoBrowser
+	}
+	return mapErr(err)
 }
 
 func (v *Voice) drop(ctx context.Context, e *engine, name string) {

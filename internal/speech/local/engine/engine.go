@@ -40,6 +40,7 @@ type Containers interface {
 	Image(ctx context.Context, image string) (local.Program, error)
 	Fetch(ctx context.Context, image string, said func(done, total int64)) error
 	List(ctx context.Context, image string) ([]byte, error)
+	Browser(ctx context.Context, image, dir string) error
 	Start(ctx context.Context, role string, r local.Run) error
 	Stop(ctx context.Context, role string) error
 	Said(ctx context.Context, role string) []string
@@ -91,6 +92,10 @@ func (e *Engine) Fetch(ctx context.Context, image string, said func(done, total 
 
 func (e *Engine) List(ctx context.Context, image string) ([]byte, error) {
 	return e.o.Containers.List(ctx, image)
+}
+
+func (e *Engine) Browser(ctx context.Context, image, dir string) error {
+	return e.o.Containers.Browser(ctx, image, dir)
 }
 
 func (e *Engine) RemoveImage(ctx context.Context, image string) error {

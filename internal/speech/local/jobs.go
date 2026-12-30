@@ -254,6 +254,7 @@ func (m *Manager) do(ctx context.Context, t *task) error {
 			return err
 		}
 	}
+	m.unpack(ctx, image, next.list, fresh)
 	m.step(ctx, t, StepSwitch)
 	return m.commit(ctx, t, image, next.list, fresh)
 }
@@ -456,7 +457,7 @@ func (m *Manager) write(ctx context.Context, t *task, image string, l *List, fre
 		}
 	}
 	before = m.image
-	m.image, m.list, m.owned = image, l, next.owned
+	m.image, m.list, m.owned, m.browser = image, l, next.owned, m.d.readBrowser(l)
 	return before, m.settle(nil)
 }
 

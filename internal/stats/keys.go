@@ -21,6 +21,7 @@ const (
 	InboxReply
 	UsedCall
 	UsedSMS
+	UsedDeviceSpeech
 	AgentDay
 	UsedMCP
 	BackupMade
@@ -68,7 +69,7 @@ func (f Flag) key() (string, bool) {
 		SetupAgent: ingest.KeySetupAgent, SetupAllow: ingest.KeySetupAllow, SetupStash: ingest.KeySetupStash, SetupPower: ingest.KeySetupPower,
 		LookChanged: ingest.KeyLookChanged, PhoneTakeover: ingest.KeyPhoneTakeovers, PhoneLogOpened: ingest.KeyPhoneLogOpened,
 		NetRules: ingest.KeyNetRules, AppNote: ingest.KeyInboxAppNotes, InboxReply: ingest.KeyInboxReplies,
-		UsedCall: ingest.KeyUsedCalls, UsedSMS: ingest.KeyUsedSMS, AgentDay: ingest.KeyAgentDay, UsedMCP: ingest.KeyUsedMCP,
+		UsedCall: ingest.KeyUsedCalls, UsedSMS: ingest.KeyUsedSMS, UsedDeviceSpeech: ingest.KeyUsedDeviceSpeech, AgentDay: ingest.KeyAgentDay, UsedMCP: ingest.KeyUsedMCP,
 		BackupMade: ingest.KeyBackupsMade, BackupAway: ingest.KeyBackupsAway, BackupFailed: ingest.KeyBackupsFailed,
 		BackupMovedOut: ingest.KeyBackupsMovedOut, BackupMovedIn: ingest.KeyBackupsMovedIn, RestoreDropped: ingest.KeyBackupsRestoreDropped,
 	}

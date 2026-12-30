@@ -86,6 +86,8 @@ type Manager struct {
 	tasks   []*task
 	hears   []string
 	speaks  map[string]string
+	// browser is what the version in use brings for a browser, or nothing.
+	browser *browser
 }
 
 var (
@@ -133,6 +135,7 @@ func Open(ctx context.Context, o Options) (*Manager, error) {
 		// A list this version cannot read is replaced with the one it brings, and so is the program.
 		if l, err := ParseList(p.List); err == nil {
 			m.image, m.list = p.Image, l
+			m.browser = d.readBrowser(l)
 		} else {
 			o.Log.Warn("the list of local speech cannot be read", "err", err)
 		}
@@ -1016,7 +1019,7 @@ func (m *Manager) Remove(ctx context.Context) error {
 		return err
 	}
 	image := m.image
-	m.image, m.list, m.owned = "", m.ours, nil
+	m.image, m.list, m.owned, m.browser = "", m.ours, nil, nil
 	m.refresh()
 	m.bell.Ring("")
 	m.dropImage(ctx, image)
@@ -1042,7 +1045,7 @@ func (m *Manager) Forget(ctx context.Context) error {
 	defer m.mu.Unlock()
 	image := m.image
 	m.image, m.list, m.owned, m.terms, m.checked = "", m.ours, nil, map[string]bool{}, 0
-	m.newest.version, m.newest.image = "", ""
+	m.newest.version, m.newest.image, m.browser = "", "", nil
 	m.refresh()
 	m.bell.Ring("")
 	if m.o.Programs != nil {

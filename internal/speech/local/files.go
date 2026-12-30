@@ -19,6 +19,7 @@ const (
 	dirSmall   = "small"
 	dirSockets = "run"
 	dirTrial   = "run-trial"
+	dirBrowser = "browser"
 )
 
 // folders is what lies on the disk. Every file of a model lies once in files under its checksum. A set is what one version of the
@@ -32,7 +33,7 @@ func (d folders) at(name ...string) string {
 func (d folders) set(version string) string { return d.at(dirSets, version) }
 
 func (d folders) make() error {
-	for _, name := range []string{dirFiles, dirParts, dirSets, dirSmall, dirSockets, dirTrial} {
+	for _, name := range []string{dirFiles, dirParts, dirSets, dirSmall, dirSockets, dirTrial, dirBrowser} {
 		if err := os.MkdirAll(d.at(name), 0o755); err != nil {
 			return err
 		}
@@ -154,6 +155,7 @@ func (d folders) tidy(l *List) error {
 		}
 	}
 	clear(dirSets, func(n string) bool { return n == l.Version })
+	clear(dirBrowser, func(n string) bool { return n == l.Version })
 	clear(dirFiles, func(n string) bool { return known[n] })
 	clear(dirParts, func(string) bool { return false })
 	return errors.Join(errs...)
