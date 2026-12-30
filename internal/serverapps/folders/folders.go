@@ -6,9 +6,13 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 )
@@ -102,6 +106,55 @@ type Job struct {
 	Swap *Swap `json:"swap,omitempty"`
 	// Settle moves files that lie beside into the shared folders. Both have to be in one mount.
 	Settle *Settled `json:"settle,omitempty"`
+	// Hand puts a file from the standard input into a folder an app watches, Handed waits until it is gone from there.
+	Hand   *Handed `json:"hand,omitempty"`
+	Handed *Handed `json:"handed,omitempty"`
+}
+
+// Handed is a file for the app. Folder is a path below Apps. It is written under a hidden name that starts with
+// HandedPrefix and gets its own one when it is whole, so that the app never sees half of it.
+type Handed struct {
+	Folder string        `json:"folder"`
+	Name   string        `json:"name"`
+	Wait   time.Duration `json:"wait,omitempty"`
+}
+
+const (
+	HandedPrefix = ".popcan-"
+	maxHandName  = 180
+	maxHandTries = 1000
+)
+
+// HandName is a name an app sees as a usual file: one part, printable, not hidden and not too long.
+func HandName(s string) string {
+	s = strings.Map(func(c rune) rune {
+		if c == '/' || c == '\\' || c == utf8.RuneError || !unicode.IsPrint(c) {
+			return -1
+		}
+		return c
+	}, s)
+	s = strings.TrimLeft(strings.TrimSpace(s), ". ")
+	ext := path.Ext(s)
+	if len(ext) > 20 {
+		ext = ""
+	}
+	stem := strings.TrimSuffix(s, ext)
+	for len(stem)+len(ext) > maxHandName {
+		_, n := utf8.DecodeLastRuneInString(stem)
+		stem = stem[:len(stem)-n]
+	}
+	if stem == "" {
+		stem = "file"
+	}
+	return stem + ext
+}
+
+func handTry(name string, n int) string {
+	if n == 0 {
+		return name
+	}
+	ext := path.Ext(name)
+	return strings.TrimSuffix(name, ext) + " (" + strconv.Itoa(n) + ")" + ext
 }
 
 // Data is run.DataOrder with its part on another way.

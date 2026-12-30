@@ -11,9 +11,11 @@ import (
 	"slices"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/serverapps/carry"
+	fold "github.com/popcan-app/popcan/internal/serverapps/folders"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
@@ -27,6 +29,8 @@ type folders struct {
 	sides   map[string]run.Carry
 	dropped []string
 	shelf   *shelf
+	handed  map[string]map[string]string
+	took    map[string]bool
 }
 
 type shelf struct {
@@ -38,10 +42,11 @@ var (
 	_ run.Copies  = (*Fake)(nil)
 	_ run.Carries = (*Fake)(nil)
 	_ run.Shares  = (*Fake)(nil)
+	_ run.Hands   = (*Fake)(nil)
 )
 
 func newFolders() *folders {
-	return &folders{text: map[string]string{}, beside: map[string]string{}, swapped: map[string]bool{}, sides: map[string]run.Carry{}, shelf: &shelf{saved: map[string]string{}}}
+	return &folders{text: map[string]string{}, beside: map[string]string{}, swapped: map[string]bool{}, sides: map[string]run.Carry{}, shelf: &shelf{saved: map[string]string{}}, handed: map[string]map[string]string{}, took: map[string]bool{}}
 }
 
 // Write sets the data of an app, Text reads it.
@@ -232,4 +237,49 @@ func (f *Fake) EndCarry(ctx context.Context, app string, _ int64, c run.Carry) e
 	delete(f.folders.sides, app+" "+carry.PartOf(c.Job, c.Part))
 	f.folders.dropped = append(f.folders.dropped, c.Drop...)
 	return nil
+}
+
+// Handing are the files that were put into the folder of an app for new ones, by name. Takes says whether the app takes
+// them away.
+func (f *Fake) Handing(app string) map[string]string {
+	f.folders.mu.Lock()
+	defer f.folders.mu.Unlock()
+	return maps.Clone(f.folders.handed[app])
+}
+
+func (f *Fake) Takes(app string, takes bool) {
+	f.folders.mu.Lock()
+	defer f.folders.mu.Unlock()
+	f.folders.took[app] = takes
+}
+
+func (f *Fake) Hand(ctx context.Context, app string, placement int64, name string, _ int64, body io.Reader) (string, error) {
+	if err := f.known(ctx, app, placement); err != nil {
+		return "", err
+	}
+	b, err := io.ReadAll(body)
+	if err != nil {
+		return "", err
+	}
+	f.folders.mu.Lock()
+	defer f.folders.mu.Unlock()
+	if f.folders.handed[app] == nil {
+		f.folders.handed[app] = map[string]string{}
+	}
+	name = fold.HandName(name)
+	for as, i := name, 1; ; as, i = strconv.Itoa(i)+" "+name, i+1 {
+		if _, there := f.folders.handed[app][as]; !there {
+			f.folders.handed[app][as] = string(b)
+			return as, nil
+		}
+	}
+}
+
+func (f *Fake) Handed(ctx context.Context, app string, placement int64, _ string, _ time.Duration) (bool, error) {
+	if err := f.known(ctx, app, placement); err != nil {
+		return false, err
+	}
+	f.folders.mu.Lock()
+	defer f.folders.mu.Unlock()
+	return f.folders.took[app], nil
 }

@@ -106,10 +106,32 @@ func Check(p Plan) error {
 			return ErrPlan
 		}
 	}
+	if p.Takes != "" && !p.CanTake(p.Takes) {
+		return ErrPlan
+	}
 	if w := p.Web; w != nil && (!started[w.Service] || w.Port < 1 || w.Port > 65535) {
 		return ErrPlan
 	}
 	return nil
+}
+
+// CanTake says that new files may be put into a folder: it is the app's own, a service writes in it and it holds no database.
+func (p Plan) CanTake(folder string) bool {
+	if folder == "." || !below(folder) || !slices.ContainsFunc(p.Folders, func(f Folder) bool { return f.Kind == Own && f.Name == folder }) {
+		return false
+	}
+	writes := false
+	for _, s := range p.Services {
+		for _, m := range s.Mounts {
+			if m.Kind == FromOwn && m.Name == folder {
+				if DatabaseKind(s.Image.Source) != "" {
+					return false
+				}
+				writes = writes || !m.ReadOnly
+			}
+		}
+	}
+	return writes
 }
 
 func (s Service) runs(p Plan, folders map[string]bool) bool {

@@ -111,12 +111,36 @@ func (r *reader) popcan(n *node) {
 		"api":     later("api"),
 		"connect": r.connect,
 		"embed":   later("embed"),
+		"takes":   func(n *node) { r.taking = n },
 	})
 	if r.plan.First != "" && r.plan.Admin != nil {
 		r.refuse(n.get("first"), spec.BadValue, string(r.plan.First))
 	}
 	if !version {
 		r.refuse(n, spec.Missing, "version")
+	}
+}
+
+// takes reads the folder new files are put into, once the folders of the app are known.
+func (r *reader) takes() {
+	n := r.taking
+	if n == nil {
+		return
+	}
+	v, ok := r.word(n)
+	if !ok {
+		return
+	}
+	name, fine := folderName(strings.TrimPrefix(v, "./"))
+	switch {
+	case !fine || strings.HasPrefix(v, "/") || climbs(v):
+		r.refuse(n, spec.BadValue, v)
+	case !slices.ContainsFunc(r.plan.Folders, func(f spec.Folder) bool { return f.Kind == spec.Own && f.Name == name }):
+		r.refuse(n, spec.UnknownFolder, v)
+	case !r.plan.CanTake(name):
+		r.refuse(n, spec.BadValue, v)
+	default:
+		r.plan.Takes = name
 	}
 }
 

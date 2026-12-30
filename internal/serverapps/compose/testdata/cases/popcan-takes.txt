@@ -1,0 +1,103 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    volumes: ["./inbox:/in", "./data:/data"]
+  db:
+    image: docker.io/library/postgres:17
+    volumes: ["./pg:/var/lib/postgresql/data"]
+x-popcan:
+  version: 1
+  takes: inbox
+-- want --
+{
+ "app": "demo",
+ "copies": {
+  "beforeUpdate": true
+ },
+ "folders": [
+  {
+   "from": "web",
+   "kind": "own",
+   "name": "data"
+  },
+  {
+   "from": "web",
+   "kind": "own",
+   "name": "inbox"
+  },
+  {
+   "from": "db",
+   "kind": "own",
+   "name": "pg"
+  }
+ ],
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "db",
+  "web"
+ ],
+ "services": [
+  {
+   "image": {
+    "source": "docker.io/library/postgres",
+    "tag": "17"
+   },
+   "limits": {
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "mounts": [
+    {
+     "kind": "own",
+     "name": "pg",
+     "target": "/var/lib/postgresql/data"
+    }
+   ],
+   "name": "db",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  },
+  {
+   "image": {
+    "source": "example.com/demo/web",
+    "tag": "1.2"
+   },
+   "limits": {
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "mounts": [
+    {
+     "kind": "own",
+     "name": "data",
+     "target": "/data"
+    },
+    {
+     "kind": "own",
+     "name": "inbox",
+     "target": "/in"
+    }
+   ],
+   "name": "web",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ],
+ "takes": "inbox"
+}

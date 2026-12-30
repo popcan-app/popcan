@@ -136,6 +136,9 @@ func Diff(old, new Plan) []Change {
 		}
 	}
 	web(old.Web, new.Web, add)
+	if old.Takes != new.Takes {
+		add(Change{What: Behaviour, Weight: Same, Subject: "takes", Old: old.Takes, New: new.Takes})
+	}
 	if !equal(old.Copies, new.Copies) {
 		add(Change{What: CopiesChanged, Weight: Same})
 	}

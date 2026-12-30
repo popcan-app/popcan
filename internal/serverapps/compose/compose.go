@@ -95,7 +95,8 @@ type reader struct {
 	// texts are the files of configs and secrets by the names those have.
 	texts map[string]string
 	// trace is for the test that holds the list of fields against this reader.
-	trace func(path string, readers map[string]func(*node))
+	trace  func(path string, readers map[string]func(*node))
+	taking *node
 }
 
 var appName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$`)
@@ -249,6 +250,7 @@ func (r *reader) top(root *node) {
 	r.staysOff(services)
 	r.suggest()
 	r.owners()
+	r.takes()
 	sortBy(r.plan.Configs, func(c spec.Config) string { return c.Name })
 }
 

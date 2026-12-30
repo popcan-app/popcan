@@ -27,6 +27,7 @@ services:
       - ./broker:/data
 x-popcan:
   version: 1
+  takes: consume
   web:
     service: web
     port: 8000

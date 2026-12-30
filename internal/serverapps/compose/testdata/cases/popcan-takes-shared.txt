@@ -1,0 +1,15 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    volumes: ["/DATA/Photos:/in", "./data:/data"]
+  db:
+    image: docker.io/library/postgres:17
+    volumes: ["./pg:/var/lib/postgresql/data"]
+x-popcan:
+  version: 1
+  takes: Photos
+-- want --
+asks shared-folder compose.yaml:5:15 services.web.volumes[0] "Photos"
+refused unknown-folder compose.yaml:11:3 x-popcan.takes "Photos"

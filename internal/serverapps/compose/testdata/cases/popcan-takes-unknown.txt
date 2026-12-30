@@ -1,0 +1,14 @@
+-- compose.yaml --
+name: demo
+services:
+  web:
+    image: example.com/demo/web:1.2
+    volumes: ["./inbox:/in", "./data:/data"]
+  db:
+    image: docker.io/library/postgres:17
+    volumes: ["./pg:/var/lib/postgresql/data"]
+x-popcan:
+  version: 1
+  takes: other
+-- want --
+refused unknown-folder compose.yaml:11:3 x-popcan.takes "other"

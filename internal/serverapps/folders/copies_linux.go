@@ -63,6 +63,18 @@ func (t tree) copies(j Job, r *Result) error {
 			return err
 		}
 	}
+	if j.Hand != nil {
+		var err error
+		if r.Text, err = t.hand(*j.Hand, &chunks{in: os.Stdin}); err != nil {
+			return err
+		}
+	}
+	if j.Handed != nil {
+		var err error
+		if r.In, err = t.handed(*j.Handed); err != nil {
+			return err
+		}
+	}
 	if j.Get != "" {
 		b, err := t.read(j.Get)
 		if err != nil {

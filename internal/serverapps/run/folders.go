@@ -3,6 +3,7 @@ package run
 import (
 	"context"
 	"errors"
+	"io"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -87,6 +88,16 @@ type Shares interface {
 	// Settle moves what Bring left beside. It can be repeated.
 	Settle(ctx context.Context, name, job string, to Settling) error
 }
+
+// Hands is what a Runtime can do beside its contract for an app that takes new files, in the folder Takes of its plan.
+type Hands interface {
+	// Hand puts a file there under a name that is free, whole or not at all, and answers that name.
+	Hand(ctx context.Context, app string, placement int64, name string, size int64, body io.Reader) (string, error)
+	// Handed waits until the file is gone from there, at most as long as wait.
+	Handed(ctx context.Context, app string, placement int64, name string, wait time.Duration) (gone bool, err error)
+}
+
+func HandsOf(r Runtime) (Hands, error) { return part[Hands](r) }
 
 func SharesOf(r Runtime) (Shares, error) { return part[Shares](r) }
 
