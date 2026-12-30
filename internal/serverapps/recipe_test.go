@@ -70,6 +70,7 @@ func TestARecipeThatCouldCarryThePasswordAwayIsRefused(t *testing.T) {
 		"another-password": {step(`{"method":"POST","path":"/login","status":200,"form":{"user":"{login}","password":"{password}","new_password":"hunter2"}}`), serverapps.FaultPassword},
 		"in-the-store":     {`{"steps":[` + login + `],"store":{"p":"{password}"}}`, serverapps.FaultWord},
 		"in-a-cookie":      {`{"steps":[` + login + `],"cookies":{"p":"{password}"}}`, serverapps.FaultWord},
+		"cookie-with-more": {`{"steps":[` + login + `],"cookies":{"sid=1; Domain=example.com; x":"{device}"}}`, serverapps.FaultWord},
 		"looked-for":       {step(`{"method":"POST","path":"/login","status":200,"has":["{password}"],"form":{"user":"{login}","password":"{password}"}}`), serverapps.FaultWord},
 		"a-word-replaced":  {step(`{"method":"GET","path":"/","status":200,"keep":{"password":"(.*)"}},` + login), serverapps.FaultKeep},
 		"second-user":      {step(login + `,{"method":"POST","path":"/users","status":200,"json":{"name":"{login}"}}`), serverapps.FaultWrites},

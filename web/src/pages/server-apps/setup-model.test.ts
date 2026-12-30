@@ -22,9 +22,10 @@ test("a reason stands only beside a setup that stopped", () => {
   expect(whyText(setup({ state: "stopped", why: "owner" }))).toContain("stays")
 })
 
+const is = (code: "signin" | "frame" | "door", state: "off" | "unknown" | "fails" | "works", why?: string) =>
+  factText({ code, state, ...(why ? { why } : {}) }).is
+
 test("a check says what really happens instead", () => {
-  const is = (code: "signin" | "frame" | "door", state: "off" | "unknown" | "fails" | "works", why?: string) =>
-    factText({ code, state, ...(why ? { why } : {}) }).is
   expect(is("signin", "off", "by-hand")).toBe("No, you sign in yourself")
   expect(is("signin", "unknown")).toBe("No, you sign in yourself")
   expect(is("signin", "unknown", "another-page")).toBe("Not checked")

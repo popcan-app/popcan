@@ -87,11 +87,12 @@ func (m *Manager) pageFacts(ctx context.Context, r record, w spec.Web) []ServerA
 	}
 	if row, err := some(m.o.Store.Q.ServerAppRecipeGet(ctx, r.ID)); err == nil && row != nil {
 		signIn.State = FactWorks
-		if row.Page != webPage(w) {
+		switch {
+		case row.Page != webPage(w):
 			signIn.State, signIn.Why = FactUnknown, "another-page"
-		} else if refused {
+		case refused:
 			signIn.State, signIn.Why = FactFails, "refused"
-		} else if row.Frame != "" {
+		case row.Frame != "":
 			frame.State = map[string]FactState{string(FactLikely): FactLikely, "no": FactFails}[row.Frame]
 		}
 	}
