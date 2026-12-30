@@ -32,6 +32,7 @@ func (s *Service) gone(chat string) {
 	s.bells.Ring(chat)
 	s.bells.End(chat)
 	s.mu.Lock()
+	s.dropHint(chat)
 	fs := slices.Clone(s.left)
 	s.mu.Unlock()
 	for _, f := range fs {
@@ -64,6 +65,9 @@ func (s *Service) stream(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "the agent failed", http.StatusInternalServerError)
 		}
 		return
+	}
+	if p, ok := api.PrincipalFrom(r.Context()); ok && p.Kind == "owner" {
+		s.hint(id, true)
 	}
 	s.bells.Serve(w, r, id, time.Duration(chatStreamLife.Load()))
 }

@@ -40,6 +40,13 @@ func (b *Bell) Heard() bool {
 	return b.n > 0
 }
 
+// Listens says whether somebody listens to a topic.
+func (b *Bell) Listens(topic string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.subs[topic]) > 0
+}
+
 // Listen answers false when too many listen already or the bell is closed. The channel closes when the topic ends.
 func (b *Bell) Listen(topic string) (<-chan struct{}, func(), bool) {
 	b.mu.Lock()

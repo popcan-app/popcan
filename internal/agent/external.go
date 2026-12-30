@@ -34,6 +34,8 @@ const (
 	maxTranscriptIt = 4000
 )
 
+const cliPrompt = "\n\nAsk the owner only with the ask_owner tool of Popcan. A question you ask in another way does not reach them."
+
 var ErrOwnerOnly = errors.New("agent: only the owner's own chats, tasks and repairs can use an external agent")
 
 // External runs agent CLIs. *host.Host is the one of the server.
@@ -175,6 +177,7 @@ func (j *job) external(ctx context.Context) error {
 	if j.l.chat.Source == SourceAssist {
 		system += assistPrompt
 	}
+	system += cliPrompt
 	turn := host.Turn{System: system, Model: j.p.Model, Session: session, Prompt: prompt(rows, row.SessionSeq)}
 	if session == "" {
 		turn.Prompt = prompt(rows, 0)
@@ -568,7 +571,7 @@ func (s *Service) ExternalEnabled(ctx context.Context) []string {
 	return out
 }
 
-// stopConnection ends the chats running on a connection.
+// stopConnection ends the chats and small requests running on a connection.
 func (s *Service) stopConnection(ctx context.Context, id string) {
 	s.mu.Lock()
 	var waits []chan struct{}
@@ -576,6 +579,12 @@ func (s *Service) stopConnection(ctx context.Context, id string) {
 		if l.conn == id {
 			l.cancel()
 			waits = append(waits, l.done)
+		}
+	}
+	for _, h := range s.hints {
+		if h.conn == id {
+			h.cancel()
+			waits = append(waits, h.done)
 		}
 	}
 	s.mu.Unlock()

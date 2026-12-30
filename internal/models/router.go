@@ -114,6 +114,23 @@ func billed(err error) bool {
 		errors.Is(err, ai.ErrRefused) || errors.Is(err, ai.ErrCut)
 }
 
+// route is find, but a caller's own connection comes before the default one where the owner set none for the role.
+func (r *Router) route(ctx context.Context, c ai.Caller, role ai.Role) (route, error) {
+	rt, err := r.find(ctx, role)
+	if c.Connection == "" || err == nil && rt.from == "" || err != nil && !errors.Is(err, ai.ErrUnset) {
+		return rt, err
+	}
+	conns, err := r.connections()
+	if err != nil {
+		return route{}, err
+	}
+	own, err := conns.Connection(ctx, c.Connection)
+	if err != nil {
+		return route{}, ai.ErrUnset
+	}
+	return route{role: role, conn: own, model: own.Model}, nil
+}
+
 // call makes one request for a role: consent, key, budget, a deadline, then the usage. in and out are what it is
 // expected to use; they count when the provider reports nothing.
 func (r *Router) call(ctx context.Context, c ai.Caller, role ai.Role, timeout time.Duration, in, out int64, do func(ctx context.Context, p agent.Provider, model string) (agent.Usage, error)) (int64, error) {
@@ -123,7 +140,7 @@ func (r *Router) call(ctx context.Context, c ai.Caller, role ai.Role, timeout ti
 	case <-ctx.Done():
 		return 0, ctx.Err()
 	}
-	rt, err := r.find(ctx, role)
+	rt, err := r.route(ctx, c, role)
 	if err != nil {
 		return 0, err
 	}

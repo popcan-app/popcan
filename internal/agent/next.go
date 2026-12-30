@@ -199,6 +199,9 @@ func (s *Service) ended(c Chat) {
 	for _, id := range ids {
 		s.sendIfDone(s.base, id)
 	}
+	if c.Status == StatusIdle && c.Error == "" {
+		s.hint(c.ID, false)
+	}
 }
 
 func (s *Service) sendIfDone(ctx context.Context, id string) {

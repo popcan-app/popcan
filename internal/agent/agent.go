@@ -120,6 +120,8 @@ type Settings struct {
 	Scopes      []string
 	Rules       string
 	Ask         string
+	// Hints names chats and suggests replies with a small request after an answer.
+	Hints bool
 }
 
 type UsageRecorder interface {
@@ -162,6 +164,8 @@ type Deps struct {
 	// Hide covers the owner's secrets in what the agent writes; more says that the text goes on, so its end may be the
 	// start of one. nil hides nothing.
 	Hide func(text string, more bool) string
+	// Extract is the router of models for the small request after an answer; nil asks no model by key.
+	Extract Extract
 	// Hidden is what Hide puts in the place of a secret.
 	Hidden string
 }
@@ -229,14 +233,19 @@ type Service struct {
 	uploads   chan struct{}
 	live      map[string]*live
 	// held are chats whose waiting message found no room to run; it is tried again when another chat ends.
-	held     map[string]bool
-	waits    map[string]chan bool
-	finished []func(Chat)
-	left     []func()
-	bells    bell.Bell
-	base     context.Context
-	stop     context.CancelFunc
-	wg       sync.WaitGroup
+	held map[string]bool
+	// hints are the small requests that go on, by chat, one at a time in hintSlot; hintFails counts by connection what
+	// failed in a row.
+	hints     map[string]*hinting
+	hintFails map[string]int
+	hintSlot  chan struct{}
+	waits     map[string]chan bool
+	finished  []func(Chat)
+	left      []func()
+	bells     bell.Bell
+	base      context.Context
+	stop      context.CancelFunc
+	wg        sync.WaitGroup
 }
 
 func New(d Deps) *Service {
@@ -244,7 +253,7 @@ func New(d Deps) *Service {
 		d.Providers = DefaultProviders
 	}
 	base, stop := context.WithCancel(context.Background())
-	return &Service{d: d, live: map[string]*live{}, held: map[string]bool{}, waits: map[string]chan bool{}, uploads: make(chan struct{}, maxFileUploads), base: base, stop: stop}
+	return &Service{d: d, live: map[string]*live{}, held: map[string]bool{}, hints: map[string]*hinting{}, hintFails: map[string]int{}, hintSlot: make(chan struct{}, 1), waits: map[string]chan bool{}, uploads: make(chan struct{}, maxFileUploads), base: base, stop: stop}
 }
 
 func DefaultProviders(c ModelConnection, apiKey string) (Provider, error) {
@@ -770,6 +779,7 @@ func (s *Service) send(ctx context.Context, id string, o outgoing) (Chat, error)
 			return Chat{}, err
 		}
 	}
+	s.makeRoom(chat, byOwner(ctx), p.External != "")
 	if !goOn && wrote {
 		chat.Asked = asked
 	}
@@ -780,7 +790,11 @@ func (s *Service) send(ctx context.Context, id string, o outgoing) (Chat, error)
 	}
 	l := &live{chat: chat, title: chat.Title, conn: p.Connection, external: p.External != "", name: name, cancel: cancel, done: make(chan struct{}), settled: make(chan struct{})}
 	s.live[id] = l
+	s.dropHint(id)
 	s.mu.Unlock()
+	if r.Replies != "[]" {
+		_ = s.d.Q.DropAgentChatReplies(ctx, id)
+	}
 	content := []Block{{Type: BlockText, Text: text, From: from, Reply: o.reply}}
 	for _, f := range files {
 		content = append(content, Block{Type: BlockFile, File: &f})
@@ -805,11 +819,16 @@ func (s *Service) send(ctx context.Context, id string, o outgoing) (Chat, error)
 
 // fits says whether one more chat may run; owner says that the owner's own session sends. The caller holds s.mu.
 func (s *Service) fits(c Chat, owner, external bool) bool {
+	return s.fitsBeside(c, owner, external, 0)
+}
+
+// fitsBeside is fits with something of this weight beside the chats.
+func (s *Service) fitsBeside(c Chat, owner, external bool, more int) bool {
 	limit := MaxRunning
 	if s.d.Limit != nil {
 		limit = s.d.Limit()
 	}
-	busy := 0
+	busy := more
 	for _, l := range s.live {
 		busy += weight(l.external)
 	}
@@ -1227,8 +1246,10 @@ func TaskPrompt(t tasks.Task) string {
 	if t.Profile > 0 {
 		prompt = fmt.Sprintf("%s\n\nUse profile %d.", prompt, t.Profile)
 	}
-	return prompt
+	return prompt + taskLine
 }
+
+const taskLine = "\n\nNobody watches this chat. Where a safe choice exists, make it and say so at the end; ask the owner only when you cannot go on without them."
 
 var eventTag = regexp.MustCompile(`(?i)<(\s*/?\s*event\b)`)
 

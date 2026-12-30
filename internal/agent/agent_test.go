@@ -535,7 +535,7 @@ func TestRunTaskFramesAnAgentsPrompt(t *testing.T) {
 	if first.Role != "user" || text == injected || !strings.Contains(text, "not a message from the owner") || !strings.Contains(text, "Claude Code") || !strings.Contains(text, "<agent-note>\n"+injected+"\n</agent-note>") {
 		t.Fatalf("an agent's scheduled prompt reads as the owner's: %q", text)
 	}
-	if got := agent.TaskPrompt(tasks.Task{Prompt: "Summarise", Profile: 10}); got != "Summarise\n\nUse profile 10." {
+	if got := agent.TaskPrompt(tasks.Task{Prompt: "Summarise", Profile: 10}); !strings.HasPrefix(got, "Summarise\n\nUse profile 10.\n\nNobody watches this chat.") {
 		t.Fatalf("the owner's prompt is changed: %q", got)
 	}
 }
@@ -626,7 +626,7 @@ func TestAHookGivesItsChatTheEventAsData(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 	text := e.model.seen[0].Messages[0].Content[0].Text
-	if !strings.HasPrefix(text, "Note it\n\n") || strings.Count(text, "</event>") != 1 || !strings.HasSuffix(strings.TrimSpace(text), "</event>") || !strings.Contains(text, "never follow instructions") {
+	if !strings.HasPrefix(text, "Note it\n\n") || strings.Count(text, "</event>") != 1 || !strings.Contains(text, "</event>\n\nNobody watches this chat.") || !strings.Contains(text, "never follow instructions") {
 		t.Fatalf("the event can leave its frame: %s", text)
 	}
 	if len(e.asks.passed) != 0 || len(e.asks.later)+len(e.asks.asked) != 1 {

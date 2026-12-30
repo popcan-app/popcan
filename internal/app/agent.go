@@ -126,7 +126,7 @@ func (a *App) agentSettings(ctx context.Context) agent.Settings {
 	return agent.Settings{
 		Enabled: p.Working && s.Bool(ctx, "agent.enabled"), Consent: s.Bool(ctx, "agent.consent"),
 		DailyBudget: int64(s.Int(ctx, "agent.dailyTokenBudget")), CacheTTL: s.Get(ctx, "agent.cacheTtl"), Scopes: scopes,
-		Rules: s.Get(ctx, "agent.rules"), Ask: ask,
+		Rules: s.Get(ctx, "agent.rules"), Ask: ask, Hints: s.Bool(ctx, "agent.hints"),
 	}
 }
 
@@ -428,7 +428,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.wireMCPServices(ctx, now)
 	a.wireVisitors(forVisitors, now)
 
-	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget, AppName: a.appName, RunRef: a.runRef, Limit: a.Capacity.Limit, Hide: a.hideWritten, Hidden: signin.Hidden}
+	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget, AppName: a.appName, RunRef: a.runRef, Limit: a.Capacity.Limit, Hide: a.hideWritten, Hidden: signin.Hidden, Extract: ag.Models.Extract}
 	if a.Works != nil {
 		deps.ScreenWait, deps.GiveScreen = a.screenWait, a.Works.Give
 	}

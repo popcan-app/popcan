@@ -248,6 +248,7 @@ func (s *Service) ViewFrom(ctx context.Context, id string, from int64) (ChatView
 			v.Pending = p
 		}
 	}
+	v.Replies = s.repliesOf(ctx, row, len(v.Pending) > 0)
 	if s.d.ScreenWait != nil && chat.Status == StatusRunning {
 		v.Screen = s.d.ScreenWait(id)
 	}
