@@ -107,6 +107,7 @@ func (m *Manager) cleanUp(ctx context.Context) {
 		}
 	}
 	m.clearBeside(ctx, now)
+	m.tidyAway(ctx, now)
 }
 
 // leave deletes an old side whose time is over. One the owner could still want waits until the app is well where it is now.

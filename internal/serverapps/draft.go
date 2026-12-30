@@ -470,7 +470,7 @@ func takesDraft(ctx context.Context, q *db.Queries, app string) (*db.ServerApp, 
 // leaving is ErrBusy while the app is removed: its last step would take a new draft with it.
 func leaving(ctx context.Context, q *db.Queries, app string) error {
 	j, err := some(q.ServerJobLast(ctx, thingPrefix+app))
-	if err == nil && j != nil && j.Status == string(JobRunning) && j.Kind == string(Remove) {
+	if err == nil && j != nil && j.Status == string(JobRunning) && (j.Kind == string(Remove) || j.Kind == string(PutAway)) {
 		err = ErrBusy
 	}
 	return err

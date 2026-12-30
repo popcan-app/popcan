@@ -95,6 +95,8 @@ const (
 	Downgrade JobKind = "downgrade"
 	Move      JobKind = "move"
 	Reclaim   JobKind = "reclaim"
+	// PutAway makes a last copy and takes the app away. A Restore brings it back.
+	PutAway JobKind = "put-away"
 )
 
 type Step string
@@ -119,6 +121,8 @@ const (
 	// StepTrial starts at the other side for TrialTime, StepConfirm lets it go on.
 	StepTrial   Step = "trial"
 	StepConfirm Step = "confirm"
+	// StepProve puts the last copy back beside the app once, before the app goes.
+	StepProve Step = "prove"
 )
 
 // Steps are the steps of each kind in their order. StepCopy of an Update stops the app itself, once the copy has its turn.
@@ -136,6 +140,7 @@ var Steps = map[JobKind][]Step{
 	Downgrade: {StepCheck, StepPull, StepBring, StepStop, StepSwap, StepStart, StepSwitch, StepSweep},
 	Move:      {StepCheck, StepPull, StepPrepare, StepWarm, StepStop, StepLast, StepCompare, StepTrial, StepSwitch, StepConfirm, StepSweep},
 	Reclaim:   {StepCheck, StepPrepare, StepStart, StepSwitch, StepSweep},
+	PutAway:   {StepCheck, StepWarm, StepCopy, StepProve, StepSwitch, StepRemove, StepSweep},
 }
 
 type JobStatus string
@@ -151,8 +156,8 @@ const (
 type ServerJob struct {
 	ID     string    `json:"id"`
 	App    string    `json:"app"`
-	Kind   JobKind   `json:"kind" enum:"install,change,start,stop,restart,remove,copy,restore,update,downgrade,move,reclaim"`
-	Step   Step      `json:"step" enum:"check,pull,prepare,stop,start,switch,sweep,remove,warm,copy,last,compare,bring,swap,trial,confirm"`
+	Kind   JobKind   `json:"kind" enum:"install,change,start,stop,restart,remove,copy,restore,update,downgrade,move,reclaim,put-away"`
+	Step   Step      `json:"step" enum:"check,pull,prepare,stop,start,switch,sweep,remove,warm,copy,last,compare,bring,swap,trial,confirm,prove"`
 	Steps  []Step    `json:"steps" doc:"All steps of this kind in their order"`
 	Status JobStatus `json:"status" enum:"running,done,failed,back" doc:"back undid what it had begun"`
 	Code   string    `json:"code" doc:"Why it failed or went back; while it runs, what it waits for or why it goes back"`
@@ -371,6 +376,7 @@ type Service interface {
 	// StopJob asks a job to go back. It answers before that is done.
 	StopJob(ctx context.Context, id string) (ServerJob, error)
 	CopyService
+	AwayService
 	SharedService
 	UpdateService
 	MoveService

@@ -93,6 +93,7 @@ type jobData struct {
 	Beside []string `json:"beside,omitempty"`
 	// Shared is a copy or a restore of the shared folders of Machine.
 	Shared *sharedData `json:"shared,omitempty"`
+	Away   *awayData   `json:"away,omitempty"`
 }
 
 func (d jobData) encode() string {
@@ -128,6 +129,11 @@ func Still(j db.ServerJob) bool {
 		first = StepCopy
 	case Move:
 		last = StepConfirm
+	case PutAway:
+		if d.Copy == nil || !d.Copy.Halted {
+			return false
+		}
+		first = StepCopy
 	default:
 		return false
 	}

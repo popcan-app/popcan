@@ -1,6 +1,7 @@
 package serverapps
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -237,6 +238,12 @@ func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcom
 	w.d.Waits = ""
 	w.count()
 	title, refused := w.app, false
+	refold := w.comesBack() && status != JobDone
+	if refold {
+		if err := w.m.o.Files.Remove(ctx, w.app); err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+	}
 	err := w.m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		j, err := q.ServerJobGet(ctx, w.id)
 		if err != nil {
@@ -277,6 +284,16 @@ func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcom
 			return err
 		} else if row != nil {
 			title, refused = row.Title, row.CardRefusedAt > 0
+		}
+		if refold {
+			was, err := w.m.refold(ctx, q, w.d.Away.ID)
+			if err != nil {
+				return err
+			}
+			title = cmp.Or(was, title)
+		}
+		if _, err := q.ServerAppAwayOver(ctx, w.id); err != nil {
+			return err
 		}
 		if _, err := q.ServerJobStep(ctx, db.ServerJobStepParams{Step: string(w.step), Data: w.d.encode(), ID: w.id}); err != nil {
 			return err

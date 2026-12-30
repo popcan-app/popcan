@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 // Copier keeps the copies in memory and their data where the runtime of the app keeps its backups. The zero value works.
@@ -232,6 +233,27 @@ func (c *Copier) Forget(_ context.Context, app string) error {
 	delete(c.kept, app)
 	delete(c.plans, app)
 	return nil
+}
+
+func (c *Copier) PutAway(_ context.Context, _ *db.Queries, app, name string, _ []string) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.rename(app, name)
+	return "", nil
+}
+
+func (c *Copier) TakeBack(_ context.Context, _ *db.Queries, name, app, _ string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.rename(name, app)
+	return nil
+}
+
+func (c *Copier) rename(from, to string) {
+	if all, ok := c.kept[from]; ok {
+		c.kept[to] = append(c.kept[to], all...)
+		delete(c.kept, from)
+	}
 }
 
 // Tags answers the tags it was given for a source, "1" to "3" for any other.

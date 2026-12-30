@@ -129,6 +129,8 @@ type Notice struct {
 	Log  []string
 	Back bool
 	By   string
+	// Until goes with away-ends.
+	Until int64
 }
 
 const (
@@ -144,6 +146,8 @@ const (
 	NoticeReady = "ready"
 	// NoticeShared is a copy or a restore of shared folders that failed.
 	NoticeShared = "shared"
+	// NoticeAwayEnds is an app that was put away and is deleted for good at Until.
+	NoticeAwayEnds = "away-ends"
 )
 
 // Manager is the Service. Nothing it wrote down is done before Run.

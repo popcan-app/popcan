@@ -248,7 +248,11 @@ func (m *Manager) Uses(ctx context.Context, machine string) ([]machines.Use, err
 			out = append(out, machines.Use{Kind: machines.UseApp, ID: r.ID, Title: r.Title})
 		}
 	}
-	return out, nil
+	away, err := m.awayAt(ctx, machine)
+	for _, r := range away {
+		out = append(out, machines.Use{Kind: machines.UseApp, ID: r.App, Title: r.Title})
+	}
+	return out, err
 }
 
 // markLost leaves out an app that is not as it was when r was read: it may be removed by now.

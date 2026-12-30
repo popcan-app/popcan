@@ -311,6 +311,11 @@ func (w *work) folders(ctx context.Context, f func(c run.Copies) error) error {
 func (w *work) restore(ctx context.Context) error {
 	switch w.step {
 	case StepCheck:
+		if w.comesBack() {
+			if err := w.filesAgain(ctx); err != nil {
+				return err
+			}
+		}
 		return w.check(ctx)
 	case StepPull:
 		if err := w.pull(ctx); err != nil {
@@ -430,13 +435,23 @@ func (w *work) putBack(ctx context.Context) error {
 			if _, err := q.ServerAppPlacementSet(ctx, db.ServerAppPlacementSetParams{Placement: w.d.Placement, ID: w.app}); err != nil {
 				return err
 			}
-			if _, err := q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{Wanted: 1, ID: w.app}); err != nil {
+		}
+		state, wanted := Stopped, int64(0)
+		if w.d.Wanted {
+			state, wanted = Running, 1
+		}
+		if w.d.Copy.Again {
+			if _, err := q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{Wanted: wanted, ID: w.app}); err != nil {
 				return err
 			}
 		}
-		state := Stopped
-		if w.d.Wanted {
-			state = Running
+		if w.comesBack() {
+			if err := q.ServerAppAwaySecretsClear(ctx, w.d.Away.ID); err != nil {
+				return err
+			}
+			if _, err := q.ServerAppAwayDelete(ctx, w.d.Away.ID); err != nil {
+				return err
+			}
 		}
 		if _, err := q.ServerAppStateSet(ctx, db.ServerAppStateSetParams{State: string(state), Now: w.m.o.Now().Unix(), ID: w.app}); err != nil {
 			return err

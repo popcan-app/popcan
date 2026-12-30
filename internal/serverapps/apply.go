@@ -211,47 +211,9 @@ func (m *Manager) write(ctx context.Context, app string, kind JobKind, by By, al
 	if m.held(ctx, app) {
 		return ServerJob{}, ErrState
 	}
-	id := newJobID()
 	var row db.ServerJob
-	err := m.o.Store.Tx(ctx, func(q *db.Queries) error {
-		now, err := found(q.ServerAppGet(ctx, app))
-		if err != nil {
-			return err
-		}
-		if err := machines.MainBusy(ctx, q); err != nil {
-			return err
-		}
-		last, err := some(q.ServerJobLast(ctx, thingPrefix+app))
-		if err != nil {
-			return err
-		}
-		if last != nil && last.Status == string(JobRunning) {
-			return ErrBusy
-		}
-		d, err := allow(q, now)
-		if err != nil {
-			return err
-		}
-		if now, err = q.ServerAppGet(ctx, app); err != nil {
-			return err
-		}
-		if last != nil {
-			d.Beside = m.beside(*last)
-		}
-		d.Machine = now.Machine
-		if d.Copy != nil && d.Copy.Again {
-			d.Machine = d.Copy.At
-		}
-		if !by.Owner {
-			d.By = by.Label
-			d.Agent, d.Setup = true, by.Setup
-		}
-		if err := q.ServerJobCreate(ctx, db.ServerJobCreateParams{
-			ID: id, Thing: thingPrefix + app, Kind: string(kind), Step: string(Steps[kind][0]), Data: d.encode(), Actor: by.Key, StartedAt: m.o.Now().Unix(),
-		}); err != nil {
-			return err
-		}
-		row, err = q.ServerJobGet(ctx, id)
+	err := m.o.Store.Tx(ctx, func(q *db.Queries) (err error) {
+		row, err = m.writeIn(ctx, q, app, kind, by, allow)
 		return err
 	})
 	if err != nil {
@@ -259,6 +221,49 @@ func (m *Manager) write(ctx context.Context, app string, kind JobKind, by By, al
 	}
 	m.kick()
 	return m.job(row), nil
+}
+
+func (m *Manager) writeIn(ctx context.Context, q *db.Queries, app string, kind JobKind, by By, allow func(q *db.Queries, now db.ServerApp) (jobData, error)) (db.ServerJob, error) {
+	var none db.ServerJob
+	now, err := found(q.ServerAppGet(ctx, app))
+	if err != nil {
+		return none, err
+	}
+	if err := machines.MainBusy(ctx, q); err != nil {
+		return none, err
+	}
+	last, err := some(q.ServerJobLast(ctx, thingPrefix+app))
+	if err != nil {
+		return none, err
+	}
+	if last != nil && last.Status == string(JobRunning) {
+		return none, ErrBusy
+	}
+	d, err := allow(q, now)
+	if err != nil {
+		return none, err
+	}
+	if now, err = q.ServerAppGet(ctx, app); err != nil {
+		return none, err
+	}
+	if last != nil {
+		d.Beside = m.beside(*last)
+	}
+	d.Machine = now.Machine
+	if d.Copy != nil && d.Copy.Again {
+		d.Machine = d.Copy.At
+	}
+	if !by.Owner {
+		d.By = by.Label
+		d.Agent, d.Setup = true, by.Setup
+	}
+	id := newJobID()
+	if err := q.ServerJobCreate(ctx, db.ServerJobCreateParams{
+		ID: id, Thing: thingPrefix + app, Kind: string(kind), Step: string(Steps[kind][0]), Data: d.encode(), Actor: by.Key, StartedAt: m.o.Now().Unix(),
+	}); err != nil {
+		return none, err
+	}
+	return q.ServerJobGet(ctx, id)
 }
 
 // order is a job without a new plan, for an app in one of the states.

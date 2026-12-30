@@ -58,6 +58,10 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "state", "this is not possible in the state the app is in")
 	case errors.Is(err, ErrNoData):
 		return api.Coded(http.StatusConflict, CodeNoData, "the data of the app is not on this server; bring it back from a copy first")
+	case errors.Is(err, ErrThere):
+		return api.Coded(http.StatusConflict, "there", "another app has this name now; put it away or delete it first")
+	case errors.Is(err, ErrNoPlace):
+		return api.Coded(http.StatusConflict, CodeNoPlace, "no place of the backups takes a copy; without one nothing is put away")
 	case errors.Is(err, ErrTaken):
 		return api.Coded(http.StatusConflict, "taken", "a removed app of this name still has its data here")
 	case errors.Is(err, ErrKnown):
@@ -268,6 +272,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 		})
 
 	registerCopies(s, svc, op, recent)
+	registerAway(s, svc, op, recent)
 	registerFiles(s, svc, op)
 	registerShared(s, svc, op, recent)
 	registerUpdates(s, svc, op)

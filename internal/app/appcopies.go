@@ -205,9 +205,9 @@ func begun(by engine.Visitor, begins func(ctx context.Context) error) engine.Vis
 	return by
 }
 
-// whole refuses the copy of an update that has not all of the data: going back would delete the rest.
+// whole refuses the copy of an update or of an app that is put away that has not all of the data: going back would delete the rest.
 func whole(o serverapps.CopyOrder, x backup.AppCopy) (serverapps.ServerAppCopy, error) {
-	if o.Trigger == serverapps.CopyBeforeUpdate && x.Unread > 0 {
+	if (o.Whole || o.Trigger == serverapps.CopyBeforeUpdate) && x.Unread > 0 {
 		return serverapps.ServerAppCopy{}, serverapps.ErrCopy
 	}
 	return copyOf(x), nil
@@ -290,6 +290,14 @@ func (c appCopies) Shared(ctx context.Context) ([]string, error) { return c.own.
 func (c appCopies) Free() int64 { return c.own.Free() }
 
 func (c appCopies) Forget(ctx context.Context, app string) error { return c.own.ForgetApp(ctx, app) }
+
+func (c appCopies) PutAway(ctx context.Context, q *db.Queries, app, name string, places []string) (string, error) {
+	return c.own.PutAwayApp(ctx, q, app, name, places)
+}
+
+func (c appCopies) TakeBack(ctx context.Context, q *db.Queries, name, app, plan string) error {
+	return c.own.TakeBackApp(ctx, q, name, app, plan)
+}
 
 // planCopies orders the copies the plans want, while the part is on.
 func (a *App) planCopies(ctx context.Context, m *serverapps.Manager) {

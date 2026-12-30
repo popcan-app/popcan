@@ -19,6 +19,9 @@ var ErrCopy = errors.New("serverapps: the copy could not be used")
 // ErrThere: an app that should come back from another server is on this one already.
 var ErrThere = errors.New("serverapps: the app is there already")
 
+// ErrNoPlace: no place of the backups takes a copy, so nothing is put away.
+var ErrNoPlace = errors.New("serverapps: no place of the backups takes a copy")
+
 type CopyTrigger string
 
 const (
@@ -102,6 +105,8 @@ type CopyOrder struct {
 	Mode      CopyMode
 	// Days is how long it stays, 0 when the plan decides.
 	Days int
+	// Whole refuses a copy with files that could not be read.
+	Whole bool
 	// Begins is called when no other backup is in the way any more, right before the app is read. Its error ends the copy.
 	Begins func(ctx context.Context) error
 }
@@ -118,6 +123,10 @@ type Copier interface {
 	Delete(ctx context.Context, app, id string) error
 	// Forget deletes all copies of an app that was removed with its data.
 	Forget(ctx context.Context, app string) error
+	// PutAway keeps all copies of an app under name from now on, where they are, and no plan thins them out. places are
+	// those its file chose. It answers what TakeBack needs to undo that. Both are part of the step of q and ask nobody else.
+	PutAway(ctx context.Context, q *db.Queries, app, name string, places []string) (plan string, err error)
+	TakeBack(ctx context.Context, q *db.Queries, name, app, plan string) error
 }
 
 // Trier is a Copier that wants a copy put back now and then, only to see whether it would work.
@@ -291,22 +300,30 @@ func (m *Manager) restore(ctx context.Context, app string, in ServerAppRestore, 
 		return ServerJob{}, err
 	}
 	return m.orderPart(ctx, app, Restore, by, func(q *db.Queries, now db.ServerApp, d *jobData) error {
-		row, err := some(q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: app, Hash: c.Plan}))
-		if err != nil {
+		if err := takesPlan(ctx, q, app, c, made, m.o.Now().Unix(), d); err != nil {
 			return err
-		}
-		if row == nil && made != "" {
-			if err := bringPlan(ctx, q, app, c, made, m.o.Now().Unix()); err != nil {
-				return err
-			}
-			d.Plan = c.Plan
-		}
-		if row != nil && row.ApprovedAt > 0 {
-			d.Plan = c.Plan
 		}
 		d.Copy = &copyData{ID: in.Copy, Keep: in.Keep}
 		return again(ctx, q, now, to, came, d)
 	}, Running, Starting, Failing, Stopped, Removed)
+}
+
+// takesPlan has the job go back to the plan of the copy, when there is one that was agreed to.
+func takesPlan(ctx context.Context, q *db.Queries, app string, c ServerAppCopy, made string, now int64, d *jobData) error {
+	row, err := some(q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: app, Hash: c.Plan}))
+	if err != nil {
+		return err
+	}
+	if row == nil && made != "" {
+		if err := bringPlan(ctx, q, app, c, made, now); err != nil {
+			return err
+		}
+		d.Plan = c.Plan
+	}
+	if row != nil && row.ApprovedAt > 0 {
+		d.Plan = c.Plan
+	}
+	return nil
 }
 
 // remade is the plan of a copy whose row is gone, read once more from the files the copy names. It is empty unless exactly
