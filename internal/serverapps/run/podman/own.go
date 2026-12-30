@@ -195,11 +195,12 @@ func (r *Runtime) ownMounts(s run.Slot, m spec.Mount, secret func(value string) 
 			continue
 		}
 		at := m.Target
-		if f.Path == m.Name {
+		switch m.Name {
+		case f.Path:
 			whole = true
-		} else if m.Name == "." {
+		case ".":
 			at += "/" + f.Path
-		} else {
+		default:
 			at += strings.TrimPrefix(f.Path, m.Name)
 		}
 		mode := uint32(0o444)

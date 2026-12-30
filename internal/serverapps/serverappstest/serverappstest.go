@@ -147,7 +147,7 @@ func (f *Files) History(_ context.Context, app, _ string, _ int) ([]serverapps.F
 	out := []serverapps.FileVersion{}
 	for n := len(f.apps[app]); n > 0; n-- {
 		tree := strconv.Itoa(n)
-		out = append(out, serverapps.FileVersion{ServerAppVersionOf: serverapps.ServerAppVersionOf{Version: tree}, Tree: tree})
+		out = append(out, serverapps.FileVersion{Version: tree, Tree: tree})
 	}
 	return out, "", nil
 }

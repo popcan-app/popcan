@@ -99,8 +99,11 @@ func (r *Repo) serverFolder(app string, c *object.Commit) (plumbing.Hash, error)
 		return plumbing.ZeroHash, ErrStorage
 	}
 	e, err := t.FindEntry(workspace.Server + "/" + app)
-	if err != nil || e.Mode != filemode.Dir {
+	if errors.Is(err, object.ErrEntryNotFound) || errors.Is(err, object.ErrDirectoryNotFound) || err == nil && e.Mode != filemode.Dir {
 		return plumbing.ZeroHash, nil
+	}
+	if err != nil {
+		return plumbing.ZeroHash, ErrStorage
 	}
 	return e.Hash, nil
 }
@@ -205,7 +208,7 @@ func (s *Service) ServerDifferences(app, from, to string) ([]ServerDiff, error) 
 	if err != nil {
 		return nil, err
 	}
-	was := workspace.Tree{}
+	var was workspace.Tree
 	if from != "" {
 		was, err = r.versionTree(app, from)
 	} else {
@@ -250,7 +253,7 @@ func (r *Repo) serverDiff(was, next workspace.Tree) ([]ServerDiff, error) {
 	pick[0], pick[1] = workspace.Tree{}, workspace.Tree{}
 	all := 0
 	for _, p := range workspace.Changed(was, next) {
-		d := ServerDiff{FileDiff: FileDiff{Path: p, Status: "modified"}, Text: true}
+		d := ServerDiff{Path: p, Status: "modified", Text: true}
 		long := false
 		size := 0
 		for i, t := range []workspace.Tree{was, next} {

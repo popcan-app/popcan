@@ -274,7 +274,7 @@ func (t tree) finish(root *os.Root, from int, j Data, s sending) error {
 			return err
 		}
 	} else {
-		mode = uint32(was.Mode) & 0o777
+		mode = was.Mode & 0o777
 	}
 	f, err := root.OpenFile(j.ID, os.O_WRONLY|unix.O_NOFOLLOW, 0)
 	if err != nil {
@@ -301,7 +301,7 @@ func freeAt(fd int) (int64, error) {
 	if err := unix.Fstatfs(fd, &st); err != nil {
 		return 0, err
 	}
-	return int64(st.Bavail) * int64(st.Bsize), nil
+	return int64(st.Bavail) * st.Bsize, nil
 }
 
 // folder lists files and folders. Links and whatever else an app made are left out.

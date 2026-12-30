@@ -99,9 +99,9 @@ func TestAFileOfTheOwnerBelongsToWhoHasTheFolder(t *testing.T) {
 	}{"new/deep/x": {1234, 0o644}, "old": {4321, 0o600}} {
 		id := strings.Repeat("B", 26)
 		for _, j := range []Data{
-			{DataOrder: run.DataOrder{Do: run.DataBegin, ID: id, Path: name, Size: 1, Over: true}},
-			{DataOrder: run.DataOrder{Do: run.DataPart, ID: id}, Length: 1},
-			{DataOrder: run.DataOrder{Do: run.DataFinish, ID: id}},
+			{Do: run.DataBegin, ID: id, Path: name, Size: 1, Over: true},
+			{Do: run.DataPart, ID: id, Length: 1},
+			{Do: run.DataFinish, ID: id},
 		} {
 			j.App = "one"
 			if _, err := tr.data(j, strings.NewReader("x")); err != nil {
@@ -109,7 +109,7 @@ func TestAFileOfTheOwnerBelongsToWhoHasTheFolder(t *testing.T) {
 			}
 		}
 		var st unix.Stat_t
-		if err := unix.Lstat(filepath.Join(home, name), &st); err != nil || uint32(st.Mode)&0o777 != want.mode || os.Getuid() == 0 && st.Uid != want.uid {
+		if err := unix.Lstat(filepath.Join(home, name), &st); err != nil || st.Mode&0o777 != want.mode || os.Getuid() == 0 && st.Uid != want.uid {
 			t.Errorf("%s: %+v %v", name, st, err)
 		}
 	}
