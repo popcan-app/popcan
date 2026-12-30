@@ -15,7 +15,9 @@ Two parts are new and off at first: [apps on the server](docs/SERVER-APPS.md), p
 
 Backups begin by themselves once the backup key is saved. [docs/INSTALL.md](docs/INSTALL.md#backups) says when they are made and what is in none.
 
-The address, the ports and the switch for everything that comes from popcan.app (news, achievements, hosting offers and support) are in `/etc/conf.d/popcan`; everything else is set in the panel. `podman exec popcan popcan doctor` checks the machine (binder, Podman, cgroups, memory). Lost the password? `podman exec popcan popcan recover-link` prints a one-time link.
+Popcan sends popcan.app statistics about its use, never contents, people or addresses. They are on from the start, begin after 24 hours, and Settings → popcan.app shows every batch as it left, turns them off and deletes what was sent. [docs/INSTALL.md](docs/INSTALL.md#what-popcan-sends-to-popcanapp) says what is in them.
+
+The address, the ports and the switch for everything that has to do with popcan.app (news, achievements, statistics and support) are in `/etc/conf.d/popcan`; everything else is set in the panel. `podman exec popcan popcan doctor` checks the machine (binder, Podman, cgroups, memory). Lost the password? `podman exec popcan popcan recover-link` prints a one-time link.
 
 The sound of phone calls comes through UDP port 20000: open it in the firewall of a rented server. Set the public address in the SIP settings under Calls and messages, Numbers, when the panel is opened at another address than the one calls reach.
 

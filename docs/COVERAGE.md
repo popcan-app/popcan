@@ -9,6 +9,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | design: Default | /achievements | link-achievements, link-status, link-refresh, link-asset | partial |
 | design: Skills | /achievements | link-achievements | partial |
 | design: Secret | /achievements | link-achievements, link-asset | partial |
+| panel: No progress while statistics are off, said in one sentence (DECISIONS 461) | /achievements | stats-get, link-achievements | partial |
 
 ## Agent
 
@@ -20,6 +21,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Approvals: automatic, payments and their limits, block (not in the design, DECISIONS 139) | /settings/:tab | settings-list, settings-put | done |
 | panel: SMS and mail limits per day, week and month with what is used, linked from the mail and SMS settings (not in the design, DECISIONS 148) | /settings/:tab | settings-list, settings-put, send-limits | done |
 | panel: Live, read-only screen of the phone beside the chat; a click opens the phone (not in the design) | /agent/:id | agent-chat-get, device-get | done |
+| panel: The weekly hint about a cheaper model (DECISIONS 461) | /agent/:id | usage-get, usage-models, usage-advice | partial |
 | panel: Cards of tools under their call, a widget draft with Save and a switch between web, iPhone and Android sizes (not in the design, DECISIONS 137, 140) | /agent/:id | agent-chat-get, agent-chat-card | done |
 | panel: Cards of a run with its steps, last picture and Stop, of Wallet items and of a skill's changes (not in the design, DECISIONS 144) | /agent/:id | agent-chat-get, agent-chat-card, agent-chat-card-read | done |
 | panel: Live widget and page cards in a chat, read again while open and pressed with the owner's session; tables, questions and captures link to Pages (not in the design, DECISIONS 212) | /agent/:id | agent-chat-get, widgets-render, widgets-tap, pages-get, pages-tap | done |
@@ -86,6 +88,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Google accounts on the phone: list, live sign-in that only the owner sees, remove with a warning (not in the design) | /phone/:part | google-accounts-list, google-accounts-sign-in, google-accounts-sign-in-end, google-accounts-remove | done |
 | panel: A changed agreement before the panel, one service at a time, with turning off the phone and signing out (not in the design, DECISIONS 347) | / | agreements-get, agreements-decide, device-get, device-start, device-stop, sign-out | done |
 | panel: The first setup in ten steps from its link: the server check, the account, accessibility, services, the phone, backups and their key, agents, rights, Stash and what is left (DECISIONS 335, 347) | / | setup-check, setup, setup-progress, setup-step, settings-list, settings-put, agreements-get, agreements-decide, device-get, device-start, agent-connections, agent-connection-create, link-status, backups-own-status, backups-plan-get, backups-plan-put, backups-key-get, backups-key-reveal, backups-key-saved, mail-accounts-list, numbers-overview | done |
+| panel: The line about statistics in the setup, and the 12 words on its last page (DECISIONS 461) | / | stats-get, link-status, link-id-words, link-id-kept | partial |
 | panel: Continue setup and a phone that cannot start, in what needs the owner (DECISIONS 347) | / | setup-progress | done |
 | panel: Sign-in with a passkey, the password or a recovery code, a new password, dead links and the wait after too many tries (DECISIONS 347) | / | session-state, sign-in, passkey-sign-in-begin, passkey-sign-in-finish, recover-code, recover, recovery-codes, setup-check | done |
 | panel: The end of a sign-in, with more time or a new sign-in that keeps open text, and the page of a restart (DECISIONS 347) | / | session-extend, session-state, sign-out, system-restart, system-restart-state | done |
@@ -288,6 +291,11 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: popcan.app ID merge from the other ID's 12 words (not in the design) | /settings/:tab/:part | link-id-merge | done |
 | panel: popcan.app ID delete with a typed word (not in the design) | /settings/:tab/:part | link-id-delete | done |
 | panel: popcan.app ID export request, pending since and download (not in the design) | /settings/:tab/:part | link-id-export-request, link-id-export-download, link-status | done |
+| panel: The 12 words of the ID, shown again until the owner says they are kept (DECISIONS 461) | /settings/:tab/:part | link-id-words, link-id-kept | partial |
+| panel: Statistics on or off, why they are off, and what that means for achievements (DECISIONS 461) | /settings/:tab/:part | stats-get, stats-switch | partial |
+| panel: What was sent: every batch in words and as it left, and an example before the first (DECISIONS 461) | /settings/:tab/:part | stats-sent, stats-get | partial |
+| panel: Deleting what was sent, after a question (DECISIONS 461) | /settings/:tab/:part | stats-erase, stats-get | partial |
+| panel: The mark Recommended with level, reason and age where a model is chosen (DECISIONS 461) | /settings/:tab/:part | usage-advice | partial |
 | panel: Place for the weather, typed or from the browser, and off (not in the design, DECISIONS 154) | /settings/:tab | settings-put, settings-reset | done |
 | panel: Accessibility: accessibility mode, size, contrast, motion, how long passing messages stay, the key that gives the keyboard back, Tab to the phone, full resolution, who reads the screen and the apps that are not read (not in the design, DECISIONS 185, 298) | /settings/:tab | settings-list, settings-put | done |
 | panel: Voice: what listens and speaks (the roles stt and tts), where audio goes, cloud voice, how you talk, the pause that ends a phrase, noise suppression, spoken replies and the talk and stop shortcuts (not in the design, DECISIONS 187) | /settings/:tab/:part | voice-status, settings-list, settings-put, settings-reset | done |
@@ -386,6 +394,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | Item | Route | API | Status |
 |---|---|---|---|
 | panel: Models, places and prices are rows that open on a narrow screen (DECISIONS 348) | /usage | usage-get | done |
+| panel: Published prices with source and date, what a plan was worth, and advice with thanks to the sources (DECISIONS 461) | /usage | usage-models, usage-advice, usage-get | partial |
 
 ## Stash
 

@@ -587,11 +587,12 @@ const finished = (over: Record<string, Route>) => {
 }
 
 test("words that need a new sign-in are shown after one", async () => {
+  await Bun.sleep(500)
   let old = true
   finished({
     "POST /link/id/words": () => (old ? new Refusal(428) : { id: "x", shortId: "x", phrase: PHRASE }),
     "GET /session": () => ({ signedIn: true, hasOwner: true, hasPassword: true, passkeys: 0 }),
-    "POST /session": () => {
+    "POST /session/password": () => {
       old = false
       return {}
     },
