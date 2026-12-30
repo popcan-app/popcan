@@ -67,6 +67,12 @@ func TestAFileOfTheOwnerFollowsNoLinkOfAnApp(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(tr.apps, "one"+uploads, id), old, old); err != nil {
 		t.Fatal(err)
 	}
+	if r := tr.run(Job{Measure: true}); r.Error != "" {
+		t.Fatal(r.Error)
+	}
+	if list, _ := os.ReadDir(filepath.Join(tr.apps, "one"+uploads)); len(list) != 0 {
+		t.Fatal("a look at the sizes left it", list)
+	}
 	if _, err := do(run.DataOrder{Do: run.DataState, ID: id}); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("an upload stayed longer than a day", err)
 	}

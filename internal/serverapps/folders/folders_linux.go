@@ -152,6 +152,7 @@ func (t tree) do(j Job, r *Result) error {
 		}
 	}
 	if j.Measure {
+		t.forget()
 		var err error
 		if r.Apps, err = sizes(t.apps); err != nil {
 			return err

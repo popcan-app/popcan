@@ -126,6 +126,35 @@ func drop(root *os.Root, id string) error {
 	return errors.Join(root.RemoveAll(id), root.RemoveAll(id+noteEnd))
 }
 
+// forget drops the uploads of all apps nobody went on with. What cannot go now is tried again with the next look.
+func (t tree) forget() {
+	apps, err := os.OpenRoot(t.apps)
+	if err != nil {
+		return
+	}
+	defer apps.Close()
+	list, err := fs.ReadDir(apps.FS(), ".")
+	if err != nil {
+		return
+	}
+	for _, e := range list {
+		if !e.IsDir() || !strings.HasSuffix(e.Name(), uploads) {
+			continue
+		}
+		root, err := apps.OpenRoot(e.Name())
+		if err != nil {
+			continue
+		}
+		if hold, err := root.Open("."); err == nil {
+			if unix.Flock(int(hold.Fd()), unix.LOCK_EX|unix.LOCK_NB) == nil {
+				_, _ = t.waiting(root)
+			}
+			_ = hold.Close()
+		}
+		_ = root.Close()
+	}
+}
+
 // waiting drops what nobody went on with and answers how many bytes the others still bring.
 func (t tree) waiting(root *os.Root) (int64, error) {
 	list, err := fs.ReadDir(root.FS(), ".")
