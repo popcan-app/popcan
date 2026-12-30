@@ -7816,6 +7816,8 @@ export type ServerAppVersionOf = {
 export type ServerAppVersions = {
   /** The app updates by itself at night, but for big versions */
   alone: boolean
+  /** What the owner changed does not go with the newer file of the pack. changes: plan is the new file without them. file: both changed the same file. answers: the new file asks something. Without plan the owner has to edit the file */
+  misfit?: "changes" | "file" | "answers"
   /** The plan with everything that is newer; absent when nothing is */
   plan?: ServerAppPlan
   versions: ServerAppVersion[]
