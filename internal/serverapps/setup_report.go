@@ -45,11 +45,18 @@ func (m *Manager) proved(ctx context.Context, app string, more []ServerAppProved
 	if slices.Contains(more, ServerAppProved{ListFails, ProvedRefused}) {
 		return more, nil
 	}
-	r, err := m.find(ctx, app)
-	if err != nil && !errors.Is(err, ErrNotFound) {
+	row, err := some(m.o.Store.Q.ServerAppGet(ctx, app))
+	if err != nil {
 		return nil, err
 	}
-	if err != nil || r.runs == nil || State(r.State) == Removed {
+	if row == nil {
+		return []ServerAppProved{{ListFails, ProvedInstall}}, nil
+	}
+	r, err := m.record(ctx, *row)
+	if err != nil {
+		return nil, err
+	}
+	if r.runs == nil || State(r.State) == Removed {
 		return []ServerAppProved{{ListFails, ProvedInstall}}, nil
 	}
 	facts, err := m.facts(ctx, r)

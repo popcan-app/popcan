@@ -15,14 +15,17 @@ const (
 	packetFile = 24 << 10
 	packetLog  = 8 << 10
 	packetHead = "What Popcan knows now, as server_app_look says it:\n"
-	manyPages  = "That were enough pages for one setup: make the plan now with what you know, with server_app_draft."
+	manyPages  = "These were enough pages for one setup: make the plan now with what you know, with server_app_draft."
 )
 
 // AboutApp is what the agent of a setup would ask first, so that it need not. said is a word of Popcan, code goes with it. What
 // cannot be had in time is left out: the tools are still there.
 func (b *Box) AboutApp(ctx context.Context, c Caller, said, code string) string {
+	if b.deps.ServerApps == nil || c.App == "" {
+		return ""
+	}
 	s := b.deps.ServerApps(ctx)
-	if s == nil || c.App == "" {
+	if s == nil {
 		return ""
 	}
 	ctx, done := context.WithTimeout(ctx, packetFor)
