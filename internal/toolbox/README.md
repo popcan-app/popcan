@@ -123,7 +123,7 @@ The tools exist when `Deps.Tasks` is set and need `tasks.write` (DECISIONS 101).
 
 `appsetup.go`. A caller with `Caller.App` has the tools with `OfApp` and those in `appTools`, and nothing else, whatever its rights are; no other caller has the `OfApp` tools. `AppScopes` are all the rights such a chat can have.
 
-- The app of the chat is put into every call, and another name is refused. `server_app_check` and `server_app_draft` without `compose` take the file Popcan already has.
+- The app of the chat is put into every call, and another name is refused. `server_app_check` and `server_app_draft` without `compose` take the file Popcan already has, and one with `compose` alone keeps the override and the answers of it.
 - `http_fetch` is a GET of the server there: no method, header, body or browser.
 - `server_app_signin` takes a recipe as data. `serverapps.Recipe.Check` refuses it before anything is sent, and the answer names a step and a code, never what the app said.
 - Notes, guides and what a file says stand in an `<about-app>` frame nothing in it can close.

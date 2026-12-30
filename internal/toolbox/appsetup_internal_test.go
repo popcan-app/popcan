@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -25,6 +26,14 @@ func (s setupApps) SetupLook(_ context.Context, app string) (serverapps.ServerAp
 func (s setupApps) SetupSignIn(_ context.Context, app string, r *serverapps.Recipe, _ serverapps.By) (serverapps.RecipeTried, error) {
 	*s.app, *s.recipe = app, r
 	return serverapps.RecipeTried{Code: serverapps.TriedWorked}, r.Check()
+}
+
+func (s setupApps) SetupFiles(context.Context, string) (serverapps.ServerAppFiles, error) {
+	return serverapps.ServerAppFiles{Compose: "of the list", Override: "mended", Answers: map[string]string{"A": "1"}}, nil
+}
+
+func (s setupApps) SetupForms(context.Context, string, string) ([]serverapps.ServerAppForm, error) {
+	return []serverapps.ServerAppForm{}, nil
 }
 
 func setupBox(t *testing.T) (*Box, setupApps) {
@@ -106,5 +115,29 @@ func TestACallInTheChatOfAnAppIsAboutThatApp(t *testing.T) {
 		if _, err := b.Call(t.Context(), setupCaller("notes"), "server_app_signin", json.RawMessage(args)); err == nil || !strings.Contains(Message(err), want) {
 			t.Errorf("%v, want %q", err, want)
 		}
+	}
+}
+
+func TestAChangedFileKeepsWhatPopcanMended(t *testing.T) {
+	t.Parallel()
+	b, s := setupBox(t)
+	for _, x := range []struct {
+		in   serverFileArgs
+		want serverapps.ServerAppFiles
+	}{
+		{serverFileArgs{App: "notes"}, serverapps.ServerAppFiles{Compose: "of the list", Override: "mended", Answers: map[string]string{"A": "1"}}},
+		{serverFileArgs{App: "notes", Compose: "new"}, serverapps.ServerAppFiles{Compose: "new", Override: "mended", Answers: map[string]string{"A": "1"}}},
+		{serverFileArgs{App: "notes", Compose: "new", Override: "own", Answers: map[string]string{"B": "2"}}, serverapps.ServerAppFiles{Compose: "new", Override: "own", Answers: map[string]string{"B": "2"}}},
+	} {
+		if got, err := serverFiles(t.Context(), Deps{}, s, setupCaller("notes"), x.in); err != nil || !reflect.DeepEqual(got, x.want) {
+			t.Errorf("%+v %v", got, err)
+		}
+	}
+	res, err := b.Call(t.Context(), setupCaller("notes"), "server_app_look", json.RawMessage(`{"file":true}`))
+	if err != nil || !strings.Contains(res.Text, "mended") {
+		t.Error(res.Text, err)
+	}
+	if res, err = b.Call(t.Context(), setupCaller("notes"), "server_app_signin", json.RawMessage(`{"page":"/login"}`)); err != nil || res.Text != noForms {
+		t.Error(res.Text, err)
 	}
 }

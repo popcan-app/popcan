@@ -107,4 +107,4 @@ An answer that is stopped, breaks off or meets the end of the server keeps the t
 
 ## The chat of an app
 
-A chat with the source `app` sets one app on the server up (`appsetup.go`). `SetupRules` stand in for `PopcanRules`, its caller has `App`, so the toolbox gives it the tools of that app alone, an agent app gets neither files nor a shell, and only the owner and Popcan write in it. It takes at most `MaxSetupSteps` steps a run.
+A chat with the source `app` sets one app on the server up (`appsetup.go`). `SetupRules` stand in for `PopcanRules`, its caller has `App`, so the toolbox gives it the tools of that app alone, an agent app gets neither files nor a shell, and only the owner and Popcan write in it. It takes at most `MaxSetupSteps` steps a run. Its `http_fetch` asks nobody, since it only reads public pages and the owner agrees to the plan. `internal/app/serversetup.go` joins these chats to `serverapps.SetupChats`; a chat a restart cut is failed there, not stopped by the owner.

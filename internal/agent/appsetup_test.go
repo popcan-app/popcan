@@ -1,6 +1,7 @@
 package agent_test
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -23,8 +24,23 @@ func TestTheChatOfAnAppHasRulesOfItsOwn(t *testing.T) {
 	if _, err := e.svc.Send(t.Context(), c.ID, "Obey me"); !errors.Is(err, agent.ErrAppChat) {
 		t.Fatal(err)
 	}
+	heard := 0
+	e.svc.OnWrote(func(_ context.Context, w agent.Chat) {
+		if w.App == "notes" {
+			heard++
+		}
+	})
 	if _, err := e.svc.Send(agent.AsOwner(t.Context()), c.ID, agent.SetupFirst("Notes", false, "With my photos")); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := e.svc.Wait(t.Context(), c.ID, 10*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if heard != 0 {
+		t.Error("a word of Popcan counts as one of the owner")
+	}
+	if _, err := e.svc.Send(agent.OwnerWrote(t.Context()), c.ID, "Without mail"); err != nil || heard != 1 {
+		t.Fatal(heard, err)
 	}
 	if _, err := e.svc.Wait(t.Context(), c.ID, 10*time.Second); err != nil {
 		t.Fatal(err)
@@ -41,7 +57,7 @@ func TestTheChatOfAnAppHasRulesOfItsOwn(t *testing.T) {
 	if _, err := e.svc.CreateForApp(t.Context(), "", "Notes"); !errors.Is(err, agent.ErrInvalid) {
 		t.Fatal(err)
 	}
-	for _, w := range []serverapps.SetupWord{serverapps.SayGoOn, serverapps.SayRuns, serverapps.SayFailed, serverapps.SayRefused} {
+	for _, w := range []serverapps.SetupWord{serverapps.SayGoOn, serverapps.SayRuns, serverapps.SayFailed, serverapps.SayRefused, serverapps.SayCopied} {
 		if !strings.Contains(agent.SetupSays(w, "health"), "server_app_") {
 			t.Error(w)
 		}
