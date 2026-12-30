@@ -25,7 +25,7 @@ func TestTheShellTellsATokenOnlyWhatItMayRead(t *testing.T) {
 		}
 		return st
 	}
-	if st := read(e.owner); len(st.Counts) != 7 || len(st.Activity.Scheduled) != 1 {
+	if st := read(e.owner); len(st.Counts) != 8 || len(st.Activity.Scheduled) != 1 {
 		t.Fatalf("the owner: %+v", st)
 	}
 	_, bare := e.token("shell.read", "widgets.read")
