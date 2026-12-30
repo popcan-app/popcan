@@ -28,8 +28,19 @@ const (
        popcan pack schema`
 	maxPackFiles = 1000
 	maxPackBytes = 16 << 20
-	engineSocket = "/run/podman/podman.sock"
+	packWait     = 10 * time.Minute
 )
+
+var engineSockets = []string{"/run/podman/podman.sock", "/var/run/docker.sock"}
+
+func engineSocket(of []string) string {
+	for _, at := range of {
+		if f, err := os.Stat(at); err == nil && f.Mode()&fs.ModeSocket != 0 {
+			return at
+		}
+	}
+	return of[0]
+}
 
 var errPack = errors.New("a pack has problems")
 
@@ -47,7 +58,7 @@ func runPack(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	community := set.Bool("community", false, "the stricter rules of the repository Community")
 	against := set.String("against", "", "a copy of the repository before the change, with packs/ in it")
 	asJSON := set.Bool("json", false, "print the reports as JSON")
-	socket := set.String("socket", engineSocket, "the container engine the code runs on")
+	socket := set.String("socket", engineSocket(engineSockets), "the container engine the code runs on")
 	image := set.String("image", settings.AgentsImage, "the image the code runs in")
 	if err := set.Parse(args[1:]); err != nil {
 		return err
@@ -62,7 +73,7 @@ func runPack(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	var on check.Skills
 	if !*static {
 		link := docker.NewRunners("pack-check", func(context.Context) docker.Config { return docker.Config{Socket: *socket, Image: *image} })
-		pool := runner.NewPool(link, runner.Options{})
+		pool := runner.NewPool(link, runner.Options{Wait: packWait})
 		defer pool.Close()
 		sk := skills.New(nil, nil, runner.New(pool), skills.Deps{}, time.Now)
 		self, _ := os.Executable()

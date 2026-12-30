@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,5 +85,25 @@ func TestAPackWritesNoLinesOfItsOwn(t *testing.T) {
 	printReport(&b, check.Report{Pack: "a", Look: []string{"x\n::warning::forged\nother: good\x1b[2J\u202e"}, Problems: []packfile.Problem{{File: "b\rc", Code: "code", Text: "y\nz"}}})
 	if out := b.String(); strings.Count(out, "\n") != 3 || strings.ContainsAny(out, "\r\x1b\u202e") || !strings.Contains(out, `x\u000a::warning::forged`) {
 		t.Fatalf("%q", out)
+	}
+}
+
+func TestPackCheckFindsTheEngineThatIsThere(t *testing.T) {
+	dir, err := os.MkdirTemp("", "engine") //nolint:usetesting // the path of a socket has to be short
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	at := filepath.Join(dir, "s")
+	l, err := (&net.ListenConfig{}).Listen(t.Context(), "unix", at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if got := engineSocket([]string{filepath.Join(dir, "none"), at}); got != at {
+		t.Error(got)
+	}
+	if got := engineSocket([]string{filepath.Join(dir, "none"), filepath.Join(dir, "gone")}); got != filepath.Join(dir, "none") {
+		t.Error(got)
 	}
 }
