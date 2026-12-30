@@ -220,6 +220,19 @@ func TestAGoodPackPasses(t *testing.T) {
 	}
 }
 
+func TestTheExampleOfTheFormPassesWithItsCode(t *testing.T) {
+	t.Parallel()
+	const example = "com-greenleaf-example"
+	f := readFiles(t, filepath.Join("..", "packfile", "testdata", "example", packfile.Folder, example))
+	p, problems := packfile.Read(example, f, true)
+	if len(problems) > 0 {
+		t.Fatalf("%+v", problems)
+	}
+	if rep := checked(t, service(t), nil, p); len(rep.Problems) > 0 {
+		t.Errorf("%+v", rep.Problems)
+	}
+}
+
 func TestEveryBadPackIsRefusedForItsReason(t *testing.T) {
 	t.Parallel()
 	all := badPacks()
