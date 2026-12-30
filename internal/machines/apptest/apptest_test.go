@@ -1,6 +1,7 @@
 package apptest
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -209,3 +210,27 @@ func (download) Pull(context.Context, []spec.Image, func(devices.Fetched)) error
 }
 
 var _ helper.Apps = short{}
+
+func TestALargePartOfAFileComesInPieces(t *testing.T) {
+	t.Parallel()
+	f, _ := fakeApps()
+	r := New(t, f).Far.Apps()
+	install(t, r, slot(""))
+	id, part := strings.Repeat("A", 26), bytes.Repeat([]byte("0123456789abcdef"), run.MaxDataPart/16)
+	do := func(o run.DataOrder) run.DataAnswer {
+		t.Helper()
+		o.ID = id
+		a, err := r.Data(t.Context(), "demo", 1, o)
+		if err != nil {
+			t.Fatal(o.Do, err)
+		}
+		return a
+	}
+	do(run.DataOrder{Do: run.DataBegin, Path: "film", Size: int64(len(part))})
+	if a := do(run.DataOrder{Do: run.DataPart, Part: part}); a.Done != int64(len(part)) {
+		t.Fatalf("%+v", a)
+	}
+	if a := do(run.DataOrder{Do: run.DataFinish}); len(a.Entries) != 1 || a.Entries[0].Size != int64(len(part)) {
+		t.Fatalf("%+v", a)
+	}
+}

@@ -120,6 +120,8 @@ They are the methods of `run.Runtime`. `App` in an order names the app, for a tr
 
 `app.carry` and `app.carry-end` are one side of a copy between machines, `app.save`, `app.bring`, `app.swap` and `app.drop` the methods of `run.Copies`; all of them need the app with its placement. `app.settle` is that of `run.Shares`. For it, and for `app.save`, `app.bring` and `app.drop`, the name may be the one of the shared folders. `carry` names the folder with `part`, and `drop` the shared folders that go with an old side. What a machine has no part for is `unsupported`, and an app from an earlier bond of the machine is `app-before`.
 
+`app.file` brings one of the owner's own files with its SHA-256, after the question `app.files` said which of them are missing; `app.prepare` without them is `app-files`. `app.data` is `run.Data`, the own folder of an app: a list, or one step of an upload with a part of 4 MiB at most.
+
 The questions are `app.state` (every app of the machine) and `app.logs` (the newest lines that fit an answer). A refusal has a code for each error of `run`; `Missing` says how much memory is lacking. `Facts.Apps` is the room apps have there, empty while nothing runs them. `Facts.Held` is what lies there for the main machine, with its placements; it is never kept in a row. `Facts.Placed` is the highest placement of the phone the machine was given, also when none lies there. A connection at 7410 begins with one line, `AppPort`: `app/service:port`.
 
 Fuzzed: `FuzzDecode`, `FuzzParseCode`.
