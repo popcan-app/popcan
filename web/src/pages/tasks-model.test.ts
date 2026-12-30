@@ -342,10 +342,11 @@ test("a hook that would take everything is no hook", () => {
   expect(hookOf(hookDraft(hook))).toEqual(hook)
 })
 
-test("a file hook takes any of its parts, and none of them is no hook", () => {
+test("a file hook has to be as narrow as the server wants it", () => {
   const draft = { ...hookDraft(undefined), on: "file" as const }
   expect(hookOf(draft)).toBeUndefined()
   expect(hookOf({ ...draft, from: "left from another kind" })).toBeUndefined()
+  expect(hookOf({ ...draft, kind: "saved" })).toBeUndefined()
   expect(hookOf({ ...draft, kind: "print" })).toEqual({ on: "file", kind: "print" })
   const hook = {
     on: "file" as const,

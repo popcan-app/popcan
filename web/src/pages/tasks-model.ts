@@ -182,7 +182,7 @@ export function hookOf(d: HookDraft): Filter | undefined {
   if (d.on === "file") {
     const words = listed(d.words)
     const app = d.app.trim()
-    if (!app && !d.kind && !d.type && words.length === 0) return undefined
+    if (!app && !d.type && words.length === 0 && (!d.kind || d.kind === "saved")) return undefined
     return {
       on: d.on,
       ...(app && { app }),

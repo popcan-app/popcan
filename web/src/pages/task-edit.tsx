@@ -210,7 +210,9 @@ function HookEditor({ value, onChange }: { value: HookDraft; onChange: (d: HookD
           </Field>
         </>
       )}
-      {value.on !== "file" && (
+      {value.on === "file" ? (
+        !hookOf(value) && <p className="text-sm text-muted-foreground">{t("tasks.hook.file.narrow")}</p>
+      ) : (
         <p className="text-sm text-muted-foreground">
           {hookOf(value) || ofApp(value.on) ? t("tasks.hook.note") : t("tasks.hook.narrow")}
         </p>
