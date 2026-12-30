@@ -35,9 +35,13 @@ test("the mode follows the section, and the switch opens the last page of the ot
     expect(pageOfMode("everyday", bad)).toBe("/")
 })
 
-test("the server can be told of every section that was opened", () => {
+test("the server can be told of every section that was opened, and of Help never", () => {
   const known = openapi.components.schemas.StatsOpened.properties.section.enum
-  expect([...known].toSorted()).toEqual(ids(SECTIONS).toSorted())
+  expect([...known].toSorted()).toEqual(
+    ids(SECTIONS)
+      .filter((id) => id !== "help")
+      .toSorted(),
+  )
 })
 
 test("the server knows the same sections and the same default", async () => {

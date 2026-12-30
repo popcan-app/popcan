@@ -9,7 +9,7 @@ import {
   NeedsYouStrip,
   TextButton,
 } from "@popcan/ui"
-import { ArchiveRestore, ChevronRight, HardDrive, KeyRound, Server, Smartphone } from "lucide-react"
+import { ArchiveRestore, ChevronRight, HardDrive, KeyRound, LifeBuoy, Server, Smartphone } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import {
   backupsKeyReveal,
@@ -31,11 +31,13 @@ import { navigate } from "../../lib/router"
 import { useSettings } from "../../lib/settings"
 import { useNow } from "../../lib/use-now"
 import { useQuery, type Query } from "../../lib/use-query"
+import { helpShown, useHelp } from "../../shell/help"
 import { useShellStatus } from "../../shell/status"
 import { AskRow, useNeedRows, type RowProps, type Settle } from "./ask-row"
 import { ShownKey } from "../backups/key"
 import { readSuggested } from "../backups/restored"
 import { STORAGE_PATH } from "../addresses"
+import { newsPath } from "../help/model"
 import { SetupRow } from "../setup/home-row"
 import { awayText, awayTitle, machinesOn, type Away } from "../machines/model"
 import { TAKE_OVER } from "../machines/paths"
@@ -178,6 +180,17 @@ function ServersRow() {
   )
 }
 
+function HelpRow({ need }: { need: Extract<HomeNeed, { kind: "help" }> }) {
+  return (
+    <NeedsYouRow
+      title={t("home.needs.help.title")}
+      detail={t("shell.count.help", { count: need.count })}
+      media={<IconTile icon={<LifeBuoy />} tone="primary" />}
+      actions={<NeedsYouAction onClick={() => navigate(need.path)}>{t("home.needs.help.action")}</NeedsYouAction>}
+    />
+  )
+}
+
 /** The list as it is known now. While a part of it is not, it never says that nothing waits. */
 export function NeedsList({
   list,
@@ -225,6 +238,8 @@ export function NeedsList({
               return <PhoneRow key={need.id} need={need} {...common} />
             case "setup":
               return <SetupRow key={need.id} need={need} />
+            case "help":
+              return <HelpRow key={need.id} need={need} />
             case "space":
               return <SpaceRow key={need.id} need={need} />
             case "places":
@@ -266,6 +281,7 @@ export function NeedsYou({ device, setup }: { device: Query<Device>; setup: Quer
   const places = useQuery("backups-places", () => backupsPlacesList(), 60_000)
   const [looked] = useState(readSuggested)
   const taking = useTaking(machinesOn(useSettings()))
+  const help = useHelp().data
   const needs = needsOf({
     setup: setup.data,
     inbox: inbox.data?.items,
@@ -275,6 +291,7 @@ export function NeedsYou({ device, setup }: { device: Query<Device>; setup: Quer
     suggested: places.data?.suggested,
     looked,
     taking: taking.data?.state === "asks",
+    help: help && helpShown(help) ? { unread: help.unread, path: newsPath(help) } : undefined,
   })
   const { list, opened, onOpen, onDone } = useNeedRows(
     needs,

@@ -25,6 +25,7 @@ import { AlertsLayer } from "./shell/alerts"
 import { Commands } from "./shell/commands"
 import { FailureLine, PageBoundary, PageFailed } from "./shell/failures"
 import { PageStandIn } from "./shell/page-shell"
+import { HelpProvider } from "./shell/help"
 import { PhoneProvider } from "./shell/phone"
 import { Shell } from "./shell/shell"
 import { StatusProvider, useShellStatus } from "./shell/status"
@@ -221,8 +222,10 @@ function OwnerApp() {
     <StatusProvider>
       <PanelWatch onAside={setAside} />
       <PhoneProvider>
-        <Panel owner={s.data.name} />
-        <Commands />
+        <HelpProvider>
+          <Panel owner={s.data.name} />
+          <Commands />
+        </HelpProvider>
         <AlertsLayer />
         <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[61] mx-auto grid w-[min(36rem,calc(100vw-2rem))] gap-2">
           <FailureLine key={location} />

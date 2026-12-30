@@ -42,12 +42,12 @@ test("what did not arrive is told at the next opening, and nobody hears of the f
   expect(tries).toBe(2)
 })
 
-test("every section of the panel can be told", () => {
+test("every section of the panel but Help can be told", () => {
   const sent: string[] = []
   const tell = openedOnce(
     async (body) => void sent.push(body.section),
     () => 0,
   )
-  for (const s of SECTIONS) tell(s.id, true)
-  expect(sent).toHaveLength(SECTIONS.length)
+  for (const s of SECTIONS) if (s.id !== "help") tell(s.id, true)
+  expect(sent).toHaveLength(SECTIONS.length - 1)
 })

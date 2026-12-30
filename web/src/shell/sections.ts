@@ -13,6 +13,7 @@ import {
   House,
   KeyRound,
   LayoutGrid,
+  LifeBuoy,
   ListChecks,
   Mail,
   MessageSquare,
@@ -54,6 +55,7 @@ export type SectionId =
   | "achievements"
   | "news"
   | "hosting"
+  | "help"
   | "support"
 
 export type Placement = "main" | "yours" | "tasks" | "develop" | "phoneSetup" | "account"
@@ -121,6 +123,7 @@ export const SECTIONS: readonly Section[] = [
     icon: Trophy,
     placement: "account",
   },
+  { id: "help", path: "/help", icon: LifeBuoy, placement: "account" },
   { id: "support", path: "/support", icon: Heart, placement: "account" },
 ]
 

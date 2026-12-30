@@ -312,6 +312,7 @@ export type HomeNeed =
   | { id: "key"; kind: "key"; broken: boolean }
   | { id: "places"; kind: "places" }
   | { id: "servers"; kind: "servers" }
+  | { id: "help"; kind: "help"; count: number; path: string }
   | {
       id: "setup" | "phone"
       kind: "setup"
@@ -323,7 +324,7 @@ export type HomeNeed =
       download?: "getting" | "unpacking"
     }
 
-const needRank = { servers: 0, away: 0, phone: 0, setup: 1, ask: 2, space: 3, key: 4, places: 5 } as const
+const needRank = { servers: 0, away: 0, phone: 0, setup: 1, ask: 2, help: 3, space: 4, key: 5, places: 6 } as const
 
 const byNeed = (a: HomeNeed, b: HomeNeed) =>
   needRank[a.kind] - needRank[b.kind] ||
@@ -341,6 +342,8 @@ export interface NeedSources {
   looked?: readonly string[]
   /** This Popcan was made from a backup, and the other servers of the old one wait for the owner's word */
   taking?: boolean
+  /** Answers of support the owner has not seen, and where they are */
+  help?: { unread: number; path: string }
 }
 
 function stuckPhone(phone: SetupProgress["phone"]) {
@@ -359,7 +362,17 @@ export const cannotStart = (setup: NeedSources["setup"], device: NeedSources["de
   (setup !== undefined && stuckPhone(setup.phone) !== undefined) || (device?.gaveUp === true && !device.work)
 
 /** Everything that waits for the owner, each thing once. A sign-in and its copy in the Inbox are one. */
-export function needsOf({ inbox, device, space, backups, setup, suggested, looked, taking }: NeedSources): HomeNeed[] {
+export function needsOf({
+  inbox,
+  device,
+  space,
+  backups,
+  setup,
+  suggested,
+  looked,
+  taking,
+  help,
+}: NeedSources): HomeNeed[] {
   const out: HomeNeed[] = taking ? [{ id: "servers", kind: "servers" }] : []
   const open = setup?.steps.filter((s) => !s.done).map((s) => s.step) ?? []
   const of = setup?.steps.length ?? 0
@@ -378,6 +391,7 @@ export function needsOf({ inbox, device, space, backups, setup, suggested, looke
     seen.add(same)
     out.push({ id: item.id, kind: "ask", item })
   }
+  if (help && help.unread > 0) out.push({ id: "help", kind: "help", count: help.unread, path: help.path })
   if (space?.lowSpace) {
     const percent = Math.round((1 - space.freeBytes / space.diskBytes) * 100)
     out.push({ id: "space", kind: "space", percent, free: gb(space.freeBytes) })

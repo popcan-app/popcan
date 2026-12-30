@@ -86,5 +86,6 @@ export const ROUTES: readonly Route[] = [
   { path: "/achievements", section: "achievements", page: page(() => import("./pages/achievements")) },
   { path: "/news", section: "news", page: page(() => import("./pages/news")) },
   { path: "/hosting", section: "hosting", page: page(() => import("./pages/hosting")) },
+  { path: "/help", section: "help", page: page(() => import("./pages/help")) },
   { path: "/support", section: "support", page: page(() => import("./pages/support")) },
 ]

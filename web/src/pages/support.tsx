@@ -7,6 +7,7 @@ import {
   KeyValueRow,
   LoadError,
   Panel,
+  TextButton,
   SectionHeading,
   SegmentedControl,
   SegmentedControlItem,
@@ -22,9 +23,11 @@ import { kitProps } from "../i18n/kit.gen"
 import { navigate } from "../lib/router"
 import { supportUrl } from "../lib/support"
 import { useQuery } from "../lib/use-query"
+import { HELP_PATH, helpShown, useHelp } from "../shell/help"
 import { PageShell } from "../shell/page-shell"
 import { needsReauth, Reauth } from "../shell/reauth"
 import { money, viewStatus } from "./link-model"
+import { topicPath } from "./help/model"
 import { firstAmount, regionFor, type Frequency } from "./support-model"
 
 function CanArt() {
@@ -66,7 +69,28 @@ function Heading({ id, first = false, children }: { id?: string; first?: boolean
   )
 }
 
-const HELPS = ["star", "tell", "bug"] as const
+const HELPS = ["star", "tell"] as const
+
+const TROUBLES = ["payment", "security"] as const
+
+/** The two letters that are possible while Help is in no menu. */
+function Trouble() {
+  const topics = useHelp().data?.topics.filter((o) => o.mayWrite)
+  const open = TROUBLES.filter((id) => topics?.some((o) => o.id === id))
+  if (open.length === 0) return null
+  return (
+    <section aria-labelledby="sup-trouble" className="grid max-w-260 min-w-0 px-4 pb-6 md:px-4.5">
+      <Heading id="sup-trouble">{t("support.trouble.title")}</Heading>
+      <div className="flex min-w-0 flex-wrap gap-2">
+        {open.map((id) => (
+          <Button key={id} size="sm" variant="flat" onClick={() => navigate(topicPath(id))}>
+            {t(`support.trouble.${id}`)}
+          </Button>
+        ))}
+      </div>
+    </section>
+  )
+}
 
 function Giving({ region, siteUrl }: { region: LinkSupportRegion; siteUrl: string }) {
   const [frequency, setFrequency] = useState<Frequency>(region.monthly.length > 0 ? "month" : "once")
@@ -173,6 +197,7 @@ function Giving({ region, siteUrl }: { region: LinkSupportRegion; siteUrl: strin
 export default function Page() {
   const q = useQuery("link-support", () => linkSupport(), 0)
   const data = q.data
+  const help = helpShown(useHelp().data)
   const region = data ? regionFor(data.regions) : undefined
 
   let body
@@ -189,61 +214,72 @@ export default function Page() {
     )
   } else {
     body = (
-      <AsyncView
-        {...kitProps.asyncView}
-        status={viewStatus({ error: q.error, hasData: !!data, empty: false })}
-        error={<LoadError {...kitProps.loadError} title={t("app.error")} onRetry={q.reload} />}
-        className="grid max-w-260 min-w-0 gap-5.5 px-4 py-4 md:px-4.5"
-      >
-        <section aria-labelledby="sup-title" className="flex min-w-0 flex-wrap items-center gap-5">
-          <CanArt />
-          <div className="grid min-w-0 flex-1 basis-72">
-            <h2 id="sup-title" className="text-xl leading-tight font-semibold tracking-tight">
-              {t("support.hero.title")}
-            </h2>
-            <p className="mt-0.5 max-w-[64ch] text-sm leading-normal text-muted-foreground">{t("support.hero.body")}</p>
-          </div>
-        </section>
-        <div className="grid min-w-0 items-start gap-4.5 md:grid-cols-2">
-          {region && data?.siteUrl ? (
-            <Giving key={`${region.region}-${region.currency}`} region={region} siteUrl={data.siteUrl} />
-          ) : (
-            <Empty icon={<Heart />} title={t("support.empty.title")} description={t("support.empty.description")} />
-          )}
-          <div className="grid min-w-0">
-            {data ? (
-              <section aria-labelledby="sup-status" className="grid min-w-0">
-                <Heading id="sup-status" first>
-                  {t("support.status.title")}
-                </Heading>
-                <KeyValueList aria-labelledby="sup-status">
-                  <KeyValueRow
-                    label={t("support.status.subscription")}
-                    value={t(data.subscription === "active" ? "support.status.active" : "support.status.none")}
-                  />
-                  <KeyValueRow label={t("support.status.months")} value={String(data.months)} />
-                  <KeyValueRow
-                    label={t("support.status.oneTime")}
-                    value={data.oneTimeAt ?? t("support.status.never")}
-                  />
+      <>
+        <AsyncView
+          {...kitProps.asyncView}
+          status={viewStatus({ error: q.error, hasData: !!data, empty: false })}
+          error={<LoadError {...kitProps.loadError} title={t("app.error")} onRetry={q.reload} />}
+          className="grid max-w-260 min-w-0 gap-5.5 px-4 py-4 md:px-4.5"
+        >
+          <section aria-labelledby="sup-title" className="flex min-w-0 flex-wrap items-center gap-5">
+            <CanArt />
+            <div className="grid min-w-0 flex-1 basis-72">
+              <h2 id="sup-title" className="text-xl leading-tight font-semibold tracking-tight">
+                {t("support.hero.title")}
+              </h2>
+              <p className="mt-0.5 max-w-[64ch] text-sm leading-normal text-muted-foreground">
+                {t("support.hero.body")}
+              </p>
+            </div>
+          </section>
+          <div className="grid min-w-0 items-start gap-4.5 md:grid-cols-2">
+            {region && data?.siteUrl ? (
+              <Giving key={`${region.region}-${region.currency}`} region={region} siteUrl={data.siteUrl} />
+            ) : (
+              <Empty icon={<Heart />} title={t("support.empty.title")} description={t("support.empty.description")} />
+            )}
+            <div className="grid min-w-0">
+              {data ? (
+                <section aria-labelledby="sup-status" className="grid min-w-0">
+                  <Heading id="sup-status" first>
+                    {t("support.status.title")}
+                  </Heading>
+                  <KeyValueList aria-labelledby="sup-status">
+                    <KeyValueRow
+                      label={t("support.status.subscription")}
+                      value={t(data.subscription === "active" ? "support.status.active" : "support.status.none")}
+                    />
+                    <KeyValueRow label={t("support.status.months")} value={String(data.months)} />
+                    <KeyValueRow
+                      label={t("support.status.oneTime")}
+                      value={data.oneTimeAt ?? t("support.status.never")}
+                    />
+                  </KeyValueList>
+                </section>
+              ) : null}
+              <section aria-labelledby="sup-help" className="grid min-w-0">
+                <Heading id="sup-help">{t("support.help.title")}</Heading>
+                <KeyValueList aria-labelledby="sup-help">
+                  {HELPS.map((h) => (
+                    <KeyValueRow
+                      key={h}
+                      label={<span className="text-foreground">{t(`support.help.${h}.label`)}</span>}
+                      value={<span className="text-muted-foreground">{t(`support.help.${h}.detail`)}</span>}
+                    />
+                  ))}
+                  {help && (
+                    <KeyValueRow
+                      label={<span className="text-foreground">{t("support.help.bug.label")}</span>}
+                      value={<TextButton onClick={() => navigate(HELP_PATH)}>{t("shell.section.help")}</TextButton>}
+                    />
+                  )}
                 </KeyValueList>
               </section>
-            ) : null}
-            <section aria-labelledby="sup-help" className="grid min-w-0">
-              <Heading id="sup-help">{t("support.help.title")}</Heading>
-              <KeyValueList aria-labelledby="sup-help">
-                {HELPS.map((h) => (
-                  <KeyValueRow
-                    key={h}
-                    label={<span className="text-foreground">{t(`support.help.${h}.label`)}</span>}
-                    value={<span className="text-muted-foreground">{t(`support.help.${h}.detail`)}</span>}
-                  />
-                ))}
-              </KeyValueList>
-            </section>
+            </div>
           </div>
-        </div>
-      </AsyncView>
+        </AsyncView>
+        <Trouble />
+      </>
     )
   }
 

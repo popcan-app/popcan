@@ -22,10 +22,10 @@ export function openedOnce(send: (body: StatsOpened) => Promise<unknown>, now: (
 
 const tell = openedOnce((body) => statsOpened(body), Date.now)
 
-/** Says which section the owner opened, once a day for each width of the window. The server counts it only while statistics are on. */
-export function useOpened(section: Section | undefined): void {
+/** Says which section the owner opened, once a day for each width of the window. The server counts it only while statistics are on, and nobody counts who looks for help. */
+export function useOpened(section: Section | "help" | undefined): void {
   const wide = !useNarrow()
   useEffect(() => {
-    if (section) tell(section, wide)
+    if (section && section !== "help") tell(section, wide)
   }, [section, wide])
 }

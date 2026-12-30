@@ -3392,6 +3392,108 @@ export type MessageKey =
   | "files.upload.destination"
   | "files.volume.internal"
   | "files.volume.internalAsleep"
+  | "help.about.article"
+  | "help.about.check"
+  | "help.about.id"
+  | "help.about.legend"
+  | "help.about.sent"
+  | "help.about.topic"
+  | "help.about.version"
+  | "help.article.didNotHelp"
+  | "help.article.title"
+  | "help.check.failed"
+  | "help.check.fine"
+  | "help.check.looking"
+  | "help.check.title"
+  | "help.delete.question"
+  | "help.delete.text"
+  | "help.draft.empty"
+  | "help.draft.open"
+  | "help.draft.replace"
+  | "help.draft.replaceText"
+  | "help.draft.replaceTitle"
+  | "help.draft.unsaved"
+  | "help.end.closed.lost"
+  | "help.end.closed.time"
+  | "help.end.closed.unknown"
+  | "help.end.closed.us"
+  | "help.end.closed.you"
+  | "help.end.closing"
+  | "help.end.deleted.other"
+  | "help.end.deleted.you"
+  | "help.end.reopen"
+  | "help.entry.again"
+  | "help.entry.arrived"
+  | "help.entry.onItsWay"
+  | "help.entry.refused"
+  | "help.entry.stopped"
+  | "help.entry.unknown"
+  | "help.entry.you"
+  | "help.line.clock"
+  | "help.line.held"
+  | "help.line.heldAction"
+  | "help.line.idAction"
+  | "help.line.noNews"
+  | "help.line.off"
+  | "help.main.none.text"
+  | "help.main.none.title"
+  | "help.main.notHere"
+  | "help.main.tickets"
+  | "help.main.topics"
+  | "help.refused.active"
+  | "help.refused.blocked"
+  | "help.refused.closed"
+  | "help.refused.date"
+  | "help.refused.day"
+  | "help.refused.deleted"
+  | "help.refused.mode"
+  | "help.refused.unanswered"
+  | "help.refused.unknown"
+  | "help.safety"
+  | "help.state.closed"
+  | "help.state.deleted"
+  | "help.state.refused"
+  | "help.state.sending"
+  | "help.state.unknown"
+  | "help.state.waitsUs"
+  | "help.state.waitsYou"
+  | "help.ticket.back"
+  | "help.ticket.close"
+  | "help.ticket.delete"
+  | "help.ticket.elsewhere"
+  | "help.ticket.gone"
+  | "help.ticket.messages"
+  | "help.ticket.missing"
+  | "help.ticket.new"
+  | "help.ticket.newTicket"
+  | "help.ticket.reply"
+  | "help.ticket.showAll"
+  | "help.topic.address"
+  | "help.topic.agents"
+  | "help.topic.apps"
+  | "help.topic.calls"
+  | "help.topic.other"
+  | "help.topic.payment"
+  | "help.topic.phone"
+  | "help.topic.security"
+  | "help.topic.signIn"
+  | "help.why.active"
+  | "help.why.closed"
+  | "help.why.day"
+  | "help.why.deleted"
+  | "help.why.deleting"
+  | "help.why.merged"
+  | "help.why.mode"
+  | "help.why.noId"
+  | "help.why.noKey"
+  | "help.why.off"
+  | "help.why.removed"
+  | "help.why.unanswered"
+  | "help.why.update"
+  | "help.write.button"
+  | "help.write.label"
+  | "help.write.send"
+  | "help.write.tooLong"
   | "home.arrange.done"
   | "home.arrange.reset"
   | "home.ask.change"
@@ -3416,6 +3518,8 @@ export type MessageKey =
   | "home.idea.code"
   | "home.idea.parcels"
   | "home.idea.spent"
+  | "home.needs.help.action"
+  | "home.needs.help.title"
   | "home.needs.key.broken"
   | "home.needs.key.brokenDetail"
   | "home.needs.key.detail"
@@ -3926,6 +4030,7 @@ export type MessageKey =
   | "linkid.forget.question"
   | "linkid.group.hint"
   | "linkid.group.title"
+  | "linkid.lettersLost"
   | "linkid.merge.consequence"
   | "linkid.merge.description"
   | "linkid.merge.field"
@@ -5792,6 +5897,7 @@ export type MessageKey =
   | "requests.note.sharedPage"
   | "requests.note.starting"
   | "requests.note.startingReply"
+  | "requests.note.ticket"
   | "requests.note.turnOn"
   | "requests.pay.any"
   | "requests.pay.anyNote"
@@ -7854,11 +7960,14 @@ export type MessageKey =
   | "settings.panel.doctor.memory"
   | "settings.panel.doctor.nftTproxy"
   | "settings.panel.doctor.noBackup"
+  | "settings.panel.doctor.pagesAddress"
+  | "settings.panel.doctor.panelAddress"
   | "settings.panel.doctor.phone"
   | "settings.panel.doctor.phoneBackup"
   | "settings.panel.doctor.status.fail"
   | "settings.panel.doctor.status.ok"
   | "settings.panel.doctor.status.warn"
+  | "settings.panel.doctor.tunnel"
   | "settings.panel.egress.allow"
   | "settings.panel.egress.any"
   | "settings.panel.egress.deny"
@@ -8659,10 +8768,12 @@ export type MessageKey =
   | "shell.account.spentToday"
   | "shell.connection.since"
   | "shell.count.calls"
+  | "shell.count.help"
   | "shell.count.news"
   | "shell.count.wallet"
   | "shell.group.develop"
   | "shell.group.yours"
+  | "shell.help.unread"
   | "shell.look.switch"
   | "shell.lowSpace.text"
   | "shell.lowSpace.title"
@@ -8689,6 +8800,7 @@ export type MessageKey =
   | "shell.section.contacts"
   | "shell.section.data"
   | "shell.section.files"
+  | "shell.section.help"
   | "shell.section.home"
   | "shell.section.hosting"
   | "shell.section.inbox"
@@ -9597,7 +9709,6 @@ export type MessageKey =
   | "support.cta.support"
   | "support.empty.description"
   | "support.empty.title"
-  | "support.help.bug.detail"
   | "support.help.bug.label"
   | "support.help.star.detail"
   | "support.help.star.label"
@@ -9620,6 +9731,9 @@ export type MessageKey =
   | "support.status.oneTime"
   | "support.status.subscription"
   | "support.status.title"
+  | "support.trouble.payment"
+  | "support.trouble.security"
+  | "support.trouble.title"
   | "tasks.agent.agent"
   | "tasks.agent.builtIn"
   | "tasks.agent.instructions"
@@ -11954,6 +12068,15 @@ export interface MessageArgs {
   "files.transfer.failed": { count: number }
   "files.transfer.moreItems": { count: number; names: string | number }
   "files.upload.destination": { where: string | number }
+  "help.about.article": { title: string | number }
+  "help.about.check": { name: string | number; result: string | number }
+  "help.about.version": { version: string | number }
+  "help.end.reopen": { date: string | number }
+  "help.line.noNews": { date: string | number }
+  "help.ticket.new": { count: number }
+  "help.why.active": { count: number }
+  "help.why.day": { count: number }
+  "help.write.tooLong": { count: number }
   "home.ask.change": { title: string | number }
   "home.builtin.backups.last.kept": { count: string | number }
   "home.builtin.inbox.needs.caption": { unread: string | number }
@@ -12054,6 +12177,7 @@ export interface MessageArgs {
   "linkid.delete.consequence": { short: string | number }
   "linkid.delete.field": { word: string | number }
   "linkid.error.unknownWord": { n: string | number }
+  "linkid.lettersLost": { count: number }
   "linkid.restore.count": { count: string | number }
   "linkid.row.export.pending": { ago: string | number }
   "linkid.row.id.short": { short: string | number }
@@ -12910,8 +13034,10 @@ export interface MessageArgs {
   "shell.account.spentToday": { amount: string | number }
   "shell.connection.since": { time: string | number }
   "shell.count.calls": { count: number }
+  "shell.count.help": { count: number }
   "shell.count.news": { count: number }
   "shell.count.wallet": { count: number }
+  "shell.help.unread": { count: number }
   "shell.look.switch": { look: string | number }
   "shell.lowSpace.text": { free: string | number; total: string | number }
   "skillsp.artifacts.delete.title": { name: string | number }

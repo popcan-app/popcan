@@ -4,6 +4,7 @@ import { mount, until, type Mounted } from "./dom"
 const { ROUTES } = await import("../routes")
 const { match, useLocation } = await import("../lib/router")
 const { StatusProvider } = await import("../shell/status")
+const { HelpProvider } = await import("../shell/help")
 const { PhoneContext } = await import("../shell/phone")
 
 const phone = {
@@ -71,7 +72,9 @@ export async function openPage(
     const found = ROUTES.map((r) => match(r.path, location)).find((m) => m !== null)
     return (
       <StatusProvider>
-        <PhoneContext value={phone}>{found ? <Page match={found} /> : null}</PhoneContext>
+        <HelpProvider>
+          <PhoneContext value={phone}>{found ? <Page match={found} /> : null}</PhoneContext>
+        </HelpProvider>
       </StatusProvider>
     )
   }
