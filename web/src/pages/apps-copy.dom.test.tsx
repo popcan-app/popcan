@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test"
 import type { AppRow } from "../api/api.gen"
 import { mount, settle, until, type Mounted } from "../testing/dom"
+import { AboutTab } from "./apps/about"
 import { PermissionsTab } from "./apps/permissions"
 import { StatusProvider } from "../shell/status"
 
@@ -73,4 +74,16 @@ test("a phone without settings per copy sends the owner to the main app", async 
   const asked = await draw(["appPermissions", "appAccess"])
   await until(() => text().includes("This is a copy of the app"), "the note")
   expect(asked.some((p) => /\/(permissions|access|policy)/.test(p))).toBe(false)
+})
+
+test("the page of a copy leads to the files of that copy", async () => {
+  await draw([])
+  app?.unmount()
+  app = mount(
+    <StatusProvider>
+      <AboutTab row={row} phone={phone} main={undefined} copies={2} stamp={undefined} reload={() => undefined} />
+    </StatusProvider>,
+  )
+  const link = await until(() => document.querySelector('a[href="/files?app=com.example.shop%4010"]'), "the files")
+  expect(link.textContent).toContain("Files")
 })

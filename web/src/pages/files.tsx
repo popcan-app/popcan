@@ -10,11 +10,19 @@ import {
   FileActionsMenu,
   FileBrowser,
   FilePreview,
+  filterFiles,
   Input,
+  KeyValueList,
+  KeyValueRow,
   LoadError,
   NewFolderDialog,
   PhoneLayout,
   RenameDialog,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  sortFiles,
   StorageTree,
   UploadDialog,
   type ConflictPolicy,
@@ -34,6 +42,7 @@ import {
   FileQuestion,
   Folder,
   FolderInput,
+  FolderOpen,
   FolderPlus,
   LayoutGrid,
   List,
@@ -105,11 +114,19 @@ import {
   type FileDrafts,
   type FileText,
 } from "./files-model"
-import { failText, jobText } from "./apps-model"
+import { appPath, failText, jobText } from "./apps-model"
+import { appChoices, appFilesHref, byText, fromOf, savedBy, savers, type PhoneFile } from "./files/model"
+import { SendButton, sendItems, SendNote, useSender, type Sender } from "./files/send"
+import { AppMark, FilesTable } from "./files/table"
+import { usePhoneApps, type PhoneApps } from "./stash/apps"
 
 const PHONE_ROOT = "phone"
 const inspectorActions = ["rename", "copy", "move", "delete"] as const satisfies readonly FileAction[]
+const folderActions = ["open", ...inspectorActions] as const satisfies readonly FileAction[]
+const fileActions = ["download", ...inspectorActions] as const satisfies readonly FileAction[]
+const ALL_APPS = "all"
 const fileIcons: Partial<Record<FileAction, ReactNode>> = {
+  open: <FolderOpen aria-hidden />,
   download: <Download aria-hidden />,
   rename: <Pencil aria-hidden />,
   copy: <Copy aria-hidden />,
@@ -213,9 +230,11 @@ function Inspector({
   onSaved,
   onDropped,
   onFailed,
+  sender,
+  apps,
   narrow = false,
 }: {
-  entry: FileEntry | null
+  entry: PhoneFile | null
   location: string
   version: number
   now: number
@@ -229,6 +248,8 @@ function Inspector({
   /** The edit was dropped: the file may not be the one that was read any more */
   onDropped: () => void
   onFailed: (message: string) => void
+  sender: Sender
+  apps: PhoneApps
   /** The line on top has the actions */
   narrow?: boolean
 }) {
@@ -302,17 +323,41 @@ function Inspector({
         onDownload={alive && entry && entry.kind !== "folder" ? () => downloadFile(entry.id) : undefined}
         onCopyTo={alive && entry ? () => onAction("copy", entry.id) : undefined}
         actions={
-          alive && entry && !narrow ? (
-            <FileActionsMenu
-              {...kitProps.fileActionsMenu}
-              entryId={entry.id}
-              name={entry.name}
-              actions={inspectorActions}
-              onAction={onAction}
-            />
+          alive && entry ? (
+            <>
+              {entry.kind !== "folder" && <SendButton sender={sender} path={entry.id} />}
+              {!narrow && (
+                <FileActionsMenu
+                  {...kitProps.fileActionsMenu}
+                  entryId={entry.id}
+                  name={entry.name}
+                  actions={inspectorActions}
+                  onAction={onAction}
+                />
+              )}
+            </>
           ) : undefined
         }
       />
+      {entry?.from?.app && (
+        <KeyValueList className="mx-3.5 mb-3.5">
+          <KeyValueRow
+            label={byText(entry.from.kind)}
+            value={
+              <a
+                href={appPath(entry.from.app)}
+                className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-sm underline-offset-2 outline-hidden hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <AppMark app={entry.from.app} apps={apps} live={alive} />
+                <span dir="auto" className="min-w-0 truncate">
+                  {apps.nameOf(entry.from.app)}
+                </span>
+              </a>
+            }
+          />
+        </KeyValueList>
+      )}
+      {entry && <SendNote sender={sender} path={entry.id} />}
       {changed ? (
         <Dialog open onOpenChange={(open) => !open && setChanged(false)}>
           <DialogContent
@@ -504,7 +549,10 @@ export default function FilesPage({ match }: RouteProps) {
   const device = phone.data
   const alive = isLive(device)
   const path = match.query.get("path") ?? "/"
-  const loc = path
+  const ofApp = match.query.get("app") || undefined
+  const loc = ofApp ? `app:${ofApp}` : path
+  const apps = usePhoneApps()
+  const sender = useSender()
   const [version, setVersion] = useState(0)
   const [view, setView] = useState<FileBrowserView>("list")
   const [query, setQuery] = useState("")
@@ -531,7 +579,16 @@ export default function FilesPage({ match }: RouteProps) {
     job ? JOB_MS : 0,
   )
 
-  const listing = useQuery(`files:${loc}:${alive}`, () => filesList({ path, limit: LIST_LIMIT }))
+  const listing = useQuery(`files:${loc}:${alive}`, async () => {
+    if (ofApp) {
+      const saved = await savedBy(ofApp)
+      return { ...saved, cached: !alive }
+    }
+    const list = await filesList({ path, limit: LIST_LIMIT })
+    const files = list.entries.map((e): PhoneFile => ({ ...toEntry(e, path), from: fromOf(e.saved) }))
+    return { files, total: list.total, cached: list.cached === true }
+  })
+  const saving = useQuery("files-savers", savers)
   const rootInfo = useQuery(`files-root:${alive}`, async () => {
     const [folders, usage] = await Promise.all([
       filesList({ path: "/", limit: LIST_LIMIT }).then(
@@ -546,17 +603,18 @@ export default function FilesPage({ match }: RouteProps) {
   const reload = () => {
     setVersion((v) => v + 1)
     listing.reload()
+    saving.reload()
     rootInfo.reload()
   }
   const { drafts, change: changeDrafts } = useDrafts()
 
-  const plain = (listing.data?.entries ?? []).map((e) => toEntry(e, path))
-  const entries = alive ? withThumbnails(plain) : plain
+  const plain = listing.data?.files ?? []
+  const entries: PhoneFile[] = alive ? withThumbnails(plain) : plain
   const selectedId = selected.key === loc ? selected.value : null
   const checkedIds = checked.key === loc ? checked.value : []
   const current = entries.find((e) => e.id === selectedId) ?? null
   const label = device?.name ?? t("files.volume.internal")
-  const location = where(path, label)
+  const location = where(ofApp && current ? parentOf(current.id) : path, label)
   const usage = rootInfo.data?.usage
 
   const root: StorageRoot = {
@@ -606,7 +664,8 @@ export default function FilesPage({ match }: RouteProps) {
   }
   const download = () => {
     const bulk = bulkDownload(checkedIds, entries)
-    if (bulk.kind === "archive") downloadUrl(archiveUrl(bulk.ids, path === "/" ? label : nameOf(path)))
+    if (bulk.kind === "archive")
+      downloadUrl(archiveUrl(bulk.ids, loc === "/" ? label : ofApp ? apps.nameOf(ofApp) : nameOf(path)))
     else for (const id of bulk.ids) downloadFile(id)
   }
 
@@ -658,17 +717,26 @@ export default function FilesPage({ match }: RouteProps) {
     },
   ]
   const fileLabels = kitProps.fileActionsMenu.labels
-  const fileMenu = (entry: FileEntry): MoreMenuItem[] =>
-    alive
-      ? (["download", ...inspectorActions] as const).map((id) => ({
-          id,
-          label: fileLabels[id],
-          icon: fileIcons[id],
-          tone: id === "delete" ? "danger" : undefined,
-          separated: id === "delete",
-          onSelect: () => onAction(id, entry.id),
-        }))
-      : []
+  const sending: Sender = {
+    ...sender,
+    send: (file, target) => {
+      setSelected({ key: loc, value: file })
+      sender.send(file, target)
+    },
+  }
+  const fileMenu = (entry: FileEntry): MoreMenuItem[] => {
+    const folder = entry.kind === "folder"
+    if (!alive && !folder) return []
+    const items = (alive ? (folder ? folderActions : fileActions) : (["open"] as const)).map((id): MoreMenuItem => ({
+      id,
+      label: fileLabels[id],
+      icon: fileIcons[id],
+      tone: id === "delete" ? "danger" : undefined,
+      separated: id === "delete",
+      onSelect: () => onAction(id, entry.id),
+    }))
+    return folder ? items : items.toSpliced(-1, 0, ...sendItems(sending, entry.id))
+  }
 
   if (phone.error && !phone.data) {
     return (
@@ -705,13 +773,36 @@ export default function FilesPage({ match }: RouteProps) {
       onSaved={() => afterChange()}
       onDropped={reload}
       onFailed={say}
+      sender={sender}
+      apps={apps}
       narrow={narrow}
     />
   )
+  const choices = appChoices(saving.data ?? [], ofApp, apps.nameOf)
+  const found = filterFiles(entries, { query }) as PhoneFile[]
+  const rows = ofApp
+    ? found.toSorted((a, b) => (b.modifiedAt ?? 0) - (a.modifiedAt ?? 0))
+    : (sortFiles(found) as PhoneFile[])
+  const listLabel = ofApp ? t("files.app.label", { app: apps.nameOf(ofApp) }) : t("files.list.label")
+  const asleep =
+    device && !alive ? (
+      <Empty
+        icon={<Power />}
+        title={t("files.list.asleep.title")}
+        description={listing.data?.cached ? t("files.list.asleep.description") : t("files.list.asleep.noListing")}
+      />
+    ) : undefined
+  const select = (entry: FileEntry) => (narrow ? open(entry) : setSelected({ key: loc, value: entry.id }))
+  const check = (ids: string[]) => setChecked({ key: loc, value: ids })
   const browser = (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div className="flex min-h-9.5 min-w-0 flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
-        {!narrow && (
+        {!narrow && ofApp && (
+          <h2 dir="auto" className="min-w-0 flex-1 truncate text-sm font-medium">
+            {listLabel}
+          </h2>
+        )}
+        {!narrow && !ofApp && (
           <Breadcrumbs
             {...kitProps.breadcrumbs}
             className="min-w-0 flex-1"
@@ -729,55 +820,85 @@ export default function FilesPage({ match }: RouteProps) {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
+        {choices.length > 0 && (
+          <Select
+            value={ofApp ?? ALL_APPS}
+            onValueChange={(app) => navigate(app === ALL_APPS ? "/files" : appFilesHref(app))}
+          >
+            <SelectTrigger className="w-45 max-md:w-full" aria-label={t("files.app.filter")} />
+            <SelectContent>
+              <SelectItem value={ALL_APPS}>{t("files.app.all")}</SelectItem>
+              {choices.map((c) => (
+                <SelectItem key={c.app} value={c.app} icon={<AppMark app={c.app} apps={apps} live={alive} />}>
+                  {c.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto px-2.5 py-1.5">
-        <FileBrowser
-          {...kitProps.fileBrowser}
-          label={t("files.list.label")}
-          view={view}
-          entries={entries}
-          query={query}
-          now={now}
-          loading={listing.loading && !listing.data}
-          maxItems={LIST_LIMIT}
-          selectedId={selectedId}
-          onSelect={(entry) => (narrow ? open(entry) : setSelected({ key: loc, value: entry.id }))}
-          onOpen={open}
-          checkedIds={checkedIds}
-          onCheckedIdsChange={(ids) => setChecked({ key: loc, value: ids })}
-          onAction={onAction}
-          actionLabels={kitProps.fileActionsMenu.labels}
-          empty={
-            <Empty
-              icon={<Folder />}
-              title={t("files.list.empty.title")}
-              description={t("files.list.empty.description")}
+        {view === "list" && rows.length > 0 ? (
+          <>
+            {asleep && <div className="min-w-0 pb-1">{asleep}</div>}
+            <FilesTable
+              label={listLabel}
+              files={rows}
+              now={now}
+              apps={apps}
+              live={alive}
+              folderOf={ofApp ? (file) => where(parentOf(file.id), label) : undefined}
+              selectedId={selectedId}
+              onSelect={select}
+              onOpen={open}
+              checkedIds={checkedIds}
+              onCheckedIdsChange={check}
+              menu={fileMenu}
             />
-          }
-          filteredEmpty={
-            <Empty
-              icon={<SearchX />}
-              title={t("files.list.noMatches.title")}
-              description={t("files.list.noMatches.description")}
-            />
-          }
-          asleep={
-            device && !alive ? (
+          </>
+        ) : (
+          <FileBrowser
+            {...kitProps.fileBrowser}
+            label={listLabel}
+            view={view}
+            entries={entries}
+            query={query}
+            now={now}
+            loading={listing.loading && !listing.data}
+            maxItems={LIST_LIMIT}
+            selectedId={selectedId}
+            onSelect={select}
+            onOpen={open}
+            checkedIds={checkedIds}
+            onCheckedIdsChange={check}
+            onAction={onAction}
+            actionLabels={kitProps.fileActionsMenu.labels}
+            empty={
+              ofApp ? (
+                <Empty icon={<Folder />} title={t("files.app.empty", { app: apps.nameOf(ofApp) })} />
+              ) : (
+                <Empty
+                  icon={<Folder />}
+                  title={t("files.list.empty.title")}
+                  description={t("files.list.empty.description")}
+                />
+              )
+            }
+            filteredEmpty={
               <Empty
-                icon={<Power />}
-                title={t("files.list.asleep.title")}
-                description={
-                  listing.data?.cached ? t("files.list.asleep.description") : t("files.list.asleep.noListing")
-                }
+                icon={<SearchX />}
+                title={t("files.list.noMatches.title")}
+                description={t("files.list.noMatches.description")}
               />
-            ) : undefined
-          }
-          error={
-            alive && listing.error && !listing.data ? (
-              <LoadError {...kitProps.loadError} onRetry={listing.reload} />
-            ) : undefined
-          }
-        />
+            }
+            asleep={asleep}
+            error={
+              alive && listing.error && !listing.data ? (
+                <LoadError {...kitProps.loadError} onRetry={listing.reload} />
+              ) : undefined
+            }
+          />
+        )}
       </div>
       {alive && checkedIds.length > 0 ? (
         <div className="min-w-0 px-2.5 py-2">
@@ -799,9 +920,9 @@ export default function FilesPage({ match }: RouteProps) {
   return (
     <PageShell
       section="files"
-      pageKey={narrow ? `files:${path}` : undefined}
-      title={narrow && path !== "/" ? nameOf(path) : undefined}
-      onBack={narrow && path !== "/" ? () => go(parentOf(path)) : undefined}
+      pageKey={narrow ? `files:${loc}` : undefined}
+      title={narrow ? (ofApp ? listLabel : path !== "/" ? nameOf(path) : undefined) : undefined}
+      onBack={narrow && loc !== "/" ? () => go(ofApp ? "/" : parentOf(path)) : undefined}
       backLabel={narrow ? t("files.page.back") : undefined}
       leading={
         <span role="status" dir="auto" className="min-w-0 text-sm [overflow-wrap:anywhere] empty:hidden">
@@ -809,8 +930,8 @@ export default function FilesPage({ match }: RouteProps) {
         </span>
       }
       tabs={narrow ? undefined : tabs}
-      actions={actions}
-      menu={narrow ? pageMenu : undefined}
+      actions={ofApp ? undefined : actions}
+      menu={narrow ? pageMenu.filter((item) => !ofApp || item.id === "view") : undefined}
       inside={
         alone && {
           id: alone.id,
@@ -855,7 +976,7 @@ export default function FilesPage({ match }: RouteProps) {
                 {...kitProps.storageTree}
                 label={t("files.tree.label")}
                 roots={[root]}
-                selected={{ rootId: PHONE_ROOT, folderId: topFolder(path) }}
+                selected={ofApp ? null : { rootId: PHONE_ROOT, folderId: topFolder(path) }}
                 onSelect={(s) => go(selectionPath(s))}
               />
             </div>
@@ -897,7 +1018,7 @@ export default function FilesPage({ match }: RouteProps) {
           onOpenChange={(isOpen) => {
             if (!isOpen) setRenaming(null)
           }}
-          location={t("files.newFolder.location", { where: location })}
+          location={t("files.newFolder.location", { where: where(parentOf(renamed.id), label) })}
           name={renamed.name}
           folder={renamed.kind === "folder"}
           existingNames={names}
@@ -941,7 +1062,7 @@ export default function FilesPage({ match }: RouteProps) {
       {transfer ? (
         <TransferDialog
           transfer={transfer}
-          path={path}
+          path={ofApp ? parentOf(transfer.ids[0] ?? "/") : path}
           root={root}
           onClose={() => setTransfer(null)}
           onMoved={(files) =>

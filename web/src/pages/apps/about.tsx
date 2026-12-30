@@ -12,7 +12,7 @@ import {
   Panel,
   Skeleton,
 } from "@popcan/ui"
-import { ArrowUp, Copy, Database, Upload } from "lucide-react"
+import { ArrowUp, Copy, Database, Folder, Upload } from "lucide-react"
 import { useId, useState } from "react"
 import {
   appsGet,
@@ -52,6 +52,7 @@ import {
   updateStatus,
 } from "../apps-model"
 import { appsDataHref } from "../data-model"
+import { appFilesHref } from "../files/model"
 import { storePath } from "../store-model"
 import { AppFileInstall } from "./file"
 import { lookOf } from "./look"
@@ -64,6 +65,7 @@ const versionIcon = <ArrowUp />
 const fileIcon = <Upload />
 const copyIcon = <Copy />
 const dataIcon = <Database />
+const filesIcon = <Folder />
 
 function sourceText(d: AppDetail): string {
   const day = shortDate(d.origin?.at ?? Math.floor((d.updatedAt || d.installedAt) / 1000))
@@ -466,6 +468,12 @@ export function AboutTab(props: TabProps) {
               onClick={() => setPicking(true)}
             />
           ) : null}
+          <LinkRow
+            icon={filesIcon}
+            label={t("shell.section.files")}
+            action={t("common.action.open")}
+            href={appFilesHref(row.app)}
+          />
           <LinkRow
             icon={dataIcon}
             label={t("apps.about.data")}

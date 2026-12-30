@@ -168,6 +168,8 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | Item | Route | API | Status |
 |---|---|---|---|
 | panel: Folders and a file open one at a time on a narrow screen (DECISIONS 348) | /files | files-list, files-rename, files-transfer, files-delete | done |
+| panel: The app a file came from and how, and all files of one app | /files | files-list, files-saved | done |
+| panel: Send a file to an app on the server: sent, the app is off, failed | /files | files-takers, files-send | done |
 
 ## Help
 
