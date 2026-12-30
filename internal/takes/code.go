@@ -100,7 +100,7 @@ func (s *spoken) pattern(src string) {
 	if len(src) > maxPattern || len(s.patterns) >= maxPatterns {
 		return
 	}
-	tree, err := syntax.Parse(jsUnicode.ReplaceAllString(src, `\x{$1}`), syntax.Perl|syntax.FoldCase)
+	tree, err := syntax.Parse(jsUnicode.ReplaceAllString(src, `\x{$1}`), syntax.Perl&^syntax.OneLine|syntax.FoldCase)
 	if err != nil {
 		for _, run := range fixedRuns(src) {
 			s.literal(run)
@@ -122,6 +122,12 @@ func markFixed(re *syntax.Regexp) bool {
 		for sub.Op == syntax.OpCapture {
 			sub = sub.Sub[0]
 			re.Sub[i] = sub
+		}
+		switch sub.Op {
+		case syntax.OpBeginLine, syntax.OpEndLine, syntax.OpBeginText, syntax.OpEndText:
+			re.Sub[i] = &syntax.Regexp{Op: syntax.OpEmptyMatch} // the code may look at a part of what is recorded
+			continue
+		default:
 		}
 		found = markFixed(sub) || found
 		if fixedPart(sub) {

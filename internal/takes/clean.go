@@ -191,7 +191,7 @@ var (
 		out := map[string]bool{}
 		for f := range strings.FieldsSeq(`id ids name title text value values key keys data items item rows row columns results result list total count page pages limit offset
 			body headers url host path query status code error errors message type kind state date time created updated start end from to subject address email phone
-			price amount currency quantity size width height image description label content children parent next previous first last rowsAffected truncated encoding sql`) {
+			price amount currency quantity size width height image description label content children parent next previous first last rowsAffected truncated encoding sql base64`) {
 			out[f] = true
 		}
 		return out
@@ -650,7 +650,10 @@ func (c *Cleaner) escape(s string) string {
 	if !meaningful(text) && utf8.ValidString(text) {
 		return s
 	}
-	return c.words.invent(strings.Repeat("a", utf8.RuneCountInString(text)))
+	if !utf8.ValidString(text) {
+		return "x"
+	}
+	return c.rest(text, "")
 }
 
 // zeroOf is the zero of the digits r belongs to.
