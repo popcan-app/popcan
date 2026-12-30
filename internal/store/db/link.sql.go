@@ -164,7 +164,7 @@ func (q *Queries) LinkIdentityGet(ctx context.Context) (LinkIdentity, error) {
 
 const linkIdentityPut = `-- name: LinkIdentityPut :exec
 INSERT INTO link_identity (slot, secret_id, pop_id, created_at) VALUES (1, ?, ?, ?)
-ON CONFLICT (slot) DO UPDATE SET secret_id = excluded.secret_id, pop_id = excluded.pop_id, created_at = excluded.created_at
+ON CONFLICT (slot) DO UPDATE SET secret_id = excluded.secret_id, pop_id = excluded.pop_id, created_at = excluded.created_at, words_kept_at = 0
 `
 
 type LinkIdentityPutParams struct {

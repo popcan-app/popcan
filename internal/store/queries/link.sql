@@ -43,7 +43,7 @@ SELECT * FROM link_identity WHERE slot = 1;
 
 -- name: LinkIdentityPut :exec
 INSERT INTO link_identity (slot, secret_id, pop_id, created_at) VALUES (1, ?, ?, ?)
-ON CONFLICT (slot) DO UPDATE SET secret_id = excluded.secret_id, pop_id = excluded.pop_id, created_at = excluded.created_at;
+ON CONFLICT (slot) DO UPDATE SET secret_id = excluded.secret_id, pop_id = excluded.pop_id, created_at = excluded.created_at, words_kept_at = 0;
 
 -- name: LinkIdentityDelete :exec
 DELETE FROM link_identity;
