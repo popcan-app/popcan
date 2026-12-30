@@ -16,15 +16,18 @@ import (
 )
 
 // TestITClients runs the command in OBJECTS_CLIENTS against the gate over versitygw, with a key for the buckets "files" and
-// "other" and one of another app for "foreign". A bucket
-// that begins with s3c- is made when it is asked for. internal/objects/gate/testdata/clients.sh drives real programs.
+// "other" and one of another app for "foreign". A bucket that begins with s3c- is made when it is asked for. OBJECTS_STORAGE is
+// the address of another storage with the key "root" and the secret "root-secret". testdata/clients.sh drives real programs.
 func TestITClients(t *testing.T) {
 	command := os.Getenv("OBJECTS_CLIENTS")
 	if command == "" {
 		t.Skip("OBJECTS_CLIENTS names no command")
 	}
 	var making sync.Mutex
-	address, _ := versity(t)
+	address := os.Getenv("OBJECTS_STORAGE")
+	if address == "" {
+		address, _ = versity(t)
+	}
 	l := newLand(t)
 	l.add("sto_a", address, allYes)
 	for _, b := range []string{"files", "other", "foreign"} {
@@ -43,7 +46,7 @@ func TestITClients(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "bash", "-c", command)
 	cmd.Env = append(os.Environ(), "S3_ENDPOINT=http://"+at, "S3_HOST="+at, "AWS_ACCESS_KEY_ID="+k.ID, "AWS_SECRET_ACCESS_KEY="+k.Secret.Open(),
 		"AWS_REGION=us-east-1", "AWS_DEFAULT_REGION=us-east-1", "AWS_ENDPOINT_URL=http://"+at, "FOREIGN_KEY="+f.ID, "FOREIGN_SECRET="+f.Secret.Open(),
-		"S3_DIRECT=http://"+address)
+		"AWS_CA_BUNDLE=")
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)

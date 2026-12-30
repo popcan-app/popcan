@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -196,6 +197,20 @@ func TestCompleteBelievesOnlyTheFingerprint(t *testing.T) {
 		_, _ = io.WriteString(w, "<Error><Code>InternalError</Code></Error>")
 	})
 	if _, err := c.Complete(t.Context(), objects.Upload{Bucket: "bucket", Key: "k", ID: "1"}, []objects.Part{{Number: 1, ETag: "x"}}, objects.Condition{}); !errors.Is(err, objects.ErrUnclear) {
+		t.Fatal(err)
+	}
+}
+
+func TestACertificateNobodyKnowsIsRefused(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("it was asked") }))
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	srv.StartTLS()
+	defer srv.Close()
+	c := Open(Options{Address: "https://example.com", Dial: func(ctx context.Context) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", srv.Listener.Addr().String())
+	}})
+	if _, err := c.Put(t.Context(), "bucket", "k", strings.NewReader("x"), 1, objects.Object{}, objects.Condition{}); !errors.Is(err, objects.ErrAway) {
 		t.Fatal(err)
 	}
 }

@@ -65,11 +65,14 @@ func (l *land) Client(_ context.Context, storage string) (objects.Client, error)
 	return nil, objects.ErrNotFound
 }
 
-// add puts a storage in that answers at address.
+// add puts a storage in that answers at address, one with a scheme as an outside storage.
 func (l *land) add(id, address string, can objects.Can) *s3.Caller {
 	s := objects.Storage{ID: id, Kind: objects.Own, AccessKey: "root", Secret: objects.NewSecret("root-secret"), Can: can}
+	if _, at, ok := strings.Cut(address, "://"); ok {
+		s.Kind, s.Address, address = objects.Outside, address, at
+	}
 	l.Add(s)
-	c := s3.Open(s3.Options{Log: slog.New(slog.NewTextHandler(l.out, &slog.HandlerOptions{Level: slog.LevelDebug})), Key: s.AccessKey, Secret: s.Secret, Dial: func(ctx context.Context) (net.Conn, error) { return l.Dial(ctx, id) }})
+	c := s3.Open(s3.Options{Log: slog.New(slog.NewTextHandler(l.out, &slog.HandlerOptions{Level: slog.LevelDebug})), Address: s.Address, Key: s.AccessKey, Secret: s.Secret, Dial: func(ctx context.Context) (net.Conn, error) { return l.Dial(ctx, id) }})
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.at[id], l.calls[id] = address, c

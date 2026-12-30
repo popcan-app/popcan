@@ -6,6 +6,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -60,9 +61,7 @@ func signedAddress(k objects.Key, method, bucket, key string, at time.Time, seco
 	q := url.Values{
 		"X-Amz-Algorithm": {s3.Algorithm}, "X-Amz-Credential": {k.ID + "/" + s.Scope}, "X-Amz-Date": {stamp}, "X-Amz-Expires": {seconds}, "X-Amz-SignedHeaders": {"host"},
 	}
-	for name, x := range more {
-		q[name] = x
-	}
+	maps.Copy(q, more)
 	path := "/" + bucket + "/" + key
 	a := s3.Asked{Method: method, Path: path, Query: s3.Query(q), Signed: []string{"host"}, Headers: []string{host}, Payload: s3.Unsigned}
 	q.Set("X-Amz-Signature", s.Sign(s3.Algorithm, stamp, a.Sum()))
@@ -119,7 +118,8 @@ func FuzzTexts(f *testing.F) {
 		k := l.key(t, "PCa", "a", objects.Right{Bucket: "files", Folder: "mine/", Write: true})
 		for _, c := range []call{
 			{method: "POST", path: "/files", query: query, body: []byte(text)},
-			{method: "PUT", path: "/files/mine/x", query: query, body: []byte(text)}, {method: "POST", path: "/files/mine/x", query: query, body: []byte(text)},
+			{method: "PUT", path: "/files/mine/x", query: query, body: []byte(text)},
+			{method: "POST", path: "/files/mine/x", query: query, body: []byte(text)},
 		} {
 			r, err := http.ReadRequest(bufio.NewReader(bytes.NewReader(c.bytes(k, host))))
 			if err != nil {
