@@ -210,6 +210,7 @@ type OwnRestore struct {
 	CopySkipped  BackupTrouble `json:"copySkipped,omitempty" doc:"Why there is no such backup"`
 	Error        BackupTrouble `json:"error,omitempty"`
 	Finished     int64         `json:"finished,omitempty"`
+	Readable     int64         `json:"readableUntil,omitempty" doc:"Until when the database and the Stash key from before the restore lie on this server without encryption; absent when they are gone"`
 }
 
 type BackupKeep struct {

@@ -998,6 +998,7 @@ func (p *Popcan) Status(ctx context.Context) (OwnBackupStatus, error) {
 			st.OneDisk = false
 		}
 	}
+	readable := p.readableUntil(ctx)
 	st.KeySaved, st.First = err == nil && key.Saved, p.first(ctx)
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -1021,6 +1022,12 @@ func (p *Popcan) Status(ctx context.Context) (OwnBackupStatus, error) {
 	}
 	if p.last != nil && !p.last.Open {
 		l := p.last.OwnRestore
+		if !readable.IsZero() && !l.NeedsRestart {
+			if now := p.s.now(); readable.Before(now) {
+				readable = now
+			}
+			l.Readable = readable.Unix()
+		}
 		st.LastRestore = &l
 	}
 	return st, nil

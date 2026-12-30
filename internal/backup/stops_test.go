@@ -289,7 +289,6 @@ func TestAStagingThatIsNoneIsPutAside(t *testing.T) {
 	if err != nil || r.numbered() != "after" || st.LastRestore == nil || st.LastRestore.Error != TroubleDamaged || st.LastRestore.NeedsRestart || !there(filepath.Join(r.data, dirAside)) {
 		t.Fatalf("%+v %v", st.LastRestore, err)
 	}
-	r.c.t = time.Now().Add(previousKeep + time.Hour)
 	r.tick(t.Context())
 	if there(filepath.Join(r.data, dirAside)) {
 		t.Fatal("it stays with the key of Stash in it")

@@ -414,7 +414,7 @@ func (p *Popcan) Run(ctx context.Context, every time.Duration) {
 }
 
 func (p *Popcan) tick(ctx context.Context) {
-	if err := p.s.dropPrevious(previousKeep); err != nil {
+	if err := errors.Join(p.dropReadable(ctx), p.s.dropPrevious(previousKeep)); err != nil {
 		p.o.Log.WarnContext(ctx, "the data from before the last restore stays", "err", err)
 	}
 	if err := p.planned(ctx); err != nil && !errors.Is(err, ErrBusy) && ctx.Err() == nil {
