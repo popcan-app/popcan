@@ -71,6 +71,7 @@ var kept = map[string]string{
 	"phone_calendars.key":            "a name to look a row up by",
 	"public_pages.secret_fields":     "labels of the fields of a page that ask for a secret, never what is typed",
 	"schedule_seed.seed":             "spreads the minutes of schedules",
+	"server_app_away_secrets.secret": "id of an entry in Stash, whose value stays sealed",
 	"server_app_plans.hash":          "a hash of content, to notice a change",
 	"server_app_secrets.secret":      "id of an entry in Stash, whose value stays sealed",
 	"settings.key":                   "a name to look a row up by",
