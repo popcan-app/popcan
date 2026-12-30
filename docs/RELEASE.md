@@ -63,3 +63,4 @@ A candidate that passes everything becomes the release by tagging the same commi
 
 - The package `ghcr.io/popcan-app/popcan` is created private by the first push. The maintainer makes it public under the organisation's Packages → popcan → Package settings, and links it to the repository if GitHub did not (the image carries `org.opencontainers.image.source`).
 - The repository's `release` environment should allow only `main` and `v*` tags.
+- The repository secret `BACKUP_CLIENTS` holds what Popcan is registered with at Google, Dropbox and Microsoft, in the form `{"google":{"id":"…","secret":"…"},"dropbox":{"id":"…"},"onedrive":{"id":"…"}}`. A cloud that is missing there is not offered for backups. Never delete the registration at Google: every server signed in with it would lose its place.

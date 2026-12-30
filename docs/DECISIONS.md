@@ -5474,7 +5474,7 @@ The owner decided that Popcan sends statistics from the start, that the setup sa
 - **Recordings of calls** are a choice of the plan, off at first.
 - **Two connections for every place behind the door**, Dropbox too: only the request that ends an upload has to come one after the other there, so its pieces go side by side.
 - **Google keeps what the owner allowed when a place is removed.** Its revocation takes the right from every client of the project and would sign out the owner's other servers. Dropbox takes back the one token; at Google and Microsoft the owner ends it at the page of the account.
-- **A limit of a cloud is shown at the place and is no message.** It passes by itself. A lost sign-in is one.
+- **A limit of a cloud is shown at the place and is no message.** It passes by itself. One that lasts three days is told once, and a lost sign-in at once.
 - **WebDAV without encryption** is taken at home addresses alone, since the password goes with each request.
 - **A machine with backups of others on it does not become the main one** before somebody ran `popcan shelf allow` there, as the main one could delete them. `popcan shelf export` writes them into a folder for a new server without a link.
 - **Not tried with a real account**: all of it was measured against small clouds of our own. Whether Microsoft takes upload sessions with `Files.ReadWrite.AppFolder` is open, since its table names `Files.ReadWrite`.
