@@ -71,10 +71,12 @@ type Service struct {
 	dir    string
 	now    func() time.Time
 	client *http.Client
-	key    []byte
-	allow  func(netip.Addr) bool
-	group  singleflight.Group
-	slots  chan struct{}
+	// still follows no redirect.
+	still *http.Client
+	key   []byte
+	allow func(netip.Addr) bool
+	group singleflight.Group
+	slots chan struct{}
 
 	mu     sync.Mutex
 	refs   map[string]string
@@ -103,13 +105,16 @@ func New(dir string, now func() time.Time) (*Service, error) {
 			IdleConnTimeout: 30 * time.Second, MaxIdleConns: 4, MaxConnsPerHost: 4,
 		},
 		CheckRedirect: func(r *http.Request, via []*http.Request) error {
-			if len(via) > maxRedirects || !address(r.URL) {
+			if len(via) > maxRedirects || !https(r.URL) {
 				return ErrRefused
 			}
 			r.Header.Del("Referer")
 			return nil
 		},
 	}
+	still := *s.client
+	still.CheckRedirect = func(*http.Request, []*http.Request) error { return ErrRefused }
+	s.still = &still
 	left, _ := os.ReadDir(dir)
 	for _, e := range left {
 		in, err := e.Info()
@@ -126,14 +131,14 @@ func New(dir string, now func() time.Time) (*Service, error) {
 	return s, nil
 }
 
-func address(u *url.URL) bool {
+func https(u *url.URL) bool {
 	return u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Opaque == ""
 }
 
 // Ref gives out a reference for an address a catalogue named. Only such an address is ever fetched.
 func (s *Service) Ref(raw string) string {
 	u, err := url.Parse(raw)
-	if err != nil || len(raw) > 2048 || !address(u) {
+	if err != nil || len(raw) > 2048 || !https(u) {
 		return ""
 	}
 	m := hmac.New(sha256.New, s.key)
@@ -171,6 +176,36 @@ func (s *Service) Get(ctx context.Context, ref string, side int) (Picture, error
 	if side == Small {
 		name += "-s"
 	}
+	return s.once(ctx, name, func(ctx context.Context) (Picture, error) {
+		data, err := s.fetch(ctx, s.client, raw)
+		if err != nil {
+			return Picture{}, err
+		}
+		return Render(data, side)
+	})
+}
+
+// Pinned answers the picture at an address of this product's own choice, at most Large on its long side. Nothing but the
+// file with this SHA-256 is taken, and no redirect is followed.
+func (s *Service) Pinned(ctx context.Context, address, sum string) (Picture, error) {
+	at, err := url.Parse(address)
+	if is, bad := hex.DecodeString(sum); err != nil || bad != nil || len(is) != sha256.Size || !https(at) {
+		return Picture{}, ErrNotFound
+	}
+	return s.once(ctx, sum, func(ctx context.Context) (Picture, error) {
+		data, err := s.fetch(ctx, s.still, address)
+		if err != nil {
+			return Picture{}, err
+		}
+		if is := sha256.Sum256(data); hex.EncodeToString(is[:]) != sum {
+			return Picture{}, ErrRefused
+		}
+		return Render(data, Large)
+	})
+}
+
+// once answers what is kept under a name, or gets it, one for all who ask at the same time.
+func (s *Service) once(ctx context.Context, name string, get func(context.Context) (Picture, error)) (Picture, error) {
 	if p, ok := s.cached(name); ok {
 		return p, nil
 	}
@@ -183,7 +218,7 @@ func (s *Service) Get(ctx context.Context, ref string, side int) (Picture, error
 	ch := s.group.DoChan(name, func() (any, error) {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), fetchWait+5*time.Second)
 		defer cancel()
-		p, err := s.fetch(ctx, raw, side)
+		p, err := get(ctx)
 		if err != nil {
 			if !errors.Is(err, errCrowded) {
 				s.fail(name)
@@ -240,38 +275,38 @@ func (s *Service) cached(name string) (Picture, bool) {
 	return Picture{Data: data, Type: kind(data)}, true
 }
 
-func (s *Service) fetch(ctx context.Context, raw string, side int) (Picture, error) {
+func (s *Service) fetch(ctx context.Context, client *http.Client, raw string) ([]byte, error) {
 	select {
 	case s.slots <- struct{}{}:
 		defer func() { <-s.slots }()
 	case <-ctx.Done():
-		return Picture{}, errCrowded
+		return nil, errCrowded
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 	if err != nil {
-		return Picture{}, ErrRefused
+		return nil, ErrRefused
 	}
 	req.Header.Set("Accept", "image/png,image/jpeg,image/webp")
 	req.Header.Set("User-Agent", "Popcan")
-	res, err := s.client.Do(req)
+	res, err := client.Do(req)
 	if errors.Is(err, ErrRefused) {
-		return Picture{}, ErrRefused
+		return nil, ErrRefused
 	}
 	if err != nil {
-		return Picture{}, ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return Picture{}, ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	if res.ContentLength > maxBytes {
-		return Picture{}, ErrRefused
+		return nil, ErrRefused
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
 	if err != nil {
-		return Picture{}, ErrUnavailable
+		return nil, ErrUnavailable
 	}
-	return Render(data, side)
+	return data, nil
 }
 
 // Render decodes a picture of unknown origin within the caps and encodes it again, so that nothing but pixels is left.
