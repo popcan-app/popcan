@@ -1,0 +1,95 @@
+{
+  "device": [
+    {
+      "name": "start for the chat",
+      "message": {
+        "type": "start",
+        "phrase": 1,
+        "use": "chat"
+      }
+    },
+    {
+      "name": "start for a call",
+      "message": {
+        "type": "start",
+        "phrase": 12,
+        "use": "call"
+      }
+    },
+    {
+      "name": "start for the phone's sound",
+      "message": {
+        "type": "start",
+        "phrase": 13,
+        "use": "phone"
+      }
+    },
+    {
+      "name": "end",
+      "message": {
+        "type": "end"
+      }
+    },
+    {
+      "name": "cancel",
+      "message": {
+        "type": "cancel"
+      }
+    }
+  ],
+  "server": [
+    {
+      "name": "ready",
+      "message": {
+        "type": "ready",
+        "rate": 16000,
+        "endOfSpeechMs": 700
+      }
+    },
+    {
+      "name": "heard",
+      "message": {
+        "type": "heard",
+        "phrase": 1
+      }
+    },
+    {
+      "name": "partial",
+      "message": {
+        "type": "partial",
+        "phrase": 1,
+        "text": "open the"
+      }
+    },
+    {
+      "name": "transcript",
+      "message": {
+        "type": "transcript",
+        "phrase": 1,
+        "text": "Open the door."
+      }
+    },
+    {
+      "name": "nothing",
+      "message": {
+        "type": "nothing",
+        "phrase": 2
+      }
+    },
+    {
+      "name": "busy",
+      "message": {
+        "type": "error",
+        "phrase": 3,
+        "code": "busy"
+      }
+    },
+    {
+      "name": "a message nobody could read",
+      "message": {
+        "type": "error",
+        "code": "bad_input"
+      }
+    }
+  ]
+}

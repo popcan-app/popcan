@@ -1,0 +1,548 @@
+{
+  "offers": [
+    {
+      "name": "everything on the device",
+      "offer": {
+        "here": false,
+        "live": false,
+        "uses": {
+          "chat": {
+            "device": true
+          },
+          "call": {
+            "device": true
+          },
+          "phone": {
+            "device": true
+          }
+        },
+        "programs": [
+          {
+            "file": "hear.wasm",
+            "bytes": 730000,
+            "sha256": "613db4f0839508a0b463fc2e3f95c8d4ef0f849797c37624eb9a58ac49b45e14",
+            "needs": []
+          },
+          {
+            "file": "hear-relaxed.wasm",
+            "bytes": 731000,
+            "sha256": "97f83a5d707ca70617add54799f98de0b8b91958cdf888d34d53426102cd242b",
+            "needs": [
+              "relaxed-simd"
+            ]
+          }
+        ],
+        "models": [
+          {
+            "name": "silero_vad",
+            "kind": "speech",
+            "files": [
+              {
+                "file": "silero_vad.onnx",
+                "bytes": 2204103,
+                "sha256": "5459f4dcaa8c83e8c138d0f304b080b8c324df868812897b726d3bdf04b2a0fc"
+              }
+            ]
+          },
+          {
+            "name": "tinylid",
+            "kind": "language",
+            "files": [
+              {
+                "file": "tinylid.bin",
+                "bytes": 4443098,
+                "sha256": "87a5b2cb0d824d71ef6747cedef58b573558c870756dded5c6ce1f589849ccfa"
+              }
+            ]
+          },
+          {
+            "name": "en-ru-uk",
+            "kind": "recognizer",
+            "languages": [
+              {
+                "code": "en",
+                "codes": [
+                  "en"
+                ]
+              },
+              {
+                "code": "ru",
+                "codes": [
+                  "ru"
+                ]
+              },
+              {
+                "code": "uk",
+                "codes": [
+                  "uk"
+                ]
+              }
+            ],
+            "files": [
+              {
+                "file": "en-ru-uk.tzf",
+                "bytes": 38257705,
+                "sha256": "052460111f23fcc2a9fa3a34220fd3948475f40cafa6afaf1ce4ef55685dc0ca"
+              }
+            ],
+            "clip": {
+              "file": "clips/en-ru-uk.s16",
+              "bytes": 160000,
+              "sha256": "192fdd521c680f81566aa846215703cf6e2fe52af7fe6a32f89e4d4181952dd3",
+              "language": "en",
+              "text": "The train leaves at nine."
+            }
+          },
+          {
+            "name": "nl-sv-no-da-is-af",
+            "kind": "recognizer",
+            "languages": [
+              {
+                "code": "no",
+                "codes": [
+                  "no-Bokmål",
+                  "no-Nynorsk"
+                ]
+              },
+              {
+                "code": "sv",
+                "codes": [
+                  "sv"
+                ]
+              }
+            ],
+            "files": [
+              {
+                "file": "nl-sv-no-da-is-af.tzf",
+                "bytes": 42774575,
+                "sha256": "96ad5f6cea97d0d664a8d5f0d25175b5ab72641e0b5d16cf0d859e67caf10948"
+              }
+            ],
+            "clip": {
+              "file": "clips/nl-sv-no-da-is-af.s16",
+              "bytes": 160000,
+              "sha256": "dabd7795b41525bd47d7a34b7ec53e09ccc18dcf3b087b630698ea4f4492e8bc",
+              "language": "sv",
+              "text": "Tåget går klockan nio."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "calls may not be written down",
+      "offer": {
+        "here": false,
+        "live": false,
+        "uses": {
+          "chat": {
+            "device": true
+          },
+          "call": {
+            "device": false,
+            "reason": "consent"
+          },
+          "phone": {
+            "device": true
+          }
+        },
+        "programs": [
+          {
+            "file": "hear.wasm",
+            "bytes": 730000,
+            "sha256": "613db4f0839508a0b463fc2e3f95c8d4ef0f849797c37624eb9a58ac49b45e14",
+            "needs": []
+          },
+          {
+            "file": "hear-relaxed.wasm",
+            "bytes": 731000,
+            "sha256": "97f83a5d707ca70617add54799f98de0b8b91958cdf888d34d53426102cd242b",
+            "needs": [
+              "relaxed-simd"
+            ]
+          }
+        ],
+        "models": [
+          {
+            "name": "silero_vad",
+            "kind": "speech",
+            "files": [
+              {
+                "file": "silero_vad.onnx",
+                "bytes": 2204103,
+                "sha256": "5459f4dcaa8c83e8c138d0f304b080b8c324df868812897b726d3bdf04b2a0fc"
+              }
+            ]
+          },
+          {
+            "name": "tinylid",
+            "kind": "language",
+            "files": [
+              {
+                "file": "tinylid.bin",
+                "bytes": 4443098,
+                "sha256": "87a5b2cb0d824d71ef6747cedef58b573558c870756dded5c6ce1f589849ccfa"
+              }
+            ]
+          },
+          {
+            "name": "en-ru-uk",
+            "kind": "recognizer",
+            "languages": [
+              {
+                "code": "en",
+                "codes": [
+                  "en"
+                ]
+              },
+              {
+                "code": "ru",
+                "codes": [
+                  "ru"
+                ]
+              },
+              {
+                "code": "uk",
+                "codes": [
+                  "uk"
+                ]
+              }
+            ],
+            "files": [
+              {
+                "file": "en-ru-uk.tzf",
+                "bytes": 38257705,
+                "sha256": "052460111f23fcc2a9fa3a34220fd3948475f40cafa6afaf1ce4ef55685dc0ca"
+              }
+            ],
+            "clip": {
+              "file": "clips/en-ru-uk.s16",
+              "bytes": 160000,
+              "sha256": "192fdd521c680f81566aa846215703cf6e2fe52af7fe6a32f89e4d4181952dd3",
+              "language": "en",
+              "text": "The train leaves at nine."
+            }
+          },
+          {
+            "name": "nl-sv-no-da-is-af",
+            "kind": "recognizer",
+            "languages": [
+              {
+                "code": "no",
+                "codes": [
+                  "no-Bokmål",
+                  "no-Nynorsk"
+                ]
+              },
+              {
+                "code": "sv",
+                "codes": [
+                  "sv"
+                ]
+              }
+            ],
+            "files": [
+              {
+                "file": "nl-sv-no-da-is-af.tzf",
+                "bytes": 42774575,
+                "sha256": "96ad5f6cea97d0d664a8d5f0d25175b5ab72641e0b5d16cf0d859e67caf10948"
+              }
+            ],
+            "clip": {
+              "file": "clips/nl-sv-no-da-is-af.s16",
+              "bytes": 160000,
+              "sha256": "dabd7795b41525bd47d7a34b7ec53e09ccc18dcf3b087b630698ea4f4492e8bc",
+              "language": "sv",
+              "text": "Tåget går klockan nio."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "a model by key hears",
+      "offer": {
+        "here": false,
+        "live": false,
+        "uses": {
+          "chat": {
+            "device": false,
+            "reason": "key"
+          },
+          "call": {
+            "device": false,
+            "reason": "key"
+          },
+          "phone": {
+            "device": false,
+            "reason": "key"
+          }
+        },
+        "programs": [
+          {
+            "file": "hear.wasm",
+            "bytes": 730000,
+            "sha256": "613db4f0839508a0b463fc2e3f95c8d4ef0f849797c37624eb9a58ac49b45e14",
+            "needs": []
+          },
+          {
+            "file": "hear-relaxed.wasm",
+            "bytes": 731000,
+            "sha256": "97f83a5d707ca70617add54799f98de0b8b91958cdf888d34d53426102cd242b",
+            "needs": [
+              "relaxed-simd"
+            ]
+          }
+        ],
+        "models": [
+          {
+            "name": "silero_vad",
+            "kind": "speech",
+            "files": [
+              {
+                "file": "silero_vad.onnx",
+                "bytes": 2204103,
+                "sha256": "5459f4dcaa8c83e8c138d0f304b080b8c324df868812897b726d3bdf04b2a0fc"
+              }
+            ]
+          },
+          {
+            "name": "tinylid",
+            "kind": "language",
+            "files": [
+              {
+                "file": "tinylid.bin",
+                "bytes": 4443098,
+                "sha256": "87a5b2cb0d824d71ef6747cedef58b573558c870756dded5c6ce1f589849ccfa"
+              }
+            ]
+          },
+          {
+            "name": "en-ru-uk",
+            "kind": "recognizer",
+            "languages": [
+              {
+                "code": "en",
+                "codes": [
+                  "en"
+                ]
+              },
+              {
+                "code": "ru",
+                "codes": [
+                  "ru"
+                ]
+              },
+              {
+                "code": "uk",
+                "codes": [
+                  "uk"
+                ]
+              }
+            ],
+            "files": [
+              {
+                "file": "en-ru-uk.tzf",
+                "bytes": 38257705,
+                "sha256": "052460111f23fcc2a9fa3a34220fd3948475f40cafa6afaf1ce4ef55685dc0ca"
+              }
+            ],
+            "clip": {
+              "file": "clips/en-ru-uk.s16",
+              "bytes": 160000,
+              "sha256": "192fdd521c680f81566aa846215703cf6e2fe52af7fe6a32f89e4d4181952dd3",
+              "language": "en",
+              "text": "The train leaves at nine."
+            }
+          },
+          {
+            "name": "nl-sv-no-da-is-af",
+            "kind": "recognizer",
+            "languages": [
+              {
+                "code": "no",
+                "codes": [
+                  "no-Bokmål",
+                  "no-Nynorsk"
+                ]
+              },
+              {
+                "code": "sv",
+                "codes": [
+                  "sv"
+                ]
+              }
+            ],
+            "files": [
+              {
+                "file": "nl-sv-no-da-is-af.tzf",
+                "bytes": 42774575,
+                "sha256": "96ad5f6cea97d0d664a8d5f0d25175b5ab72641e0b5d16cf0d859e67caf10948"
+              }
+            ],
+            "clip": {
+              "file": "clips/nl-sv-no-da-is-af.s16",
+              "bytes": 160000,
+              "sha256": "dabd7795b41525bd47d7a34b7ec53e09ccc18dcf3b087b630698ea4f4492e8bc",
+              "language": "sv",
+              "text": "Tåget går klockan nio."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "the same machine",
+      "offer": {
+        "here": true,
+        "live": true,
+        "uses": {
+          "chat": {
+            "device": false,
+            "reason": "here"
+          },
+          "call": {
+            "device": false,
+            "reason": "consent"
+          },
+          "phone": {
+            "device": false,
+            "reason": "here"
+          }
+        },
+        "programs": [
+          {
+            "file": "hear.wasm",
+            "bytes": 730000,
+            "sha256": "613db4f0839508a0b463fc2e3f95c8d4ef0f849797c37624eb9a58ac49b45e14",
+            "needs": []
+          },
+          {
+            "file": "hear-relaxed.wasm",
+            "bytes": 731000,
+            "sha256": "97f83a5d707ca70617add54799f98de0b8b91958cdf888d34d53426102cd242b",
+            "needs": [
+              "relaxed-simd"
+            ]
+          }
+        ],
+        "models": [
+          {
+            "name": "silero_vad",
+            "kind": "speech",
+            "files": [
+              {
+                "file": "silero_vad.onnx",
+                "bytes": 2204103,
+                "sha256": "5459f4dcaa8c83e8c138d0f304b080b8c324df868812897b726d3bdf04b2a0fc"
+              }
+            ]
+          },
+          {
+            "name": "tinylid",
+            "kind": "language",
+            "files": [
+              {
+                "file": "tinylid.bin",
+                "bytes": 4443098,
+                "sha256": "87a5b2cb0d824d71ef6747cedef58b573558c870756dded5c6ce1f589849ccfa"
+              }
+            ]
+          },
+          {
+            "name": "en-ru-uk",
+            "kind": "recognizer",
+            "languages": [
+              {
+                "code": "en",
+                "codes": [
+                  "en"
+                ]
+              },
+              {
+                "code": "ru",
+                "codes": [
+                  "ru"
+                ]
+              },
+              {
+                "code": "uk",
+                "codes": [
+                  "uk"
+                ]
+              }
+            ],
+            "files": [
+              {
+                "file": "en-ru-uk.tzf",
+                "bytes": 38257705,
+                "sha256": "052460111f23fcc2a9fa3a34220fd3948475f40cafa6afaf1ce4ef55685dc0ca"
+              }
+            ],
+            "clip": {
+              "file": "clips/en-ru-uk.s16",
+              "bytes": 160000,
+              "sha256": "192fdd521c680f81566aa846215703cf6e2fe52af7fe6a32f89e4d4181952dd3",
+              "language": "en",
+              "text": "The train leaves at nine."
+            }
+          },
+          {
+            "name": "nl-sv-no-da-is-af",
+            "kind": "recognizer",
+            "languages": [
+              {
+                "code": "no",
+                "codes": [
+                  "no-Bokmål",
+                  "no-Nynorsk"
+                ]
+              },
+              {
+                "code": "sv",
+                "codes": [
+                  "sv"
+                ]
+              }
+            ],
+            "files": [
+              {
+                "file": "nl-sv-no-da-is-af.tzf",
+                "bytes": 42774575,
+                "sha256": "96ad5f6cea97d0d664a8d5f0d25175b5ab72641e0b5d16cf0d859e67caf10948"
+              }
+            ],
+            "clip": {
+              "file": "clips/nl-sv-no-da-is-af.s16",
+              "bytes": 160000,
+              "sha256": "dabd7795b41525bd47d7a34b7ec53e09ccc18dcf3b087b630698ea4f4492e8bc",
+              "language": "sv",
+              "text": "Tåget går klockan nio."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "nothing installed",
+      "offer": {
+        "here": false,
+        "live": false,
+        "uses": {
+          "chat": {
+            "device": true
+          },
+          "call": {
+            "device": false,
+            "reason": "other"
+          },
+          "phone": {
+            "device": true
+          }
+        },
+        "programs": [],
+        "models": []
+      }
+    }
+  ]
+}
