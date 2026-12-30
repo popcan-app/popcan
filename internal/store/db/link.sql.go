@@ -9,6 +9,101 @@ import (
 	"context"
 )
 
+const linkDeletionAsk = `-- name: LinkDeletionAsk :exec
+INSERT INTO link_deletions (pop_id, asked_at, sent_at) VALUES (?1, ?2, ?2)
+ON CONFLICT (pop_id) DO UPDATE SET sent_at = excluded.sent_at, tries = 1, hold = 0
+`
+
+type LinkDeletionAskParams struct {
+	PopID string
+	At    int64
+}
+
+func (q *Queries) LinkDeletionAsk(ctx context.Context, arg LinkDeletionAskParams) error {
+	_, err := q.db.ExecContext(ctx, linkDeletionAsk, arg.PopID, arg.At)
+	return err
+}
+
+const linkDeletionDone = `-- name: LinkDeletionDone :exec
+DELETE FROM link_deletions WHERE pop_id = ?
+`
+
+func (q *Queries) LinkDeletionDone(ctx context.Context, popID string) error {
+	_, err := q.db.ExecContext(ctx, linkDeletionDone, popID)
+	return err
+}
+
+const linkDeletionGet = `-- name: LinkDeletionGet :one
+SELECT pop_id, asked_at, sent_at, tries, hold FROM link_deletions WHERE pop_id = ?
+`
+
+func (q *Queries) LinkDeletionGet(ctx context.Context, popID string) (LinkDeletion, error) {
+	row := q.db.QueryRowContext(ctx, linkDeletionGet, popID)
+	var i LinkDeletion
+	err := row.Scan(
+		&i.PopID,
+		&i.AskedAt,
+		&i.SentAt,
+		&i.Tries,
+		&i.Hold,
+	)
+	return i, err
+}
+
+const linkDeletionList = `-- name: LinkDeletionList :many
+SELECT pop_id, asked_at, sent_at, tries, hold FROM link_deletions ORDER BY asked_at, pop_id
+`
+
+func (q *Queries) LinkDeletionList(ctx context.Context) ([]LinkDeletion, error) {
+	rows, err := q.db.QueryContext(ctx, linkDeletionList)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LinkDeletion{}
+	for rows.Next() {
+		var i LinkDeletion
+		if err := rows.Scan(
+			&i.PopID,
+			&i.AskedAt,
+			&i.SentAt,
+			&i.Tries,
+			&i.Hold,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const linkDeletionTried = `-- name: LinkDeletionTried :exec
+UPDATE link_deletions SET sent_at = ?, tries = ?, hold = ? WHERE pop_id = ?
+`
+
+type LinkDeletionTriedParams struct {
+	SentAt int64
+	Tries  int64
+	Hold   int64
+	PopID  string
+}
+
+func (q *Queries) LinkDeletionTried(ctx context.Context, arg LinkDeletionTriedParams) error {
+	_, err := q.db.ExecContext(ctx, linkDeletionTried,
+		arg.SentAt,
+		arg.Tries,
+		arg.Hold,
+		arg.PopID,
+	)
+	return err
+}
+
 const linkDocumentDelete = `-- name: LinkDocumentDelete :exec
 DELETE FROM link_documents WHERE kind = ?
 `

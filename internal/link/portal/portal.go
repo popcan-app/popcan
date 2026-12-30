@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/contracts/export"
 	"github.com/popcan-app/contracts/ingest"
 	"github.com/popcan-app/contracts/sign"
+	"github.com/popcan-app/contracts/tickets"
 
 	"github.com/popcan-app/popcan/internal/link"
 )
@@ -225,6 +226,10 @@ func (c *Client) ask(ctx context.Context, portal, target string, body []byte, si
 		return ingest.Answer{}, err
 	}
 	defer res.Body.Close()
+	return answer(res)
+}
+
+func answer(res *http.Response) (ingest.Answer, error) {
 	raw, err := readCapped(res.Body, ingest.MaxAnswer)
 	if err != nil {
 		return ingest.Answer{}, err
@@ -261,6 +266,49 @@ func (c *Client) EraseStatistics(ctx context.Context, portal string, signer sign
 	return c.ask(ctx, portal, ingest.PathStatisticsDelete(signer.ID()), nil, func(r *http.Request) error {
 		return ingest.SignErasure(r, signer, at)
 	})
+}
+
+// Letter sends a sealed letter to support.
+func (c *Client) Letter(ctx context.Context, portal string, signer sign.Signer, body []byte) (ingest.Answer, error) {
+	if signer == nil {
+		return ingest.Answer{}, ErrFetch
+	}
+	return c.ask(ctx, portal, tickets.Path(signer.ID()), body, func(r *http.Request) error {
+		return tickets.SignLetter(r, signer, body, c.Now())
+	})
+}
+
+// Box asks for the answers of support. Without an error and without bytes there are none.
+func (c *Client) Box(ctx context.Context, portal string, signer sign.Signer) ([]byte, ingest.Answer, error) {
+	if signer == nil {
+		return nil, ingest.Answer{}, ErrFetch
+	}
+	o, err := origin(portal)
+	if err != nil {
+		return nil, ingest.Answer{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, o+tickets.Path(signer.ID()), nil)
+	if err != nil {
+		return nil, ingest.Answer{}, ErrOrigin
+	}
+	req.Header.Set("Accept", "application/json")
+	if err := tickets.SignRead(req, signer, c.Now()); err != nil {
+		return nil, ingest.Answer{}, ErrFetch
+	}
+	res, err := c.do(req)
+	if err != nil {
+		return nil, ingest.Answer{}, err
+	}
+	defer res.Body.Close()
+	switch res.StatusCode {
+	case http.StatusOK:
+		raw, err := readCapped(res.Body, tickets.MaxBox)
+		return raw, ingest.Answer{Status: res.StatusCode}, err
+	case http.StatusNotFound:
+		return nil, ingest.Answer{Status: res.StatusCode}, nil
+	}
+	ans, err := answer(res)
+	return nil, ans, err
 }
 
 func (c *Client) Delete(ctx context.Context, portal string, signer sign.Signer) error {

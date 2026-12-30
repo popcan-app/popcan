@@ -774,6 +774,14 @@ type InboxMute struct {
 	CreatedAt int64
 }
 
+type LinkDeletion struct {
+	PopID   string
+	AskedAt int64
+	SentAt  int64
+	Tries   int64
+	Hold    int64
+}
+
 type LinkDocument struct {
 	Kind      string
 	Version   int64
@@ -1896,6 +1904,69 @@ type TelUnlinked struct {
 	AccountID string
 	Number    string
 	CreatedAt int64
+}
+
+type TicketBox struct {
+	Slot         int64
+	PopID        string
+	Revision     int64
+	ExpiresAt    int64
+	Found        string
+	ReadAt       int64
+	GoodAt       int64
+	WantedAt     int64
+	Waited       int64
+	HelloAt      int64
+	HelloTries   int64
+	ReceiptAt    int64
+	ReceiptTries int64
+	LettersHold  int64
+	BoxHold      int64
+	ClockWrong   int64
+	Stopped      string
+}
+
+type TicketDraft struct {
+	Slot     int64
+	Topic    string
+	Text     string
+	About    string
+	Articles string
+}
+
+type TicketLetter struct {
+	ID     string
+	Ticket string
+	Kind   string
+	Topic  string
+	Text   string
+	About  string
+	At     int64
+	SentAt int64
+	Tries  int64
+	Listed int64
+	Why    string
+}
+
+type TicketMessage struct {
+	ID     string
+	Ticket string
+	Text   string
+	At     int64
+	New    int64
+	Seen   int64
+}
+
+type TicketThread struct {
+	Ticket      string
+	Ours        int64
+	Topic       string
+	State       string
+	ClosedBy    string
+	ClosedAt    int64
+	ReopenUntil int64
+	Said        int64
+	ReadAt      int64
 }
 
 type TraceRecord struct {

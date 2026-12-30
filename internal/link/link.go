@@ -60,6 +60,9 @@ type Fetcher interface {
 	// Batch and EraseStatistics fail only without an answer that can be read.
 	Batch(ctx context.Context, portal string, signer sign.Signer, body []byte, at time.Time) (ingest.Answer, error)
 	EraseStatistics(ctx context.Context, portal string, signer sign.Signer, at time.Time) (ingest.Answer, error)
+	// Letter and Box fail only without an answer that can be read. A 404 is an answer: there is no box.
+	Letter(ctx context.Context, portal string, signer sign.Signer, body []byte) (ingest.Answer, error)
+	Box(ctx context.Context, portal string, signer sign.Signer) ([]byte, ingest.Answer, error)
 }
 
 type Identity interface {
@@ -75,9 +78,11 @@ type Options struct {
 	Switches func(context.Context) Switches
 	// Counts says whether statistics are on.
 	Counts func(context.Context) bool
-	Now    func() time.Time
-	Rand   io.Reader
-	Log    *slog.Logger
+	// IDChanged is told after the server got another ID, lost it or asked popcan.app to delete it.
+	IDChanged func(context.Context)
+	Now       func() time.Time
+	Rand      io.Reader
+	Log       *slog.Logger
 }
 
 type Service struct {

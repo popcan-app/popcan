@@ -71,3 +71,19 @@ SELECT * FROM link_former ORDER BY pop_id;
 
 -- name: LinkFormerDelete :exec
 DELETE FROM link_former WHERE pop_id = ?;
+
+-- name: LinkDeletionAsk :exec
+INSERT INTO link_deletions (pop_id, asked_at, sent_at) VALUES (sqlc.arg(pop_id), sqlc.arg(at), sqlc.arg(at))
+ON CONFLICT (pop_id) DO UPDATE SET sent_at = excluded.sent_at, tries = 1, hold = 0;
+
+-- name: LinkDeletionGet :one
+SELECT * FROM link_deletions WHERE pop_id = ?;
+
+-- name: LinkDeletionList :many
+SELECT * FROM link_deletions ORDER BY asked_at, pop_id;
+
+-- name: LinkDeletionTried :exec
+UPDATE link_deletions SET sent_at = ?, tries = ?, hold = ? WHERE pop_id = ?;
+
+-- name: LinkDeletionDone :exec
+DELETE FROM link_deletions WHERE pop_id = ?;

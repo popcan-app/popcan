@@ -2,6 +2,7 @@ package link
 
 import (
 	"context"
+	"crypto/hpke"
 	"crypto/rand"
 	"database/sql"
 	"errors"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/popcan-app/contracts/id"
 	"github.com/popcan-app/contracts/sign"
+	"github.com/popcan-app/contracts/tickets"
 
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -58,6 +60,8 @@ type IdentityStore interface {
 	Forget(ctx context.Context) error
 	// Former signs for an ID this server had before, while something is owed under it.
 	Former(ctx context.Context, popID string) (sign.Signer, error)
+	// TicketKey opens the boxes of support for the present ID.
+	TicketKey(ctx context.Context) (popID string, key hpke.PrivateKey, err error)
 	// Settle forgets the words of earlier IDs under which nothing is owed any more.
 	Settle(ctx context.Context) error
 }
@@ -72,6 +76,9 @@ type Keeper struct {
 
 	mu     sync.Mutex
 	cached *id.Identity
+	// ticketKey belongs to ticketID.
+	ticketKey hpke.PrivateKey
+	ticketID  string
 }
 
 func NewKeeper(q *db.Queries, sec secrets.Store, r io.Reader, now func() time.Time) *Keeper {
@@ -87,6 +94,31 @@ func NewKeeper(q *db.Queries, sec secrets.Store, r io.Reader, now func() time.Ti
 func (k *Keeper) Signer(ctx context.Context) (sign.Signer, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	ident, err := k.present(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return ident, nil
+}
+
+func (k *Keeper) TicketKey(ctx context.Context) (string, hpke.PrivateKey, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	ident, err := k.present(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	if k.ticketKey == nil || k.ticketID != ident.ID() {
+		key, err := tickets.ServerKey(ident.Mnemonic())
+		if err != nil {
+			return "", nil, ErrNoIdentity
+		}
+		k.ticketKey, k.ticketID = key, ident.ID()
+	}
+	return k.ticketID, k.ticketKey, nil
+}
+
+func (k *Keeper) present(ctx context.Context) (*id.Identity, error) {
 	if k.cached != nil {
 		return k.cached, nil
 	}
@@ -190,7 +222,7 @@ func (k *Keeper) KeepWords(ctx context.Context) error {
 func (k *Keeper) Forget(ctx context.Context) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.cached = nil
+	k.cached, k.ticketKey, k.ticketID = nil, nil, ""
 	row, err := k.q.LinkIdentityGet(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -252,8 +284,13 @@ func (k *Keeper) settle(ctx context.Context) error {
 	}
 	var errs []error
 	for _, f := range rows {
-		if f.PopID != now.PopID && k.Owed != nil && k.Owed(ctx, f.PopID) {
-			continue
+		if f.PopID != now.PopID {
+			if k.Owed != nil && k.Owed(ctx, f.PopID) {
+				continue
+			}
+			if _, err := k.q.LinkDeletionGet(ctx, f.PopID); !errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
 		}
 		if f.SecretID != now.SecretID {
 			if err := k.sec.Delete(ctx, f.SecretID); err != nil && !errors.Is(err, secrets.ErrNotFound) {

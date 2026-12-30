@@ -81,6 +81,14 @@ func (f *fakeFetch) EraseStatistics(context.Context, string, sign.Signer, time.T
 	return ingest.Answer{}, f.err
 }
 
+func (f *fakeFetch) Letter(context.Context, string, sign.Signer, []byte) (ingest.Answer, error) {
+	return ingest.Answer{}, f.err
+}
+
+func (f *fakeFetch) Box(context.Context, string, sign.Signer) ([]byte, ingest.Answer, error) {
+	return nil, ingest.Answer{}, f.err
+}
+
 func (f *fakeFetch) Merge(context.Context, string, sign.Signer, sign.Signer, []byte) error {
 	return f.err
 }

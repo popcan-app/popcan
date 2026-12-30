@@ -104,19 +104,20 @@ func (s *Service) DeleteID(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := s.remote(s.opt.Fetch.Delete(ctx, sw.Portal, signer)); err != nil {
+	sent := s.remote(s.opt.Fetch.Delete(ctx, sw.Portal, signer))
+	if sent != nil && !errors.Is(sent, ErrDeleted) {
+		return sent
+	}
+	if err := s.opt.Q.LinkDeletionAsk(ctx, db.LinkDeletionAskParams{PopID: signer.ID(), At: s.opt.Now().Unix()}); err != nil {
 		return err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.state = nil
-	if err := s.opt.Q.LinkDocumentDelete(ctx, kindState); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
+	if sent != nil {
+		// The next turn of internal/tickets hears the same and erases what is left here.
+		if err := s.opt.Q.LinkDeletionTried(ctx, db.LinkDeletionTriedParams{PopID: signer.ID()}); err != nil {
+			return err
+		}
 	}
-	if err := s.opt.Q.LinkExportsClear(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	return nil
+	return errors.Join(sent, s.dropIDData(ctx))
 }
 
 func (s *Service) RequestExport(ctx context.Context) (int64, error) {
@@ -277,6 +278,9 @@ func (s *Service) dropAfterSwitch(ctx context.Context) {
 }
 
 func (s *Service) dropIDData(ctx context.Context) error {
+	if s.opt.IDChanged != nil {
+		defer s.opt.IDChanged(ctx)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state = nil
