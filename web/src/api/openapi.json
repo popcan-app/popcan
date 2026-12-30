@@ -22202,9 +22202,8 @@
               "authors",
               "image",
               "override",
-              "gone",
               "last-step",
-              "stopped-app"
+              "own-broken"
             ],
             "type": "string"
           },
@@ -22349,7 +22348,8 @@
               "signer",
               "processor",
               "broken",
-              "withdrawn"
+              "withdrawn",
+              "refused"
             ],
             "type": "string"
           },
@@ -22780,7 +22780,8 @@
               "signer",
               "processor",
               "broken",
-              "withdrawn"
+              "withdrawn",
+              "refused"
             ],
             "type": "string"
           },

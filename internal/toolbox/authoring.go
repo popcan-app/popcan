@@ -127,11 +127,16 @@ func authoringTools(d Deps) []Tool {
 				if in.Slug, err = skills.SlugFor(in.Slug, in.App); err != nil {
 					return Result{}, err
 				}
+				_, _, _, before := d.Skills.WorkingCode(c.Skills(), in.Slug)
 				dr, problems, err := d.Skills.SaveDraft(ctx, c.Skills(), label(c), in.Slug, in.Files, in.Fresh, in.Message)
 				if err != nil && problems == nil {
 					return Result{}, err
 				}
-				return d.saved(ctx, in.Slug, dr, problems, err)
+				res, err := d.saved(ctx, in.Slug, dr, problems, err)
+				if err == nil && errors.Is(before, skills.ErrNotFound) {
+					res.Text += d.packHint(ctx, c, in.App)
+				}
+				return res, err
 			},
 		},
 		{

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -435,6 +436,36 @@ func TestNoRepairWhileTheSkillIsEdited(t *testing.T) {
 		}
 		if _, held := b.sk.EditedBy("promo"); held {
 			t.Fatal("a finished repair keeps the skill")
+		}
+	}
+}
+
+func TestABreakOfAPackLooksForANewerVersionFirst(t *testing.T) {
+	t.Parallel()
+	for _, newer := range []bool{true, false} {
+		var asked atomic.Int32
+		b := newBenchWith(t, promo, "", nil, false, options{deps: func(d *repair.Deps) {
+			d.Newer = func(_ context.Context, slug string) func() bool {
+				if slug != "promo" {
+					t.Errorf("asked about %s", slug)
+				}
+				return func() bool { asked.Add(1); return newer }
+			}
+		}})
+		b.claim()
+		if !newer {
+			if rep := b.repaired(); rep.Status != repair.StatusFixed || asked.Load() != 1 {
+				t.Fatalf("%+v, asked %d", rep, asked.Load())
+			}
+			continue
+		}
+		select {
+		case r := <-b.done:
+			t.Fatalf("repaired although a newer version waits: %+v", r)
+		case <-time.After(300 * time.Millisecond):
+		}
+		if asked.Load() != 1 || len(b.works.List()) != 0 {
+			t.Fatalf("asked %d, works %+v", asked.Load(), b.works.List())
 		}
 	}
 }

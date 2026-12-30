@@ -33,6 +33,7 @@ import (
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
 	"github.com/popcan-app/popcan/internal/npmget"
+	"github.com/popcan-app/popcan/internal/packs"
 	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/recent"
 	"github.com/popcan-app/popcan/internal/repair"
@@ -94,7 +95,7 @@ type Agents struct {
 	CloseStreams context.CancelFunc
 }
 
-var agentBaseScopes = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "widgets.read", "widgets.write", "wallet.read", "wallet.write", "data.read", "data.write", "inbox.write", "tasks.write", "models.use", toolbox.ExternalScope}
+var agentBaseScopes = []string{"skills.read", "skills.run", "skills.draft", "devices.read", "widgets.read", "widgets.write", "wallet.read", "wallet.write", "data.read", "data.write", "inbox.write", "tasks.write", "models.use", packs.ScopeRead, packs.ScopeWrite, toolbox.ExternalScope}
 
 func splitList(s string) []string {
 	var out []string
@@ -407,6 +408,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		return *s
 	}
 	box.Pages = livePages{a}
+	box.Packs = agentPacks{a}
 	ag.Box, err = toolbox.Default(box)
 	if err != nil {
 		return err

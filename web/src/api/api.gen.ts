@@ -6029,7 +6029,7 @@ export type PackJoined = {
 }
 
 export type PackNote = {
-  code: "tried-newer" | "language" | "authors" | "image" | "override" | "gone" | "last-step" | "stopped-app"
+  code: "tried-newer" | "language" | "authors" | "image" | "override" | "last-step" | "own-broken"
   was?: string
   what?: string
 }
@@ -6067,7 +6067,7 @@ export type PackProblem = {
 }
 
 export type PackRow = {
-  fits?: "" | "popcan" | "app" | "signer" | "processor" | "broken" | "withdrawn"
+  fits?: "" | "popcan" | "app" | "signer" | "processor" | "broken" | "withdrawn" | "refused"
   header: PackHeader
   mark: "checked" | "community" | "source"
   source: string
@@ -6169,7 +6169,7 @@ export type PackView = {
   digest: string
   failing?: string[]
   files: string[]
-  fits?: "" | "popcan" | "app" | "signer" | "processor" | "broken" | "withdrawn"
+  fits?: "" | "popcan" | "app" | "signer" | "processor" | "broken" | "withdrawn" | "refused"
   /** Its source does not offer it any more */
   gone?: boolean
   header: PackHeader

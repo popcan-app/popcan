@@ -106,6 +106,8 @@ type Deps struct {
 	ServerApps func(ctx context.Context) serverapps.Service
 	// Pages backs page_show and page_press; they exist only when it is set.
 	Pages Pages
+	// Packs backs packs_find and packs_offer; they exist only when it is set.
+	Packs Packs
 }
 
 func (d Deps) policy(ctx context.Context) agentpolicy.Policy {
@@ -144,6 +146,9 @@ func Default(d Deps) (*Box, error) {
 	}
 	if d.Owner != nil {
 		tools = append(tools, askTools(d)...)
+	}
+	if d.Packs != nil {
+		tools = append(tools, packTools(d)...)
 	}
 	if d.ServerApps != nil {
 		tools = append(tools, serverTools(d)...)

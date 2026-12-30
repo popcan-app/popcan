@@ -99,3 +99,27 @@ func packNotice(t packs.Tell) (title, body string) {
 	}
 	return "", ""
 }
+
+// agentPacks is for tools, which are there before the packs are.
+type agentPacks struct{ a *App }
+
+func (p agentPacks) Find(ctx context.Context, query string) ([]packs.Found, error) {
+	if s := p.a.packs.Load(); s != nil {
+		return s.Find(ctx, query)
+	}
+	return nil, packs.ErrNotFound
+}
+
+func (p agentPacks) Offer(ctx context.Context, ref, by string) (packs.Row, error) {
+	if s := p.a.packs.Load(); s != nil {
+		return s.Offer(ctx, ref, by)
+	}
+	return packs.Row{}, packs.ErrNotFound
+}
+
+func (p agentPacks) For(ctx context.Context, app string) string {
+	if s := p.a.packs.Load(); s != nil {
+		return s.For(ctx, app)
+	}
+	return ""
+}

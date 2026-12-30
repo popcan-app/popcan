@@ -307,12 +307,20 @@ func serverTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
+				fresh := false
+				if d.Packs != nil && c.App == "" {
+					_, err := s.Get(ctx, in.App)
+					fresh = errors.Is(err, serverapps.ErrNotFound)
+				}
 				out, f, err := takeFiles(ctx, d, s, c, in, true)
 				if err != nil {
 					return Result{}, err
 				}
 				res, err := jsonText(planOf(out))
 				res.Text += overNote(c, in, f)
+				if fresh {
+					res.Text += d.packHint(ctx, c, in.App)
+				}
 				if err != nil || c.App == "" || !in.Apply || out.Plan == nil {
 					return res, err
 				}
