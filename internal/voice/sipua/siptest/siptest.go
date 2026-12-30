@@ -69,6 +69,8 @@ type Provider struct {
 	udp       netip.AddrPort
 	tls       netip.AddrPort
 	secure    *listener
+	tcp       netip.AddrPort
+	open      *listener
 	pool      *x509.CertPool
 	challenge bool
 	one       int
@@ -122,9 +124,14 @@ func New(t *testing.T, o Options) *Provider {
 		t.Fatal(err)
 	}
 	kept := &listener{Listener: l}
+	bare, err := lc.Listen(t.Context(), "tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := &listener{Listener: bare}
 	p := &Provider{
-		secure: kept,
-		t:      t, id: o.ID, ua: ua, pool: pool, challenge: o.Challenge, one: o.OneContact, keeps: o.Keeps || o.OneContact != 0, header: o.OneHeader, rewrites: o.Rewrites,
+		secure: kept, open: open, tcp: netip.MustParseAddrPort(bare.Addr().String()),
+		t: t, id: o.ID, ua: ua, pool: pool, challenge: o.Challenge, one: o.OneContact, keeps: o.Keeps || o.OneContact != 0, header: o.OneHeader, rewrites: o.Rewrites,
 		udp:      netip.MustParseAddrPort(pc.LocalAddr().String()),
 		tls:      netip.MustParseAddrPort(l.Addr().String()),
 		dials:    make(chan *inbound, maxDials),
@@ -147,8 +154,10 @@ func New(t *testing.T, o Options) *Provider {
 	go func() {
 		_ = srv.ServeTLS(tls.NewListener(kept, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}))
 	}()
+	go func() { _ = srv.ServeTCP(open) }()
 	t.Cleanup(func() {
 		_ = pc.Close()
+		_ = bare.Close()
 		_ = l.Close()
 		_ = ua.Close()
 	})
@@ -180,6 +189,12 @@ func toTag(req *sip.Request) string {
 func (p *Provider) RootCAs() *x509.CertPool { return p.pool }
 func (p *Provider) UDPPort() int            { return int(p.udp.Port()) }
 func (p *Provider) TLSPort() int            { return int(p.tls.Port()) }
+func (p *Provider) TCPPort() int            { return int(p.tcp.Port()) }
+
+// HomeAccount is an account as a box in a home network gives it: over TCP, without encryption and without a domain.
+func (p *Provider) HomeAccount(id string) voice.Account {
+	return voice.Account{ID: id, Host: "127.0.0.1", Port: p.TCPPort(), Transport: voice.TCP, Username: User, Password: Password}
+}
 
 func (p *Provider) Account(id string, secure bool) voice.Account {
 	a := voice.Account{ID: id, Host: "127.0.0.1", Port: p.UDPPort(), Transport: voice.UDP, Domain: Domain, Username: User, Password: Password}
@@ -218,16 +233,17 @@ func (p *Provider) Contacts(user string) []string {
 	return out
 }
 
-// Drop closes every TLS connection and, as a server that restarts, forgets who was registered over them.
+// Drop closes every TCP and TLS connection and, as a server that restarts, forgets who was registered over them.
 func (p *Provider) Drop() {
 	p.mu.Lock()
 	for tok, b := range p.bindings {
-		if b.transport == "TLS" && !p.keeps {
+		if b.transport != "UDP" && !p.keeps {
 			delete(p.bindings, tok)
 		}
 	}
 	p.mu.Unlock()
 	p.secure.drop()
+	p.open.drop()
 }
 
 type listener struct {

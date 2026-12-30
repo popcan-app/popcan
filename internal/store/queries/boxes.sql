@@ -33,3 +33,12 @@ UPDATE tel_box_phones SET trunk_id = ?, secret_id = '' WHERE account_id = ? AND 
 
 -- name: TelBoxPhoneDelete :execrows
 DELETE FROM tel_box_phones WHERE account_id = ? AND number = ?;
+
+-- name: TelBoxHasTrunk :one
+SELECT COUNT(*) FROM tel_box_phones WHERE trunk_id = CAST(sqlc.arg(trunk) AS TEXT);
+
+-- name: TelBoxes :many
+SELECT b.* FROM tel_boxes b ORDER BY b.created_at, b.account_id LIMIT 20;
+
+-- name: TelBoxPhoneSetSecret :execrows
+UPDATE tel_box_phones SET secret_id = ? WHERE account_id = ? AND number = ?;

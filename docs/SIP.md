@@ -18,3 +18,12 @@ The account says "Incoming calls may not arrive" when a server over TCP or TLS d
 - **Asterisk** (`pjsip.conf`): `rewrite_contact=yes`, and for UDP also `force_rport=yes`, on the endpoint.
 - **Another server:** look for the setting for phones behind NAT that replaces the contact of a sign-in with the address it came from.
 - A proxy or load balancer in front of the server has to keep the connection and pass calls back through it.
+
+## A FRITZ!Box
+
+Popcan makes itself a telephone on the box and signs in to it over TCP at port 5060, because the box has no TLS for telephones. The password is one Popcan made for this telephone alone; it never leaves the home network, and neither does the sound between Popcan and the box, which is not encrypted.
+
+- The connection is kept open with a TCP keep-alive every 15 seconds, which also keeps a router between Popcan and the box from forgetting it. After a restart of the box Popcan signs in again by itself.
+- Numbers are dialled with `00` and the country. A caller the box shows without a country gets that of the line.
+- Emergency numbers are refused as on every line.
+- The code of a confirmation is dialled by Popcan itself and is in no list of calls.

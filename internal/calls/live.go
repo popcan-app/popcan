@@ -351,6 +351,9 @@ func (s *Service) handleOffer(ctx context.Context, o voice.Offer) {
 		return
 	}
 	from := o.From()
+	if s.atBox(ctx, tr.AccountID) {
+		from = boxPeer(from, line)
+	}
 	peer := peerOf(from, line.Number)
 	id := ids.New("tc_")
 	name, contact := nameOf(s.names(ctx), peer)

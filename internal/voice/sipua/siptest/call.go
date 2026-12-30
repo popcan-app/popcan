@@ -69,6 +69,11 @@ func (p *Provider) contact(transport string) *sip.ContactHeader {
 		c.Address.UriParams = sip.NewParams()
 		c.Address.UriParams.Add("transport", "tls")
 	}
+	if strings.EqualFold(transport, "TCP") {
+		c.Address.Port = p.TCPPort()
+		c.Address.UriParams = sip.NewParams()
+		c.Address.UriParams.Add("transport", "tcp")
+	}
 	return c
 }
 

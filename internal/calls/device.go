@@ -808,7 +808,11 @@ func (s *Service) dialFrom(ctx context.Context, k *deviceConn, m wire.Dial) {
 	if extension(from) {
 		from = ""
 	}
-	go s.outbound(ctx, c, voice.DialRequest{Account: tr.AccountID, To: n.to, From: from})
+	req := voice.DialRequest{Account: tr.AccountID, To: n.to, From: from}
+	if s.atBox(ctx, tr.AccountID) {
+		req = boxDial(req)
+	}
+	go s.outbound(ctx, c, req)
 	s.connect(ctx, k, m.Req, c, m.SDP, doDial, m.Captions)
 }
 

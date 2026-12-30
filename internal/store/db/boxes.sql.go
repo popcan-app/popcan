@@ -33,6 +33,17 @@ func (q *Queries) TelBoxGet(ctx context.Context, accountID string) (TelBox, erro
 	return i, err
 }
 
+const telBoxHasTrunk = `-- name: TelBoxHasTrunk :one
+SELECT COUNT(*) FROM tel_box_phones WHERE trunk_id = CAST(?1 AS TEXT)
+`
+
+func (q *Queries) TelBoxHasTrunk(ctx context.Context, trunk string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, telBoxHasTrunk, trunk)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const telBoxInsert = `-- name: TelBoxInsert :exec
 INSERT INTO tel_boxes (account_id, address, certificate, numbers, sms, confirms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
 `
@@ -112,6 +123,24 @@ type TelBoxPhoneReadyParams struct {
 
 func (q *Queries) TelBoxPhoneReady(ctx context.Context, arg TelBoxPhoneReadyParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, telBoxPhoneReady, arg.TrunkID, arg.AccountID, arg.Number)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const telBoxPhoneSetSecret = `-- name: TelBoxPhoneSetSecret :execrows
+UPDATE tel_box_phones SET secret_id = ? WHERE account_id = ? AND number = ?
+`
+
+type TelBoxPhoneSetSecretParams struct {
+	SecretID  string
+	AccountID string
+	Number    string
+}
+
+func (q *Queries) TelBoxPhoneSetSecret(ctx context.Context, arg TelBoxPhoneSetSecretParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, telBoxPhoneSetSecret, arg.SecretID, arg.AccountID, arg.Number)
 	if err != nil {
 		return 0, err
 	}
@@ -244,6 +273,45 @@ func (q *Queries) TelBoxSetWay(ctx context.Context, arg TelBoxSetWayParams) (int
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const telBoxes = `-- name: TelBoxes :many
+SELECT b.account_id, b.address, b.certificate, b.offered, b.numbers, b.sms, b.confirms, b.way, b.code_secret, b.failed, b.created_at FROM tel_boxes b ORDER BY b.created_at, b.account_id LIMIT 20
+`
+
+func (q *Queries) TelBoxes(ctx context.Context) ([]TelBox, error) {
+	rows, err := q.db.QueryContext(ctx, telBoxes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TelBox{}
+	for rows.Next() {
+		var i TelBox
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.Address,
+			&i.Certificate,
+			&i.Offered,
+			&i.Numbers,
+			&i.Sms,
+			&i.Confirms,
+			&i.Way,
+			&i.CodeSecret,
+			&i.Failed,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const telBoxesAt = `-- name: TelBoxesAt :many
