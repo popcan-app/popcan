@@ -5897,5 +5897,11 @@ Decided by the owner as a direction, the details by the agent and may be revisit
 - **Only a code is dialled**: `*1` and 3 to 6 digits. What a box names could otherwise be an expensive number.
 - **The pages of the box are read without encryption, in the home network alone.** They have SMS, TR-064 does not. The password never travels there. The password of the telephone goes over TR-064, whose certificate is pinned at the first contact; another one is shown to the owner and gets nothing.
 - **A telephone per number**, up to the ten a box has, as a line has one SIP account. Rejected: one telephone for all numbers, which would need a new way to tell lines apart.
-- **A text of more than 70 characters goes as up to four SMS**, each confirmed by itself, because the page of the box takes no more.
-- **Not built:** the setup answers `not-built` and the panel shows nothing of it (`homeBoxes`). **Not tried:** sending an SMS and making a telephone on a real box.
+- **A text of more than 70 characters goes as up to four SMS**, each confirmed by itself, because the page of the box takes no more. Each begins with its number, such as `1/3`, as nothing else tells the reader their order. All count towards the sending limits, and the message says what became of each. No price is made up: the box names none.
+- **A confirmation counts as failed from its beginning** until it worked, because a server that stops in the middle leaves it to run out.
+- **The box is read every five seconds with one session.** A longer pause would make codes late, and a push does not exist. An error doubles the pause up to a minute.
+- **The first list is no news.** What is older than the line is stored as read. Later the box is read seven days back, as an SMS that was held up has the time it was sent. Rejected: only what has a higher number on the box, because a box may give a number again.
+- **A telephone somebody removed there is not made again by itself**, since it needs a confirmation; the owner is told.
+- **Disconnecting removes the telephones first**, each confirming its own end. When one stays, the answer and a message say so, and Popcan does not go on trying. A SIP account of a box goes with it in any case.
+- **Calls go out with `00` in place of `+`**, which every box takes with its country set. Not tried on a real one.
+- **Not built:** the pages of the panel (`homeBoxes` is off). **Not tried:** sending an SMS and making a telephone on a real box.

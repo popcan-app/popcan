@@ -1,0 +1,159 @@
+package setup
+
+import (
+	"context"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/numbers/homebox"
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/telephony/fritzbox"
+	"github.com/popcan-app/popcan/internal/voice"
+)
+
+func unix(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.Unix()
+}
+
+func (s *Service) Get(ctx context.Context, id string) (homebox.NumbersBox, error) {
+	c, err := s.find(ctx, id)
+	if err != nil {
+		return homebox.NumbersBox{}, err
+	}
+	phones, err := s.q().TelBoxPhones(ctx, id)
+	if err != nil {
+		return homebox.NumbersBox{}, err
+	}
+	lines, err := s.q().TelLineList(ctx)
+	if err != nil {
+		return homebox.NumbersBox{}, err
+	}
+	s.mu.Lock()
+	st := state{}
+	if known := s.state[id]; known != nil {
+		st = *known
+	}
+	var until time.Time
+	making := ""
+	if st.job != nil {
+		until, making = st.job.until, st.job.number
+	}
+	gone := 0
+	for _, p := range phones {
+		if st.gone[p.Username] {
+			gone++
+		}
+	}
+	s.mu.Unlock()
+
+	out := homebox.NumbersBox{
+		ID: id, Name: c.acc.Name, Address: c.box.Address, User: c.acc.Account, Certificate: c.box.Certificate, Offered: c.box.Offered,
+		Numbers: []homebox.NumbersBoxNumber{},
+		Confirm: homebox.NumbersBoxConfirm{
+			On: c.box.Confirms == 1, Way: c.box.Way, HasCode: c.box.CodeSecret != "", HeldUntil: unix(s.Tries(ctx, c.box.Address).Held(s.o.Now())),
+		},
+	}
+	if st.pressBy.After(s.o.Now()) {
+		out.Confirm.PressBy = st.pressBy.Unix()
+	}
+	byNumber := map[string]db.TelBoxPhone{}
+	for _, p := range phones {
+		byNumber[p.Number] = p
+	}
+	nums := c.numbers()
+	for _, n := range nums {
+		v := homebox.NumbersBoxNumber{Number: n.Raw, Full: n.Full, SIM: n.SIM(), Phone: "none"}
+		for _, l := range lines {
+			if l.AccountID == id && l.RemoteID == n.Raw {
+				v.Line, v.Full = l.ID, l.Number
+			}
+		}
+		if p := byNumber[n.Raw]; p.TrunkID.Valid {
+			v.Phone, v.Trunk = "ready", p.TrunkID.String
+		}
+		if making == n.Raw {
+			v.Phone = "making"
+		}
+		out.Numbers = append(out.Numbers, v)
+	}
+	out.Steps = append(readSteps(c, st, len(nums)), phoneStep(st, until, gone, phones), s.callStep(ctx, phones))
+	return out, nil
+}
+
+// readSteps are the steps one sign-in goes through; what comes after the one that failed is open.
+func readSteps(c connected, st state, numbers int) []homebox.NumbersBoxStep {
+	t := st.read
+	switch {
+	case c.acc.Error == "" && t.step == homebox.StepSignIn:
+		t = trouble{}
+	case c.acc.Error != "" && t.fault == "":
+		t = trouble{step: homebox.StepSignIn, fault: map[string]string{"auth": string(fritzbox.FaultAuth), "connect": string(fritzbox.FaultAway), "secret": homebox.FaultSecret}[c.acc.Error]}
+		if t.fault == "" {
+			t.fault = string(fritzbox.FaultBox)
+		}
+	}
+	good := map[homebox.Step]homebox.State{homebox.StepSignIn: homebox.StateDone, homebox.StepNumbers: homebox.StateDone, homebox.StepSMS: homebox.StateDone}
+	if numbers == 0 {
+		good[homebox.StepNumbers] = homebox.StateNone
+	}
+	if c.box.Sms == 0 {
+		good[homebox.StepSMS] = homebox.StateNone
+	}
+	var out []homebox.NumbersBoxStep
+	failed := false
+	for _, step := range []homebox.Step{homebox.StepSignIn, homebox.StepNumbers, homebox.StepSMS} {
+		v := homebox.NumbersBoxStep{Step: string(step), State: string(good[step])}
+		if failed {
+			v.State = string(homebox.StateOpen)
+		}
+		if t.step == step && t.fault != "" {
+			failed = true
+			v.State, v.Fault, v.Until = string(homebox.StateFailed), t.fault, unix(t.until)
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+func phoneStep(st state, until time.Time, gone int, phones []db.TelBoxPhone) homebox.NumbersBoxStep {
+	v := homebox.NumbersBoxStep{Step: string(homebox.StepPhone), State: string(homebox.StateOpen)}
+	ready := false
+	for _, p := range phones {
+		ready = ready || p.TrunkID.Valid
+	}
+	switch {
+	case st.job != nil && !until.IsZero():
+		v.State, v.Until = string(homebox.StateWaiting), until.Unix()
+	case st.job != nil:
+		v.State = string(homebox.StateRunning)
+	case st.phone.fault != "":
+		v.State, v.Fault, v.Until = string(homebox.StateFailed), st.phone.fault, unix(st.phone.until)
+	case gone > 0:
+		v.State, v.Fault = string(homebox.StateFailed), homebox.FaultPhoneGone
+	case ready:
+		v.State = string(homebox.StateDone)
+	}
+	return v
+}
+
+func (s *Service) callStep(ctx context.Context, phones []db.TelBoxPhone) homebox.NumbersBoxStep {
+	v := homebox.NumbersBoxStep{Step: string(homebox.StepCalls), State: string(homebox.StateOpen)}
+	for _, p := range phones {
+		if !p.TrunkID.Valid {
+			continue
+		}
+		t, err := s.calls.SipTrunk(ctx, p.TrunkID.String)
+		switch {
+		case err != nil || t.State == string(voice.RegFailed):
+			v.State, v.Fault = string(homebox.StateFailed), homebox.FaultSIP
+			return v
+		case t.State != registered:
+			v.State = string(homebox.StateRunning)
+		case v.State == string(homebox.StateOpen):
+			v.State = string(homebox.StateDone)
+		}
+	}
+	return v
+}

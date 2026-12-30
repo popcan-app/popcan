@@ -103,7 +103,7 @@ func TestADeletedLineTakesTheTextAndTheRequestsThatWait(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.a.Surfaces.Numbers.Disconnect(ctx, line.AccountID, false); err != nil {
+	if _, err := e.a.Surfaces.Numbers.Disconnect(ctx, line.AccountID, false); err != nil {
 		t.Fatal(err)
 	}
 	if e.keeps("zebra") {

@@ -94,7 +94,7 @@ func TestACardAboutACallNamesItAndGoesWithIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := e.a.Surfaces.Numbers.Disconnect(ctx, acc.AccountID, false); err != nil {
+	if _, err := e.a.Surfaces.Numbers.Disconnect(ctx, acc.AccountID, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.texts(); got != "" || e.count("inbox_items WHERE asker = 'event'") != 0 {

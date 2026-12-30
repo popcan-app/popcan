@@ -43,6 +43,8 @@ const (
 	FaultSIP    = "sip"
 	FaultSecret = "secret"
 	FaultNumber = "number"
+	// FaultPhoneGone is a telephone somebody removed on the box.
+	FaultPhoneGone = "phone-gone"
 )
 
 type NumbersBoxInput struct {
@@ -86,7 +88,7 @@ type NumbersBox struct {
 type NumbersBoxStep struct {
 	Step  string `json:"step" enum:"sign-in,numbers,sms,phone,calls"`
 	State string `json:"state" enum:"open,running,waiting,done,none,failed" doc:"waiting is for a press at the box, none that the box does not have this"`
-	Fault string `json:"fault,omitempty" enum:"address,away,certificate,apps-off,auth,sign-in-blocked,rights,old,box,refused,input,no-sms,phones-full,confirm-off,confirm-nobody,confirm-busy,confirm-expired,confirm-held,confirm-blocked,sip,secret,number"`
+	Fault string `json:"fault,omitempty" enum:"address,away,certificate,apps-off,auth,sign-in-blocked,rights,old,box,refused,input,no-sms,phones-full,confirm-off,confirm-nobody,confirm-busy,confirm-expired,confirm-held,confirm-blocked,sip,secret,number,phone-gone"`
 	Until int64  `json:"until,omitempty" doc:"When the press runs out, or when it can be tried again"`
 }
 

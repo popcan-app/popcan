@@ -2,7 +2,7 @@
 
 The setup of a box in the owner's home, today a FRITZ!Box, as a service of Numbers: the operations `/api/v1/numbers/boxes`, their types, and `Service`, the contract behind them. The box itself is `internal/telephony/fritzbox`; lines, SMS and calls stay with `internal/numbers` and `internal/calls`.
 
-**Not built:** `Built` is false, `Register` gets no service, and every operation answers 501 `not-built`.
+The service is [setup](setup/README.md). `Built` only says whether the panel shows it, and it is false until the pages are there. Without a service every operation answers 501 `not-built`.
 
 What a service must do:
 
