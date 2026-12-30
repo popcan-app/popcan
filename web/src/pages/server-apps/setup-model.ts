@@ -164,6 +164,7 @@ export const setupWords = {
   toAgents: () => t("serverapps.setup.toAgents"),
   toRights: () => t("serverapps.setup.toRights"),
   strip: (title: string) => t("serverapps.setup.strip", { title }),
+  guide: () => t("serverapps.setup.guide"),
   facts: () => t("serverapps.setup.facts"),
   report: (agent: string) => t("serverapps.setup.reportBy", { agent }),
   offers: () => t("serverapps.setup.report.offers"),

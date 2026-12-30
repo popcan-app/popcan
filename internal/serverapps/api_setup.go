@@ -116,6 +116,7 @@ type ServerAppSetup struct {
 	Ended  int64            `json:"ended"`
 	Facts  []ServerAppFact  `json:"facts" doc:"What Popcan checked itself"`
 	Report *ServerAppReport `json:"report,omitempty" doc:"The last one; the words of an agent"`
+	Guide  string           `json:"guide,omitempty" doc:"What the last setup noted for the next one; plain text of an agent"`
 }
 
 type ServerAppSetupStart struct {

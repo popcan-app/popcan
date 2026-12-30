@@ -402,7 +402,7 @@ func TestOnlyTheChatOfASetupEndsItAndTellsNoPassword(t *testing.T) {
 		good.Left = []string{"The password is " + did[string](t)(r.stash.Value(t.Context(), made[0].Secret, "test"))}
 	}
 	is := did[serverapps.ServerAppSetup](t)(r.m.EndSetup(t.Context(), app, chat, good, "Two containers."))
-	if is.State != serverapps.SetupDone || len(is.Report.Works) != 1 || strings.Contains(is.Report.Works[0], "\n") || len(is.Report.Offers) != 1 {
+	if is.State != serverapps.SetupDone || is.Guide != "Two containers." || len(is.Report.Works) != 1 || strings.Contains(is.Report.Works[0], "\n") || len(is.Report.Offers) != 1 {
 		t.Fatalf("%+v %+v", is, is.Report)
 	}
 	if len(made) > 0 && strings.Contains(is.Report.Left[0], did[string](t)(r.stash.Value(t.Context(), made[0].Secret, "test"))) {

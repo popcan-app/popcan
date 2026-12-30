@@ -229,7 +229,7 @@ func (m *Manager) setupState(ctx context.Context, x setupOf, app string, row *db
 	if row == nil {
 		return out, nil
 	}
-	out.Began, out.Ended, out.Report = row.BeganAt, row.EndedAt, reportOf(row.Report)
+	out.Began, out.Ended, out.Report, out.Guide = row.BeganAt, row.EndedAt, reportOf(row.Report), row.Guide
 	st, err := ChatState{State: SetupStopped}, ErrNotFound
 	if m.o.Chats != nil && row.Chat != "" {
 		st, err = m.o.Chats.State(ctx, row.Chat)

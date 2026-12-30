@@ -207,7 +207,7 @@ export function SetupNow({ app, s, reload }: { app: string; s: ServerAppSetup; r
 /** What Popcan checked itself, and apart from it what the agent says, as plain text. */
 export function SetupFound({ app, s }: { app: Pick<ServerApp, "title">; s: ServerAppSetup }) {
   const id = useId()
-  const { facts, report } = s
+  const { facts, report, guide } = s
   const lists = report ? LISTS.filter(([name]) => report[name].length > 0) : []
   return (
     <>
@@ -239,6 +239,16 @@ export function SetupFound({ app, s }: { app: Pick<ServerApp, "title">; s: Serve
                 </ul>
               </div>
             ))}
+            {guide && (
+              <details className="min-w-0 text-sm">
+                <summary className="min-h-8 cursor-pointer py-1 font-medium max-md:min-h-11">
+                  {setupWords.guide()}
+                </summary>
+                <p className="whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+                  <bdi>{guide}</bdi>
+                </p>
+              </details>
+            )}
           </div>
         </Group>
       )}

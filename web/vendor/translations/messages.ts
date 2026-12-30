@@ -6575,6 +6575,7 @@ export type MessageKey =
   | "serverapps.setup.facts"
   | "serverapps.setup.further"
   | "serverapps.setup.goOn"
+  | "serverapps.setup.guide"
   | "serverapps.setup.is.fails"
   | "serverapps.setup.is.likely"
   | "serverapps.setup.is.off"

@@ -6876,6 +6876,8 @@ export type ServerAppSetup = {
   ended: number
   /** What Popcan checked itself */
   facts: ServerAppFact[]
+  /** What the last setup noted for the next one; plain text of an agent */
+  guide?: string
   /** further sets up an app that is installed; nothing is installed again */
   kind: "install" | "further"
   /** The hash of the plan that waits for the owner's yes */

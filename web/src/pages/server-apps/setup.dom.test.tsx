@@ -204,6 +204,7 @@ const done: Partial<ServerAppSetup> = {
     { code: "trial", state: "unknown" },
   ],
   report,
+  guide: "Photos lie in /data. [press](https://evil.example/guide)",
 }
 
 async function installed(s: Partial<ServerAppSetup>, answers: Answers = {}) {
@@ -222,6 +223,8 @@ test("an installed app shows what Popcan checked apart from the words of the age
   await installed(done)
   await says("Checked by Popcan")
   await says("What Claude Code says")
+  await says("Notes for the next agent")
+  await says("Photos lie in /data.")
   for (const text of ["Probably, see when you open it", "Not checked", "Photos open.", "Left for you"]) await says(text)
   expect(document.querySelector('img[src="x"], a[href*="evil"]')).toBeNull()
   expect(has("[press](https://evil.example)")).toBe(true)

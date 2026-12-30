@@ -6560,6 +6560,7 @@ const messages: Messages = {
   "serverapps.setup.facts": "Checked by Popcan",
   "serverapps.setup.further": "Set up further with an agent",
   "serverapps.setup.goOn": "Go on",
+  "serverapps.setup.guide": "Notes for the next agent",
   "serverapps.setup.is.fails": "Does not work",
   "serverapps.setup.is.likely": "Probably, see when you open it",
   "serverapps.setup.is.off": "Not needed",
