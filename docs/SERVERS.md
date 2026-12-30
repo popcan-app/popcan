@@ -13,6 +13,8 @@ The pages named here are under Settings → Servers. The commands are typed on a
 | `popcan-address <address>`                               | a server that helps                  | tells it where the main server is now                                   |
 | `popcan-off`                                             | a main server you give up            | stops Popcan, its phone and apps for good, also after a restart         |
 | `podman exec popcan popcan take-back --the-other-is-off` | the main server of before            | makes it the main one again, only when the new one is off for good      |
+| `podman exec popcan popcan shelf export <folder>`        | a server that keeps backups          | writes them into a folder, for a new server                             |
+| `podman exec popcan popcan shelf allow`                  | a server that keeps backups          | lets it become the main one within a day                                |
 | `popcan-uninstall`, `popcan-uninstall --purge`           | any                                  | [removes Popcan](INSTALL.md#uninstall)                                  |
 
 ## Add a server
@@ -55,6 +57,13 @@ When a helper is **away**, what runs there may go on, but you cannot open it. It
 - Backups on the disk of the old server stay there and are not moved. Add a place that both can reach first.
 - Never bring back an old snapshot of the server you left. It would think that it is still the main one.
 - When the new server is lost soon after the move, a fresh server made from your newest backup keeps the most. To go on with the old one as it was before the move, turn the new one off for good and run `podman exec popcan popcan take-back --the-other-is-off` on the old one.
+
+## Backups on another server
+
+A server that helps can be a place for backups. Popcan writes and reads there, and what it deletes stays for 30 days, whatever the main server says. A fifth of that server's disk stays free. This protects your backups when somebody gets into the main server and deletes them. It does not protect against everything, because the main server also brings updates and apps to its helpers.
+
+- **When the main server is lost**, a new one has no line to the helper. Type on the helper `podman exec popcan popcan shelf export /var/lib/popcan-places/<disk>/<folder>`, with a new folder on a disk that is there (see [INSTALL.md](INSTALL.md)), and bring that disk to the new server as "Another disk". `--deleted` before the folder adds what was deleted in the last 30 days, for the case that somebody deleted the backups.
+- **To make that server the main one**, type `podman exec popcan popcan shelf allow` on it first. The main server could then delete the backups on it.
 
 ## Remove a server
 

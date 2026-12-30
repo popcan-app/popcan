@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/ids"
 )
 
 const (
@@ -91,6 +92,11 @@ func below(base, rel string) (engine.Reach, error) {
 		return engine.Reach{}, engine.ErrPlaceGone
 	}
 	return engine.Reach{Folder: at}, nil
+}
+
+// Marked makes a place out of a folder on a disk that has areas of a server in it already. own is that of the server.
+func Marked(own string) error {
+	return os.WriteFile(filepath.Join(own, marker), []byte(ids.New("")), 0o600)
 }
 
 // mark writes the marker of a new disk. undo takes it away again when nothing came of the place.

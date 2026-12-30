@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -43,7 +44,7 @@ type sky struct {
 	known map[clouds.Cloud]clouds.Provider
 	cache string
 	// shelf is another machine of the same Popcan.
-	shelf http.Handler
+	shelf *shelf.Server
 	// quick is without the program.
 	quick bool
 }
@@ -515,4 +516,36 @@ func TestAPlaceKnownFromAFileGetsItsSignInAgain(t *testing.T) {
 	if n.state(first.ID, far) != spotDone {
 		t.Fatalf("%+v", n.items())
 	}
+}
+
+// TestANewServerFindsWhatAnotherMachineWroteOut has no link to that machine, only the disk.
+func TestANewServerFindsWhatAnotherMachineWroteOut(t *testing.T) {
+	t.Parallel()
+	r := skyRig(t)
+	far := r.cloud("machine")
+	first := r.firstReal()
+	r.pumped()
+	if r.state(first.ID, far) != spotDone {
+		t.Fatalf("%+v %s", r.items(), r.trouble(far))
+	}
+	n := rigged(t)
+	n.sky, n.c.t = r.sky, r.c.t
+	n.wire()
+	if err := os.MkdirAll(filepath.Join(n.disks, "usb"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if files, err := r.sky.shelf.Export(t.Context(), filepath.Join(n.disks, "usb", "from-shed"), false); err != nil || files == 0 {
+		t.Fatal(files, err)
+	}
+	if _, err := n.UsePlace(t.Context(), BackupPlaceInput{Kind: "disk", Name: "usb", Folder: "usb/from-shed"}); err != nil {
+		t.Fatal(err)
+	}
+	n.wants("locked")
+	if x := n.opened(r.keyText()); len(x.Found) != 1 || x.Found[0].ID != first.ID {
+		t.Fatalf("%+v", x)
+	}
+	if _, err := n.TakeArrival(t.Context(), first.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	n.wants("ready")
 }

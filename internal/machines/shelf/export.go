@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/popcan-app/popcan/internal/backup/places"
 )
 
 var ErrNotEmpty = errors.New("shelf: this folder is not empty")
@@ -52,6 +54,15 @@ func (s *Server) Export(ctx context.Context, to string, deleted bool) (files int
 			return err
 		})
 		if err != nil {
+			return files, err
+		}
+	}
+	servers, err := os.ReadDir(to)
+	if err != nil {
+		return files, err
+	}
+	for _, d := range servers {
+		if err := places.Marked(filepath.Join(to, d.Name())); err != nil {
 			return files, err
 		}
 	}
