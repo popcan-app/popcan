@@ -204,5 +204,9 @@ const SKIPPED: ReadonlySet<PackStep["name"]> = new Set(["keys", "signin", "first
 
 export const canSkip = (s: PackStep) => SKIPPED.has(s.name)
 
+/** The version on the card is the one that is here, even while a last step waits for the owner. */
+export const isSettled = (v: PackView): boolean =>
+  v.installed !== undefined && ((v.steps ?? []).length === 0 || v.installed === v.header.version)
+
 export const isGoing = (v: Pick<PackView, "state" | "steps">): boolean =>
   v.state === "adding" && !(v.steps ?? []).some((s) => s.state === "asks")

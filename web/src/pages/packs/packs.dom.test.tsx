@@ -203,6 +203,16 @@ test("a step that waits for the owner goes on, is left out, or a failed one goes
   await at("/agent/c9")
 })
 
+test("a pack whose last step waits is here already", async () => {
+  await open(AT, {
+    [PACK]: view({ state: "adding", installed: 2, steps: [{ name: "first", state: "failed", code: "first" }] }),
+  })
+  await says("The first run did not work. You can use the pack all the same.")
+  expect(named("Open its skill", "a")?.getAttribute("href")).toBe("/skills/pizza")
+  expect(byText("button", /^Stay with/)).toBeUndefined()
+  await menu("Keep it as my own")
+})
+
 test("an update that stopped can stay with the version before", async () => {
   const sent = await open(AT, {
     [PACK]: view({

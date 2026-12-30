@@ -44,6 +44,7 @@ import {
   fitsText,
   fitsTitle,
   isGoing,
+  isSettled,
   ofServer,
   skillsOf,
   tried,
@@ -255,8 +256,9 @@ function Body({
   const serverHas = useServerHas(v)
   const at = { source: v.source, pack: v.header.id }
   const free = v.state === "free"
-  const going = (v.steps ?? []).length > 0 && v.state !== "added"
-  const update = v.waiting !== undefined && !going
+  const settled = isSettled(v)
+  const going = (v.steps ?? []).length > 0 && !settled
+  const update = v.waiting !== undefined && settled
   const offered = (free || update) && !v.fits
   const fields = offered ? (v.settings ?? []) : []
   const { values, bad, missing } = answersOf(fields, drafts)
@@ -355,7 +357,7 @@ function Body({
           )}
         </div>
       )}
-      {!free && !going && <Here v={v} onSettings={() => ask("settings")} />}
+      {settled && <Here v={v} onSettings={() => ask("settings")} />}
       {update && v.header.news && (
         <section aria-label={t("packs.news.title")} className="grid gap-1">
           <h2 className="text-title font-medium">{t("packs.news.title")}</h2>
@@ -455,9 +457,8 @@ export function PackPage({ source, pack }: { source: string; pack: string }) {
       }
     })
   }
-  const settled = v && !(v.steps ?? []).length
   const menu: MoreMenuItem[] =
-    v && v.installed !== undefined && settled
+    v && isSettled(v)
       ? [
           ...(v.back !== undefined ? [{ id: "back", label: t("packs.back.do"), onSelect: () => ask("back") }] : []),
           { id: "keep", label: t("packs.keep.do"), onSelect: () => ask("keep") },
