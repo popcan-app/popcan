@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -28,6 +29,7 @@ import (
 	"github.com/popcan-app/popcan/internal/machines/link"
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
 	"github.com/popcan-app/popcan/internal/machines/remote"
+	keeps "github.com/popcan-app/popcan/internal/machines/shelf"
 	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/store"
@@ -187,6 +189,7 @@ func built(t *testing.T, n *machinetest.Net, at netip.AddrPort, dir string, cloc
 
 // machine is another server that runs `popcan helper`.
 type machine struct {
+	shelf       *keeps.Server
 	t           *testing.T
 	dir, wishes string
 	phone       *fake.Provider
@@ -201,7 +204,7 @@ type machine struct {
 
 func newMachine(t *testing.T, n *machinetest.Net) *machine {
 	t.Helper()
-	m := &machine{t: t, dir: filepath.Join(t.TempDir(), "machine"), wishes: filepath.Join(t.TempDir(), "host"), phone: fake.New(nil), open: helper.Through(link.HelperOptions{Bind: n.Bind(helperAt)})}
+	m := &machine{t: t, dir: filepath.Join(t.TempDir(), "machine"), wishes: filepath.Join(t.TempDir(), "host"), phone: fake.New(nil), shelf: keeps.New(filepath.Join(t.TempDir(), "shelf"), func(string) (int64, int64, error) { return 100, 50, nil }, time.Now, slog.New(slog.DiscardHandler)), open: helper.Through(link.HelperOptions{Bind: n.Bind(helperAt)})}
 	m.facts.Store(&fits)
 	t.Cleanup(func() { _ = m.phone.Close() })
 	return m
@@ -222,7 +225,7 @@ func (m *machine) run() {
 	ctx, stop := context.WithCancel(m.t.Context())
 	m.stop, m.over = stop, make(chan error, 1)
 	go func() {
-		m.over <- helper.Run(ctx, helper.Options{Dir: m.dir, Wishes: m.wishes, Phone: devices.Fill(m.phone), Apps: m.apps, Open: m.open, Facts: m.read, HTTP: http.DefaultClient})
+		m.over <- helper.Run(ctx, helper.Options{Dir: m.dir, Wishes: m.wishes, Phone: devices.Fill(m.phone), Apps: m.apps, Open: m.open, Facts: m.read, HTTP: http.DefaultClient, Shelf: m.shelf})
 	}()
 	m.t.Cleanup(func() { _ = m.end() })
 }
@@ -1075,9 +1078,20 @@ func TestTheLinesOfAPhoneElsewhere(t *testing.T) {
 	if b, _ := io.ReadAll(c); string(b) != wire.Main.Next().String() {
 		t.Errorf("%q", b)
 	}
+	if f, err := keeps.Through(p.DialShelf).Facts(ctx, m.id); err != nil || f.Free != 30 {
+		t.Errorf("the shelf there: %+v %v", f, err)
+	}
+	for _, id := range []string{p.me().id, "m_aaaaaaaaaaaaaaaa"} {
+		if _, err := p.DialShelf(ctx, id); !errors.Is(err, machines.ErrNotFound) {
+			t.Errorf("the shelf of %s: %v", id, err)
+		}
+	}
 	p.cut(n, true)
 	until(t, "it is away", func() bool { return p.server(m.id).State == machines.Away })
 	if _, err := p.DialExit(ctx, m.id, to); !errors.Is(err, wire.ErrAway) {
+		t.Error(err)
+	}
+	if _, err := p.DialShelf(ctx, m.id); !errors.Is(err, wire.ErrAway) {
 		t.Error(err)
 	}
 }
