@@ -331,8 +331,12 @@ func TestTheSameBackupRestoresTwiceAndNewerOnesStay(t *testing.T) {
 	if _, err := r.back(t.Context(), newer.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.CancelRestore(t.Context()); err != nil {
-		t.Fatal(err)
+	dropped := 0
+	r.o.Dropped = func() { dropped++ }
+	for range 2 {
+		if err := r.CancelRestore(t.Context()); err != nil || dropped != 1 {
+			t.Fatal(dropped, err)
+		}
 	}
 	r.restart()
 	if st, _ := r.Status(t.Context()); r.numbered() != "after" || st.LastRestore != nil {

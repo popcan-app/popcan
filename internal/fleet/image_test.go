@@ -31,6 +31,8 @@ func TestUpdateImage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, p, _ := clocked(t)
+			var swaps []bool
+			m.onSwap = func(ok bool) { swaps = append(swaps, ok) }
 			if err := m.Start(ctx); err != nil {
 				t.Fatal(err)
 			}
@@ -45,6 +47,9 @@ func TestUpdateImage(t *testing.T) {
 			u, err := m.UpdateImage(ctx, 5*time.Second)
 			if !errors.Is(err, tc.want) || u.Changed != tc.changed || u.RolledBack != tc.rolledBack {
 				t.Fatalf("%+v %v", u, err)
+			}
+			if tc.changed != (len(swaps) == 1) || tc.changed && swaps[0] == tc.rolledBack || len(swaps) > 1 {
+				t.Fatalf("told %v", swaps)
 			}
 			got, _ := m.Get(ctx)
 			if got.ImageID != tc.finalImage {

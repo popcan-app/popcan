@@ -40,6 +40,8 @@ func TestEveryTasksSpreadAndCollapse(t *testing.T) {
 	svc, fr, c := setup(t)
 	ctx := t.Context()
 	c.t = time.Date(2026, 12, 4, 12, 59, 59, 0, time.UTC)
+	began := 0
+	svc.OnStarted(func() { began++ })
 	var made []tasks.Task
 	for range 12 {
 		task, err := svc.Create(ctx, owner, tasks.Input{Name: "Feed", Kind: "script", Enabled: true, Ref: "news#pull", Every: "hourly"})
@@ -55,7 +57,11 @@ func TestEveryTasksSpreadAndCollapse(t *testing.T) {
 	c.t = time.Date(2026, 12, 4, 18, 30, 0, 0, time.UTC)
 	var ticks []int
 	for {
+		before := began
 		n := svc.Tick(ctx)
+		if began-before != n {
+			t.Fatalf("%d started, %d told", n, began-before)
+		}
 		if n == 0 {
 			break
 		}

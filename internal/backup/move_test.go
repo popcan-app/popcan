@@ -52,13 +52,15 @@ func (r *rig) wants(state string) BackupArrival {
 
 func (r *rig) fileOf(id string, phone ...bool) (string, []byte) {
 	r.t.Helper()
+	packed := 0
+	r.o.Packed = func() { packed++ }
 	if _, err := r.StartMove(r.t.Context(), id, slices.Contains(phone, true)); err != nil {
 		r.t.Fatal(err)
 	}
 	r.svc.Wait()
 	x, err := r.Move(r.t.Context())
-	if err != nil || x.State != "ready" || !export.Valid(x.Name) {
-		r.t.Fatalf("%+v %v", x, err)
+	if err != nil || x.State != "ready" || !export.Valid(x.Name) || packed != 1 {
+		r.t.Fatalf("%+v %d %v", x, packed, err)
 	}
 	f, err := r.OpenMove(x.ID)
 	if err != nil {

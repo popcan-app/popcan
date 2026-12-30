@@ -144,6 +144,11 @@ func TestTakeOverMainDisplay(t *testing.T) {
 			}
 		})
 	}
+	taken := 0
+	m.OnTakeover(func() { taken++ })
+	if err := errors.Join(m.OwnerAction(0, ActionTakeover), m.OwnerAction(0, ActionRelease)); err != nil || taken != 0 {
+		t.Fatalf("taken over from nobody: %d %v", taken, err)
+	}
 	h, err := m.Acquire(context.Background(), req(KindMCP, "agent", SurfaceMain))
 	if err != nil || h.Display() != 0 {
 		t.Fatalf("main lease: %v", err)
@@ -160,6 +165,9 @@ func TestTakeOverMainDisplay(t *testing.T) {
 	}
 	if s := m.Snapshot(); s.OwnerPinned || s.Leases[0].Paused {
 		t.Fatalf("release over a lease: %+v", s)
+	}
+	if taken != 1 {
+		t.Fatalf("taken over %d times", taken)
 	}
 	if err := m.OwnerAction(0, Action("explode")); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
