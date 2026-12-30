@@ -2,9 +2,13 @@ package link
 
 import (
 	"testing"
+	"time"
 
 	"github.com/popcan-app/contracts/bundle"
 	"github.com/popcan-app/contracts/contractstest"
+
+	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/usage"
 )
 
 func TestModelsAndAdviceComeFromTheHeldBundle(t *testing.T) {
@@ -62,5 +66,45 @@ func TestLaterModelsAreRead(t *testing.T) {
 		if a.For != bundle.ForEveryday {
 			t.Fatalf("advice %+v", a)
 		}
+	}
+}
+
+func TestPricesFromALaterPopcanAppCount(t *testing.T) {
+	r := futureRig(t)
+	ctx := t.Context()
+	if err := r.svc.opt.Q.InsertAgentConnection(ctx, db.InsertAgentConnectionParams{ID: "c", Name: "c", Kind: "model", Provider: bundle.ConnectionAnthropic}); err != nil {
+		t.Fatal(err)
+	}
+	u := usage.New(r.svc.opt.Q, r.svc.opt.Now, time.UTC).Configure(usage.Config{Models: r.svc.Models, Advice: r.svc.Advice})
+	held, _, _ := r.svc.Models(ctx)
+	origins := func() map[string]string {
+		t.Helper()
+		m, err := u.Models(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		for _, x := range m.Items {
+			out[x.Model] = x.Origin
+		}
+		return out
+	}
+	found := origins()
+	for _, m := range held.List {
+		if _, ok := m.PriceAt(r.svc.opt.Now()); ok && found[m.ID] != usage.OriginPublished {
+			t.Errorf("%s: %q", m.ID, found[m.ID])
+		}
+	}
+	if _, err := u.Advice(ctx, "en"); err != nil {
+		t.Fatal(err)
+	}
+	r.sw.Enabled = false
+	for m, o := range origins() {
+		if o != usage.OriginBuiltin {
+			t.Errorf("%s: %q while popcan.app is off", m, o)
+		}
+	}
+	if a, err := u.Advice(ctx, "en"); err != nil || len(a.Items) != 0 {
+		t.Fatalf("%+v %v", a, err)
 	}
 }

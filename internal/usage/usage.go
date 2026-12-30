@@ -37,7 +37,8 @@ type Tokens struct {
 	Cached   int64
 	Written  int64
 	TTL      string
-	// Plan marks tokens an external agent used within the owner's plan: they count, and cost nothing here.
+	// Plan marks tokens an external agent used within the owner's plan: they count and cost nothing, but are worth something.
+	// They may be the sum of several requests.
 	Plan bool
 	// Correction adds tokens to a call already recorded.
 	Correction bool
@@ -51,6 +52,8 @@ type Config struct {
 	// Models are the models popcan.app publishes and when they were fetched, Advice what it recommends.
 	Models func(ctx context.Context) (bundle.Models, int64, bool)
 	Advice func(ctx context.Context) []bundle.Advice
+	// Hints says whether the owner wants a word after a dear chat.
+	Hints func(ctx context.Context) bool
 }
 
 type Service struct {
@@ -70,17 +73,6 @@ func New(q *db.Queries, now func() time.Time, loc *time.Location) *Service {
 func (s *Service) Configure(c Config) *Service {
 	s.cfg = c
 	return s
-}
-
-func (s *Service) Prices(ctx context.Context) ([]Price, error) {
-	if s.cfg.Prices == nil {
-		return MergePrices(nil), nil
-	}
-	custom, err := ParsePrices(s.cfg.Prices(ctx))
-	if err != nil {
-		return MergePrices(nil), err
-	}
-	return MergePrices(custom), nil
 }
 
 func (s *Service) day(t time.Time) string { return t.In(s.loc).Format(time.DateOnly) }
@@ -119,12 +111,13 @@ func (s *Service) RecordTokens(ctx context.Context, t Tokens) error {
 	if s.cfg.Counted != nil {
 		s.cfg.Counted(t.Provider, t.Model, in+written+out)
 	}
-	var cost, saved int64
-	prices, _ := s.Prices(ctx)
-	if p, ok := lookup(prices, t.Model); ok && !t.Plan {
-		cost, saved = p.Cost(in, out, cached, written, t.TTL)
+	var cost, saved, worth int64
+	if p, ok := s.table(ctx).find(t.Provider, t.Model); ok && t.Plan {
+		worth = sum(p.price, in, out, cached, written, t.TTL)
+	} else if ok {
+		cost, saved = request(p.price, in, out, cached, written, t.TTL)
 	}
-	row := db.AddUsageParams{Kind: KindModel, Subject: t.Provider, Model: t.Model, Requests: 1, Input: in + written, Output: out, Cached: cached, Written: written, Cost: cost, Saved: saved}
+	row := db.AddUsageParams{Kind: KindModel, Subject: t.Provider, Model: t.Model, Requests: 1, Input: in + written, Output: out, Cached: cached, Written: written, Cost: cost, Saved: saved, Worth: worth}
 	if t.Correction {
 		row.Requests = 0
 	}
@@ -207,6 +200,7 @@ type UsageRow struct {
 	Saved    int64  `json:"saved"`
 	Seconds  int64  `json:"seconds"`
 	Plan     int64  `json:"plan" doc:"Tokens of input and output an external agent used within the owner's plan; they have no cost"`
+	Worth    int64  `json:"worth,omitempty" doc:"What the tokens of a plan would have cost with a key, in micro-dollars; nobody pays it"`
 }
 
 type UsageDay struct {
@@ -218,6 +212,7 @@ type UsageDay struct {
 	Cached   int64  `json:"cached"`
 	Cost     int64  `json:"cost"`
 	Plan     int64  `json:"plan" doc:"Tokens of input and output used within the owner's plan of an external agent"`
+	Worth    int64  `json:"worth,omitempty" doc:"What the tokens of a plan would have cost with a key"`
 }
 
 type UsageReport struct {
@@ -229,8 +224,9 @@ type UsageReport struct {
 	DailyBudget   int64      `json:"dailyBudget"`
 	MonthFrom     string     `json:"monthFrom"`
 	MonthCost     int64      `json:"monthCost"`
+	MonthWorth    int64      `json:"monthWorth,omitempty" doc:"What the month's tokens of plans would have cost with a key; no part of the cost or the budget"`
 	MonthlyBudget int64      `json:"monthlyBudget"`
-	Prices        []Price    `json:"prices"`
+	Prices        []Price    `json:"prices" doc:"The prices that hold now, also under the other names models were used by"`
 	PricesInvalid bool       `json:"pricesInvalid"`
 }
 
@@ -252,23 +248,23 @@ func (s *Service) Report(ctx context.Context, days int, budget int64) (UsageRepo
 	}
 	local := now.In(s.loc)
 	monthFrom := time.Date(local.Year(), local.Month(), 1, 0, 0, 0, 0, s.loc).Format(time.DateOnly)
-	monthCost, err := s.q.CostSince(ctx, monthFrom)
+	month, err := s.q.CostSince(ctx, monthFrom)
 	if err != nil {
 		return UsageReport{}, ErrStorage
 	}
-	prices, perr := s.Prices(ctx)
+	prices := s.table(ctx)
 	r := UsageReport{
 		From: from, Today: s.day(now), Rows: make([]UsageRow, 0, len(sums)), Daily: make([]UsageDay, 0, len(daily)), TokensToday: today, DailyBudget: budget,
-		MonthFrom: monthFrom, MonthCost: monthCost, Prices: prices, PricesInvalid: perr != nil,
+		MonthFrom: monthFrom, MonthCost: month.Cost, MonthWorth: month.Worth, Prices: prices.report(sums), PricesInvalid: prices.invalid,
 	}
 	if s.cfg.MonthlyBudget != nil {
 		r.MonthlyBudget = max(s.cfg.MonthlyBudget(ctx), 0)
 	}
 	for _, v := range sums {
-		r.Rows = append(r.Rows, UsageRow{Kind: v.Kind, Subject: v.Subject, Model: v.Model, Label: v.Label, Requests: v.Requests, Failed: v.Failed, Input: v.Input, Output: v.Output, Cached: v.Cached, Written: v.Written, Cost: v.Cost, Saved: v.Saved, Seconds: v.Seconds, Plan: v.PlanTokens})
+		r.Rows = append(r.Rows, UsageRow{Kind: v.Kind, Subject: v.Subject, Model: v.Model, Label: v.Label, Requests: v.Requests, Failed: v.Failed, Input: v.Input, Output: v.Output, Cached: v.Cached, Written: v.Written, Cost: v.Cost, Saved: v.Saved, Seconds: v.Seconds, Plan: v.PlanTokens, Worth: v.Worth})
 	}
 	for _, v := range daily {
-		r.Daily = append(r.Daily, UsageDay{Day: v.Day, Model: v.Model, Requests: v.Requests, Input: v.Input, Output: v.Output, Cached: v.Cached, Cost: v.Cost, Plan: v.PlanTokens})
+		r.Daily = append(r.Daily, UsageDay{Day: v.Day, Model: v.Model, Requests: v.Requests, Input: v.Input, Output: v.Output, Cached: v.Cached, Cost: v.Cost, Plan: v.PlanTokens, Worth: v.Worth})
 	}
 	return r, nil
 }

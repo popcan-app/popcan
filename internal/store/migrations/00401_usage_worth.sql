@@ -1,0 +1,6 @@
+-- +goose Up
+ALTER TABLE usage ADD COLUMN worth INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE usage_hint (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  seen_at INTEGER NOT NULL
+);

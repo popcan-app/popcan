@@ -138,7 +138,12 @@ func TestCostAndBudget(t *testing.T) {
 		MonthlyBudget: func(context.Context) int64 { return 25_000_000 },
 	})
 	r, _ := svc.Report(ctx, 1, 0)
-	if !r.PricesInvalid || len(r.Prices) != len(usage.BuiltinPrices()) {
+	for _, p := range r.Prices {
+		if p.Custom || p.Origin != usage.OriginBuiltin {
+			t.Fatalf("an invalid list was used: %+v", p)
+		}
+	}
+	if !r.PricesInvalid || len(r.Prices) == 0 {
 		t.Fatalf("invalid list must fall back to the built-in table: %v %d", r.PricesInvalid, len(r.Prices))
 	}
 	prices = "local 0 0\n# comment"
@@ -216,7 +221,7 @@ func TestPlanTokensAreNotMoney(t *testing.T) {
 		t.Fatal(err)
 	}
 	row, ok := find(r.Rows, usage.KindChat, "chat_1")
-	if !ok || row.Plan != 1_001_500 || row.Cost != 0 || row.Requests != 1 {
+	if !ok || row.Plan != 1_001_500 || row.Cost != 0 || row.Worth != 2_015_000 || row.Requests != 1 {
 		t.Fatalf("%+v", row)
 	}
 	if n, _ := svc.TokensToday(ctx); n != 1_001_500 {

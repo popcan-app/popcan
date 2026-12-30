@@ -5804,6 +5804,7 @@ export type Price = {
   input: number
   model: string
   name?: string
+  origin?: "own" | "published" | "builtin"
   output: number
 }
 
@@ -8816,6 +8817,26 @@ export type UsageDay = {
   /** Tokens of input and output used within the owner's plan of an external agent */
   plan: number
   requests: number
+  /** What the tokens of a plan would have cost with a key */
+  worth?: number
+}
+
+export type UsageHint = {
+  chat: string
+  /** What the chat cost in the last 7 days, in micro-dollars */
+  cost: number
+  instead: UsageAdvice
+  /** The title of the chat */
+  label: string
+  model: string
+  name?: string
+  /** About what the same tokens would have cost with the other model */
+  would: number
+}
+
+export type UsageHintState = {
+  /** Missing when there is nothing to say, when the owner turned hints off and for a week after one was seen */
+  hint?: UsageHint
 }
 
 export type UsageModel = {
@@ -8862,7 +8883,10 @@ export type UsageReport = {
   from: string
   monthCost: number
   monthFrom: string
+  /** What the month's tokens of plans would have cost with a key; no part of the cost or the budget */
+  monthWorth?: number
   monthlyBudget: number
+  /** The prices that hold now, also under the other names models were used by */
   prices: Price[]
   pricesInvalid: boolean
   rows: UsageRow[]
@@ -8886,6 +8910,8 @@ export type UsageRow = {
   saved: number
   seconds: number
   subject: string
+  /** What the tokens of a plan would have cost with a key, in micro-dollars; nobody pays it */
+  worth?: number
   written: number
 }
 
@@ -12935,6 +12961,16 @@ export function usageAdvice(params: { locale?: string } = {}, options?: RequestO
 /** Token, run and client usage per day */
 export function usageGet(params: { days?: number } = {}, options?: RequestOptions): Promise<UsageReport> {
   return request<UsageReport>("GET", `/api/v1/usage`, { "days": params.days }, undefined, options)
+}
+
+/** A dear chat that a cheaper model would have done, at most once a week (owner only) */
+export function usageHint(params: { locale?: string } = {}, options?: RequestOptions): Promise<UsageHintState> {
+  return request<UsageHintState>("GET", `/api/v1/usage/hint`, { "locale": params.locale }, undefined, options)
+}
+
+/** Note that the hint was shown, so that the next comes in a week at the earliest (owner only) */
+export function usageHintSeen(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/usage/hint/seen`, undefined, undefined, options)
 }
 
 /** Models with the price that holds now, where it comes from and since when */

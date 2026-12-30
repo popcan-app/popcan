@@ -222,6 +222,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		Counted: a.Stats.Tokens,
 		Models:  a.Surfaces.Link.Models,
 		Advice:  a.Surfaces.Link.Advice,
+		Hints:   func(ctx context.Context) bool { return a.Settings.Bool(ctx, "usage.hints") },
 	})
 	a.wireModels(now)
 	bundler, _ := engine.(npmget.Bundler)

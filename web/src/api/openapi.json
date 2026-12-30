@@ -21230,6 +21230,14 @@
           "name": {
             "type": "string"
           },
+          "origin": {
+            "enum": [
+              "own",
+              "published",
+              "builtin"
+            ],
+            "type": "string"
+          },
           "output": {
             "format": "int64",
             "type": "integer"
@@ -31811,6 +31819,11 @@
           "requests": {
             "format": "int64",
             "type": "integer"
+          },
+          "worth": {
+            "description": "What the tokens of a plan would have cost with a key",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -31823,6 +31836,56 @@
           "cost",
           "plan"
         ],
+        "type": "object"
+      },
+      "UsageHint": {
+        "additionalProperties": false,
+        "properties": {
+          "chat": {
+            "type": "string"
+          },
+          "cost": {
+            "description": "What the chat cost in the last 7 days, in micro-dollars",
+            "format": "int64",
+            "type": "integer"
+          },
+          "instead": {
+            "$ref": "#/components/schemas/UsageAdvice"
+          },
+          "label": {
+            "description": "The title of the chat",
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "would": {
+            "description": "About what the same tokens would have cost with the other model",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "chat",
+          "label",
+          "model",
+          "cost",
+          "instead",
+          "would"
+        ],
+        "type": "object"
+      },
+      "UsageHintState": {
+        "additionalProperties": false,
+        "properties": {
+          "hint": {
+            "$ref": "#/components/schemas/UsageHint",
+            "description": "Missing when there is nothing to say, when the owner turned hints off and for a week after one was seen"
+          }
+        },
         "type": "object"
       },
       "UsageModel": {
@@ -32006,11 +32069,17 @@
           "monthFrom": {
             "type": "string"
           },
+          "monthWorth": {
+            "description": "What the month's tokens of plans would have cost with a key; no part of the cost or the budget",
+            "format": "int64",
+            "type": "integer"
+          },
           "monthlyBudget": {
             "format": "int64",
             "type": "integer"
           },
           "prices": {
+            "description": "The prices that hold now, also under the other names models were used by",
             "items": {
               "$ref": "#/components/schemas/Price"
             },
@@ -32107,6 +32176,11 @@
           },
           "subject": {
             "type": "string"
+          },
+          "worth": {
+            "description": "What the tokens of a plan would have cost with a key, in micro-dollars; nobody pays it",
+            "format": "int64",
+            "type": "integer"
           },
           "written": {
             "format": "int64",
@@ -68676,6 +68750,72 @@
           }
         ],
         "summary": "Which model popcan.app recommends for what, by kind of connection",
+        "tags": [
+          "Usage"
+        ]
+      }
+    },
+    "/api/v1/usage/hint": {
+      "get": {
+        "operationId": "usage-hint",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "locale",
+            "schema": {
+              "maxLength": 35,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageHintState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "A dear chat that a cheaper model would have done, at most once a week (owner only)",
+        "tags": [
+          "Usage"
+        ]
+      }
+    },
+    "/api/v1/usage/hint/seen": {
+      "post": {
+        "operationId": "usage-hint-seen",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Note that the hint was shown, so that the next comes in a week at the earliest (owner only)",
         "tags": [
           "Usage"
         ]

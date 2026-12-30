@@ -2,15 +2,13 @@ package usage
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/popcan-app/contracts/bundle"
 
 	"github.com/popcan-app/popcan/internal/api"
 )
-
-var ErrNotBuilt = errors.New("usage: not built yet")
 
 const (
 	OriginOwn       = "own"
@@ -80,18 +78,34 @@ type UsageAdviceList struct {
 	Items []UsageAdvice `json:"items" doc:"In the order of popcan.app: the first for pictures, listen and speak is the best"`
 }
 
-func (s *Service) Models(context.Context) (UsageModels, error) { return UsageModels{}, ErrNotBuilt }
-
-// Advice puts the reasons in a locale, else in English.
-func (s *Service) Advice(context.Context, string) (UsageAdviceList, error) {
-	return UsageAdviceList{}, ErrNotBuilt
+// Models are all models with a price, each with the one that holds now.
+func (s *Service) Models(ctx context.Context) (UsageModels, error) {
+	t := s.table(ctx)
+	out := UsageModels{Items: []UsageModel{}, Sources: []UsageSource{}, FetchedAt: t.fetchedAt, Invalid: t.invalid}
+	if len(t.published.List) > 0 {
+		out.ChangedAt = t.published.ChangedAt.Unix()
+	}
+	for _, src := range t.published.Sources {
+		out.Sources = append(out.Sources, UsageSource{Name: src.Name, URL: src.URL, License: src.License, Copyright: src.Copyright, Notice: src.Notice})
+	}
+	for _, p := range t.all() {
+		m := UsageModel{
+			Model: p.model.ID, Name: p.model.Name, Maker: p.model.Maker, Aliases: some(p.model.Aliases), Context: p.model.Context,
+			Can: some(p.model.Can), Levels: some(p.model.Levels), Retired: p.model.Retired, Origin: p.origin, From: p.price.From,
+			Rates: rates(p.price.Rates), Tiers: []UsageTier{},
+		}
+		for _, tier := range p.price.Tiers {
+			m.Tiers = append(m.Tiers, UsageTier{Above: tier.Above, Rates: rates(tier.Rates)})
+		}
+		out.Items = append(out.Items, m)
+	}
+	return out, nil
 }
 
-func modelsErr(err error) error {
-	if errors.Is(err, ErrNotBuilt) {
-		return api.Coded(http.StatusNotImplemented, "not-built", "not built yet")
-	}
-	return api.Fail(err, "storage failure")
+func some(list []string) []string { return append([]string{}, list...) }
+
+func rates(r bundle.Rates) UsageRates {
+	return UsageRates{Input: r.Input, Output: r.Output, CacheRead: r.CacheRead, CacheWrite: r.CacheWrite, CacheWrite1h: r.CacheWrite1h}
 }
 
 func registerModels(s *api.Server, svc *Service) {
@@ -102,7 +116,7 @@ func registerModels(s *api.Server, svc *Service) {
 		func(ctx context.Context, _ *struct{}) (*struct{ Body UsageModels }, error) {
 			out, err := svc.Models(ctx)
 			if err != nil {
-				return nil, modelsErr(err)
+				return nil, api.Fail(err, "storage failure")
 			}
 			return &struct{ Body UsageModels }{Body: out}, nil
 		})
@@ -113,8 +127,35 @@ func registerModels(s *api.Server, svc *Service) {
 		) (*struct{ Body UsageAdviceList }, error) {
 			out, err := svc.Advice(ctx, in.Locale)
 			if err != nil {
-				return nil, modelsErr(err)
+				return nil, api.Fail(err, "storage failure")
 			}
 			return &struct{ Body UsageAdviceList }{Body: out}, nil
+		})
+	owner := func(id, method, path, summary string) huma.Operation {
+		return huma.Operation{OperationID: id, Method: method, Path: path, Summary: summary + " (owner only)", Tags: []string{"Usage"}}
+	}
+	api.Register(s, owner("usage-hint", http.MethodGet, "/api/v1/usage/hint", "A dear chat that a cheaper model would have done, at most once a week"),
+		func(ctx context.Context, in *struct {
+			Locale string `query:"locale" maxLength:"35"`
+		},
+		) (*struct{ Body UsageHintState }, error) {
+			if err := api.OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			out, err := svc.Hint(ctx, in.Locale)
+			if err != nil {
+				return nil, api.Fail(err, "storage failure")
+			}
+			return &struct{ Body UsageHintState }{Body: out}, nil
+		})
+	api.Register(s, owner(HintSeen, http.MethodPost, "/api/v1/usage/hint/seen", "Note that the hint was shown, so that the next comes in a week at the earliest"),
+		func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+			if err := api.OwnerOnly(ctx); err != nil {
+				return nil, err
+			}
+			if err := svc.SeeHint(ctx); err != nil {
+				return nil, api.Fail(err, "storage failure")
+			}
+			return &struct{}{}, nil
 		})
 }

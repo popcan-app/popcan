@@ -5431,3 +5431,14 @@ These details were decided by the agent and may be revisited. Such a phone had n
 - **The kind of machine is a line of the settings**, `MACHINE`, which the installer fills in and the server reads. It is no environment variable. A virtual machine counts as a server, except for the ones known to run on a PC; where neither is clear the line stays empty and the statistics say `unknown`.
 - **A chat that ends with a question to the owner counts as a day with an agent.** The number says that an agent was used, not that the work is done.
 - **A phone is down only from the second look on**, a minute later, and `silent` only after 15 minutes, since one that starts has that code too.
+
+## 461. Prices and advice for models from popcan.app (2026-12-30)
+
+- **The owner's price, then popcan.app's, then the built-in one.** The built-in table stays, so that a server without the link has prices for the models it knows.
+- **A cost is worked out once, when the tokens are used.** Rejected: counting the past again with new prices, since the bill of that day was made with the old ones.
+- **A tier only for a single request.** Sums of an agent with a plan take the lowest prices, which can be too little and is never a made-up size.
+- **An unknown price of the cache is the price of input.** Before, a tenth was guessed for the owner's own list, which is too little for makers without a discount.
+- **A plan has a worth, not a cost.** It is kept apart and is in no budget of money. What stops an agent is the budget of tokens; the budget of money warns.
+- **A hint after a dear chat comes from numbers alone**, at most once a week, and `usage.hints` turns it off. The limits (10 requests, 8000 tokens written, $0.25, a third of the cost) are first guesses and may be revisited.
+- **The list of popcan.app is asked for without `If-None-Match`.** The header would tell popcan.app which list this server held, so how long it was away and whether it is new, and that is a word about the server in a request that has none. It would save four downloads of at most a few hundred kilobytes a day.
+- **A list that changed is no news.** Nobody is told, the prices are simply there.

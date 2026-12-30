@@ -10,15 +10,16 @@ import (
 )
 
 const addUsage = `-- name: AddUsage :exec
-INSERT INTO usage (day, kind, subject, model, label, requests, failed, input, output, cached, written, cost, saved, seconds, plan_tokens)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO usage (day, kind, subject, model, label, requests, failed, input, output, cached, written, cost, saved, seconds, plan_tokens, worth)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(day, kind, subject, model) DO UPDATE SET
   label = CASE WHEN excluded.label != '' THEN excluded.label ELSE usage.label END,
   requests = usage.requests + excluded.requests, failed = usage.failed + excluded.failed,
   input = usage.input + excluded.input, output = usage.output + excluded.output,
   cached = usage.cached + excluded.cached, written = usage.written + excluded.written,
   cost = usage.cost + excluded.cost, saved = usage.saved + excluded.saved,
-  seconds = usage.seconds + excluded.seconds, plan_tokens = usage.plan_tokens + excluded.plan_tokens
+  seconds = usage.seconds + excluded.seconds, plan_tokens = usage.plan_tokens + excluded.plan_tokens,
+  worth = usage.worth + excluded.worth
 `
 
 type AddUsageParams struct {
@@ -37,6 +38,7 @@ type AddUsageParams struct {
 	Saved      int64
 	Seconds    int64
 	PlanTokens int64
+	Worth      int64
 }
 
 func (q *Queries) AddUsage(ctx context.Context, arg AddUsageParams) error {
@@ -56,19 +58,25 @@ func (q *Queries) AddUsage(ctx context.Context, arg AddUsageParams) error {
 		arg.Saved,
 		arg.Seconds,
 		arg.PlanTokens,
+		arg.Worth,
 	)
 	return err
 }
 
 const costSince = `-- name: CostSince :one
-SELECT CAST(COALESCE(SUM(cost), 0) AS INTEGER) FROM usage WHERE kind = 'model' AND day >= ?
+SELECT CAST(COALESCE(SUM(cost), 0) AS INTEGER) AS cost, CAST(COALESCE(SUM(worth), 0) AS INTEGER) AS worth FROM usage WHERE kind = 'model' AND day >= ?
 `
 
-func (q *Queries) CostSince(ctx context.Context, day string) (int64, error) {
+type CostSinceRow struct {
+	Cost  int64
+	Worth int64
+}
+
+func (q *Queries) CostSince(ctx context.Context, day string) (CostSinceRow, error) {
 	row := q.db.QueryRowContext(ctx, costSince, day)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
+	var i CostSinceRow
+	err := row.Scan(&i.Cost, &i.Worth)
+	return i, err
 }
 
 const countUsageRows = `-- name: CountUsageRows :one
@@ -85,7 +93,8 @@ func (q *Queries) CountUsageRows(ctx context.Context, day string) (int64, error)
 const dailyUsage = `-- name: DailyUsage :many
 SELECT day, model, CAST(SUM(requests) AS INTEGER) AS requests, CAST(SUM(input) AS INTEGER) AS input,
   CAST(SUM(output) AS INTEGER) AS output, CAST(SUM(cached) AS INTEGER) AS cached,
-  CAST(SUM(cost) AS INTEGER) AS cost, CAST(SUM(plan_tokens) AS INTEGER) AS plan_tokens
+  CAST(SUM(cost) AS INTEGER) AS cost, CAST(SUM(plan_tokens) AS INTEGER) AS plan_tokens,
+  CAST(SUM(worth) AS INTEGER) AS worth
 FROM usage WHERE kind = 'model' AND day >= ? GROUP BY day, model ORDER BY day, model LIMIT 2000
 `
 
@@ -98,6 +107,7 @@ type DailyUsageRow struct {
 	Cached     int64
 	Cost       int64
 	PlanTokens int64
+	Worth      int64
 }
 
 func (q *Queries) DailyUsage(ctx context.Context, day string) ([]DailyUsageRow, error) {
@@ -118,6 +128,7 @@ func (q *Queries) DailyUsage(ctx context.Context, day string) ([]DailyUsageRow, 
 			&i.Cached,
 			&i.Cost,
 			&i.PlanTokens,
+			&i.Worth,
 		); err != nil {
 			return nil, err
 		}
@@ -173,13 +184,23 @@ func (q *Queries) PruneUsage(ctx context.Context, day string) error {
 	return err
 }
 
+const seeUsageHint = `-- name: SeeUsageHint :exec
+INSERT INTO usage_hint (id, seen_at) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET seen_at = excluded.seen_at
+`
+
+func (q *Queries) SeeUsageHint(ctx context.Context, seenAt int64) error {
+	_, err := q.db.ExecContext(ctx, seeUsageHint, seenAt)
+	return err
+}
+
 const sumUsage = `-- name: SumUsage :many
 SELECT kind, subject, model, CAST(MAX(label) AS TEXT) AS label,
   CAST(SUM(requests) AS INTEGER) AS requests, CAST(SUM(failed) AS INTEGER) AS failed,
   CAST(SUM(input) AS INTEGER) AS input, CAST(SUM(output) AS INTEGER) AS output,
   CAST(SUM(cached) AS INTEGER) AS cached, CAST(SUM(written) AS INTEGER) AS written,
   CAST(SUM(cost) AS INTEGER) AS cost, CAST(SUM(saved) AS INTEGER) AS saved,
-  CAST(SUM(seconds) AS INTEGER) AS seconds, CAST(SUM(plan_tokens) AS INTEGER) AS plan_tokens
+  CAST(SUM(seconds) AS INTEGER) AS seconds, CAST(SUM(plan_tokens) AS INTEGER) AS plan_tokens,
+  CAST(SUM(worth) AS INTEGER) AS worth
 FROM usage WHERE day >= ? GROUP BY kind, subject, model ORDER BY kind, subject, model LIMIT 2000
 `
 
@@ -198,6 +219,7 @@ type SumUsageRow struct {
 	Saved      int64
 	Seconds    int64
 	PlanTokens int64
+	Worth      int64
 }
 
 func (q *Queries) SumUsage(ctx context.Context, day string) ([]SumUsageRow, error) {
@@ -224,6 +246,7 @@ func (q *Queries) SumUsage(ctx context.Context, day string) ([]SumUsageRow, erro
 			&i.Saved,
 			&i.Seconds,
 			&i.PlanTokens,
+			&i.Worth,
 		); err != nil {
 			return nil, err
 		}
@@ -244,6 +267,17 @@ SELECT CAST(COALESCE(SUM(input + output), 0) AS INTEGER) FROM usage WHERE kind =
 
 func (q *Queries) TokensOnDay(ctx context.Context, day string) (int64, error) {
 	row := q.db.QueryRowContext(ctx, tokensOnDay, day)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const usageHintSeen = `-- name: UsageHintSeen :one
+SELECT CAST(COALESCE(MAX(seen_at), 0) AS INTEGER) FROM usage_hint
+`
+
+func (q *Queries) UsageHintSeen(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, usageHintSeen)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err

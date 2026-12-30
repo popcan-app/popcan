@@ -104,6 +104,13 @@ Apache License 2.0 (LICENSES/Apache-2.0.txt): Droid Sans Fallback
 Source Project). internal/widgetimage/scene.gen.js is built from web/vendor/label, the
 icons and the colour conversion named above included.
 
+The prices of models that popcan.app publishes and Popcan shows are gathered from
+models.dev (https://models.dev, MIT License, Copyright (c) 2025 models.dev) and LiteLLM
+(https://github.com/BerriAI/litellm, MIT License, Copyright (c) 2023 Berri AI). No part
+of either is in this repository. The list Popcan receives names its sources with their
+full licences, and the panel shows them. The prices in internal/usage/builtin.go are
+those Anthropic publishes.
+
 The phrases in internal/calls/notice/phrases were made with Piper
 (https://github.com/OHF-Voice/piper1-gpl), which is not part of Popcan, and these voices
 of https://huggingface.co/rhasspy/piper-voices, trained on recordings in the public

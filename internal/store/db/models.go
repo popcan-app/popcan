@@ -1948,6 +1948,12 @@ type Usage struct {
 	Cost       int64
 	Saved      int64
 	PlanTokens int64
+	Worth      int64
+}
+
+type UsageHint struct {
+	ID     int64
+	SeenAt int64
 }
 
 type Version struct {

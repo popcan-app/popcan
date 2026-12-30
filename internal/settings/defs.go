@@ -135,6 +135,7 @@ var Builtin = []Def{
 	{Key: "agent.cacheTtl", Kind: Enum, Default: "1h", Options: []string{"5m", "1h"}, Group: "agent"},
 	{Key: "usage.cacheWarnBelow", Kind: Enum, Default: "40", Options: []string{"30", "40", "50", "never"}, Group: "usage"},
 	{Key: "usage.monthlyBudgetUsd", Kind: Int, Default: "0", Min: 0, Max: 1_000_000, Group: "usage"},
+	{Key: "usage.hints", Kind: Bool, Default: "true", Group: "usage", Owner: true},
 	{Key: "usage.prices", Kind: String, Default: "", Group: "usage"},
 	{Key: "numbers.signupLine", Kind: String, Default: "", Group: "numbers", Owner: true},
 	{Key: "numbers.blockSpam", Kind: Bool, Default: "true", Group: "numbers", Owner: true},
