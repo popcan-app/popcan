@@ -25,6 +25,9 @@ import (
 
 const ID = "fake"
 
+// Answer is the longest answer it passes on.
+const Answer = 10_000
+
 type Adapter struct {
 	Caps    agentcli.Capabilities
 	Network agentcli.Network
@@ -41,7 +44,7 @@ func New() Adapter {
 }
 
 func (a Adapter) Info() agentcli.Info {
-	return agentcli.Info{ID: ID, Name: "Fake agent", Vendor: "Popcan", TermsURL: "https://example.com/terms", Models: []string{"one"}, Quick: a.Quick, QuickReplies: a.Replies, OwnerOnly: a.OwnerOnly, Network: a.Network, Capabilities: a.Caps}
+	return agentcli.Info{ID: ID, Name: "Fake agent", Vendor: "Popcan", TermsURL: "https://example.com/terms", Models: []string{"one"}, Quick: a.Quick, QuickReplies: a.Replies, OwnerOnly: a.OwnerOnly, Network: a.Network, Capabilities: a.Caps, Answer: Answer}
 }
 
 func (Adapter) Recipe() agentcli.Recipe {
@@ -131,6 +134,8 @@ func (decoder) Line(raw []byte) []agentcli.Event {
 
 // CLI is what a script sees of its run.
 type CLI struct {
+	// Tells changes what it passes on of an answer.
+	Tells func(text string) string
 	Turn agentcli.Turn
 	ctx  context.Context
 	says sync.Mutex
@@ -222,7 +227,11 @@ func (c *CLI) Use(name, input string) (text string, failed bool) {
 		text, failed = err.Error(), true
 	}
 	if c.ctx.Err() == nil {
-		c.emit(line{Type: "result", ID: id, Text: text, Failed: failed})
+		told := text
+		if c.Tells != nil {
+			told = c.Tells(text)
+		}
+		c.emit(line{Type: "result", ID: id, Text: told, Failed: failed})
 	}
 	return text, failed
 }
