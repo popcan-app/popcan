@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ type site struct {
 	mu    sync.Mutex
 	users map[string]string
 	open  bool
+	tells bool
 	hangs bool
 	asked []string
 }
@@ -44,6 +46,9 @@ func (s *site) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusCreated)
 	case r.URL.Path == "/login" && s.users[user] != "" && s.users[user] == password:
 		w.Header().Set("Set-Cookie", "sid=of-"+user)
+		if s.tells {
+			w.Header().Set("Set-Cookie", "remember="+url.QueryEscape(user+":"+password))
+		}
 		w.WriteHeader(http.StatusSeeOther)
 		_, _ = io.WriteString(w, "token=t-"+user)
 	default:
@@ -145,5 +150,16 @@ func TestAnAppSomebodyHasIsLeftAlone(t *testing.T) {
 	}
 	if left := did[[]db.ServerAppSecret](t)(r.st.Q.ServerAppSecrets(t.Context(), "demo")); len(left) != 0 || s.times("POST /signup") != 1 {
 		t.Error(left, s.asked)
+	}
+}
+
+func TestAPasswordNeverReachesTheBrowser(t *testing.T) {
+	t.Parallel()
+	s := &site{users: map[string]string{"anna": "of anna & ben"}, tells: true}
+	r := demo(t, s.ServeHTTP)
+	r.installDemo(false)
+	r.member("anna", "anna", "of anna & ben")
+	if e, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Person: "anna", Session: "b", Address: demoAt}); err == nil || len(e.Cookies) != 0 || len(e.Store) != 0 || strings.Contains(err.Error(), "anna") {
+		t.Errorf("%+v %v", e, err)
 	}
 }

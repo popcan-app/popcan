@@ -5,10 +5,13 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -212,7 +215,24 @@ func (m *Manager) Enter(ctx context.Context, app string, v Visit) (Entry, error)
 	for name, value := range e.Cookies {
 		out.Cookies = append(out.Cookies, (&http.Cookie{Name: name, Value: url.PathEscape(fill(value)), Path: "/"}).String())
 	}
+	if out.tells(password) {
+		return Entry{}, errTells
+	}
 	return out, nil
+}
+
+// errTells: an app that answers with the password it was sent would bring it into the browser.
+var errTells = errors.New("serverapps: the app put the password into its session")
+
+// shortestTold: a shorter password stands in a long token by chance.
+const shortestTold = 8
+
+func (e Entry) tells(password string) bool {
+	given := append(slices.Collect(maps.Values(e.Store)), e.Cookies...)
+	forms := []string{password, url.QueryEscape(password), url.PathEscape(password), base64.StdEncoding.EncodeToString([]byte(password))}
+	return len(password) >= shortestTold && slices.ContainsFunc(given, func(x string) bool {
+		return slices.ContainsFunc(forms, func(p string) bool { return strings.Contains(x, p) })
+	})
 }
 
 // filled fills in what a sign-in may keep. The password is not part of it.
