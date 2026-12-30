@@ -17,6 +17,14 @@ type StatsOnce struct {
 	Day  string
 }
 
+type StatsOwed struct {
+	PopID     string
+	AskedAt   int64
+	LastSeq   int64
+	Fails     int64
+	HoldUntil int64
+}
+
 type StatsState struct {
 	Slot         int64
 	Instance     string

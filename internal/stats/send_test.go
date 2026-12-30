@@ -29,6 +29,9 @@ type wire struct {
 	mu   sync.Mutex
 	edge *contractstest.Edge
 	me   *id.Identity
+	// former are the IDs the server had before and still can sign with, owes is what the service says of them.
+	former map[string]*id.Identity
+	owes   func(string) bool
 	// down fails before a request arrives, deaf loses its answer.
 	down, deaf bool
 	tried      int
@@ -45,7 +48,38 @@ func (w *wire) PopID(context.Context) (string, bool) {
 	return w.me.ID(), true
 }
 
-func (w *wire) do(ctx context.Context, path string, body []byte, signed func(*http.Request, sign.Signer)) (ingest.Answer, error) {
+// change gives the server another ID, or none, as the keeper of the ID does.
+func (w *wire) change(to *id.Identity) {
+	w.mu.Lock()
+	if w.me != nil {
+		w.former[w.me.ID()] = w.me
+	}
+	w.me = to
+	w.mu.Unlock()
+	_ = w.Settle(context.Background())
+}
+
+func (w *wire) Settle(context.Context) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for popID := range w.former {
+		if w.me != nil && w.me.ID() == popID || !w.owes(popID) {
+			delete(w.former, popID)
+		}
+	}
+	return nil
+}
+
+func (w *wire) signer(popID string) *id.Identity {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.me != nil && w.me.ID() == popID {
+		return w.me
+	}
+	return w.former[popID]
+}
+
+func (w *wire) do(ctx context.Context, by *id.Identity, path string, body []byte, signed func(*http.Request, sign.Signer)) (ingest.Answer, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.tried++
@@ -53,7 +87,7 @@ func (w *wire) do(ctx context.Context, path string, body []byte, signed func(*ht
 		return ingest.Answer{}, errDown
 	}
 	r := httptest.NewRequestWithContext(ctx, http.MethodPost, path, strings.NewReader(string(body)))
-	signed(r, w.me)
+	signed(r, by)
 	rec := httptest.NewRecorder()
 	w.edge.ServeHTTP(rec, r)
 	if w.deaf {
@@ -62,12 +96,16 @@ func (w *wire) do(ctx context.Context, path string, body []byte, signed func(*ht
 	return ingest.DecodeAnswer(rec.Code, rec.Body.Bytes())
 }
 
-func (w *wire) SendBatch(ctx context.Context, _ string, body []byte, at time.Time) (ingest.Answer, error) {
-	return w.do(ctx, ingest.PathBatches, body, func(r *http.Request, s sign.Signer) { sign.SignRequest(r, s, body, at) })
+func (w *wire) SendBatch(ctx context.Context, popID string, body []byte, at time.Time) (ingest.Answer, error) {
+	return w.do(ctx, w.signer(popID), ingest.PathBatches, body, func(r *http.Request, s sign.Signer) { sign.SignRequest(r, s, body, at) })
 }
 
 func (w *wire) EraseStatistics(ctx context.Context, popID string, at time.Time) (ingest.Answer, error) {
-	return w.do(ctx, ingest.PathStatisticsDelete(popID), nil, func(r *http.Request, s sign.Signer) { _ = ingest.SignErasure(r, s, at) })
+	by := w.signer(popID)
+	if by == nil {
+		return ingest.Answer{}, stats.ErrNoID
+	}
+	return w.do(ctx, by, ingest.PathStatisticsDelete(popID), nil, func(r *http.Request, s sign.Signer) { _ = ingest.SignErasure(r, s, at) })
 }
 
 type rig struct {
@@ -85,7 +123,7 @@ func rigged(t *testing.T) *rig {
 	t.Helper()
 	r := &rig{t: t, now: contractstest.Epoch(), at: filepath.Join(t.TempDir(), stats.File)}
 	me := identity(t, 1)
-	r.wire = &wire{me: me, edge: contractstest.NewEdge(contractstest.Config{Now: func() time.Time { return r.now.Add(r.off) }})}
+	r.wire = &wire{me: me, former: map[string]*id.Identity{}, edge: contractstest.NewEdge(contractstest.Config{Now: func() time.Time { return r.now.Add(r.off) }})}
 	r.o = stats.Options{
 		Now: func() time.Time { return r.now }, Link: r.wire,
 		About: func(context.Context) ingest.Server { return ingest.Server{Version: "1.0.0", Arch: ingest.ArchARM64} },
@@ -95,6 +133,7 @@ func rigged(t *testing.T) *rig {
 		},
 	}
 	r.Service = open(t, r.at, r.o)
+	r.wire.owes = func(popID string) bool { return r.Owes(context.Background(), popID) }
 	return r
 }
 

@@ -772,6 +772,11 @@ type LinkExport struct {
 	CreatedAt int64
 }
 
+type LinkFormer struct {
+	PopID    string
+	SecretID string
+}
+
 type LinkIdentity struct {
 	Slot        int64
 	SecretID    string

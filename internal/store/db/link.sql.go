@@ -136,6 +136,67 @@ func (q *Queries) LinkExportsClear(ctx context.Context) error {
 	return err
 }
 
+const linkFormerDelete = `-- name: LinkFormerDelete :exec
+DELETE FROM link_former WHERE pop_id = ?
+`
+
+func (q *Queries) LinkFormerDelete(ctx context.Context, popID string) error {
+	_, err := q.db.ExecContext(ctx, linkFormerDelete, popID)
+	return err
+}
+
+const linkFormerGet = `-- name: LinkFormerGet :one
+SELECT pop_id, secret_id FROM link_former WHERE pop_id = ?
+`
+
+func (q *Queries) LinkFormerGet(ctx context.Context, popID string) (LinkFormer, error) {
+	row := q.db.QueryRowContext(ctx, linkFormerGet, popID)
+	var i LinkFormer
+	err := row.Scan(&i.PopID, &i.SecretID)
+	return i, err
+}
+
+const linkFormerList = `-- name: LinkFormerList :many
+SELECT pop_id, secret_id FROM link_former ORDER BY pop_id
+`
+
+func (q *Queries) LinkFormerList(ctx context.Context) ([]LinkFormer, error) {
+	rows, err := q.db.QueryContext(ctx, linkFormerList)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LinkFormer{}
+	for rows.Next() {
+		var i LinkFormer
+		if err := rows.Scan(&i.PopID, &i.SecretID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const linkFormerPut = `-- name: LinkFormerPut :exec
+INSERT INTO link_former (pop_id, secret_id) VALUES (?, ?) ON CONFLICT (pop_id) DO UPDATE SET secret_id = excluded.secret_id
+`
+
+type LinkFormerPutParams struct {
+	PopID    string
+	SecretID string
+}
+
+func (q *Queries) LinkFormerPut(ctx context.Context, arg LinkFormerPutParams) error {
+	_, err := q.db.ExecContext(ctx, linkFormerPut, arg.PopID, arg.SecretID)
+	return err
+}
+
 const linkIdentityDelete = `-- name: LinkIdentityDelete :exec
 DELETE FROM link_identity
 `

@@ -44,9 +44,12 @@ var (
 type Link interface {
 	// PopID is the ID of this server, false while there is none or popcan.app is off.
 	PopID(ctx context.Context) (string, bool)
-	// SendBatch and EraseStatistics fail when the server has another ID by now.
+	// SendBatch fails when the server has another ID by now. EraseStatistics works for an earlier one too as long as Owes
+	// says yes, and answers ErrNoID when nobody can sign for it.
 	SendBatch(ctx context.Context, popID string, body []byte, at time.Time) (ingest.Answer, error)
 	EraseStatistics(ctx context.Context, popID string, at time.Time) (ingest.Answer, error)
+	// Settle forgets the words of earlier IDs for which nothing is owed any more.
+	Settle(ctx context.Context) error
 }
 
 // Run sends once a day and when SendSoon was called, until ctx ends.
@@ -120,18 +123,19 @@ func (s *Service) Turn(ctx context.Context) error {
 		return err
 	}
 	popID, ok := s.o.Link.PopID(ctx)
+	if st, err = s.adopt(ctx, popID); err != nil {
+		return err
+	}
+	if err := s.eraseOwed(ctx); err != nil {
+		s.o.Log.Warn("the deletion of the statistics of an earlier popcan.app ID waits", "err", err)
+	}
 	if !ok {
 		return nil
-	}
-	if st.PopID != popID {
-		if st, err = s.adopt(ctx, popID); err != nil {
-			return err
-		}
 	}
 	if now.Unix() < st.HoldUntil {
 		return nil
 	}
-	if st.EraseAskedAt > st.ErasedAt {
+	if erasing(st) {
 		if done, err := s.erase(ctx, popID); err != nil || !done {
 			return err
 		}
@@ -323,12 +327,7 @@ func (s *Service) stop(ctx context.Context, popID string) error {
 // arrived, so the time it was signed at counts.
 func (s *Service) retry(ctx context.Context, signed time.Time, after time.Duration) error {
 	s.fails++
-	wait := firstRetry << min(s.fails-1, 8)
-	wait = min(wait, lastRetry)
-	wait += rand.N(wait / 4) //nolint:gosec // spreads requests, hides nothing
-	if after > 0 {
-		wait = min(max(after, every), longHold)
-	}
+	wait := pause(s.fails, after)
 	_, err := s.change(ctx, func(st *statsdb.StatsState) {
 		st.HoldUntil = s.o.Now().Add(wait).Unix()
 		if !signed.IsZero() {
@@ -336,6 +335,14 @@ func (s *Service) retry(ctx context.Context, signed time.Time, after time.Durati
 		}
 	})
 	return err
+}
+
+func pause(fails int, after time.Duration) time.Duration {
+	if after > 0 {
+		return min(max(after, every), longHold)
+	}
+	wait := min(firstRetry<<min(fails-1, 8), lastRetry)
+	return wait + rand.N(wait/4) //nolint:gosec // spreads requests, hides nothing
 }
 
 // jumped is how far the clock was set forward since the last look, so that nobody's first day is over early.
@@ -374,7 +381,7 @@ func mend(st *statsdb.StatsState, now time.Time) {
 	}
 }
 
-// adopt goes on under another ID.
+// adopt goes on under another ID, or under none when popID is empty.
 func (s *Service) adopt(ctx context.Context, popID string) (statsdb.StatsState, error) {
 	s.work.Lock()
 	defer s.work.Unlock()
@@ -385,7 +392,13 @@ func (s *Service) adopt(ctx context.Context, popID string) (statsdb.StatsState, 
 		if out, err = q.State(ctx); err != nil {
 			return err
 		}
-		if fresh, err = under(ctx, q, &out, popID); err != nil {
+		was := out
+		if popID == "" {
+			err = putAside(ctx, q, &out)
+		} else {
+			fresh, err = under(ctx, q, &out, popID)
+		}
+		if err != nil || out == was {
 			return err
 		}
 		return save(ctx, q, out)
@@ -400,14 +413,17 @@ func (s *Service) adopt(ctx context.Context, popID string) (statsdb.StatsState, 
 // another installation, unless nothing was sent yet.
 func under(ctx context.Context, q *statsdb.Queries, st *statsdb.StatsState, popID string) (fresh bool, err error) {
 	if st.PopID == popID {
-		return false, nil
+		return false, takeUp(ctx, q, st, popID)
+	}
+	if err := putAside(ctx, q, st); err != nil {
+		return false, err
 	}
 	fresh = st.PopID != "" && st.Seq > 0
 	st.PopID, st.StoppedFor = popID, ""
-	if !fresh {
-		return false, nil
+	if err := takeUp(ctx, q, st, popID); err != nil || !fresh {
+		return false, err
 	}
-	st.Instance, st.EraseAskedAt, st.HoldUntil = newInstance(), st.ErasedAt, 0
+	st.Instance, st.HoldUntil = newInstance(), 0
 	return true, errors.Join(q.ForgetTotals(ctx), q.ForgetOnce(ctx), dropBatches(ctx, q))
 }
 
@@ -491,7 +507,7 @@ func (s *Service) Erase(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if st.EraseAskedAt <= st.ErasedAt {
+	if !erasing(st) {
 		return nil
 	}
 	_, err = s.erase(ctx, popID)
@@ -510,8 +526,12 @@ func eraseAt(st statsdb.StatsState, now time.Time) int64 {
 }
 
 func (s *Service) erase(ctx context.Context, popID string) (bool, error) {
-	st, err := s.change(ctx, func(st *statsdb.StatsState) { st.EraseAskedAt = eraseAt(*st, s.o.Now()) })
-	if err != nil {
+	st, err := s.change(ctx, func(st *statsdb.StatsState) {
+		if st.PopID == popID {
+			st.EraseAskedAt = eraseAt(*st, s.o.Now())
+		}
+	})
+	if err != nil || st.PopID != popID {
 		return false, err
 	}
 	at := time.Unix(st.EraseAskedAt, 0)
@@ -522,7 +542,11 @@ func (s *Service) erase(ctx context.Context, popID string) (bool, error) {
 	switch {
 	case ans.Accepted, ans.Error == ingest.KindDeleted:
 	case ans.Error == ingest.KindMerged:
-		_, err := s.change(ctx, func(st *statsdb.StatsState) { st.EraseAskedAt, st.StoppedFor = st.ErasedAt, popID })
+		_, err := s.change(ctx, func(st *statsdb.StatsState) {
+			if st.PopID == popID {
+				st.EraseAskedAt, st.StoppedFor = st.ErasedAt, popID
+			}
+		})
 		return false, errors.Join(ErrMerged, err)
 	case ans.Error == ingest.KindRateLimited, ans.Error == ingest.KindUnavailable:
 		return false, s.retry(ctx, time.Time{}, ans.RetryAfter)
@@ -531,18 +555,5 @@ func (s *Service) erase(ctx context.Context, popID string) (bool, error) {
 		return false, s.retry(ctx, time.Time{}, time.Hour)
 	}
 	s.fails = 0
-	return true, s.locked(func() error {
-		return s.tx(ctx, func(q *statsdb.Queries) error {
-			st, err := q.State(ctx)
-			if err != nil {
-				return err
-			}
-			st.ErasedAt, st.HoldUntil = at.Unix(), 0
-			st.EraseAskedAt = min(st.EraseAskedAt, st.ErasedAt)
-			if ans.Error == ingest.KindDeleted {
-				st.StoppedFor = popID
-			}
-			return errors.Join(save(ctx, q, st), q.ForgetSent(ctx))
-		})
-	})
+	return true, s.taken(ctx, popID, at, ans.Error == ingest.KindDeleted)
 }

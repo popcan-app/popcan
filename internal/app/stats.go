@@ -86,7 +86,15 @@ func (l statsLink) SendBatch(ctx context.Context, popID string, body []byte, at 
 }
 
 func (l statsLink) EraseStatistics(ctx context.Context, popID string, at time.Time) (ingest.Answer, error) {
-	return l.a.Surfaces.Link.Statistics().EraseStatistics(ctx, popID, at)
+	ans, err := l.a.Surfaces.Link.Statistics().EraseStatistics(ctx, popID, at)
+	if errors.Is(err, link.ErrNoIdentity) {
+		err = stats.ErrNoID
+	}
+	return ans, err
+}
+
+func (l statsLink) Settle(ctx context.Context) error {
+	return l.a.Surfaces.Link.Statistics().Settle(ctx)
 }
 
 func (a *App) publishedModel(ctx context.Context, name string) (string, bool) {

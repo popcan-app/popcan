@@ -56,6 +56,10 @@ type IdentityStore interface {
 	Words(ctx context.Context) (phrase string, popID string, err error)
 	KeepWords(ctx context.Context) error
 	Forget(ctx context.Context) error
+	// Former signs for an ID this server had before, while something is owed under it.
+	Former(ctx context.Context, popID string) (sign.Signer, error)
+	// Settle forgets the words of earlier IDs under which nothing is owed any more.
+	Settle(ctx context.Context) error
 }
 
 type Keeper struct {
@@ -63,6 +67,8 @@ type Keeper struct {
 	sec  secrets.Store
 	rand io.Reader
 	now  func() time.Time
+	// Owed says that something has to be signed by an ID after it left. Its words stay in Stash until then.
+	Owed func(ctx context.Context, popID string) bool
 
 	mu     sync.Mutex
 	cached *id.Identity
@@ -192,10 +198,72 @@ func (k *Keeper) Forget(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := k.leave(ctx, row); err != nil {
+		return err
+	}
 	if err := k.q.LinkIdentityDelete(ctx); err != nil {
 		return err
 	}
-	return k.sec.Delete(ctx, row.SecretID)
+	return k.settle(ctx)
+}
+
+func (k *Keeper) leave(ctx context.Context, row db.LinkIdentity) error {
+	return k.q.LinkFormerPut(ctx, db.LinkFormerPutParams{PopID: row.PopID, SecretID: row.SecretID})
+}
+
+func (k *Keeper) Former(ctx context.Context, popID string) (sign.Signer, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	row, err := k.q.LinkFormerGet(ctx, popID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNoIdentity
+	}
+	if err != nil {
+		return nil, err
+	}
+	phrase, err := k.sec.Value(ctx, row.SecretID, keeperReader)
+	if errors.Is(err, secrets.ErrNotFound) {
+		return nil, ErrNoIdentity
+	}
+	if err != nil {
+		return nil, err
+	}
+	ident, err := id.FromMnemonic(phrase)
+	if err != nil || ident.ID() != popID {
+		return nil, ErrNoIdentity
+	}
+	return ident, nil
+}
+
+func (k *Keeper) Settle(ctx context.Context) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.settle(ctx)
+}
+
+func (k *Keeper) settle(ctx context.Context) error {
+	rows, err := k.q.LinkFormerList(ctx)
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	now, err := k.q.LinkIdentityGet(ctx)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	var errs []error
+	for _, f := range rows {
+		if f.PopID != now.PopID && k.Owed != nil && k.Owed(ctx, f.PopID) {
+			continue
+		}
+		if f.SecretID != now.SecretID {
+			if err := k.sec.Delete(ctx, f.SecretID); err != nil && !errors.Is(err, secrets.ErrNotFound) {
+				errs = append(errs, err)
+				continue
+			}
+		}
+		errs = append(errs, k.q.LinkFormerDelete(ctx, f.PopID))
+	}
+	return errors.Join(errs...)
 }
 
 func (k *Keeper) vacant(ctx context.Context, replace bool) error {
@@ -219,7 +287,11 @@ func (k *Keeper) vacant(ctx context.Context, replace bool) error {
 }
 
 func (k *Keeper) keep(ctx context.Context, ident *id.Identity) error {
-	old, oldErr := k.q.LinkIdentityGet(ctx)
+	old, err := k.q.LinkIdentityGet(ctx)
+	replaces := err == nil
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	secretID, err := k.sec.Put(ctx, "", secrets.Secret{
 		Kind:    secrets.KindKey,
 		Name:    keeperName,
@@ -230,13 +302,17 @@ func (k *Keeper) keep(ctx context.Context, ident *id.Identity) error {
 	if err != nil {
 		return err
 	}
+	if replaces {
+		if err := k.leave(ctx, old); err != nil {
+			_ = k.sec.Delete(ctx, secretID)
+			return err
+		}
+	}
 	if err := k.q.LinkIdentityPut(ctx, db.LinkIdentityPutParams{SecretID: secretID, PopID: ident.ID(), CreatedAt: k.now().Unix()}); err != nil {
 		_ = k.sec.Delete(ctx, secretID)
 		return err
 	}
 	k.cached = ident
-	if oldErr == nil && old.SecretID != secretID {
-		_ = k.sec.Delete(ctx, old.SecretID)
-	}
+	_ = k.settle(ctx)
 	return nil
 }

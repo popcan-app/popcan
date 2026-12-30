@@ -36,3 +36,11 @@ CREATE TABLE stats_batches (
   sent_at INTEGER NOT NULL DEFAULT 0,
   tried_at INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE stats_owed (
+  pop_id TEXT PRIMARY KEY,
+  asked_at INTEGER NOT NULL,
+  last_seq INTEGER NOT NULL,
+  fails INTEGER NOT NULL DEFAULT 0,
+  hold_until INTEGER NOT NULL DEFAULT 0
+);

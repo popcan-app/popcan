@@ -41,6 +41,7 @@ var kept = map[string]string{
 	"inbox_items.nonce":              "the version of an item an answer is for, of no use without a sign-in",
 	"inbox_items.sender_key":         "a name to look a row up by",
 	"inbox_mutes.sender_key":         "a name to look a row up by",
+	"link_former.secret_id":          "ids of entries in Stash, whose values stay sealed",
 	"link_identity.secret_id":        "ids of entries in Stash, whose values stay sealed",
 	"machine_codes.public_key":       "a public key",
 	"machine_self.key_secret":        "id of an entry in Stash, whose value stays sealed",

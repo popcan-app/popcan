@@ -59,3 +59,15 @@ INSERT INTO link_statistics (slot, off_at) VALUES (1, ?) ON CONFLICT (slot) DO N
 
 -- name: LinkStatisticsSetOn :exec
 DELETE FROM link_statistics;
+
+-- name: LinkFormerPut :exec
+INSERT INTO link_former (pop_id, secret_id) VALUES (?, ?) ON CONFLICT (pop_id) DO UPDATE SET secret_id = excluded.secret_id;
+
+-- name: LinkFormerGet :one
+SELECT * FROM link_former WHERE pop_id = ?;
+
+-- name: LinkFormerList :many
+SELECT * FROM link_former ORDER BY pop_id;
+
+-- name: LinkFormerDelete :exec
+DELETE FROM link_former WHERE pop_id = ?;

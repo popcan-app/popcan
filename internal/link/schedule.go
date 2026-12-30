@@ -34,6 +34,9 @@ func (s *Service) Run(ctx context.Context, every time.Duration) {
 	fails := 0
 	for {
 		s.prune(ctx)
+		if err := s.Statistics().Settle(ctx); err != nil {
+			s.opt.Log.Warn("the words of an earlier popcan.app ID are kept", "err", err)
+		}
 		err := s.Refresh(ctx)
 		if err == nil || errors.Is(err, ErrOff) || errors.Is(err, ErrUnpinned) || errors.Is(err, ErrNoService) {
 			fails = 0

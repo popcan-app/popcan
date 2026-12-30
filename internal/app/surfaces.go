@@ -123,6 +123,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		return err
 	}
 	keeper := link.NewKeeper(a.Store.Q, stash.New(a.Surfaces.Stash), nil, now)
+	keeper.Owed = a.Stats.Owes
 	a.Surfaces.Link = link.New(link.Options{
 		Q:        a.Store.Q,
 		Root:     link.RootKey(),

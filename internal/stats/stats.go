@@ -194,7 +194,7 @@ func (s *Service) Forget(ctx context.Context) error {
 	}
 	return s.locked(func() error {
 		err := s.tx(ctx, func(q *statsdb.Queries) error {
-			return errors.Join(q.ForgetState(ctx), q.ForgetTotals(ctx), q.ForgetOnce(ctx), q.ForgetBatches(ctx),
+			return errors.Join(q.ForgetState(ctx), q.ForgetTotals(ctx), q.ForgetOnce(ctx), q.ForgetBatches(ctx), q.ForgetAllOwed(ctx),
 				q.Begin(ctx, statsdb.BeginParams{Instance: newInstance(), BeganAt: s.o.Now().Unix()}))
 		})
 		if err != nil {
@@ -228,7 +228,11 @@ func (s *Service) Status(ctx context.Context) (StatsStatus, error) {
 	if err != nil {
 		return StatsStatus{}, err
 	}
-	out := StatsStatus{Off: s.o.Off, FirstAt: st.BeganAt + int64(Quiet/time.Second), SentAt: sent, ErasedAt: st.ErasedAt, Erasing: st.EraseAskedAt > st.ErasedAt}
+	owed, err := s.q.AllOwed(ctx)
+	if err != nil {
+		return StatsStatus{}, err
+	}
+	out := StatsStatus{Off: s.o.Off, FirstAt: st.BeganAt + int64(Quiet/time.Second), SentAt: sent, ErasedAt: st.ErasedAt, Erasing: erasing(st) || len(owed) > 0}
 	if out.Off == "" {
 		off, err := s.offByOwner(ctx)
 		if err != nil {

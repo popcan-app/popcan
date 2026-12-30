@@ -56,6 +56,8 @@ func (b *batchBox) EraseStatistics(_ context.Context, _ string, at time.Time) (i
 }
 
 // sentNow is everything that was counted, as it would leave after the first day.
+func (b *batchBox) Settle(context.Context) error { return nil }
+
 func sentNow(t *testing.T, a *App, box *batchBox) []ingest.Batch {
 	t.Helper()
 	ctx := t.Context()

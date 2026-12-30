@@ -2,6 +2,7 @@ package link
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/popcan-app/contracts/ingest"
@@ -54,12 +55,31 @@ func (x Statistics) SendBatch(ctx context.Context, popID string, body []byte, at
 	return x.s.opt.Fetch.Batch(ctx, sw.Portal, signer, body, at)
 }
 
+// EraseStatistics signs with an earlier ID too while its words are kept.
 func (x Statistics) EraseStatistics(ctx context.Context, popID string, at time.Time) (ingest.Answer, error) {
-	sw, signer, err := x.as(ctx, popID)
+	sw, signer, err := x.signer(ctx)
+	if errors.Is(err, ErrNoIdentity) || err == nil && signer.ID() != popID {
+		k, ok := x.s.opt.Identity.(IdentityStore)
+		if !ok {
+			return ingest.Answer{}, ErrNoIdentity
+		}
+		signer, err = k.Former(ctx, popID)
+		if row, now := x.s.opt.Q.LinkIdentityGet(ctx); errors.Is(err, ErrNoIdentity) && now == nil && row.PopID == popID {
+			err = errDamaged
+		}
+	}
 	if err != nil {
 		return ingest.Answer{}, err
 	}
 	return x.s.opt.Fetch.EraseStatistics(ctx, sw.Portal, signer, at)
+}
+
+// Settle forgets the words of earlier IDs under which nothing is owed any more.
+func (x Statistics) Settle(ctx context.Context) error {
+	if k, ok := x.s.opt.Identity.(IdentityStore); ok {
+		return k.Settle(ctx)
+	}
+	return nil
 }
 
 // StatisticsChoice is the owner's "off" in the database, where backups have it.

@@ -94,3 +94,29 @@ func TestTheOwnersNoIsInTheDatabase(t *testing.T) {
 		}
 	}
 }
+
+func TestAnIDThatCannotSignNowKeepsWhatItOwes(t *testing.T) {
+	t.Parallel()
+	ctx, st, words := t.Context(), openStore(t), memory.New()
+	svc := New(Options{
+		Q: st.Q, Root: contractstest.Public(contractstest.RootKey()), Fetch: &fakeFetch{}, Identity: NewKeeper(st.Q, words, nil, contractstest.Epoch),
+		Switches: func(context.Context) Switches { return Switches{Enabled: true} }, Now: contractstest.Epoch,
+	})
+	if err := svc.BeginID(ctx); err != nil {
+		t.Fatal(err)
+	}
+	row, err := st.Q.LinkIdentityGet(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := words.Delete(ctx, row.SecretID); err != nil {
+		t.Fatal(err)
+	}
+	svc.opt.Identity = NewKeeper(st.Q, words, nil, contractstest.Epoch)
+	if _, err := svc.Statistics().EraseStatistics(ctx, row.PopID, contractstest.Epoch()); err == nil || errors.Is(err, ErrNoIdentity) {
+		t.Fatalf("the ID counts as gone: %v", err)
+	}
+	if _, err := svc.Statistics().EraseStatistics(ctx, "pop1other", contractstest.Epoch()); !errors.Is(err, ErrNoIdentity) {
+		t.Fatal(err)
+	}
+}

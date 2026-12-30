@@ -80,3 +80,25 @@ DELETE FROM stats_batches WHERE sent_at > 0;
 
 -- name: PutBody :exec
 UPDATE stats_batches SET body = ? WHERE seq = ? AND sent_at = 0;
+
+-- name: PutOwed :exec
+INSERT INTO stats_owed (pop_id, asked_at, last_seq) VALUES (?, ?, ?)
+ON CONFLICT (pop_id) DO UPDATE SET asked_at = excluded.asked_at, last_seq = excluded.last_seq;
+
+-- name: Owed :one
+SELECT * FROM stats_owed WHERE pop_id = ?;
+
+-- name: AllOwed :many
+SELECT * FROM stats_owed ORDER BY asked_at, pop_id;
+
+-- name: HoldOwed :exec
+UPDATE stats_owed SET fails = ?, hold_until = ? WHERE pop_id = ?;
+
+-- name: ForgetOwed :exec
+DELETE FROM stats_owed WHERE pop_id = ?;
+
+-- name: ForgetAllOwed :exec
+DELETE FROM stats_owed;
+
+-- name: ForgetSentUntil :exec
+DELETE FROM stats_batches WHERE sent_at > 0 AND seq <= ?;
