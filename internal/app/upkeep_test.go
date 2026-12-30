@@ -276,6 +276,25 @@ func TestTheNightInstallsWhatItDownloadedWithoutAskingAgain(t *testing.T) {
 	}
 }
 
+func TestAFalsePhoneImageIsNamedAndNotInstalled(t *testing.T) {
+	t.Parallel()
+	e := newSignInEnv(t, withUpkeepPoll(time.Millisecond))
+	e.a.fakePhone.PublishImage(fake.DefaultImage, "sha256:fake0042", true)
+	asked := 0
+	e.a.fakePhone.OnPullImage(func(context.Context, func(devices.Fetched)) error {
+		asked++
+		return devices.ErrUnsigned
+	})
+	for _, run := range []func(context.Context) (upkeep.Outcome, error){e.a.upkeepPhoneImage, e.a.askPhoneImage} {
+		if out, err := run(t.Context()); !errors.Is(err, devices.ErrUnsigned) || out.Code != codeSignature {
+			t.Errorf("%+v %v", out, err)
+		}
+	}
+	if d, err := e.a.Fleet.Get(t.Context()); err != nil || d.State != devices.Running || d.ImageID == "sha256:fake0042" || asked != 2 {
+		t.Errorf("%+v %v, asked %d times", d, err, asked)
+	}
+}
+
 func withUpkeepPoll(d time.Duration) Option { return func(a *App) { a.upkeepPoll = d } }
 
 func TestThePhoneRestartsOnlyWhenNobodyUsesIt(t *testing.T) {
