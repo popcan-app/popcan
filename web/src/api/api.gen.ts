@@ -6026,7 +6026,7 @@ export type PageInfo = {
   paused?: boolean
   /** Absent when it was never drawn */
   renderedAt?: number
-  /** Whether it has settings: views-config */
+  /** Whether it has settings: skills-settings */
   settings?: boolean
   skill: string
   skillName: string
@@ -6099,7 +6099,7 @@ export type PageShown = {
   pressed?: Record<string, PagePressed>
   /** Absent when it was never drawn */
   renderedAt?: number
-  /** Whether it has settings: views-config */
+  /** Whether it has settings: skills-settings */
   settings?: boolean
   skill: string
   skillName: string

@@ -104,7 +104,7 @@ type PageInfo struct {
 	Paused      bool   `json:"paused,omitempty" doc:"Its skill is paused: the page is not drawn again and its buttons do nothing"`
 	Clock       int    `json:"clock,omitempty" doc:"It shows the time, drawn again every so many minutes while it is open"`
 	Weather     bool   `json:"weather,omitempty" doc:"It shows the weather"`
-	Settings    bool   `json:"settings,omitempty" doc:"Whether it has settings: views-config"`
+	Settings    bool   `json:"settings,omitempty" doc:"Whether it has settings: skills-settings"`
 }
 
 // PagePressed is what became of the last press of a button.

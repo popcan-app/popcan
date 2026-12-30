@@ -22142,7 +22142,7 @@
             "type": "integer"
           },
           "settings": {
-            "description": "Whether it has settings: views-config",
+            "description": "Whether it has settings: skills-settings",
             "type": "boolean"
           },
           "skill": {
@@ -22363,7 +22363,7 @@
             "type": "integer"
           },
           "settings": {
-            "description": "Whether it has settings: views-config",
+            "description": "Whether it has settings: skills-settings",
             "type": "boolean"
           },
           "skill": {

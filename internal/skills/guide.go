@@ -20,7 +20,7 @@ Files, one job each:
 - one file per feature (sync.ts, offers.ts): the fn(...) functions. Thin: taps and traffic.capture, then a parser.
 - parse.ts (or helpers.ts): pure functions from a decoded response to your types and rows. No devices, traffic, db or Date.now() in them.
 - db.ts: defineDatabase with migrations and tables. Add a migration, never change one that ran.
-- settings.ts: defineSettings for what differs between two people (a shop, a sender, a word). Never write it into the code; the owner changes it in the panel, and tasks.ts takes it with settings.ref.
+- settings.ts: defineSettings for what differs between people (a shop, a sender), never in the code; tasks.ts takes it with settings.ref.
 - wallet.ts, widgets.tsx or widgets/<name>.tsx, pages/<name>.mdx: defineWallet, defineWidget and definePage draw from the database and are never called. Popcan redraws when rows change; time and weather go in dependsOn. A page over several skills is a workflow with reads.
 - ../../shared/: helpers of several skills (workspace_edit).
 - stash.ts, network.ts, media.ts, backup.ts, tasks.ts (hooks.onMail and the like), when needed: define functions. The owner approves each widening.

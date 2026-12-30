@@ -66,7 +66,7 @@ func TestOnlyTheOwnersSessionPresses(t *testing.T) {
 				t.Errorf("a token's %s: %d", what, c)
 			}
 		}
-		if c, _ := e.Do(http.MethodPut, "/api/v1/views/shop/config", `{"values":{}}`); c == http.StatusOK {
+		if c, _ := e.Do(http.MethodPut, "/api/v1/skills/shop/settings", `{"values":{}}`); c == http.StatusOK {
 			t.Error("a token changed the settings")
 		}
 	}
