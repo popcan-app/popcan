@@ -96,7 +96,7 @@ const (
 	Move      JobKind = "move"
 	Reclaim   JobKind = "reclaim"
 	// PutAway makes a last copy and takes the app away. A Restore brings it back.
-	PutAway JobKind = "put-away"
+	PutAway JobKind = "putaway"
 )
 
 type Step string
@@ -156,7 +156,7 @@ const (
 type ServerJob struct {
 	ID     string    `json:"id"`
 	App    string    `json:"app"`
-	Kind   JobKind   `json:"kind" enum:"install,change,start,stop,restart,remove,copy,restore,update,downgrade,move,reclaim,put-away"`
+	Kind   JobKind   `json:"kind" enum:"install,change,start,stop,restart,remove,copy,restore,update,downgrade,move,reclaim,putaway"`
 	Step   Step      `json:"step" enum:"check,pull,prepare,stop,start,switch,sweep,remove,warm,copy,last,compare,bring,swap,trial,confirm,prove"`
 	Steps  []Step    `json:"steps" doc:"All steps of this kind in their order"`
 	Status JobStatus `json:"status" enum:"running,done,failed,back" doc:"back undid what it had begun"`

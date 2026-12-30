@@ -91,6 +91,17 @@ A registry that has some trouble is asked twice more, and is `registry` or `regi
 - **The trial.** Once a month the newest copy is brought beside its app after a planned one, with its databases loaded in containers without a network, and dropped again. The job is over then, so nothing waits for the trial: the next job of the app ends it, other copies go on, and one that was cut comes again with the next planned copy. The app itself is not started from it.
 - `Remove` with data deletes the copies too, and the rows of those that failed. Why a copy was not made is in the log.
 
+## Put away
+
+`away.go` has the service, `away_job.go` the job `putaway` and the way back.
+
+- `putaway` checks the room, copies while the app runs (`warm`), stops it and makes the last copy (`copy`), and brings that copy beside the app (`prove`). Up to `switch` every failure goes back and starts the app again. `AsIs` lets files that cannot be read and a proof that failed pass, never a missing copy; an app that is broken goes only that way.
+- `switch` is one transaction. The rows of the app become one row of `server_apps_away` with a JSON of the rows, its entries of the Stash go to `server_app_away_secrets`, the row of the app is deleted and `Copier.PutAway` gives its copies the name `spec.AwayOf(id)`. So nothing else in Popcan has to know of apps that were put away, and the name is free. Several of one name may be put away.
+- `remove` deletes the folders and does not give up: an app installed later under this name would find them. Until then the name is `ErrBusy` and the machine counts as used.
+- An app whose machine is lost, or that has no data there, is put away with the newest copy there is (`awayData.Kept`), unproved.
+- `BringAway` writes the rows back and the job, a `restore` with `awayData`, in one transaction, `ErrThere` while an app has the name. When the job fails, its end folds the app again. The way back takes the plan of the copy, and its files from the history of the workspace. An app that was failing comes back stopped with its last copy, running with an earlier one.
+- `tidyAway` deletes what is over, tells the owner a week before, and settles a row whose job is gone. `until` 1 is one that is being deleted: nothing takes that back.
+
 ## Moving an app
 
 `moving.go` has the steps, `leftsides.go` what is left behind.

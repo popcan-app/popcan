@@ -5680,953 +5680,6 @@
         ],
         "type": "object"
       },
-      "Bucket-move-backRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "lossy": {
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "Bucket-move-cleanRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "remove": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "remove"
-        ],
-        "type": "object"
-      },
-      "Bucket-move-lookRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "to": {
-            "maxLength": 40,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "to"
-        ],
-        "type": "object"
-      },
-      "Bucket-move-pauseRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "paused": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "paused"
-        ],
-        "type": "object"
-      },
-      "Bucket-move-startRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "move": {
-            "maxLength": 40,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "move"
-        ],
-        "type": "object"
-      },
-      "BucketAccess": {
-        "additionalProperties": false,
-        "properties": {
-          "from": {
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "app",
-              "program",
-              "person",
-              "link"
-            ],
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "used": {
-            "description": "When the key was last used, 0 when never",
-            "format": "int64",
-            "type": "integer"
-          },
-          "write": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "kind",
-          "name",
-          "write",
-          "used"
-        ],
-        "type": "object"
-      },
-      "BucketBackup": {
-        "additionalProperties": false,
-        "properties": {
-          "last": {
-            "description": "When the last one was made, 0 when never",
-            "format": "int64",
-            "type": "integer"
-          },
-          "on": {
-            "type": "boolean"
-          },
-          "possible": {
-            "description": "false at a provider",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "possible",
-          "on",
-          "last"
-        ],
-        "type": "object"
-      },
-      "BucketCard": {
-        "additionalProperties": false,
-        "properties": {
-          "app": {
-            "description": "The app it belongs to",
-            "type": "string"
-          },
-          "bytes": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "files": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "for": {
-            "description": "Which files of the app these are, in the words of its file",
-            "type": "string"
-          },
-          "gone": {
-            "description": "Since when the app is gone",
-            "format": "int64",
-            "type": "integer"
-          },
-          "kind": {
-            "enum": [
-              "own",
-              "outside"
-            ],
-            "type": "string"
-          },
-          "measured": {
-            "description": "When, 0 when never",
-            "format": "int64",
-            "type": "integer"
-          },
-          "move": {
-            "$ref": "#/components/schemas/BucketMove",
-            "description": "The move that runs, or that can still go back or has old files"
-          },
-          "name": {
-            "type": "string"
-          },
-          "state": {
-            "description": "waits: a backup from before a move was restored, and the owner says what holds",
-            "enum": [
-              "works",
-              "making",
-              "no-writes",
-              "away",
-              "gone",
-              "waits"
-            ],
-            "type": "string"
-          },
-          "storage": {
-            "type": "string"
-          },
-          "storageName": {
-            "type": "string"
-          },
-          "title": {
-            "description": "The name of that app, also when it is gone",
-            "type": "string"
-          },
-          "warning": {
-            "enum": [
-              "no-backup",
-              "same-disk",
-              "same-account"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "storage",
-          "storageName",
-          "kind",
-          "state",
-          "bytes",
-          "files",
-          "measured"
-        ],
-        "type": "object"
-      },
-      "BucketChange": {
-        "additionalProperties": false,
-        "properties": {
-          "backup": {
-            "type": "boolean"
-          },
-          "side": {
-            "enum": [
-              "new",
-              "old"
-            ],
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "BucketCount": {
-        "additionalProperties": false,
-        "properties": {
-          "bytes": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "files": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "more": {
-            "description": "There are more than were counted",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "files",
-          "bytes",
-          "more"
-        ],
-        "type": "object"
-      },
-      "BucketDelete": {
-        "additionalProperties": false,
-        "properties": {
-          "files": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 1000,
-            "type": "array"
-          },
-          "folders": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 100,
-            "type": "array"
-          },
-          "large": {
-            "description": "The owner knows that a folder has more than 10,000 files",
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "BucketDeleted": {
-        "additionalProperties": false,
-        "properties": {
-          "failed": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "files": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "files",
-          "failed"
-        ],
-        "type": "object"
-      },
-      "BucketDetail": {
-        "additionalProperties": false,
-        "properties": {
-          "access": {
-            "items": {
-              "$ref": "#/components/schemas/BucketAccess"
-            },
-            "type": "array"
-          },
-          "app": {
-            "description": "The app it belongs to",
-            "type": "string"
-          },
-          "askedOpen": {
-            "description": "The app asked for files everybody can read. They are not open",
-            "type": "boolean"
-          },
-          "backup": {
-            "$ref": "#/components/schemas/BucketBackup"
-          },
-          "bytes": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "canMoveTo": {
-            "items": {
-              "$ref": "#/components/schemas/StorageOffer"
-            },
-            "type": "array"
-          },
-          "files": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "for": {
-            "description": "Which files of the app these are, in the words of its file",
-            "type": "string"
-          },
-          "gone": {
-            "description": "Since when the app is gone",
-            "format": "int64",
-            "type": "integer"
-          },
-          "kind": {
-            "enum": [
-              "own",
-              "outside"
-            ],
-            "type": "string"
-          },
-          "measured": {
-            "description": "When, 0 when never",
-            "format": "int64",
-            "type": "integer"
-          },
-          "move": {
-            "$ref": "#/components/schemas/BucketMove",
-            "description": "The move that runs, or that can still go back or has old files"
-          },
-          "name": {
-            "type": "string"
-          },
-          "removeable": {
-            "description": "No app uses it and no move runs",
-            "type": "boolean"
-          },
-          "state": {
-            "description": "waits: a backup from before a move was restored, and the owner says what holds",
-            "enum": [
-              "works",
-              "making",
-              "no-writes",
-              "away",
-              "gone",
-              "waits"
-            ],
-            "type": "string"
-          },
-          "storage": {
-            "type": "string"
-          },
-          "storageName": {
-            "type": "string"
-          },
-          "title": {
-            "description": "The name of that app, also when it is gone",
-            "type": "string"
-          },
-          "warning": {
-            "enum": [
-              "no-backup",
-              "same-disk",
-              "same-account"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "access",
-          "backup",
-          "askedOpen",
-          "canMoveTo",
-          "removeable",
-          "name",
-          "storage",
-          "storageName",
-          "kind",
-          "state",
-          "bytes",
-          "files",
-          "measured"
-        ],
-        "type": "object"
-      },
-      "BucketFile": {
-        "additionalProperties": false,
-        "properties": {
-          "changed": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "name": {
-            "description": "The whole name in the bucket",
-            "type": "string"
-          },
-          "size": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "name",
-          "size",
-          "changed"
-        ],
-        "type": "object"
-      },
-      "BucketFiles": {
-        "additionalProperties": false,
-        "properties": {
-          "files": {
-            "items": {
-              "$ref": "#/components/schemas/BucketFile"
-            },
-            "type": "array"
-          },
-          "folders": {
-            "description": "Whole names with a slash at the end",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "next": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "folders",
-          "files"
-        ],
-        "type": "object"
-      },
-      "BucketMove": {
-        "additionalProperties": false,
-        "properties": {
-          "again": {
-            "description": "Files that changed meanwhile and are copied once more",
-            "format": "int64",
-            "type": "integer"
-          },
-          "back": {
-            "description": "It is on its way back: from is the side it was moved to",
-            "type": "boolean"
-          },
-          "bucket": {
-            "type": "string"
-          },
-          "busy": {
-            "$ref": "#/components/schemas/BucketMoveBusy"
-          },
-          "bytes": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "canNow": {
-            "description": "An hour passed without a quiet moment, so the owner may switch now",
-            "type": "boolean"
-          },
-          "code": {
-            "description": "Why it stands still. It goes on by itself when that is over, or when the owner says so",
-            "enum": [
-              "away",
-              "refused",
-              "full",
-              "room",
-              "names",
-              "not-trusted",
-              "test",
-              "other"
-            ],
-            "type": "string"
-          },
-          "doneBytes": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "doneFiles": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "files": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "from": {
-            "$ref": "#/components/schemas/BucketMoveSide"
-          },
-          "id": {
-            "type": "string"
-          },
-          "left": {
-            "description": "Seconds left, 0 when not known",
-            "format": "int64",
-            "type": "integer"
-          },
-          "look": {
-            "description": "Where the look is",
-            "enum": [
-              "test",
-              "count",
-              "names",
-              "speed"
-            ],
-            "type": "string"
-          },
-          "noBackup": {
-            "description": "The files were in a backup and no longer are",
-            "type": "boolean"
-          },
-          "oldFiles": {
-            "description": "The files of the other side are still there",
-            "type": "boolean"
-          },
-          "oldRemoves": {
-            "description": "They are being deleted",
-            "type": "boolean"
-          },
-          "paused": {
-            "type": "boolean"
-          },
-          "plan": {
-            "$ref": "#/components/schemas/BucketMovePlan"
-          },
-          "side": {
-            "description": "The side the code is about",
-            "enum": [
-              "from",
-              "to"
-            ],
-            "type": "string"
-          },
-          "since": {
-            "description": "When this step, or the standstill, began",
-            "format": "int64",
-            "type": "integer"
-          },
-          "step": {
-            "enum": [
-              "look",
-              "planned",
-              "copy",
-              "compare",
-              "wait",
-              "switch",
-              "open",
-              "over",
-              "ended"
-            ],
-            "type": "string"
-          },
-          "switched": {
-            "description": "When, 0 before",
-            "format": "int64",
-            "type": "integer"
-          },
-          "to": {
-            "$ref": "#/components/schemas/BucketMoveSide"
-          },
-          "until": {
-            "description": "Until when it can go back",
-            "format": "int64",
-            "type": "integer"
-          },
-          "uses": {
-            "description": "The side the app works with now",
-            "enum": [
-              "from",
-              "to"
-            ],
-            "type": "string"
-          },
-          "waited": {
-            "description": "Milliseconds a write had to wait at the switch",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "bucket",
-          "from",
-          "to",
-          "uses",
-          "back",
-          "step",
-          "paused",
-          "since",
-          "files",
-          "bytes",
-          "doneFiles",
-          "doneBytes",
-          "again",
-          "left",
-          "canNow",
-          "switched",
-          "waited",
-          "until",
-          "noBackup",
-          "oldFiles",
-          "oldRemoves"
-        ],
-        "type": "object"
-      },
-      "BucketMoveBack": {
-        "additionalProperties": false,
-        "properties": {
-          "bytes": {
-            "description": "What has to be copied back",
-            "format": "int64",
-            "type": "integer"
-          },
-          "changed": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "dead": {
-            "description": "The side it is on does not answer: new files will be missing, changed ones as they were",
-            "type": "boolean"
-          },
-          "deleted": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "free": {
-            "description": "0 when not known",
-            "format": "int64",
-            "type": "integer"
-          },
-          "new": {
-            "description": "Files from after the move",
-            "format": "int64",
-            "type": "integer"
-          },
-          "room": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "new",
-          "changed",
-          "deleted",
-          "bytes",
-          "free",
-          "room",
-          "dead"
-        ],
-        "type": "object"
-      },
-      "BucketMoveBad": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "why": {
-            "enum": [
-              "folder",
-              "slashes",
-              "long",
-              "cold"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "why"
-        ],
-        "type": "object"
-      },
-      "BucketMoveBusy": {
-        "additionalProperties": false,
-        "properties": {
-          "bytes": {
-            "description": "The size of the largest upload so far",
-            "format": "int64",
-            "type": "integer"
-          },
-          "since": {
-            "description": "When the oldest of them began",
-            "format": "int64",
-            "type": "integer"
-          },
-          "uploads": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "writes": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "writes",
-          "uploads",
-          "since",
-          "bytes"
-        ],
-        "type": "object"
-      },
-      "BucketMovePlan": {
-        "additionalProperties": false,
-        "properties": {
-          "bad": {
-            "description": "The first 100 names that cannot lie there",
-            "items": {
-              "$ref": "#/components/schemas/BucketMoveBad"
-            },
-            "type": "array"
-          },
-          "badCount": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "bytes": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "endsBackup": {
-            "description": "Afterwards these files are in no backup",
-            "type": "boolean"
-          },
-          "files": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "free": {
-            "description": "0 when not known",
-            "format": "int64",
-            "type": "integer"
-          },
-          "largest": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "marks": {
-            "description": "Files sent in parts, whose fingerprint changes",
-            "format": "int64",
-            "type": "integer"
-          },
-          "needs": {
-            "description": "The room it needs, with some to spare",
-            "format": "int64",
-            "type": "integer"
-          },
-          "no": {
-            "description": "Why it cannot move",
-            "enum": [
-              "names",
-              "room",
-              "locked",
-              "cold",
-              "conditions",
-              "not-empty",
-              "test"
-            ],
-            "type": "string"
-          },
-          "older": {
-            "description": "Old versions that stay behind; -1 when there are some and nobody counted",
-            "format": "int64",
-            "type": "integer"
-          },
-          "prices": {
-            "type": "string"
-          },
-          "reads": {
-            "description": "Bytes read from the old side",
-            "format": "int64",
-            "type": "integer"
-          },
-          "requests": {
-            "description": "At the new side",
-            "format": "int64",
-            "type": "integer"
-          },
-          "seconds": {
-            "description": "How long copying takes, from the first 200 files; 0 when not known",
-            "format": "int64",
-            "type": "integer"
-          },
-          "tags": {
-            "description": "There are tags and the new side has none",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "files",
-          "bytes",
-          "largest",
-          "seconds",
-          "requests",
-          "reads",
-          "needs",
-          "free",
-          "bad",
-          "badCount",
-          "marks",
-          "older",
-          "tags",
-          "endsBackup"
-        ],
-        "type": "object"
-      },
-      "BucketMoveSide": {
-        "additionalProperties": false,
-        "properties": {
-          "dead": {
-            "description": "It does not answer",
-            "type": "boolean"
-          },
-          "kind": {
-            "enum": [
-              "own",
-              "outside"
-            ],
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "storage": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "storage",
-          "name",
-          "kind",
-          "dead"
-        ],
-        "type": "object"
-      },
-      "BucketNames": {
-        "additionalProperties": false,
-        "properties": {
-          "files": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 1000,
-            "type": "array"
-          },
-          "folders": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 100,
-            "type": "array"
-          }
-        },
-        "type": "object"
-      },
-      "BucketUpload": {
-        "additionalProperties": false,
-        "properties": {
-          "done": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "part": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "size": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "size",
-          "part",
-          "done"
-        ],
-        "type": "object"
-      },
-      "BucketUploadStart": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "maxLength": 1024,
-            "minLength": 1,
-            "type": "string"
-          },
-          "over": {
-            "description": "Replace a file of this name",
-            "type": "boolean"
-          },
-          "size": {
-            "format": "int64",
-            "minimum": 0,
-            "type": "integer"
-          },
-          "type": {
-            "maxLength": 200,
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "size"
-        ],
-        "type": "object"
-      },
-      "BucketUser": {
-        "additionalProperties": false,
-        "properties": {
-          "app": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "app",
-          "title"
-        ],
-        "type": "object"
-      },
       "CA": {
         "additionalProperties": false,
         "properties": {
@@ -24735,13 +23788,6 @@
             "description": "Passwords the file asks for, or that are gone; only from the owner. With them the plan that runs can be sent again: the app is then started with them",
             "type": "object"
           },
-          "storage": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "For each slot of the check the id of a storage, or empty for a folder of the app; only from the owner",
-            "type": "object"
-          },
           "yes": {
             "description": "The owner agrees to what the plan wishes and changes",
             "type": "boolean"
@@ -24749,6 +23795,345 @@
         },
         "required": [
           "plan"
+        ],
+        "type": "object"
+      },
+      "ServerAppAway": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "description": "The id it had, and has again once it is back",
+            "type": "string"
+          },
+          "code": {
+            "description": "Why it was failing",
+            "type": "string"
+          },
+          "copied": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "copy": {
+            "description": "The id of its last copy",
+            "type": "string"
+          },
+          "days": {
+            "description": "How long it stays, 0 for ever",
+            "format": "int64",
+            "type": "integer"
+          },
+          "going": {
+            "description": "It is being deleted for good. That goes on by itself until it is done",
+            "type": "boolean"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "images": {
+            "description": "What it ran, as name:tag",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "job": {
+            "$ref": "#/components/schemas/ServerJob",
+            "description": "The job that does that"
+          },
+          "machine": {
+            "description": "The id of the machine it was on; empty is the one of the server",
+            "type": "string"
+          },
+          "proved": {
+            "description": "The last copy was put back once and came out whole",
+            "type": "boolean"
+          },
+          "put": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "size": {
+            "description": "The size of its data in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "taken": {
+            "description": "Another app has its name now. It comes back once that one is put away or deleted",
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "until": {
+            "description": "When it is deleted for good by itself, 0 never",
+            "format": "int64",
+            "type": "integer"
+          },
+          "was": {
+            "description": "How it was. One that was failing comes back stopped",
+            "enum": [
+              "running",
+              "stopped",
+              "failing"
+            ],
+            "type": "string"
+          },
+          "way": {
+            "description": "out while what is left of it on its machine goes, back while it is brought back",
+            "enum": [
+              "",
+              "out",
+              "back"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "app",
+          "title",
+          "icon",
+          "images",
+          "machine",
+          "was",
+          "code",
+          "put",
+          "days",
+          "until",
+          "copy",
+          "copied",
+          "proved",
+          "size",
+          "going",
+          "taken",
+          "way"
+        ],
+        "type": "object"
+      },
+      "ServerAppAwayDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "description": "The id it had, and has again once it is back",
+            "type": "string"
+          },
+          "code": {
+            "description": "Why it was failing",
+            "type": "string"
+          },
+          "copied": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "copies": {
+            "description": "All its copies, the newest first",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppCopy"
+            },
+            "type": "array"
+          },
+          "copy": {
+            "description": "The id of its last copy",
+            "type": "string"
+          },
+          "days": {
+            "description": "How long it stays, 0 for ever",
+            "format": "int64",
+            "type": "integer"
+          },
+          "going": {
+            "description": "It is being deleted for good. That goes on by itself until it is done",
+            "type": "boolean"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "images": {
+            "description": "What it ran, as name:tag",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "job": {
+            "$ref": "#/components/schemas/ServerJob",
+            "description": "The job that does that"
+          },
+          "machine": {
+            "description": "The id of the machine it was on; empty is the one of the server",
+            "type": "string"
+          },
+          "missing": {
+            "description": "Its last copy is in no place Popcan knows now. A place of the backups may be away or not in use",
+            "type": "boolean"
+          },
+          "proved": {
+            "description": "The last copy was put back once and came out whole",
+            "type": "boolean"
+          },
+          "put": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "secrets": {
+            "description": "Its passwords; one that is gone has to be given again to bring it back",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppSecret"
+            },
+            "type": "array"
+          },
+          "shared": {
+            "description": "The shared folders it uses. They were not touched",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "size": {
+            "description": "The size of its data in bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "taken": {
+            "description": "Another app has its name now. It comes back once that one is put away or deleted",
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "until": {
+            "description": "When it is deleted for good by itself, 0 never",
+            "format": "int64",
+            "type": "integer"
+          },
+          "was": {
+            "description": "How it was. One that was failing comes back stopped",
+            "enum": [
+              "running",
+              "stopped",
+              "failing"
+            ],
+            "type": "string"
+          },
+          "way": {
+            "description": "out while what is left of it on its machine goes, back while it is brought back",
+            "enum": [
+              "",
+              "out",
+              "back"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "copies",
+          "missing",
+          "secrets",
+          "shared",
+          "id",
+          "app",
+          "title",
+          "icon",
+          "images",
+          "machine",
+          "was",
+          "code",
+          "put",
+          "days",
+          "until",
+          "copy",
+          "copied",
+          "proved",
+          "size",
+          "going",
+          "taken",
+          "way"
+        ],
+        "type": "object"
+      },
+      "ServerAppAwayLook": {
+        "additionalProperties": false,
+        "properties": {
+          "broken": {
+            "description": "It can only be put away as it is",
+            "type": "boolean"
+          },
+          "copies": {
+            "description": "How many copies there are already. They stay with it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "days": {
+            "description": "How long it stays when nothing else is said",
+            "format": "int64",
+            "type": "integer"
+          },
+          "frees": {
+            "description": "How much room its machine has afterwards, in bytes, without the images",
+            "format": "int64",
+            "type": "integer"
+          },
+          "last": {
+            "description": "When the newest of them was made, 0 without one",
+            "format": "int64",
+            "type": "integer"
+          },
+          "noNew": {
+            "description": "Its data is not here, so the newest copy there is becomes the last",
+            "type": "boolean"
+          },
+          "onlyHere": {
+            "description": "The copy lies on this server alone, and is lost with it",
+            "type": "boolean"
+          },
+          "places": {
+            "description": "The places of the backups the copy goes to",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "problem": {
+            "description": "Why it cannot be put away now. no-data: there is neither data nor a copy",
+            "enum": [
+              "off",
+              "place",
+              "room",
+              "machine",
+              "no-data"
+            ],
+            "type": "string"
+          },
+          "shared": {
+            "description": "The shared folders it uses, which are not touched",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "size": {
+            "description": "What its data takes, in bytes; 0 when that is not known",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "size",
+          "frees",
+          "places",
+          "onlyHere",
+          "copies",
+          "last",
+          "shared",
+          "days",
+          "broken",
+          "noNew"
         ],
         "type": "object"
       },
@@ -24790,60 +24175,27 @@
         ],
         "type": "object"
       },
-      "ServerAppBucket": {
+      "ServerAppBringAway": {
         "additionalProperties": false,
         "properties": {
-          "ask": {
+          "copy": {
+            "description": "One of its copies; empty is the last",
+            "maxLength": 64,
             "type": "string"
           },
-          "bucket": {
+          "machine": {
+            "description": "The machine it comes to; empty is the one it was on, or that of the server when that is gone",
+            "maxLength": 40,
             "type": "string"
           },
-          "bytes": {
-            "description": "As last measured",
-            "format": "int64",
-            "type": "integer"
-          },
-          "kind": {
-            "enum": [
-              "own",
-              "outside"
-            ],
-            "type": "string"
-          },
-          "measured": {
-            "description": "When, 0 when never",
-            "format": "int64",
-            "type": "integer"
-          },
-          "slot": {
-            "type": "string"
-          },
-          "storage": {
-            "type": "string"
-          },
-          "storageName": {
-            "type": "string"
-          },
-          "warning": {
-            "enum": [
-              "no-backup",
-              "same-disk",
-              "same-account"
-            ],
-            "type": "string"
+          "secrets": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Passwords that are gone from the Stash",
+            "type": "object"
           }
         },
-        "required": [
-          "slot",
-          "ask",
-          "bucket",
-          "storage",
-          "storageName",
-          "kind",
-          "bytes",
-          "measured"
-        ],
         "type": "object"
       },
       "ServerAppCard": {
@@ -24970,10 +24322,6 @@
               "$ref": "#/components/schemas/ServerAppSecret"
             },
             "type": "array"
-          },
-          "storage": {
-            "$ref": "#/components/schemas/ServerAppStorage",
-            "description": "The files the app can keep in buckets; only for the owner, absent when there are none"
           },
           "title": {
             "type": "string"
@@ -25279,13 +24627,6 @@
           "back": {
             "$ref": "#/components/schemas/ServerAppBack",
             "description": "The way back that is open now; only for the owner"
-          },
-          "buckets": {
-            "description": "Where files of the app lie that are not in its folders; only for the owner",
-            "items": {
-              "$ref": "#/components/schemas/ServerAppBucket"
-            },
-            "type": "array"
           },
           "card": {
             "$ref": "#/components/schemas/ServerAppCard",
@@ -25677,6 +25018,22 @@
         },
         "required": [
           "versions"
+        ],
+        "type": "object"
+      },
+      "ServerAppKeepAway": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "How long it stays from now on, 0 for ever",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days"
         ],
         "type": "object"
       },
@@ -26663,6 +26020,23 @@
         ],
         "type": "object"
       },
+      "ServerAppPutAway": {
+        "additionalProperties": false,
+        "properties": {
+          "asIs": {
+            "description": "Put it away also when files cannot be read or its copy does not come back whole in the trial",
+            "type": "boolean"
+          },
+          "days": {
+            "description": "How long it stays, 0 for ever; 90 days without it",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "ServerAppReach": {
         "additionalProperties": false,
         "properties": {
@@ -27108,56 +26482,6 @@
         },
         "type": "object"
       },
-      "ServerAppStorage": {
-        "additionalProperties": false,
-        "properties": {
-          "asks": {
-            "items": {
-              "$ref": "#/components/schemas/ServerAppStorageAsk"
-            },
-            "type": "array"
-          },
-          "offers": {
-            "description": "The usual one first; empty while there is no storage",
-            "items": {
-              "$ref": "#/components/schemas/StorageOffer"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "asks",
-          "offers"
-        ],
-        "type": "object"
-      },
-      "ServerAppStorageAsk": {
-        "additionalProperties": false,
-        "properties": {
-          "ask": {
-            "description": "Which files these are, plain text of a stranger",
-            "type": "string"
-          },
-          "folder": {
-            "description": "They lie in a folder of the app now, and the bucket would begin empty",
-            "type": "boolean"
-          },
-          "needed": {
-            "description": "The app cannot do without a bucket",
-            "type": "boolean"
-          },
-          "slot": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "slot",
-          "ask",
-          "needed",
-          "folder"
-        ],
-        "type": "object"
-      },
       "ServerAppTaker": {
         "additionalProperties": false,
         "properties": {
@@ -27527,7 +26851,8 @@
               "update",
               "downgrade",
               "move",
-              "reclaim"
+              "reclaim",
+              "putaway"
             ],
             "type": "string"
           },
@@ -27567,7 +26892,8 @@
               "bring",
               "swap",
               "trial",
-              "confirm"
+              "confirm",
+              "prove"
             ],
             "type": "string"
           },
@@ -33043,10 +32369,6 @@
           "serverName": {
             "type": "string"
           },
-          "storage": {
-            "description": "Buckets for server apps are built and on, so the panel shows their section",
-            "type": "boolean"
-          },
           "tasks": {
             "description": "The latest chats and runs, newest first, with everything that still goes on (owner only)",
             "items": {
@@ -33098,438 +32420,6 @@
         ],
         "type": "object"
       },
-      "StorageAdd": {
-        "additionalProperties": false,
-        "properties": {
-          "disk": {
-            "maxLength": 200,
-            "type": "string"
-          },
-          "machine": {
-            "maxLength": 40,
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 60,
-            "minLength": 1,
-            "type": "string"
-          },
-          "try": {
-            "description": "The test that passed; empty for an own storage, which is made now",
-            "maxLength": 40,
-            "type": "string"
-          },
-          "usual": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "try",
-          "name"
-        ],
-        "type": "object"
-      },
-      "StorageAsk": {
-        "additionalProperties": false,
-        "properties": {
-          "account": {
-            "maxLength": 100,
-            "type": "string"
-          },
-          "address": {
-            "maxLength": 300,
-            "type": "string"
-          },
-          "bucket": {
-            "description": "The one bucket the key opens, when it may not list them",
-            "maxLength": 63,
-            "type": "string"
-          },
-          "disk": {
-            "maxLength": 200,
-            "type": "string"
-          },
-          "id": {
-            "maxLength": 40,
-            "type": "string"
-          },
-          "key": {
-            "maxLength": 200,
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "own",
-              "outside"
-            ],
-            "type": "string"
-          },
-          "machine": {
-            "maxLength": 40,
-            "type": "string"
-          },
-          "provider": {
-            "maxLength": 40,
-            "type": "string"
-          },
-          "region": {
-            "maxLength": 60,
-            "type": "string"
-          },
-          "secret": {
-            "maxLength": 400,
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind"
-        ],
-        "type": "object"
-      },
-      "StorageCan": {
-        "additionalProperties": false,
-        "properties": {
-          "copyParts": {
-            "enum": [
-              "yes",
-              "no",
-              "unknown"
-            ],
-            "type": "string"
-          },
-          "ifMatch": {
-            "enum": [
-              "yes",
-              "no",
-              "unknown"
-            ],
-            "type": "string"
-          },
-          "ifNoneMatch": {
-            "enum": [
-              "yes",
-              "no",
-              "unknown"
-            ],
-            "type": "string"
-          },
-          "listBuckets": {
-            "enum": [
-              "yes",
-              "no",
-              "unknown"
-            ],
-            "type": "string"
-          },
-          "makeBuckets": {
-            "enum": [
-              "yes",
-              "no",
-              "unknown"
-            ],
-            "type": "string"
-          },
-          "parts": {
-            "enum": [
-              "yes",
-              "no",
-              "unknown"
-            ],
-            "type": "string"
-          },
-          "refusesHalf": {
-            "enum": [
-              "yes",
-              "no",
-              "unknown"
-            ],
-            "type": "string"
-          },
-          "tags": {
-            "enum": [
-              "yes",
-              "no",
-              "unknown"
-            ],
-            "type": "string"
-          },
-          "tried": {
-            "description": "When, in Unix seconds",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "listBuckets",
-          "makeBuckets",
-          "ifNoneMatch",
-          "ifMatch",
-          "parts",
-          "copyParts",
-          "tags",
-          "refusesHalf",
-          "tried"
-        ],
-        "type": "object"
-      },
-      "StorageCard": {
-        "additionalProperties": false,
-        "properties": {
-          "accessKey": {
-            "description": "The public half of the key; only for the owner",
-            "type": "string"
-          },
-          "address": {
-            "description": "Only for the owner",
-            "type": "string"
-          },
-          "affected": {
-            "description": "The apps that cannot save or read their files now",
-            "items": {
-              "$ref": "#/components/schemas/BucketUser"
-            },
-            "type": "array"
-          },
-          "buckets": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "can": {
-            "$ref": "#/components/schemas/StorageCan"
-          },
-          "disk": {
-            "description": "The disk of an own storage; absent on that of the apps",
-            "type": "string"
-          },
-          "free": {
-            "description": "0 for an outside storage",
-            "format": "int64",
-            "type": "integer"
-          },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "own",
-              "outside"
-            ],
-            "type": "string"
-          },
-          "making": {
-            "$ref": "#/components/schemas/StorageTry",
-            "description": "How far an own storage is while it is made, or why that failed"
-          },
-          "measured": {
-            "description": "When, 0 when never",
-            "format": "int64",
-            "type": "integer"
-          },
-          "name": {
-            "type": "string"
-          },
-          "only": {
-            "description": "The one bucket the key opens; only for the owner",
-            "type": "string"
-          },
-          "plain": {
-            "description": "Its address begins with http, so everyone in between can read the files",
-            "type": "boolean"
-          },
-          "provider": {
-            "description": "One of the providers, or other",
-            "type": "string"
-          },
-          "region": {
-            "description": "Only for the owner",
-            "type": "string"
-          },
-          "server": {
-            "description": "The owner's word for the server of an own storage; absent on the main one",
-            "type": "string"
-          },
-          "since": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "state": {
-            "description": "no-writes: reading and deleting go on. refused: it answers and does not take the key",
-            "enum": [
-              "works",
-              "making",
-              "nearly-full",
-              "no-writes",
-              "away",
-              "refused"
-            ],
-            "type": "string"
-          },
-          "total": {
-            "description": "0 for an outside storage",
-            "format": "int64",
-            "type": "integer"
-          },
-          "used": {
-            "description": "What its buckets and old files take, in bytes, as last measured",
-            "format": "int64",
-            "type": "integer"
-          },
-          "usual": {
-            "description": "New apps are offered this one first",
-            "type": "boolean"
-          },
-          "warning": {
-            "description": "The first that is true",
-            "enum": [
-              "no-backup",
-              "same-disk",
-              "same-account"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "kind",
-          "usual",
-          "state",
-          "since",
-          "used",
-          "free",
-          "total",
-          "measured",
-          "buckets",
-          "affected",
-          "can",
-          "plain"
-        ],
-        "type": "object"
-      },
-      "StorageChange": {
-        "additionalProperties": false,
-        "properties": {
-          "name": {
-            "maxLength": 60,
-            "minLength": 1,
-            "type": "string"
-          },
-          "try": {
-            "maxLength": 40,
-            "type": "string"
-          },
-          "usual": {
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "StorageOffer": {
-        "additionalProperties": false,
-        "properties": {
-          "free": {
-            "description": "0 for an outside storage",
-            "format": "int64",
-            "type": "integer"
-          },
-          "id": {
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "own",
-              "outside"
-            ],
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "provider": {
-            "type": "string"
-          },
-          "usual": {
-            "type": "boolean"
-          },
-          "warning": {
-            "enum": [
-              "no-backup",
-              "same-disk",
-              "same-account"
-            ],
-            "type": "string"
-          },
-          "why": {
-            "description": "Why it cannot be chosen. conditions: the app needs what this storage does not do. one-bucket: its only bucket is taken or not empty",
-            "enum": [
-              "away",
-              "room",
-              "conditions",
-              "parts",
-              "one-bucket"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "kind",
-          "free",
-          "usual"
-        ],
-        "type": "object"
-      },
-      "StorageOldFiles": {
-        "additionalProperties": false,
-        "properties": {
-          "bucket": {
-            "type": "string"
-          },
-          "bytes": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "files": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "kept": {
-            "description": "The owner chose to keep them",
-            "type": "boolean"
-          },
-          "move": {
-            "type": "string"
-          },
-          "since": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "storage": {
-            "type": "string"
-          },
-          "storageName": {
-            "type": "string"
-          },
-          "until": {
-            "description": "Until when the move can go back; 0 once it cannot",
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "move",
-          "bucket",
-          "storage",
-          "storageName",
-          "bytes",
-          "files",
-          "since",
-          "until",
-          "kept"
-        ],
-        "type": "object"
-      },
       "StoragePart": {
         "additionalProperties": false,
         "properties": {
@@ -33544,205 +32434,6 @@
         "required": [
           "id",
           "bytes"
-        ],
-        "type": "object"
-      },
-      "StorageProvider": {
-        "additionalProperties": false,
-        "properties": {
-          "form": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "keys": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "needs": {
-            "enum": [
-              "account",
-              "region",
-              "address"
-            ],
-            "type": "string"
-          },
-          "prices": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "needs",
-          "form",
-          "keys",
-          "prices"
-        ],
-        "type": "object"
-      },
-      "StorageRoom": {
-        "additionalProperties": false,
-        "properties": {
-          "bucket": {
-            "type": "string"
-          },
-          "frees": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "to": {
-            "type": "string"
-          },
-          "toName": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "bucket",
-          "frees",
-          "to",
-          "toName"
-        ],
-        "type": "object"
-      },
-      "StorageTried": {
-        "additionalProperties": false,
-        "properties": {
-          "answer": {
-            "description": "no is a limit one can live with, failed stops the test, open was not tried",
-            "enum": [
-              "yes",
-              "no",
-              "failed",
-              "open"
-            ],
-            "type": "string"
-          },
-          "what": {
-            "enum": [
-              "reach",
-              "list",
-              "make",
-              "write",
-              "delete",
-              "changes",
-              "if-none-match",
-              "if-match",
-              "parts",
-              "copy-parts",
-              "tags",
-              "half",
-              "clock"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "what",
-          "answer"
-        ],
-        "type": "object"
-      },
-      "StorageTry": {
-        "additionalProperties": false,
-        "properties": {
-          "buckets": {
-            "description": "The empty buckets there, when Popcan may not make any",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "can": {
-            "$ref": "#/components/schemas/StorageCan"
-          },
-          "code": {
-            "description": "Why it failed. backups: a backup place uses this bucket",
-            "enum": [
-              "unreachable",
-              "address",
-              "unknown-key",
-              "may-not-list",
-              "may-not-write",
-              "may-not-delete",
-              "late",
-              "clock",
-              "not-empty",
-              "backups",
-              "download",
-              "no-start",
-              "disk",
-              "stopped",
-              "other"
-            ],
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "left": {
-            "description": "What the test wrote and could not delete, by name",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "minutes": {
-            "description": "With the code clock: how far the clock of this server is ahead, below 0 behind",
-            "format": "int64",
-            "type": "integer"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/StorageTried"
-            },
-            "type": "array"
-          },
-          "status": {
-            "enum": [
-              "running",
-              "done",
-              "failed",
-              "stopped"
-            ],
-            "type": "string"
-          },
-          "step": {
-            "enum": [
-              "reach",
-              "write",
-              "change",
-              "large",
-              "pull",
-              "start"
-            ],
-            "type": "string"
-          },
-          "steps": {
-            "description": "All steps in their order: reach, write, change and large for an outside storage; pull, start and write for an own one",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "storage": {
-            "description": "The storage it is about, when that is there",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "steps",
-          "step",
-          "status",
-          "results",
-          "can",
-          "left",
-          "buckets"
         ],
         "type": "object"
       },
@@ -33776,45 +32467,6 @@
           "diskTotal",
           "diskFree",
           "threshold"
-        ],
-        "type": "object"
-      },
-      "StoragesPage": {
-        "additionalProperties": false,
-        "properties": {
-          "freeHere": {
-            "description": "What is free for a storage on this server, in bytes",
-            "format": "int64",
-            "type": "integer"
-          },
-          "old": {
-            "items": {
-              "$ref": "#/components/schemas/StorageOldFiles"
-            },
-            "type": "array"
-          },
-          "providers": {
-            "items": {
-              "$ref": "#/components/schemas/StorageProvider"
-            },
-            "type": "array"
-          },
-          "room": {
-            "$ref": "#/components/schemas/StorageRoom",
-            "description": "What to move when a storage is nearly full"
-          },
-          "storages": {
-            "items": {
-              "$ref": "#/components/schemas/StorageCard"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "storages",
-          "old",
-          "freeHere",
-          "providers"
         ],
         "type": "object"
       },
@@ -46703,1236 +45355,6 @@
         "summary": "Open an empty page of a session on the phone's screen (owner only)",
         "tags": [
           "Browser sessions"
-        ]
-      }
-    },
-    "/api/v1/buckets": {
-      "get": {
-        "operationId": "buckets-list",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/BucketCard"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "server.read"
-            ]
-          }
-        ],
-        "summary": "The buckets of the apps",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}": {
-      "delete": {
-        "operationId": "buckets-remove",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Delete a bucket no app uses with all its files (owner only, recent sign-in)",
-        "tags": [
-          "Storage"
-        ]
-      },
-      "get": {
-        "operationId": "buckets-get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketDetail"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "One bucket, who can open it, its backup and where it can move (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      },
-      "patch": {
-        "operationId": "buckets-change",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BucketChange"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketDetail"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Turn its backup on or off, or say which side holds after an old backup of Popcan (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/files": {
-      "get": {
-        "operationId": "bucket-files-list",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          },
-          {
-            "description": "Empty, or with a slash at the end",
-            "explode": false,
-            "in": "query",
-            "name": "folder",
-            "schema": {
-              "description": "Empty, or with a slash at the end",
-              "maxLength": 1024,
-              "type": "string"
-            }
-          },
-          {
-            "description": "Only names in the folder that begin with this",
-            "explode": false,
-            "in": "query",
-            "name": "begins",
-            "schema": {
-              "description": "Only names in the folder that begin with this",
-              "maxLength": 1024,
-              "type": "string"
-            }
-          },
-          {
-            "description": "From the page before",
-            "explode": false,
-            "in": "query",
-            "name": "next",
-            "schema": {
-              "description": "From the page before",
-              "maxLength": 4096,
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "most",
-            "schema": {
-              "default": 200,
-              "format": "int64",
-              "maximum": 1000,
-              "minimum": 1,
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketFiles"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "What is in a folder of a bucket (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/files/content": {
-      "get": {
-        "operationId": "bucket-files-get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "maxLength": 1024,
-              "type": "string"
-            }
-          },
-          {
-            "description": "A little picture of one that is a picture",
-            "explode": false,
-            "in": "query",
-            "name": "small",
-            "schema": {
-              "description": "A little picture of one that is a picture",
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/octet-stream": {}
-            },
-            "description": "Raw bytes"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "A file, always as a download (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      },
-      "put": {
-        "operationId": "bucket-files-put",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "name",
-            "required": true,
-            "schema": {
-              "maxLength": 1024,
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "type",
-            "schema": {
-              "maxLength": 200,
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "over",
-            "schema": {
-              "type": "boolean"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/octet-stream": {
-              "schema": {
-                "contentMediaType": "application/octet-stream",
-                "format": "binary",
-                "type": "string"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketFile"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Send a file of up to 16 MiB; the body is its bytes. 409 exists when one is there and over is not set (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/files/count": {
-      "post": {
-        "operationId": "bucket-files-count",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BucketNames"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketCount"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "How many files these are, and how large, before they are deleted (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/files/delete": {
-      "post": {
-        "operationId": "bucket-files-delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BucketDelete"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketDeleted"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Delete files and whole folders. 409 state for a folder of more than 10,000 files without large (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/move": {
-      "get": {
-        "operationId": "bucket-move-get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketMove"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "The latest move of a bucket (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/move/back": {
-      "get": {
-        "operationId": "bucket-move-back-look",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketMoveBack"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "What going back means (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      },
-      "post": {
-        "operationId": "bucket-move-back",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Bucket-move-backRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketMove"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Go back to the side it was moved from, within seven days. With lossy, while the side it is on is dead, which needs a recent sign-in (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/move/back/list": {
-      "get": {
-        "operationId": "bucket-move-back-list",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "text/plain": {}
-            },
-            "description": "Raw bytes"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "The names of the files that going back is about, one on a line (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/move/clean": {
-      "post": {
-        "operationId": "bucket-move-clean",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Bucket-move-cleanRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketMove"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Delete the old files of a move, which ends the way back, or keep them for good (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/move/look": {
-      "post": {
-        "operationId": "bucket-move-look",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Bucket-move-lookRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketMove"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Look at what a move to another storage means. Nothing is copied (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/move/now": {
-      "post": {
-        "operationId": "bucket-move-now",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketMove"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Switch although the app is not quiet. What it uploads in parts it has to send again (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/move/pause": {
-      "post": {
-        "operationId": "bucket-move-pause",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Bucket-move-pauseRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketMove"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Stop copying for a while, or go on (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/move/start": {
-      "post": {
-        "operationId": "bucket-move-start",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Bucket-move-startRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketMove"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Begin the move that was looked at. The app goes on meanwhile (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/move/stop": {
-      "post": {
-        "operationId": "bucket-move-stop",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketMove"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "End a move before its switch and delete what was copied (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/uploads": {
-      "post": {
-        "operationId": "bucket-upload-start",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BucketUploadStart"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketUpload"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Begin to send a large file (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/uploads/{id}": {
-      "delete": {
-        "operationId": "bucket-upload-stop",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Stop sending and drop what is there (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      },
-      "get": {
-        "operationId": "bucket-upload-get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketUpload"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "How much of it is there, to go on after a break (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      },
-      "patch": {
-        "operationId": "bucket-upload-part",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          },
-          {
-            "description": "Where in the file it begins; 409 changed when that is not where the last one ended",
-            "explode": false,
-            "in": "query",
-            "name": "at",
-            "schema": {
-              "description": "Where in the file it begins; 409 changed when that is not where the last one ended",
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/octet-stream": {
-              "schema": {
-                "contentMediaType": "application/octet-stream",
-                "format": "binary",
-                "type": "string"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketUpload"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Send the next part; the body is its bytes (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/buckets/{bucket}/uploads/{id}/finish": {
-      "post": {
-        "operationId": "bucket-upload-finish",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bucket",
-            "required": true,
-            "schema": {
-              "maxLength": 63,
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BucketFile"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Make a file of what was sent (owner only)",
-        "tags": [
-          "Storage"
         ]
       }
     },
@@ -64164,6 +61586,197 @@
         ]
       }
     },
+    "/api/v1/server-apps-away": {
+      "get": {
+        "operationId": "server-apps-away-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ServerAppAway"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The apps that were put away, the last one first (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps-away/{id}": {
+      "delete": {
+        "operationId": "server-apps-away-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete an app that was put away for good, with all its copies and passwords; needs a recent sign-in (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      },
+      "get": {
+        "operationId": "server-apps-away-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppAwayDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One app that was put away, with its copies (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps-away/{id}/bring": {
+      "post": {
+        "operationId": "server-apps-away-bring",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppBringAway"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Bring an app back with its data, settings, files and passwords. 409 with the code there while another app has its name (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps-away/{id}/keep": {
+      "put": {
+        "operationId": "server-apps-away-keep",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppKeepAway"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppAway"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say how long an app that was put away stays from now on (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
     "/api/v1/server-apps-bring": {
       "post": {
         "operationId": "server-apps-bring",
@@ -64269,16 +61882,6 @@
             "name": "data",
             "schema": {
               "description": "Delete its data and passwords too",
-              "type": "boolean"
-            }
-          },
-          {
-            "description": "Delete its files in buckets too; needs data",
-            "explode": false,
-            "in": "query",
-            "name": "buckets",
-            "schema": {
-              "description": "Delete its files in buckets too; needs data",
               "type": "boolean"
             }
           }
@@ -65970,6 +63573,98 @@
           }
         },
         "summary": "Move an app with its data to another machine. It runs until the last part goes over (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/put-away": {
+      "get": {
+        "operationId": "server-apps-put-away-look",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppAwayLook"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What putting an app away would do now, and why it may not work (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      },
+      "post": {
+        "operationId": "server-apps-put-away",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppPutAway"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Remove an app and keep a last copy of it. The copy is put back once beside the app before anything goes. Shared folders are not touched (owner only)",
         "tags": [
           "Server apps"
         ]
@@ -74274,336 +71969,6 @@
           }
         ],
         "summary": "What takes the disk the phone lives on: the phone, Popcan's images and data, and the rest",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/storages": {
-      "get": {
-        "operationId": "storages-list",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StoragesPage"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "bearer": [
-              "server.read"
-            ]
-          }
-        ],
-        "summary": "The storages apps keep their files in, how full they are and what old files moves left",
-        "tags": [
-          "Storage"
-        ]
-      },
-      "post": {
-        "operationId": "storages-add",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StorageAdd"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorageCard"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Keep an outside storage whose test passed, or make one on a server (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/storages/tests": {
-      "post": {
-        "operationId": "storages-try",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StorageAsk"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorageTry"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Test an outside storage: write, change and delete small files of its own there. Answers at once (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/storages/tests/{id}": {
-      "get": {
-        "operationId": "storages-try-get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorageTry"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "How far a test is, or the making of a storage (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/storages/tests/{id}/stop": {
-      "post": {
-        "operationId": "storages-try-stop",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorageTry"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Stop it and take away what it made (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      }
-    },
-    "/api/v1/storages/{storage}": {
-      "delete": {
-        "operationId": "storages-remove",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "storage",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Forget an outside storage, or delete one on a server. 409 in-use while buckets or old files are in it (owner only, recent sign-in)",
-        "tags": [
-          "Storage"
-        ]
-      },
-      "get": {
-        "operationId": "storages-get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "storage",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorageCard"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "One storage (owner only)",
-        "tags": [
-          "Storage"
-        ]
-      },
-      "patch": {
-        "operationId": "storages-change",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "storage",
-            "required": true,
-            "schema": {
-              "maxLength": 40,
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StorageChange"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/StorageCard"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorModel"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "summary": "Rename a storage, make it the usual one or give it new keys from a test that passed, which needs a recent sign-in (owner only)",
         "tags": [
           "Storage"
         ]

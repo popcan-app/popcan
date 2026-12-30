@@ -172,3 +172,18 @@ func TestTheLoginsAPhoneElsewhereAskedFor(t *testing.T) {
 		t.Fatal("not forgotten")
 	}
 }
+
+func TestAMachineStaysUntilTheFoldersOfAnAppThatWasPutAwayAreGone(t *testing.T) {
+	t.Parallel()
+	q, ctx, n := backupRows(t), t.Context(), must[int64](t)
+	machine(t, q, "main", "10.77.0.1", 1)
+	machine(t, q, "attic", "10.77.0.2", 2)
+	did(t, q.MachineSelfPut(ctx, db.MachineSelfPutParams{Machine: "main", KeySecret: "s1"}))
+	did(t, q.ServerAppAwayPut(ctx, db.ServerAppAwayPutParams{ID: "aw_1", App: "notes", Machine: "attic", Way: "out", Job: "j1", Kept: "{}"}))
+	if n(q.MachineLeave(ctx, "attic")) != 0 {
+		t.Fatal("it leaves with the folders of the app")
+	}
+	if n(q.ServerAppAwayOver(ctx, "j1")) != 1 || n(q.MachineLeave(ctx, "attic")) != 1 {
+		t.Fatal("it does not leave")
+	}
+}

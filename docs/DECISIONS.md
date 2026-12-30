@@ -5772,3 +5772,16 @@ An address the owner typed may be in the home network but not on this machine. W
 What was withdrawn once stays withdrawn until the source is deleted. A list that got shorter, older or unreadable takes no warning back, since whoever holds the repository could otherwise hide one. A fetch that failed is shown until one works and tried again at the next ask. The key of a host, also that of the owner's copy, is trusted one by one: accepting takes the key that was shown and no other that came meanwhile.
 
 Community is read out of the binary as long as the repository cannot be reached or does not exist, and that is no error.
+
+## NEXT. An app is put away with a last copy and deleted for good apart from that (2026-12-30)
+
+The owner asked for it; the details were decided by the agent and may be revisited.
+
+- **Putting away replaces "remove with its data" as the usual way.** That removal took every copy with it. The old operation stays until the panel uses the new one.
+- **The copy is proved before anything goes.** It is brought beside the app, which takes the room of the app once more for a while. Without that room nothing is put away, unless the owner says "as it is".
+- **It leaves the list of apps entirely** and is a row of its own, so its name is free at once. All its copies go under a name of their own, in the same places, and no plan thins them out.
+- **90 days by itself, at most ten years, or for ever.** The owner is told a week before the end. After a restore on another server the full time begins again.
+- **Coming back is a restore into an app that is not there.** It fails as a whole: the app is then put away as before, with the same end of its time.
+- **Passwords stay in the Stash** under their entries, until the app is deleted for good. One the owner deleted there has to be given again.
+- **"Erase everything" takes the folders of these copies on this server.** Copies in other places stay, like all other backups there.
+- **The own files of an app stay in the history of the workspace** after it was deleted for good, as after every removal.

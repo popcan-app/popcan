@@ -101,6 +101,27 @@ func TestFilesOfAServerAppStayWithTheirTree(t *testing.T) {
 	}
 }
 
+func TestFilesOfAnAppThatWasPutAwayAreStillInTheHistory(t *testing.T) {
+	t.Parallel()
+	e, _ := withServer(t)
+	ctx := t.Context()
+	files := map[string]string{"compose.yaml": notesText}
+	own := map[string]skills.ServerOwnPut{"files/a.conf": {Data: "mine"}}
+	tree, err := e.svc.PutServerFiles(ctx, "notes", files, own, "Owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.DeleteServerFiles(ctx, "notes", "Owner"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.svc.ServerFiles("notes", tree); err != nil || got["compose.yaml"] != notesText {
+		t.Fatal(got, err)
+	}
+	if again, err := e.svc.PutServerFiles(ctx, "notes", files, own, "Owner"); err != nil || again != tree {
+		t.Fatal(again, tree, err)
+	}
+}
+
 func TestAnAgentLandsNoPlanFile(t *testing.T) {
 	t.Parallel()
 	e, a := withServer(t)

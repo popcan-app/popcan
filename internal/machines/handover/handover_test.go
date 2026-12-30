@@ -49,6 +49,7 @@ func TestTheRowsTurnRoundOnce(t *testing.T) {
 	const app = "INSERT INTO server_apps (id, title, machine, state, since, created_at) VALUES ('%s', 'x', '%s', '%s', 1, 1)"
 	const way = "INSERT INTO ways_back (job, thing, kind, machine, placement, left_at, delete_at) VALUES ('%s', 'phone', 'move', '%s', 1, 1, 1)"
 	const machine = "INSERT INTO machines (id, name, public_key, address, joined_at) VALUES ('%s', '%s', '%s', '%s', 1)"
+	const away = "INSERT INTO server_apps_away (id, app, title, machine, plan, was, copy, copied_at, put_at, kept) VALUES ('%s', 'x', 'x', '%s', 'p', 'running', 'bk_1', 1, 1, '{}')"
 	const plan = "INSERT INTO backup_plans (thing, preset, cron) VALUES ('%s', '%s', '')"
 	for _, q := range []string{
 		fmt.Sprintf(machine, "m_home", "Home", main, wire.Main), fmt.Sprintf(machine, "m_attic", "Attic", attic, "10.77.0.2"), fmt.Sprintf(machine, "m_shed", "Shed", "k", "10.77.0.3"),
@@ -57,6 +58,7 @@ func TestTheRowsTurnRoundOnce(t *testing.T) {
 		"INSERT INTO phone_fills (machine, entry, target, asked_at) VALUES ('m_attic', 'e', 'x', 1), ('m_shed', 'e', 'x', 1)",
 		"INSERT INTO machine_codes (id, public_key, address, created_at, expires_at) VALUES ('c', 'k', 'a', 1, 2)",
 		fmt.Sprintf(app, "here", "", "running"), fmt.Sprintf(app, "there", "m_attic", "running"), fmt.Sprintf(app, "third", "m_shed", "running"), fmt.Sprintf(app, "draft", "", "draft"),
+		fmt.Sprintf(away, "aw_1", ""), fmt.Sprintf(away, "aw_2", "m_attic"), fmt.Sprintf(away, "aw_3", "m_shed"),
 		fmt.Sprintf(plan, "app:files-main-", "full"), fmt.Sprintf(plan, "app:files-attic-", "light"), fmt.Sprintf(plan, "app:files-shed-", "off"), fmt.Sprintf(plan, "popcan", "light"),
 		fmt.Sprintf(way, "a", ""), fmt.Sprintf(way, "b", "m_attic"), fmt.Sprintf(way, "c", "m_shed"),
 	} {
@@ -72,6 +74,7 @@ func TestTheRowsTurnRoundOnce(t *testing.T) {
 		}
 		for query, want := range map[string][]string{
 			"SELECT id, machine FROM server_apps ORDER BY id":       {"draft=", "here=m_home", "there=", "third=m_shed"},
+			"SELECT id, machine FROM server_apps_away ORDER BY id":  {"aw_1=m_home", "aw_2=", "aw_3=m_shed"},
 			"SELECT thing, preset FROM backup_plans ORDER BY thing": {"app:files-home-=full", "app:files-main-=light", "app:files-shed-=off", "popcan=light"},
 			"SELECT id, machine FROM devices":                       {"phone=m_home"},
 			"SELECT job, machine FROM ways_back ORDER BY job":       {"a=m_home", "b=", "c=m_shed"},

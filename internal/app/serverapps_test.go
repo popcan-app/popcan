@@ -63,6 +63,8 @@ func TestWhatTheOwnerReadsAboutAnApp(t *testing.T) {
 		"installed":        {serverapps.Notice{Kind: serverapps.NoticeReady, Title: "Notes"}, "“Notes” is ready", "You find it in Apps"},
 		"no sign-in":       {serverapps.Notice{Kind: serverapps.NoticeReady, Title: "Notes", Refused: true}, "own try of its sign-in did not work", "when the app lets you in, all is well"},
 		"another address":  {serverapps.Notice{Kind: serverapps.NoticeMoved, Apps: []string{"Notes"}}, "address of your server apps changed", "“Notes”"},
+		"put away":         {serverapps.Notice{Kind: serverapps.NoticeJob, Job: serverapps.PutAway, Title: "Notes", Code: serverapps.CodeDisk, Back: true}, "“Notes” was not put away", "It is again as it was before. The server's disk is nearly full."},
+		"away ends":        {serverapps.Notice{Kind: serverapps.NoticeAwayEnds, Title: "Notes", Until: 1_800_000_000}, "“Notes” is deleted for good soon", "On 15 January 2027 Popcan deletes"},
 		"no copy":          {serverapps.Notice{Kind: serverapps.NoticeJob, Job: serverapps.Copy, Title: "Notes", Code: serverapps.CodeCopy}, "“Notes” was not copied", "The app and its data are as they were."},
 	} {
 		if title, body := serverAppNotice(x.n, ""); !strings.Contains(title, x.title) || !strings.Contains(body, x.body) {

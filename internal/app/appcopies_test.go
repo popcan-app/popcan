@@ -89,6 +89,9 @@ func TestAnUpdateTakesNoCopyWithAGap(t *testing.T) {
 	if _, err := whole(serverapps.CopyOrder{Trigger: serverapps.CopyBeforeUpdate}, x); !errors.Is(err, serverapps.ErrCopy) {
 		t.Error(err)
 	}
+	if _, err := whole(serverapps.CopyOrder{Trigger: serverapps.CopyByHand, Whole: true}, x); !errors.Is(err, serverapps.ErrCopy) {
+		t.Error("an app is put away with files missing:", err)
+	}
 	if c, err := whole(serverapps.CopyOrder{Trigger: serverapps.CopyPlanned}, x); err != nil || c.ID != "bk_1" {
 		t.Error(c, err)
 	}

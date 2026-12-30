@@ -678,3 +678,29 @@ func TestAnAppWhoseJobIsForgottenIsPutAwayAgain(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAppComesBackToAShelfWithANewerFile(t *testing.T) {
+	t.Parallel()
+	one, two := pinned("1", "1", ""), pinned("2", "2", "")
+	r := shelved(t, checkedApp(t, one, nil), serverapps.ServerAppFiles{Compose: one}, checkedApp(t, one, nil))
+	r.ended(putAway(r).ID)
+	r.isGone()
+	r.shelf = checkedApp(t, two, nil, one)
+	r.server()
+	r.serve()
+	if j := r.ended(bringAway(r).ID); j.Status != serverapps.JobDone {
+		t.Fatalf("%+v", j)
+	}
+	r.sound()
+	if d := r.get(); d.Files.Compose != one || d.Checked != serverapps.CheckedAsIs || d.Draft != nil {
+		t.Fatalf("%+v", d)
+	}
+	did[serverapps.ServerAppVersions](t)(r.m.LookForVersions(t.Context(), app, owner))
+	if !r.get().Newer {
+		t.Fatal("the newer file is not offered")
+	}
+	r.done(r.update(), nil)
+	if d := r.get(); d.Files.Compose != two {
+		t.Fatalf("%+v", d)
+	}
+}
