@@ -204,11 +204,11 @@ func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 		kind = work.KindTask
 	}
 	w, acquire := req.Work, r.works.Extend
-	release, ok := func() {}, false
+	release, joined := func() {}, false
 	if w != nil {
-		release, ok = r.works.Borrow(w)
+		release, joined = r.works.Borrow(w)
 	}
-	if !ok {
+	if !joined {
 		var err error
 		if w, err = r.works.Begin(kind, callerKey(req.Caller.Kind, req.Caller.ID), label, 0); err != nil {
 			return nil, "", nil, err
@@ -222,6 +222,12 @@ func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 	if err != nil {
 		release()
 		if q, ok := errors.AsType[*work.Queued](err); ok {
+			if !joined {
+				q.Once()
+			}
+			if req.TaskID != "" {
+				q.Next = ""
+			}
 			return nil, "", nil, runs.QueueTimeout(req.Display, q)
 		}
 		return nil, "", nil, err

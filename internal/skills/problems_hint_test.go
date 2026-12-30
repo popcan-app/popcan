@@ -99,6 +99,9 @@ func TestTheTypesComeInParts(t *testing.T) {
 	if text, unknown := TypesFor([]string{"tasks"}); len(unknown) > 0 || !strings.Contains(text, "lastSnapshots") || !strings.Contains(text, "handoff") {
 		t.Error(unknown, text)
 	}
+	if text, _ := TypesFor([]string{"test", "signin"}); !strings.Contains(text, "const expect") && !strings.Contains(text, "function expect") || !strings.Contains(text, "CodeQuery") {
+		t.Error("a topic named like an export is only that export", text)
+	}
 	if text := typeFiles()["traffic.md"]; !strings.Contains(text, "export const traffic") || strings.Contains(text, "export const wallet") {
 		t.Error(text)
 	}

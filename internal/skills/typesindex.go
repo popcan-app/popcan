@@ -286,7 +286,7 @@ func TypesFor(names []string) (string, []string) {
 			}
 		}
 		for _, p := range typeParts() {
-			if found || p.topic != n {
+			if p.topic != n {
 				continue
 			}
 			for i, d := range blocks {

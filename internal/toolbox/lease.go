@@ -36,12 +36,8 @@ func (b *Box) inWork(ctx context.Context, c Caller, args json.RawMessage) (conte
 		}
 		return ctx, func() {}, nil
 	}
-	var in struct {
-		Work string `json:"work"`
-	}
-	_ = json.Unmarshal(args, &in)
-	if in.Work != "" {
-		w, err := b.works.Get(in.Work, c.key())
+	if id := namedWork(args); id != "" {
+		w, err := b.works.Get(id, c.key())
 		if err != nil {
 			return nil, nil, err
 		}
@@ -53,6 +49,14 @@ func (b *Box) inWork(ctx context.Context, c Caller, args json.RawMessage) (conte
 		return nil, nil, err
 	}
 	return work.With(ctx, w), func() { b.works.End(w) }, nil
+}
+
+func namedWork(args json.RawMessage) string {
+	var in struct {
+		Work string `json:"work"`
+	}
+	_ = json.Unmarshal(args, &in)
+	return in.Work
 }
 
 func (b *Box) callerWork(ctx context.Context, c Caller, id string, create bool) (*work.Work, error) {

@@ -17,7 +17,7 @@ func (s *Service) explain(ctx context.Context, q *Queued, need Need, pl place) {
 		if !pl.why.Pinned {
 			left := max(pl.why.Until.Sub(s.o.Now()), time.Second).Round(time.Second)
 			q.FreeInMs = left.Milliseconds()
-			q.Reason = fmt.Sprintf("The owner is using the main screen. It is yours in %d s at most, unless they touch it again.", int(left.Seconds()))
+			q.Reason = fmt.Sprintf("The owner is using the main screen. It is free in %d s at most, unless they touch it again.", int(left.Seconds()))
 		}
 	}
 	if !pl.why.Own {
@@ -27,7 +27,16 @@ func (s *Service) explain(ctx context.Context, q *Queued, need Need, pl place) {
 		q.Next = app + " is open on the main screen, and opening it on another display may take it away from there. " + askAgain
 		return
 	}
+	q.own = true
 	q.Next = "To go on now, call lease_request with own: true and the same apps and resources: a display of your own is free. " + askAgain
+}
+
+// Once is for a call whose work ends with it: there is no place in the queue to come back to.
+func (q *Queued) Once() {
+	q.Work, q.Next = "", "Call again later: this call kept no place."
+	if q.own {
+		q.Next += " To go on now, call lease_request with own: true and the apps you need, then this again with its work."
+	}
 }
 
 // ForChat says which chat a work is for and when the owner last wrote there; zero when it was not the owner.

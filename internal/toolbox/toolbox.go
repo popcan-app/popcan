@@ -447,7 +447,10 @@ func (b *Box) call(ctx context.Context, c Caller, name string, args json.RawMess
 			res, err = Result{}, errors.New("toolbox: tool failed")
 		}
 	}()
+	once := false
 	if t.Leased && b.works != nil {
+		_, joined := work.From(ctx)
+		once = !joined && namedWork(args) == ""
 		wctx, done, err := b.inWork(ctx, c, args)
 		if err != nil {
 			return Result{}, err
@@ -459,6 +462,9 @@ func (b *Box) call(ctx context.Context, c Caller, name string, args json.RawMess
 	}
 	res, err = t.Call(ctx, c, args)
 	if q, ok := errors.AsType[*work.Queued](err); ok {
+		if once {
+			q.Once()
+		}
 		return jsonText(q)
 	}
 	if err != nil {

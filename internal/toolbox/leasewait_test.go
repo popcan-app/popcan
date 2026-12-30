@@ -3,6 +3,7 @@ package toolbox_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -121,5 +122,26 @@ func TestReleasingAnEndedWorkSaysThatNothingHappened(t *testing.T) {
 	res, err = box.Call(ctx, agent, "lease_release", nil)
 	if _, held := ws.DisplayOf(w); err != nil || held || !strings.Contains(res.Text, `"released":true`) {
 		t.Fatalf("%s %v", res.Text, err)
+	}
+}
+
+func TestACallWithoutAWorkPromisesNoPlace(t *testing.T) {
+	t.Parallel()
+	var q *work.Queued
+	m := slots.NewManager(made{}, time.Now)
+	m.SetBudget(slots.DefaultProfile(0, 0))
+	m.DisplaysPresent([]int{0})
+	m.OwnerActivity()
+	ws := work.New(work.Options{Slots: m})
+	w, err := ws.Begin(work.KindMCP, "token:tok_a", "A", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.Acquire(t.Context(), w, work.Need{DisplaySet: true}, 0); !errors.As(err, &q) || q.Work != w.ID {
+		t.Fatal(err)
+	}
+	q.Once()
+	if q.Work != "" || !strings.Contains(q.Next, "no place") || !strings.Contains(q.Next, "own: true") {
+		t.Fatalf("%+v", q)
 	}
 }

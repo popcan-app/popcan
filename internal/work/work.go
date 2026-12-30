@@ -153,11 +153,12 @@ type Queued struct {
 	HeldBy       *slots.Holder `json:"heldBy,omitempty"`
 	HeldFor      string        `json:"heldFor,omitempty"`
 	RetryAfterMs int           `json:"retryAfterMs"`
-	Work         string        `json:"work"`
+	Work         string        `json:"work,omitempty"`
 	Reason       string        `json:"reason,omitempty"`
 	// FreeInMs is how long the owner keeps the main screen at most without another touch.
 	FreeInMs int64  `json:"freeInMs,omitempty"`
 	Next     string `json:"next,omitempty"`
+	own      bool
 }
 
 func (*Queued) Error() string { return "work: queued for a lease" }

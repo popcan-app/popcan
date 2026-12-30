@@ -773,6 +773,11 @@ func (d agentDevices) launch(ctx context.Context, display int, pkg string, profi
 	if d.toFront(ctx, display, pkg, user) {
 		return nil
 	}
+	if fresh && display != slots.MainDisplay && d.slots != nil && d.slots.Snapshot().OwnerPresent {
+		if _, shown := d.slots.Shows(ctx, []string{deviceapi.FormatAppTarget(pkg, user)}); shown {
+			return fmt.Errorf("%w: the owner is using this app on the main screen, so it is not stopped; try again later", agenttools.ErrUnavailable)
+		}
+	}
 	return d.opened(ctx, pkg, user, d.do(ctx, func(c *deviceapi.Client) error {
 		if fresh {
 			if err := c.StopAppUser(ctx, pkg, user); err != nil {

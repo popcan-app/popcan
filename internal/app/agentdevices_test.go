@@ -22,6 +22,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/devices/fake"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/slots"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/traffic"
 )
@@ -53,6 +54,12 @@ func TestAgentDevicesConformance(t *testing.T) {
 		}
 		return agentDevices{m: m}
 	})
+}
+
+type notesInFront struct{ slots.ProfileOps }
+
+func (notesInFront) Shown(context.Context, int) (string, int, bool) {
+	return "com.example.notes", 0, true
 }
 
 func TestAgentDevicesHonourAppPolicy(t *testing.T) {
@@ -94,6 +101,21 @@ func TestAgentDevicesHonourAppPolicy(t *testing.T) {
 	}
 	if c := phone.Calls(); slices.Index(c, "apps.stop") < 0 || slices.Index(c, "display.launch") < slices.Index(c, "apps.stop") {
 		t.Fatalf("a fresh start asked the phone for %v", c)
+	}
+	sm := slots.NewManager(nil, time.Now)
+	sm.SetProfileOps(notesInFront{})
+	sm.OwnerActivity()
+	stops := func() (n int) {
+		for _, c := range phone.Calls() {
+			if c == "apps.stop" {
+				n++
+			}
+		}
+		return n
+	}
+	before := stops()
+	if err := (agentDevices{m: m, slots: sm}).RestartApp(ctx, 4, "com.example.notes", 0); !errors.Is(err, agenttools.ErrUnavailable) || stops() != before {
+		t.Fatalf("the app the owner is using was stopped: %v", err)
 	}
 	if _, err := ad.Screenshot(ctx, 0); !errors.Is(err, agenttools.ErrDenied) {
 		t.Fatalf("screenshot: %v", err)
