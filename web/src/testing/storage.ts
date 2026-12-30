@@ -288,7 +288,7 @@ export function storageServer(w: World, answers: Record<string, Answer> = {}) {
     return { name, size, changed: NOW }
   }
   const own: Record<string, Answer> = {
-    "GET /shell": () => ({ storage: true, serverName: "Test", tasks: [] }),
+    "GET /shell": () => ({ storage: true, counts: {}, serverName: "Test", tasks: [] }),
     "GET /storages": () => ({ freeHere: 412 * GB, old: [], providers: PROVIDERS, storages: w.storages, ...w.page }),
     "GET /storages/*": ({ path }) => w.storages.find((s) => path.endsWith(`/${s.id}`)) ?? new Refused("not-found", 404),
     "POST /storages/tests": ({ body }) => {
@@ -406,7 +406,9 @@ export function storageServer(w: World, answers: Record<string, Answer> = {}) {
       const old = w.page.old ?? []
       if (!remove) for (const o of old) if (o.bucket === name) o.kept = true
       w.page.old = remove ? old.filter((o) => o.bucket !== name) : old
-      return change(name, remove ? { step: "ended", oldFiles: false } : {})
+      return bucketOf(name)?.move
+        ? change(name, remove ? { step: "ended", oldFiles: false } : {})
+        : move({ bucket: name, step: "over" })
     },
   }
   const find = (routes: Record<string, Answer>, asked: string) =>
