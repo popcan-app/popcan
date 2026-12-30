@@ -36,7 +36,7 @@ ring redacts them. They never leave it except in a `ReplayRequest` to the phone'
 `GET` and `HEAD` requests over HTTPS to the host the app named, with a work and an app; hop-by-hop, `Host`,
 `Content-Length`, `Expect`, `Range` and conditional headers (`If-None-Match`, `If-Modified-Since` and the rest) are
 dropped, so the server answers in full. At most 512 are kept, each for 15 minutes (`ReplayMaxAge`), oldest first;
-`Forget()` drops all kept replays. `Plan(work, id, change)` refuses another work's flow (`ErrReplayNoFlow`), an older one
+`Forget()` drops all kept replays, `ForgetApps` those of some apps. `Plan(work, id, change)` refuses another work's flow (`ErrReplayNoFlow`), an older one
 (`ErrReplayExpired`) and the 201st replay of a work (`ErrReplayLimit`, counted for the last 256 works), spaces a work's replays
 200 ms apart (`Wait`) and builds the request with `ReplayURL`: only the path (absolute, no `//`, no dot segments, no
 `?`, `#`, `\`, spaces or controls, at most 2048 bytes) and the query (no `#`, spaces or controls) change; scheme, host and

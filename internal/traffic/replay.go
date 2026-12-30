@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -234,6 +235,20 @@ func (r *Replays) Forget() {
 	defer r.mu.Unlock()
 	clear(r.tpl)
 	r.order = r.order[:0]
+}
+
+// ForgetApps drops the requests of every app private names.
+func (r *Replays) ForgetApps(private func(pkg string, uid int) bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.order = slices.DeleteFunc(r.order, func(id uint64) bool {
+		t := r.tpl[id]
+		if !private(t.pkg, t.uid) {
+			return false
+		}
+		delete(r.tpl, id)
+		return true
+	})
 }
 
 type Planned struct {

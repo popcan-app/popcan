@@ -42,6 +42,14 @@ type Flow struct {
 	Duration  time.Duration     `json:"duration"`
 }
 
+// Outline is what a connection leaves behind that was not read: who spoke to whom, when and how much.
+func (f Flow) Outline() Flow {
+	return Flow{
+		ID: f.ID, Package: f.Package, Work: f.Work, UID: f.UID, Host: f.Host, Dst: f.Dst, Exit: f.Exit, Rule: f.Rule, Reason: "policy",
+		ReqSize: f.ReqSize, RespSize: f.RespSize, Replay: f.Replay, Error: f.Error, Start: f.Start, Duration: f.Duration,
+	}
+}
+
 type FlowFilter struct {
 	Package string
 	Work    string
@@ -225,6 +233,19 @@ func (r *Ring) Get(id uint64) (Flow, bool) {
 		}
 	}
 	return Flow{}, false
+}
+
+// Outline forgets what was read of the flows private names and keeps their outline.
+func (r *Ring) Outline(private func(pkg string, uid int) bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, f := range r.buf {
+		if f.Decrypted && private(f.Package, f.UID) {
+			r.held -= weigh(f)
+			r.buf[i] = f.Outline()
+			r.held += weigh(r.buf[i])
+		}
+	}
 }
 
 func (r *Ring) Clear() {

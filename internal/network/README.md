@@ -19,7 +19,9 @@ state (`on`, `window`, `owner-off`, `default-off`, `browser`, `no-consent`, `res
 not yet in effect on the phone, since such a window would decrypt nothing.
 
 `AddFlow` stores a flow a sidecar reported (never marked replay) and gives `Replays` (`traffic.Replays`) what a replay
-of it needs; `ClearFlows` forgets both. `Replay(work, flow, change)` (DECISIONS 123) sends again a decrypted `GET` or
+of it needs; `ClearFlows` forgets both. When an app becomes `never`, by its row or by the default, what was read of it is
+forgotten at once: its flows keep only their outline (`traffic.Flow.Outline`: app, host, exit, sizes, times) and their
+requests cannot be replayed. A flow that ends later, or a replay under way, is cut down the same way. `Replay(work, flow, change)` (DECISIONS 123) sends again a decrypted `GET` or
 `HEAD` an app made in that work, with another path or query: the flow must be the work's own and not a replay, the
 app's capture state `on` or `window` (an owner's Never refuses, `ErrReplayPrivate`), `Holds` must still say the work
 holds the app (`ErrReplayLease`), then `Replays.Plan` and the sender set with `SetReplaySender` (the fleet's sidecar

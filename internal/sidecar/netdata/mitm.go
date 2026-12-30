@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -33,6 +34,17 @@ func (st *state) chosen(pkg string, user int) (traffic.Mode, bool) {
 		}
 	}
 	return traffic.Always, st.all
+}
+
+// readable says whether the owner still lets Popcan read what these apps send. A window that ended or a pin changes nothing here.
+func (st *state) readable(uid int, pkgs []string) bool {
+	if now, ok := st.ix.Packages(uid); ok {
+		pkgs = now
+	}
+	return st.ca != nil && !slices.ContainsFunc(pkgs, func(pkg string) bool {
+		_, ok := st.chosen(pkg, uid/100000)
+		return !ok
+	})
 }
 
 func (p *Plane) decrypt(st *state, uid int, pkgs []string, host string) traffic.Decision {
@@ -136,6 +148,9 @@ func (p *Plane) handleMitm(hctx context.Context, c net.Conn) {
 			r, up := p.connect(ctx, st, nc, dst)
 			if up != nil {
 				lc = &liveConn{conn: nc, r: r, client: raw, up: up}
+				if decrypting {
+					lc.read = pkgs
+				}
 				if !p.track(lc) {
 					r.exit, r.why, up = routing.ExitBlock, ReasonChanged, nil
 				}

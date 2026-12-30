@@ -78,7 +78,9 @@ appears), a failed IPv4 bind or an IPv6 port someone else holds is reported as a
   touched. One still being dialled during an `Apply` is checked against the new config before any of the app's bytes
   are sent (reason `policy-changed`). A lookup already in flight finishes under the config it started with, except that
   one whose exit refused it asks the config of that moment before it goes direct: it is refused when the kill switch came on,
-  the app became strict or got another exit meanwhile. A decrypted connection keeps being decrypted until it closes. Connections an app opened before the device steered it
+  the app became strict or got another exit meanwhile. A decrypted connection is also reset once the owner no longer lets
+  Popcan read one of its apps (Never, or the default off for an app without a choice), so the app opens it again and it passes through; the end of a window or
+  a new pin leaves it as it is. Connections an app opened before the device steered it
   never pass through the sidecar: they keep their direct path until they close or the device ends them.
 - **Egress.** One `CONNECT ip:port` per connection to `Egress.Addr`, always an IP literal, with
   `Proxy-Authorization: Bearer` and `Popcan-Exit`; the reply head is capped at 8 KiB and 10 s.
@@ -92,7 +94,7 @@ appears), a failed IPv4 bind or an IPv6 port someone else holds is reported as a
   over it the connection is reset and reported as a `busy` flow), 48 decrypted at once (more are spliced, reason
   `busy`), 16 KiB pooled buffers for copying, 16 owner lookups at once (each may hold a thread), 256 UDP queries in flight (more are dropped), UDP queries
   of at most 512 bytes and TCP ones of at most 64 KiB, 64 queries per DNS-over-TCP connection with a 10 s idle limit,
-  splices closed after 5 minutes idle, block lists of at most 32 MiB and 500000 domains.
+  splices of the tcp listener closed after 5 minutes without a byte in either direction, block lists of at most 32 MiB and 500000 domains.
 
 Untrusted bytes (app traffic, DNS messages from apps and upstreams) are parsed only through `internal/traffic`. What
 this package reads itself (the pushed config, netlink replies and `/proc`; lists go through `internal/blocklist`) comes from the server or the

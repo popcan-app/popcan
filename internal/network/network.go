@@ -35,6 +35,7 @@ type Service struct {
 	// Holds tells whether lease (a work id the server issued) holds pkg.
 	Holds func(pkg, lease string) bool
 
+	flowMu   sync.Mutex
 	mu       sync.Mutex
 	ca       *traffic.CA
 	watchers []func()
@@ -156,7 +157,7 @@ func (s *Service) SetPolicy(ctx context.Context, ap traffic.AppPolicy) error {
 	if err != nil {
 		return err
 	}
-	if err := s.Pol.Set(ap); err != nil {
+	if err := s.choose(func() error { return s.Pol.Set(ap) }); err != nil {
 		return err
 	}
 	s.changed()
@@ -201,7 +202,7 @@ func (s *Service) SetDefault(on bool) {
 	if s.Pol.Default() == m {
 		return
 	}
-	s.Pol.SetDefault(m)
+	_ = s.choose(func() error { s.Pol.SetDefault(m); return nil })
 	s.changed()
 }
 

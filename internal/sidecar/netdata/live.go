@@ -19,6 +19,8 @@ type liveConn struct {
 	r      route
 	client net.Conn
 	up     net.Conn
+	// read are the apps whose content is read here; nil when the connection passes through.
+	read []string
 }
 
 type liveSet struct {
@@ -76,6 +78,9 @@ func timed(r routing.Rules) bool {
 
 func (p *Plane) stands(st *state, lc *liveConn) bool {
 	if st.cfg.Guarded(lc.conn.Addr) || p.self(lc.conn.Addr) {
+		return false
+	}
+	if lc.read != nil && !st.readable(lc.conn.UID, lc.read) {
 		return false
 	}
 	c := lc.conn
