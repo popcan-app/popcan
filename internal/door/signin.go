@@ -106,24 +106,21 @@ func (d *Door) opened(w http.ResponseWriter, r *http.Request, g gate) {
 		}
 	}
 	if g.host == "" && (unknown != nil || whoIs(had) != whoIs(g.visitor)) {
-		g.forget(w, r)
+		d.forget(w, r, g)
 	}
 	entry := serverapps.Entry{}
 	if !t.self {
 		entry = d.signIn(ctx, r, &g, t.once)
 	}
-	d.giveCookies(ctx, g, w.Header(), entry.Cookies)
+	d.giveCookies(ctx, g, w.Header(), entry.Cookies, "/")
 	enterPage(w, panel, g, whoIs(g.visitor), entry.Store, startOf(r.PostForm.Get("to"), g.page.Web.Path))
 }
 
 // forget ends what the browser has of the app from somebody else, or from nobody knows whom. At home each person's cookies
 // have a tag of their own.
-func (g gate) forget(w http.ResponseWriter, r *http.Request) {
-	for _, c := range r.Cookies() {
-		if ofPopcan(c.Name) {
-			continue
-		}
-		line := c.Name + "=; Path=/; Max-Age=0"
+func (d *Door) forget(w http.ResponseWriter, r *http.Request, g gate) {
+	end := func(name, path string) {
+		line := name + "=; Path=" + path + "; Max-Age=0"
 		if g.secure {
 			line += "; Secure"
 		}
@@ -131,6 +128,18 @@ func (g gate) forget(w http.ResponseWriter, r *http.Request) {
 			line = apart(line)
 		}
 		w.Header().Add("Set-Cookie", line)
+	}
+	for _, c := range r.Cookies() {
+		if !ofPopcan(c.Name) {
+			end(c.Name, "/")
+		}
+	}
+	deeper, err := d.o.Q.DoorPaths(r.Context(), g.page.App)
+	if err != nil {
+		d.o.Log.Warn("the cookies of an app are not known", "app", g.page.App, "error", err)
+	}
+	for _, c := range deeper {
+		end(c.Name, c.Path)
 	}
 	r.Header.Del("Cookie")
 }

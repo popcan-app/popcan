@@ -645,6 +645,12 @@ type DoorKey struct {
 	Key string
 }
 
+type DoorPath struct {
+	App  string
+	Name string
+	Path string
+}
+
 type DoorSession struct {
 	Hash          string
 	App           string

@@ -149,7 +149,7 @@ func (d *Door) back(res *http.Response) error {
 	keepPrivate(h)
 	set := h.Values("Set-Cookie")
 	h.Del("Set-Cookie")
-	d.giveCookies(res.Request.Context(), g, h, set)
+	d.giveCookies(res.Request.Context(), g, h, set, res.Request.URL.EscapedPath())
 	if g.page.Frame {
 		allowFrame(h)
 	}
@@ -163,11 +163,12 @@ func (d *Door) back(res *http.Response) error {
 	return nil
 }
 
-func (d *Door) giveCookies(ctx context.Context, g gate, h http.Header, set []string) {
+func (d *Door) giveCookies(ctx context.Context, g gate, h http.Header, set []string, asked string) {
 	if g.host != "" {
 		d.setTagged(ctx, g, h, set)
 		return
 	}
+	d.notePaths(ctx, g, set, asked)
 	for _, line := range set {
 		if name, value, line, ok := ofApp(line, g.secure); ok {
 			d.own.note(browserOf(g), name, value)

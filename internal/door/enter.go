@@ -220,7 +220,7 @@ func (d *Door) enter(w http.ResponseWriter, r *http.Request, g gate) {
 	}
 	g.visitor = v
 	if had, unknown := d.visitor(r, g); g.host == "" && (unknown != nil || whoIs(had) != whoIs(v)) {
-		g.forget(w, r)
+		d.forget(w, r, g)
 		if g.secure {
 			w.Header().Set("Clear-Site-Data", `"storage"`)
 		}

@@ -37,6 +37,14 @@ ON CONFLICT DO NOTHING;
 -- name: DoorCookies :many
 SELECT name FROM door_cookies WHERE app = ? ORDER BY name;
 
+-- name: DoorPathAdd :execrows
+INSERT INTO door_paths (app, name, path)
+SELECT sqlc.arg(app), sqlc.arg(name), sqlc.arg(path) WHERE (SELECT count(*) FROM door_paths p WHERE p.app = sqlc.arg(app)) < CAST(sqlc.arg(most) AS INTEGER)
+ON CONFLICT DO NOTHING;
+
+-- name: DoorPaths :many
+SELECT name, path FROM door_paths WHERE app = ? ORDER BY name, path;
+
 -- name: DoorKey :one
 INSERT INTO door_key (id, key) VALUES (1, sqlc.arg(fresh))
 ON CONFLICT (id) DO UPDATE SET key = key

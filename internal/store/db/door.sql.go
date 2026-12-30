@@ -104,6 +104,64 @@ func (q *Queries) DoorOwnerMay(ctx context.Context, arg DoorOwnerMayParams) (int
 	return may, err
 }
 
+const doorPathAdd = `-- name: DoorPathAdd :execrows
+INSERT INTO door_paths (app, name, path)
+SELECT ?1, ?2, ?3 WHERE (SELECT count(*) FROM door_paths p WHERE p.app = ?1) < CAST(?4 AS INTEGER)
+ON CONFLICT DO NOTHING
+`
+
+type DoorPathAddParams struct {
+	App  string
+	Name string
+	Path string
+	Most int64
+}
+
+func (q *Queries) DoorPathAdd(ctx context.Context, arg DoorPathAddParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, doorPathAdd,
+		arg.App,
+		arg.Name,
+		arg.Path,
+		arg.Most,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const doorPaths = `-- name: DoorPaths :many
+SELECT name, path FROM door_paths WHERE app = ? ORDER BY name, path
+`
+
+type DoorPathsRow struct {
+	Name string
+	Path string
+}
+
+func (q *Queries) DoorPaths(ctx context.Context, app string) ([]DoorPathsRow, error) {
+	rows, err := q.db.QueryContext(ctx, doorPaths, app)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DoorPathsRow{}
+	for rows.Next() {
+		var i DoorPathsRow
+		if err := rows.Scan(&i.Name, &i.Path); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const doorSessionCreate = `-- name: DoorSessionCreate :exec
 INSERT INTO door_sessions (hash, app, owner_session, member_session, created_at, used_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?5)

@@ -198,6 +198,41 @@ func TestOneBrowserOfTwoPeople(t *testing.T) {
 	}
 }
 
+func TestTheSecondPersonGetsNoCookieOfADeeperPath(t *testing.T) {
+	t.Parallel()
+	h := build(t)
+	s := h.signing("https://panel.apps.example")
+	h.app = func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Add("Set-Cookie", "login=1; path=/i; HttpOnly")
+		w.Header().Add("Set-Cookie", "bare=1; Path=x")
+		w.Header().Add("Set-Cookie", "top=1; Path=/")
+	}
+	owner, anna := door.Visitor{Session: h.owner}, h.anna()
+	h.ask(http.MethodGet, notes, "/deep/er/page?a=/b/", h.in(owner, "notes"))
+	first := h.sends(notes, h.opens(owner, "notes").Ticket, fromThePanel)
+	s.err = serverapps.ErrNoSignIn
+	has := "Cookie: " + theDoor + "=" + first.cookie(theDoor).Value
+	ends := func(a answer) (out []string) {
+		for _, line := range a.Header.Values("Set-Cookie") {
+			if strings.Contains(line, "Max-Age=0") && !strings.Contains(line, "popcan_") {
+				out = append(out, line)
+			}
+		}
+		return out
+	}
+	want := []string{"bare=; Path=/deep/er; Max-Age=0; Secure", "login=; Path=/i; Max-Age=0; Secure"}
+	if got := ends(h.sends(notes, h.opens(anna, "notes").Ticket, fromThePanel, has)); !slices.Equal(got, want) {
+		t.Errorf("from the panel: %q", got)
+	}
+	nonce, hash := h.begin(notes, "/")
+	if got := ends(h.ask(http.MethodGet, notes, h.code(anna, "notes", hash), page, has+"; "+nonce)); !slices.Equal(got, want) {
+		t.Errorf("from the app's own address: %q", got)
+	}
+	if got := ends(h.sends(notes, h.opens(owner, "notes").Ticket, fromThePanel, has)); len(got) != 0 {
+		t.Errorf("the same person: %q", got)
+	}
+}
+
 func TestOnlyThePanelMayFrameAnApp(t *testing.T) {
 	t.Parallel()
 	h := build(t)

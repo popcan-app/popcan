@@ -1,14 +1,22 @@
 package door
 
 import (
+	"context"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-const maxOwnCookies = 4096
+const (
+	maxOwnCookies = 4096
+	// So many cookies below / one app may have, each path so long.
+	maxPaths = 64
+	maxPath  = 256
+)
 
 var phpName = strings.NewReplacer(".", "_", " ", "_", "[", "_")
 
@@ -56,6 +64,52 @@ func ofApp(line string, secure bool) (name, value, out string, ok bool) {
 		keep = append(keep, "Secure")
 	}
 	return name, value, strings.Join(keep, "; "), true
+}
+
+// pathOf is the part of the app a cookie goes to, as a browser reads it that asked for the page asked.
+func pathOf(line, asked string) string {
+	page := asked[:max(strings.LastIndexByte(asked, '/'), 0)]
+	if page == "" {
+		page = "/"
+	}
+	at := page
+	for _, p := range strings.Split(line, ";")[1:] {
+		if key, what, _ := strings.Cut(p, "="); strings.EqualFold(strings.TrimSpace(key), "Path") {
+			if at = strings.TrimSpace(what); !strings.HasPrefix(at, "/") {
+				at = page
+			}
+		}
+	}
+	return at
+}
+
+// notePaths keeps which cookies of an app a browser does not show at the way in, so that the next person there does not
+// get those of the one before.
+func (d *Door) notePaths(ctx context.Context, g gate, set []string, asked string) {
+	var known []db.DoorPathsRow
+	read := false
+	for _, line := range set {
+		name, _, _, ok := ofApp(line, false)
+		at := pathOf(line, asked)
+		if !ok || at == "/" || len(name) > maxHiddenName || len(at) > maxPath {
+			continue
+		}
+		if !read {
+			var err error
+			if known, err = d.o.Q.DoorPaths(ctx, g.page.App); err != nil {
+				d.o.Log.Warn("the cookies of an app are not known", "app", g.page.App, "error", err)
+			}
+			read = true
+		}
+		one := db.DoorPathsRow{Name: name, Path: at}
+		if slices.Contains(known, one) {
+			continue
+		}
+		if _, err := d.o.Q.DoorPathAdd(ctx, db.DoorPathAddParams{App: g.page.App, Name: name, Path: at, Most: maxPaths}); err != nil {
+			d.o.Log.Warn("a cookie of an app was not noted", "app", g.page.App, "error", err)
+		}
+		known = append(known, one)
+	}
 }
 
 // ownCookies remembers what apps set through the door. A script of a neighbour can give the whole domain a cookie; when a
