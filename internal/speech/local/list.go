@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/popcan-app/popcan/internal/release"
 )
 
 // MaxList is the longest list that is read.
@@ -25,9 +27,15 @@ const (
 	maxCode      = 40
 )
 
-// Image is the program of this release as name@sha256:digest, with the list that is embedded here. The build argument VOICE_IMAGE names
+// Image is the program of this release (internal/release), with the list that is embedded here. The build argument VOICE_IMAGE names
 // another one, such as localhost/voice.
-var Image = "ghcr.io/popcan-app/voice@sha256:08d9e7346b515a0fe82eef09caf476ebf2e81ffb9a5ac0464525b8b9ca9e003c"
+var Image string
+
+func init() {
+	if Image == "" {
+		Image = release.Tested.Voice
+	}
+}
 
 // imageBytes is about what the program of this release downloads; the engine says it exactly once the download runs.
 const imageBytes = 45 << 20

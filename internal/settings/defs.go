@@ -11,17 +11,18 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/exitspeed"
 	"github.com/popcan-app/popcan/internal/npmget"
+	"github.com/popcan-app/popcan/internal/release"
 	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/upkeep"
 	"github.com/popcan-app/popcan/internal/weather"
 )
 
 // AgentsImage is the image skills run in. Its protocol must be runner.Version.
-const AgentsImage = "ghcr.io/popcan-app/agents@sha256:7f9d5f176d8468912421fa1a8a7f75bbbf04c3284ecb1caeb71739ba5fbbb69e"
+var AgentsImage = release.Tested.Agents
 
 // ShellImage is where external agents run commands, built from images/shell of the same repository. It is pulled for the
 // first command, so a server without external agents never has it.
-const ShellImage = "ghcr.io/popcan-app/agents@sha256:781fa53ec18e63ea54235d5c7d61b02a6c1b2d97398231f7d0559923fa2f389b"
+var ShellImage = release.Tested.Shell
 
 var pinnable = []string{"wallet", "mail", "calls", "contacts", "calendar", "files", "storage", "vault", "pages"}
 
@@ -83,7 +84,7 @@ var Builtin = []Def{
 	{Key: "voice.intent", Kind: Bool, Default: "true", Group: "voice"},
 	{Key: "devices.provider", Kind: Enum, Default: "docker", Options: []string{"docker", "fake"}, Group: "devices", Owner: true},
 	{Key: "docker.socket", Kind: String, Default: "/run/podman/podman.sock", Group: "devices", Owner: true, Fresh: always},
-	{Key: "devices.image", Kind: String, Default: "ghcr.io/popcan-app/device:16", Group: "devices", Owner: true, Fresh: always},
+	{Key: "devices.image", Kind: String, Default: release.Device(release.Version), Group: "devices", Owner: true, Fresh: always},
 	{Key: "agents.image", Kind: String, Default: AgentsImage, Group: "devices", Owner: true, Fresh: always},
 	{Key: "devices.sidecarImage", Kind: String, Default: "", Group: "devices", Owner: true, Fresh: always},
 	{Key: "devices.network", Kind: String, Default: "popcan-devices", Group: "devices", Owner: true},
