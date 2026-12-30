@@ -414,7 +414,7 @@ test("a reply is read aloud where its message was written, and not one to anothe
     ]
     let others = elsewhere
     await openChat(() => ({ items: [...items] }), {
-      "/shell": { prefs: { "voice.speakReplies": "true" } },
+      "/shell": { counts: {}, prefs: { "voice.speakReplies": "true" } },
       "POST /agent/chats/{id}/messages": (one) => {
         const n = items.length + 10
         items.push({ id: `${n}.0`, role: "you", text: (one.body as { text: string }).text, at: n })
