@@ -425,6 +425,33 @@ func TestALetterAskedForTwiceIsWrittenOnce(t *testing.T) {
 	same(t, "the order within one second", taken[1].Letter.Text+" "+taken[2].Letter.Text, "Dark More")
 }
 
+func TestADayWithoutPopcanAppAndARestartLoseAndDoubleNothing(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	s := w.server("")
+	ticket := s.open("Before")
+	s.round()
+	s.way.lose = 1 << 20
+	must(t, s.Write(t.Context(), "", ticket, "Meanwhile", nil))
+	for range 15 {
+		w.c.add(2 * time.Hour)
+		s.turn()
+		s.wire()
+	}
+	h := s.help()
+	if h.NoNewsSince == 0 || h.OnTheirWay != 1 || h.Talks[0].State != wire.StateWaitsUs {
+		t.Fatalf("%+v", h)
+	}
+	s.way.lose = 0
+	w.c.add(2 * time.Hour)
+	s.round()
+	s.round()
+	if h := s.help(); h.NoNewsSince != 0 || h.OnTheirWay != 0 || len(h.Talks) != 1 {
+		t.Fatalf("%+v", h)
+	}
+	same(t, "talk", shows(s.talk(ticket)), "you:Before:arrived|you:Meanwhile:arrived")
+}
+
 func TestARestoredCoreGetsEverythingBack(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
