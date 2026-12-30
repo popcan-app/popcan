@@ -303,7 +303,7 @@ func TestMissingParametersAreAskedOnACard(t *testing.T) {
 	s := e.mcp(token)
 	res, asked := e.call(s, "ask_owner", map[string]any{"skill": "com-example-shop#pay", "params": map[string]any{"amount": 5}})
 	card, _ := json.Marshal(res.StructuredContent)
-	if res.IsError || !strings.Contains(string(card), `"options":["M","L"]`) || strings.Contains(string(card), `"name":"amount"`) {
+	if res.IsError || !strings.Contains(string(card), `"options":[{"label":"M"},{"label":"L"}]`) || strings.Contains(string(card), `"name":"amount"`) {
 		t.Fatalf("%s %v", card, asked)
 	}
 	for _, bad := range []string{`{"size":"XXL"}`, `{"size":"M","amount":900}`, `{}`, `M`} {
