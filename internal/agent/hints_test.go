@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -563,5 +564,27 @@ func TestARequestThatHangsEndsAndIsNotRepeatedForever(t *testing.T) {
 	}
 	if n := x.h.count(); n != 3 {
 		t.Fatal(n)
+	}
+}
+
+func TestPopcanAsksNothingByItselfOnAPlanForTheOwnerOnly(t *testing.T) {
+	a := fake.New()
+	a.Quick, a.Replies, a.OwnerOnly = "mini", true, true
+	x := smallRuns(t, a)
+	var small atomic.Int32
+	x.script(func(c *fake.CLI) {
+		if c.Turn.Quick {
+			small.Add(1)
+		}
+		c.Say("Two or three litres?")
+		c.End("done", 0)
+	})
+	id := x.fresh(t, agent.SourceChat)
+	x.watch(t, id)
+	x.say(t, id, "Order milk")
+	until(t, "the answer comes", func() bool { v := x.view(t, id); return len(v.Items) == 2 })
+	time.Sleep(300 * time.Millisecond)
+	if v := x.view(t, id); small.Load() != 0 || v.Chat.Title != "Order milk" || len(v.Replies) != 0 {
+		t.Fatalf("%d %+v", small.Load(), v)
 	}
 }

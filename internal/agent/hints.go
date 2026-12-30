@@ -204,6 +204,9 @@ func (s *Service) routeHint(ctx context.Context, r db.AgentChat, p *hintPlan) bo
 		return false
 	}
 	i := a.Info()
+	if i.OwnerOnly {
+		return false
+	}
 	if !i.QuickReplies {
 		p.want.Title, p.want.Replies = p.want.Title && r.TitleTries == 0, false
 	}

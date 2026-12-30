@@ -38,6 +38,9 @@ type Info struct {
 	// QuickReplies says that a small run was measured to be small, so Popcan may make one after an answer. Without it only
 	// the title.
 	QuickReplies bool
+	// OwnerOnly says that the vendor's terms leave open whether another program may ask on the owner's plan by itself, so
+	// Popcan makes no request of its own with it.
+	OwnerOnly    bool
 	Network      Network
 	Capabilities Capabilities
 }

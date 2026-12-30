@@ -695,7 +695,7 @@ const messages: Messages = {
   "agentp.settingHint.agent.consent": "Your messages, screen text and screenshots go to the model you chose",
   "agentp.settingHint.agent.dailyTokenBudget": "Tokens for all models together. 0 means no limit.",
   "agentp.settingHint.agent.enabled": "Popcan's own agent for chats and AI tasks",
-  "agentp.settingHint.agent.hints": "After an answer, a short request to your model names the chat and suggests what to say next. It uses a few tokens or a little of your plan.",
+  "agentp.settingHint.agent.hints": "After an answer, a short request to your model names the chat and suggests what to say next. It uses a few tokens or a little of your plan. Chats with Claude Code keep their first words, unless you choose a model for quick answers.",
   "agentp.settingHint.agent.httpFetch": "Agents read a page without opening it on the phone. Only over https.",
   "agentp.settingHint.mcp.enabled": "Chat apps and scripts with an access key use Popcan's tools. Off stops all of them at once.",
   "agentp.settingHint.npm.registry": "Where Popcan gets the building parts that skills and widgets use",
