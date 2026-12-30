@@ -273,6 +273,7 @@ func (h holeHands) Give(ctx context.Context, t holes.HoleThing, byOwner bool) (s
 		return "", err
 	}
 	if _, err := a.Agents.Agent.Send(ctx, c.ID, holeTask(t)); err != nil {
+		_ = a.Agents.Agent.Delete(context.WithoutCancel(ctx), c.ID)
 		return "", holes.ErrLater
 	}
 	return c.ID, nil
