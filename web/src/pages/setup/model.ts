@@ -93,6 +93,7 @@ export function phoneView(
   if (phone.off) return "off"
   if (phone.code === "host") return "host"
   const { download } = phone
+  if (download?.state === "failed" && download.code === "signature") return "fault"
   if (download?.state === "failed") return download.code === "space" ? "space" : "failed"
   if (download?.unpacking) return "unpacking"
   if (download) return stillMs > SLOW_MS ? "slow" : "getting"

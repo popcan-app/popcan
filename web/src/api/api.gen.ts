@@ -5906,8 +5906,8 @@ export type PhoneCalendars = {
 export type PhoneDownload = {
   /** What has arrived, of the parts the container engine has named so far */
   bytes: number
-  /** Why it failed: the disk is full, or the image did not arrive */
-  code?: "space" | "failed"
+  /** Why it failed: the disk is full, nobody of Popcan signed the image, or it did not arrive */
+  code?: "space" | "signature" | "failed"
   failedAt?: number
   /** When something last arrived; a slow connection shows by it */
   movedAt: number
@@ -5926,7 +5926,7 @@ export type PhoneDownload = {
 
 export type PhoneFault = {
   /** Absent while the phone is up, at work or turned off by the owner, and while its machine is away */
-  code?: "host" | "engine" | "refused" | "memory" | "exited" | "silent" | "download" | "space"
+  code?: "host" | "engine" | "refused" | "memory" | "exited" | "silent" | "download" | "space" | "signature"
   /** The exit code of the phone's container */
   exit?: number
   /** The last lines the phone's container wrote */
@@ -6094,6 +6094,42 @@ export type RecoveryCodesOut = {
   codes?: string[]
   left: number
   total: number
+}
+
+export type ReleaseNext = {
+  digest: string
+  /** Absent for a newer build of main, which has no number */
+  version?: string
+}
+
+export type ReleaseRestic = {
+  amd64: string
+  arm64: string
+  version: string
+}
+
+export type ReleaseStatus = {
+  /** When Popcan last looked, in Unix seconds */
+  checkedAt?: number
+  /** The image of the server; absent for one that was built here */
+  digest?: string
+  /** main: a test version of the last push. own: built by the owner, so Popcan looks for nothing newer */
+  kind: "release" | "main" | "own"
+  /** Absent while nothing newer is known. popcan-server on the machine installs it */
+  next?: ReleaseNext
+  /** Why the last look found nothing. away: the registry did not answer. signature: what is offered was not built by Popcan, or is older, and is not installed */
+  problem?: "away" | "signature"
+  /** What this version was tried with. A release uses exactly these, unless a setting names another image; main uses the newest phone and the newest program for speech */
+  tested: ReleaseTested
+  version: string
+}
+
+export type ReleaseTested = {
+  agents: string
+  device: string
+  restic: ReleaseRestic
+  shell: string
+  voice: string
 }
 
 export type RemoteState = {
@@ -8336,8 +8372,8 @@ export type SpeechHearing = {
 export type SpeechJob = {
   /** Downloaded so far; it stays when the job ended */
   bytes: number
-  /** Why it failed or went back. changed: a file is not the one of the list */
-  code?: "network" | "space" | "changed" | "trial" | "engine" | "failed"
+  /** Why it failed or went back. signature: nobody of Popcan signed the program. changed: a file is not the one of the list */
+  code?: "network" | "space" | "changed" | "signature" | "trial" | "engine" | "failed"
   ended?: number
   /** Of an update: the version before */
   from?: string
@@ -12813,6 +12849,16 @@ export function recoveryCodes(options?: RequestOptions): Promise<RecoveryCodesOu
 /** Replace every recovery code with a new set and show it once (signed in recently) */
 export function recoveryCodesNew(options?: RequestOptions): Promise<RecoveryCodesOut> {
   return request<RecoveryCodesOut>("POST", `/api/v1/session/recovery-codes`, undefined, undefined, options)
+}
+
+/** Which version of Popcan runs, what it was tried with and which one is newer */
+export function releaseGet(options?: RequestOptions): Promise<ReleaseStatus> {
+  return request<ReleaseStatus>("GET", `/api/v1/release`, undefined, undefined, options)
+}
+
+/** Look for a newer version of Popcan now and check its signature. Nothing is fetched or installed */
+export function releaseLook(options?: RequestOptions): Promise<ReleaseStatus> {
+  return request<ReleaseStatus>("POST", `/api/v1/release/look`, undefined, undefined, options)
 }
 
 /** A skill's repairs of the last 30 days, newest first */

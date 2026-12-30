@@ -43,6 +43,7 @@ const codeLabel: Record<string, MessageKey> = {
   error: "settings.upkeep.result.error",
   timeout: "settings.upkeep.result.timeout",
   "rolled-back": "settings.upkeep.result.rolledBack",
+  signature: "settings.upkeep.result.signature",
   off: "settings.upkeep.result.off",
   unsupported: "settings.upkeep.result.unsupported",
   "phone-off": "settings.upkeep.result.phoneOff",

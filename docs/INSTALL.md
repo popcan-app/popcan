@@ -154,7 +154,7 @@ Working with the virtual machine:
 
 ## Update
 
-Run `popcan-server` as root. It downloads the image, replaces the server and keeps the data and the settings. When the new server does not start, the old one runs again. The phone goes on running; the server replaces only the helper container beside it.
+Run `popcan-server` as root. The Popcan that runs checks first that the new image was built by Popcan, then it is downloaded and replaces the server; the data and the settings stay. When the signature does not fit, it says so and the old version goes on. When the new server does not start, the old one runs again. The phone goes on running; the server replaces only the helper container beside it.
 
 `popcan-server` does not update the phone's own system. Popcan does that itself at night, in the service time (from 03:00 unless you change it; Settings → System → Night work, "The phone's system" under "Updates at night"). To have it at once, open Phone → Android in the panel and press Update under "The phone's software". Either way the new version is downloaded while the phone runs. Then the phone is off for a few minutes: Popcan copies its data, starts it on the new version, and goes back to the old one with that copy when the phone does not come up. An update you started yourself goes on after a restart of Popcan.
 

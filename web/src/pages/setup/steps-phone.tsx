@@ -47,6 +47,7 @@ export function powerWords(view: PhoneView, phone: SetupPhone | undefined): read
 
 function aheadText(d: PhoneDownload): MessageKey {
   if (d.state !== "failed") return "setup.power.aheadText"
+  if (d.code === "signature") return "setup.power.signatureText"
   return d.code === "space" ? "setup.power.spaceText" : "setup.power.failedText"
 }
 

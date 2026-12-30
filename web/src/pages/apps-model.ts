@@ -523,6 +523,7 @@ const FAULTS: Record<NonNullable<PhoneFault["code"]>, MessageKey> = {
   exited: "apps.phone.fault.exited",
   silent: "apps.phone.fault.silent",
   download: "apps.phone.fault.download",
+  signature: "apps.phone.fault.signature",
   space: "apps.phone.fault.space",
 }
 
@@ -530,6 +531,12 @@ const FAULTS: Record<NonNullable<PhoneFault["code"]>, MessageKey> = {
 export function faultText(f: PhoneFault | undefined): string | undefined {
   if (!f?.code || !Object.hasOwn(FAULTS, f.code)) return undefined
   return t(FAULTS[f.code], { reason: f.reason ?? "", code: f.exit ?? 0 })
+}
+
+const MISSED: Record<NonNullable<PhoneDownload["code"]>, MessageKey> = {
+  space: "apps.phone.download.spaceText",
+  signature: "apps.phone.download.signatureText",
+  failed: "apps.phone.download.failedText",
 }
 
 /** What the owner is told while the phone's Android is not here yet, or a newer one comes beside the phone. A failed one that the phone waits for is its fault instead. */
@@ -553,7 +560,7 @@ export function downloadText(
     return off
       ? {
           title: t("apps.phone.download.failed"),
-          text: t(d.code === "space" ? "apps.phone.download.spaceText" : "apps.phone.download.failedText"),
+          text: t(MISSED[d.code ?? "failed"]),
           failed: true,
         }
       : undefined

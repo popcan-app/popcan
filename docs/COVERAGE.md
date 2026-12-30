@@ -32,6 +32,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Answers of the built-in agent while they are written (not in the design, DECISIONS 284) | /agent/:id | agent-chat-get | done |
 | panel: Agent tools keep device work for the whole turn, display-pixel screenshots and crops, scroll by swipe, ordered UI tree (not in the design, DECISIONS 103) | /agent/:id | agent-chat-get | done |
 | panel: External agents: set up, sign in, version, hosts and notes, model, remove (not in the design, DECISIONS 152) | /settings/:tab/:part | agent-externals, agent-external-add, agent-sign-in, agent-sign-in-finish, agent-sign-in-cancel, agent-connection-update, agent-connection-reinstall, agent-connection-delete | done |
+| no page yet: Which version runs, what it was tried with and which one is newer | - | release-get, release-look | API only |
 | panel: The agent's switches, budget and what keeps it from running, with links to each part (DECISIONS 327) | /settings/:tab | agent-status, settings-list, settings-put | done |
 | panel: The map of Settings with a search over every setting, and pages inside pages (DECISIONS 339) | /settings/:tab/:part | settings-list | done |
 | panel: The server's log, only for the owner's session (DECISIONS 337) | /settings/:tab/:part | system-log, system-log-file | done |

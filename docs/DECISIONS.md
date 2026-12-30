@@ -5799,3 +5799,21 @@ Decided by the agent and may be revisited.
 - **Not covered:** a kernel that hangs before the start scripts. The start menus differ between the machines, and none of them is told to try a kernel once.
 
 Not verified: a real newer kernel of Alpine, arm64 and the virtual machine on a Mac, GRUB and extlinux, a second server, a phone that runs during the restart.
+
+## NEXT. A release names what it was tried with, and every image of Popcan is checked before it runs (2026-12-30, amends 78)
+
+These details were decided by the agent and may be revisited.
+
+- **One list, built into the server** (`internal/release/tested.json`): the phone, the agents, their shell and the speech by digest, and restic with its sums. An update of the server is therefore an update to exactly these. A file that servers fetch apart from the image was rejected: it would need a signature, an age and a way back of its own.
+- **Only a release and its candidates pin the phone and the speech.** `main` stays the way of test installations and follows the moving tags.
+- **The check is the attestation GitHub makes for each build**, offline, with the keys that come with the version that runs. It asks for the repository and its owner by GitHub's numbers, the workflow, and `main` or a tag of a version. The attestation is read from the registry the image is in, so no other service is asked.
+- **It is written here, about 500 lines without a new module.** Measured: `sigstore-go` 1.4.2 makes the program 7.9 MB larger (101.5 to 109.4) and brings 58 modules, 91 to 149. Its answers were compared for the real images of the four repositories. It would also know logs of the second version, which GitHub does not use for these attestations now.
+- **The digest is found and checked first and then that digest is fetched.** So a false image never reaches the disk, and a tag cannot change in between.
+- **The version that runs checks the next one**, for the server too, in a container without rights or data. The script of root cannot check a signature by itself, and a new image cannot vouch for itself.
+- **For the first image GitHub is asked over HTTPS** whether the workflow built it. That is no check of a signature, but it does not trust the registry. When GitHub limits the questions, the installation goes on and says so: a machine that could not be set up behind a shared address would be worse.
+- **A signature that does not fit changes nothing**: the old version, the old phone and the old speech go on, and the owner reads why.
+- **An image with another name is the owner's own**: `IMAGE` on the machine, `devices.image` and `agents.image` take one, and nothing is checked.
+- **`latest` means the highest version**, not what the tag points at, and never an older one than the one that runs.
+- **What it does not stop**: whoever may push to the registry can offer an older build of `main` as `main`, or of the phone as `16`. Releases name digests and versions and are not open to that.
+- **A key that Sigstore changes needs a version with the new key before it is used.** The workflow has the new image and the ones before it check each signature and only then moves the tags, so such a change stops a publication and not the servers.
+- **Not verified**: a real release, since there is none, the jobs that need its tag, and the images of arm64.

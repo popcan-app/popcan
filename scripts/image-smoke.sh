@@ -31,6 +31,7 @@ start() {
 start
 [ "$(docker inspect -f '{{.Config.User}}' "$name")" = "nonroot:nonroot" ] || fail "the server does not run as nonroot"
 [ -z "$version" ] || [ "$(docker exec "$name" popcan version)" = "$version" ] || fail "popcan version is not $version"
+[ -z "$version" ] || [ "$(docker exec "$name" popcan release | jq -r .version)" = "$version" ] || fail "popcan release does not know the version $version"
 [ -z "$revision" ] || [ "$(docker inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$name")" = "$revision" ] || fail "the revision label is not $revision"
 [[ "$(curl -fsS "$url/")" == *'<div id="root"'* ]] || fail "the panel is not served"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$pages_port/")" = 404 ] || fail "the port for pages does not answer 404"

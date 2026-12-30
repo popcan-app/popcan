@@ -21673,9 +21673,10 @@
             "type": "integer"
           },
           "code": {
-            "description": "Why it failed: the disk is full, or the image did not arrive",
+            "description": "Why it failed: the disk is full, nobody of Popcan signed the image, or it did not arrive",
             "enum": [
               "space",
+              "signature",
               "failed"
             ],
             "type": "string"
@@ -21741,7 +21742,8 @@
               "exited",
               "silent",
               "download",
-              "space"
+              "space",
+              "signature"
             ],
             "type": "string"
           },
@@ -22342,6 +22344,118 @@
         "required": [
           "left",
           "total"
+        ],
+        "type": "object"
+      },
+      "ReleaseNext": {
+        "additionalProperties": false,
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "version": {
+            "description": "Absent for a newer build of main, which has no number",
+            "type": "string"
+          }
+        },
+        "required": [
+          "digest"
+        ],
+        "type": "object"
+      },
+      "ReleaseRestic": {
+        "additionalProperties": false,
+        "properties": {
+          "amd64": {
+            "type": "string"
+          },
+          "arm64": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "amd64",
+          "arm64"
+        ],
+        "type": "object"
+      },
+      "ReleaseStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "checkedAt": {
+            "description": "When Popcan last looked, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "digest": {
+            "description": "The image of the server; absent for one that was built here",
+            "type": "string"
+          },
+          "kind": {
+            "description": "main: a test version of the last push. own: built by the owner, so Popcan looks for nothing newer",
+            "enum": [
+              "release",
+              "main",
+              "own"
+            ],
+            "type": "string"
+          },
+          "next": {
+            "$ref": "#/components/schemas/ReleaseNext",
+            "description": "Absent while nothing newer is known. popcan-server on the machine installs it"
+          },
+          "problem": {
+            "description": "Why the last look found nothing. away: the registry did not answer. signature: what is offered was not built by Popcan, or is older, and is not installed",
+            "enum": [
+              "away",
+              "signature"
+            ],
+            "type": "string"
+          },
+          "tested": {
+            "$ref": "#/components/schemas/ReleaseTested",
+            "description": "What this version was tried with. A release uses exactly these, unless a setting names another image; main uses the newest phone and the newest program for speech"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "kind",
+          "tested"
+        ],
+        "type": "object"
+      },
+      "ReleaseTested": {
+        "additionalProperties": false,
+        "properties": {
+          "agents": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "restic": {
+            "$ref": "#/components/schemas/ReleaseRestic"
+          },
+          "shell": {
+            "type": "string"
+          },
+          "voice": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "device",
+          "agents",
+          "shell",
+          "voice",
+          "restic"
         ],
         "type": "object"
       },
@@ -30064,11 +30178,12 @@
             "type": "integer"
           },
           "code": {
-            "description": "Why it failed or went back. changed: a file is not the one of the list",
+            "description": "Why it failed or went back. signature: nobody of Popcan signed the program. changed: a file is not the one of the list",
             "enum": [
               "network",
               "space",
               "changed",
+              "signature",
               "trial",
               "engine",
               "failed"
@@ -61402,6 +61517,88 @@
         "summary": "Sign a person out everywhere (owner only)",
         "tags": [
           "People"
+        ]
+      }
+    },
+    "/api/v1/release": {
+      "get": {
+        "operationId": "release-get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.read"
+            ]
+          }
+        ],
+        "summary": "Which version of Popcan runs, what it was tried with and which one is newer",
+        "tags": [
+          "Version"
+        ]
+      }
+    },
+    "/api/v1/release/look": {
+      "post": {
+        "operationId": "release-look",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.write"
+            ]
+          }
+        ],
+        "summary": "Look for a newer version of Popcan now and check its signature. Nothing is fetched or installed",
+        "tags": [
+          "Version"
         ]
       }
     },

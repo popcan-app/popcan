@@ -58,6 +58,7 @@ test("the phone is described by what stops it", () => {
   expect(view({ off: true, download: downloading })).toBe("off")
   expect(view({ download: { ...downloading, state: "failed", code: "space" } })).toBe("space")
   expect(view({ download: { ...downloading, state: "failed", code: "failed" } })).toBe("failed")
+  expect(view({ download: { ...downloading, state: "failed", code: "signature" } })).toBe("fault")
   expect(view({ code: "silent" }, "running")).toBe("waking")
   expect(view({ code: "memory" })).toBe("fault")
   expect((["off", "getting", "slow", "starting", "waking", "on"] as const).some(isStuck)).toBe(false)

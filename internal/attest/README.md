@@ -7,6 +7,6 @@ Checks who built an image of Popcan, from the attestation GitHub makes for it (a
 - An attestation of another kind, such as one in a log of the second version, is refused. The workflow `Image` checks each new attestation with the image it built and with the one published before it, before a tag moves, so a change at GitHub stops the publication and not the updates.
 - It does not say whether an image is old. That is for the caller, who gets the tag and the time.
 
-It is written here because `sigstore-go` 1.4.2 would bring 58 more modules and 7.9 MB into the program (DECISIONS 486).
+It is written here because `sigstore-go` 1.4.2 would bring 58 more modules and 7.9 MB into the program.
 
 Tests: the real attestations of popcan, device, agents and voice in `testdata`, each part of them changed, each part of the trust taken away, and `FuzzCheck`.
