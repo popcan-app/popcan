@@ -1,0 +1,121 @@
+package takes
+
+import (
+	"cmp"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/popcan-app/popcan/internal/traffic/sketch"
+)
+
+const (
+	KindSecret  = "secret"
+	KindMail    = "mail"
+	KindNumber  = "number"
+	KindPattern = "pattern"
+
+	minPrivate = 3
+	phoneEnd   = 8
+)
+
+var (
+	cardText = regexp.MustCompile(`\d(?:[ -]?\d){12,18}`)
+
+	examplesOfNumbers = []string{
+		"4111111111111111", "4242424242424242", "5555555555554444", "378282246310005", "4000056655665556",
+		"DE89370400440532013000", "GB82WEST12345698765432", "FR1420041010050500013M02606", "NL91ABNA0417164300", "ES9121000418450200051332",
+	}
+	examplesOfHosts = []string{"example.com", "example.org", "example.net", "example", "test", "invalid", "localhost"}
+	pictures        = []string{".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif"}
+)
+
+// reserved says whether an address is one that belongs to nobody.
+func reserved(host string) bool {
+	host = strings.ToLower(host)
+	return slices.ContainsFunc(examplesOfHosts, func(e string) bool { return host == e || strings.HasSuffix(host, "."+e) })
+}
+
+func invented(number string) bool {
+	return slices.Contains(examplesOfNumbers, strings.NewReplacer(" ", "", "-", "").Replace(number))
+}
+
+// FindPrivate finds what should not be public: secrets, addresses, numbers of cards, accounts and phones, and whatever is known.
+// A phone number (KindPattern) may be one of a shop, so a person decides about it.
+func FindPrivate(files map[string]string, known []Private) []Find {
+	out := []Find{}
+	for _, file := range sortedNames(files) {
+		text := jsUnicode.ReplaceAllStringFunc(files[file], unescape)
+		for _, s := range sketch.FindSecrets(text, "") {
+			out = append(out, Find{File: file, Line: s.Line, Kind: KindSecret, Text: s.Kind, Secret: true})
+		}
+		n := 0
+		for line := range strings.Lines(text) {
+			n++
+			add := func(kind, text string) { out = append(out, Find{File: file, Line: n, Kind: kind, Text: text}) }
+			for _, m := range mail.FindAllString(line, -1) {
+				host := m[strings.LastIndexByte(m, '@')+1:]
+				if !reserved(host) && !slices.ContainsFunc(pictures, func(p string) bool { return strings.HasSuffix(strings.ToLower(host), p) }) {
+					add(KindMail, m)
+				}
+			}
+			for _, at := range cardText.FindAllStringIndex(line, -1) {
+				m := line[at[0]:at[1]]
+				d := digitsOf(m)
+				if d[0] >= '2' && d[0] <= '6' && cardNumber(d) && !invented(m) && stands(line, at[0], at[1]) && !strings.HasSuffix(line[:at[0]], ".") {
+					add(KindNumber, m)
+				}
+			}
+			for _, m := range accountN.FindAllString(line, -1) {
+				if account(m) && !invented(m) {
+					add(KindNumber, m)
+				}
+			}
+			for _, m := range abroad.FindAllString(line, -1) {
+				if d := digitsOf(m); !strings.HasPrefix(d, unusedCountry) && !strings.Contains(d, "55501") && len(d) <= 15 {
+					add(KindPattern, m)
+				}
+			}
+			for _, p := range known {
+				if holds(line, p.Text) {
+					add(cmp.Or(p.Kind, "contact"), p.Text)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// holds finds a known text as whole words, and a known number however it is written.
+func holds(line, text string) bool {
+	text = strings.TrimSpace(text)
+	if len([]rune(text)) < minPrivate {
+		return false
+	}
+	low, want := fold(line), fold(text)
+	for at := 0; ; {
+		i := strings.Index(low[at:], want)
+		if i < 0 {
+			break
+		}
+		if stands(low, at+i, at+i+len(want)) {
+			return true
+		}
+		at += i + 1
+	}
+	digits := digitsOf(text)
+	if len(digits) < phoneEnd || strings.Trim(text, "0123456789 +-()./") != "" {
+		return false
+	}
+	end := digits[len(digits)-phoneEnd:]
+	return slices.ContainsFunc(digitRun.FindAllString(line, -1), func(m string) bool { return strings.HasSuffix(digitsOf(m), end) })
+}
+
+func sortedNames(files map[string]string) []string {
+	out := make([]string, 0, len(files))
+	for f := range files {
+		out = append(out, f)
+	}
+	slices.Sort(out)
+	return out
+}
