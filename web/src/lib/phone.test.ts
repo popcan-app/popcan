@@ -541,10 +541,23 @@ describe("captions this device writes", () => {
     expect(e.c.snapshot().words).toEqual({ call: "tc_1", text: "good" })
     f.tells({ type: "caption", text: "Good morning" })
     expect(e.c.snapshot()).toMatchObject({ words: undefined, captions: [{ call: "tc_1", text: "Good morning" }] })
-    f.tells({ type: "problem", code: "consent" })
-    expect(e.c.snapshot().captionProblem).toEqual({ call: "tc_1", code: "consent" })
+    f.tells({ type: "words", text: "and" })
+    f.tells({ type: "words", text: "" })
+    expect(e.c.snapshot().words).toBeUndefined()
     e.ws().state([])
     expect(f.did.at(-1)).toBe("close")
+  })
+
+  test("a server that says no stops it, also for new sound of the same track", async () => {
+    const f = fakeEars()
+    const e = await talking({ ears: f.ears })
+    e.peers[0]!.ontrack!(heard)
+    f.tells({ type: "words", text: "good" })
+    e.ws().push({ type: "caption", call: "tc_1", code: "consent" })
+    expect(f.did.at(-1)).toBe("close")
+    expect(e.c.snapshot()).toMatchObject({ words: undefined, captionProblem: { call: "tc_1", code: "consent" } })
+    e.peers[0]!.ontrack!(heard)
+    expect(f.did.filter((d) => d === "open")).toHaveLength(1)
   })
 
   test("nothing is written while the caller is told, or while the call is held", async () => {
@@ -555,6 +568,8 @@ describe("captions this device writes", () => {
     e.ws().state([own({ notice: "played" })])
     e.ws().state([own({ notice: "played", held: true })])
     expect(f.did).toEqual(["open", "pause", "hear", "go on", "pause"])
+    e.ws().state([own({ notice: "failed" })])
+    expect(f.did.at(-1)).toBe("pause")
   })
 
   test("without it, or while a call is only heard, the server writes", async () => {

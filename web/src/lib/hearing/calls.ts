@@ -20,9 +20,13 @@ export const callEar =
       cut: CAPTION_CUT,
       on: (e) => {
         if (e.type === "words") on({ type: "words", text: e.text })
-        else if (e.type === "phrase" && e.text) on({ type: "caption", text: e.text })
-        else if (e.type === "failed" && e.code !== "busy" && e.code !== "timeout")
-          on({ type: "problem", code: e.code === "consent" || e.code === "unset" ? e.code : "failed" })
+        else if (e.type === "phrase") on(e.text ? { type: "caption", text: e.text } : { type: "words", text: "" })
+        else if (e.type === "failed")
+          on(
+            e.code === "busy" || e.code === "timeout"
+              ? { type: "words", text: "" }
+              : { type: "problem", code: e.code === "consent" || e.code === "unset" ? e.code : "failed" },
+          )
       },
     })
     return {

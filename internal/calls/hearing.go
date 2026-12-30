@@ -199,12 +199,17 @@ func (s *Service) captions(ctx context.Context, c *liveCall, heard <-chan []int1
 	})
 	defer sess.Close()
 	var b []byte
+	refused := false
+	again := time.NewTicker(time.Second)
+	defer again.Stop()
 	for {
 		select {
 		case <-done:
 			return
 		case <-ctx.Done():
 			return
+		case <-again.C:
+			refused = c.byDevice() && !s.MayCall(ctx) && (refused || s.refuseEars(ctx, c))
 		case pcm := <-heard:
 			if c.byDevice() {
 				sess.Reset()

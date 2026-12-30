@@ -136,3 +136,45 @@ func (s *Service) setHolder(c *liveCall, h holder) {
 	c.holder = h
 	s.mu.Unlock()
 }
+
+func TestADeviceStopsWhereNobodyWasAsked(t *testing.T) {
+	t.Parallel()
+	e := setupHTTP(t)
+	e.svc.ringFor.Store(int64(5 * time.Second))
+	d := e.device(t, deviceA)
+	o, _ := e.ring(t)
+	id := d.seesCall(wire.Ringing).ID
+	d.send(wire.Answer{Req: 1, Call: id, SDP: offer})
+	d.reply()
+	d.wants(wire.OK{Req: 1})
+	d.seesCall(wire.Active)
+	<-e.soft.legs
+	far := <-o.answered
+	e.set.set(KeyCaptions, "true")
+	e.set.set(KeyTranscribe, TranscribeAny)
+	d.send(wire.Media{Req: 2, Call: id, SDP: offer, Captions: wire.CaptionsDevice})
+	d.reply()
+	d.wants(wire.OK{Req: 2})
+	d.wants(wire.Caption{Call: id, Code: wire.CaptionConsent})
+	_ = far.Hangup(t.Context())
+}
+
+func TestConsentTakenBackStopsTheDevice(t *testing.T) {
+	t.Parallel()
+	e := setupHTTP(t)
+	e.svc.ringFor.Store(int64(5 * time.Second))
+	e.set.set(KeyCaptions, "true")
+	e.set.set(KeyTranscribe, TranscribeAny)
+	e.untold(t, NoticeOff)
+	d := e.device(t, deviceA)
+	o, _ := e.ring(t)
+	id := d.seesCall(wire.Ringing).ID
+	d.send(wire.Answer{Req: 1, Call: id, SDP: offer, Captions: wire.CaptionsDevice})
+	d.reply()
+	d.wants(wire.OK{Req: 1})
+	d.seesCall(wire.Active)
+	far := <-o.answered
+	e.set.set(KeyTranscribe, "off")
+	d.wants(wire.Caption{Call: id, Code: wire.CaptionConsent})
+	_ = far.Hangup(t.Context())
+}

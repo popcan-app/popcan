@@ -27,6 +27,10 @@ func (s *Service) bridge(ctx context.Context, c *liveCall, far, near voice.Leg) 
 	c.farAt.Store(begun)
 	captioned := s.on(ctx, KeyCaptions)
 	c.captioned.Store(captioned && s.transcribing(ctx))
+	c.asked.Store(true)
+	if !captioned {
+		s.refuseEars(ctx, c)
+	}
 	if c.captioned.Load() && s.tells(ctx, c.wait) {
 		phrase := s.phrase(ctx)
 		c.unheard.Store(s.setting(ctx, KeyRecordStart) != StartOnce)

@@ -359,7 +359,7 @@ export class PhoneClient {
         return
       case "caption":
         if (m.text) this.caption(m.call, m.text)
-        else if (m.code) this.set({ captionProblem: { call: m.call, code: m.code } })
+        else if (m.code) this.noCaptions(m.call, m.code)
     }
   }
 
@@ -372,6 +372,14 @@ export class PhoneClient {
     })
   }
 
+  private noCaptions(call: string, code: string) {
+    if (code === "consent") {
+      for (const s of [this.sound, this.trying]) if (s?.call === call) s.ears = undefined
+      if (this.ear?.call === call) this.endEar()
+    }
+    this.set({ captionProblem: { call, code }, words: undefined })
+  }
+
   /** Writes down what the other side says, where this device does that. New sound of the same call goes on with it. */
   private listenTo(sound: Sound) {
     const { call, ears, stream } = sound
@@ -381,8 +389,8 @@ export class PhoneClient {
       call,
       ear: ears((e) => {
         if (e.type === "caption") this.caption(call, e.text)
-        else if (e.type === "words") this.set({ words: { call, text: e.text } })
-        else this.set({ captionProblem: { call, code: e.code }, words: undefined })
+        else if (e.type === "words") this.set({ words: e.text ? { call, text: e.text } : undefined })
+        else this.noCaptions(call, e.code)
       }),
     }
     this.pauseEar()
@@ -391,7 +399,7 @@ export class PhoneClient {
 
   private pauseEar() {
     const c = this.snap.calls.find((x) => x.id === this.ear?.call)
-    this.ear?.ear.pause(!c || c.notice === "playing" || c.held)
+    this.ear?.ear.pause(!c || c.notice === "playing" || c.notice === "failed" || c.held)
   }
 
   private endEar() {

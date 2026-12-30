@@ -697,6 +697,7 @@ func (s *Service) connected(ctx context.Context, k *deviceConn, req int64, c *li
 	c.soundedOnce.Do(func() { close(c.sounded) })
 	c.turned()
 	s.broadcast()
+	s.refuseEars(ctx, c)
 	return ""
 }
 

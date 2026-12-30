@@ -3,6 +3,8 @@ package calls
 import (
 	"context"
 
+	wire "github.com/popcan-app/contracts/calls"
+
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/speech/hear"
 )
@@ -26,6 +28,15 @@ func (s *Service) hearable(ctx context.Context, session string) bool {
 		}
 	}
 	return false
+}
+
+// refuseEars stops a device that writes the captions of a call that may not be written down, or not any more.
+func (s *Service) refuseEars(ctx context.Context, c *liveCall) bool {
+	if !c.elsewhere.Load() || !c.asked.Load() || c.captioned.Load() && s.MayCall(ctx) {
+		return false
+	}
+	s.caption(c, "", string(wire.CaptionConsent))
+	return true
 }
 
 // CallEars writes down phrases of the other side that a device of this session cut itself. The consent is asked again

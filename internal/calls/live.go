@@ -70,15 +70,16 @@ type liveCall struct {
 	held, muted, recording atomic.Bool
 	// waiting is a recording that starts once the notice was played, unheard keeps a model from the call until then.
 	waiting, unheard atomic.Bool
-	// captioned says that the other side may be written down, elsewhere that the device with the call wants to do it itself.
-	captioned, elsewhere atomic.Bool
-	spokeEarly           atomic.Int64
-	phrase               said
-	hangup               chan struct{}
-	hangOnce             sync.Once
-	why                  wire.EndReason
-	dtmf                 chan rune
-	said                 said
+	// captioned says that the other side may be written down, asked that this was decided, elsewhere that the device with the
+	// call wants to do it itself.
+	captioned, asked, elsewhere atomic.Bool
+	spokeEarly                  atomic.Int64
+	phrase                      said
+	hangup                      chan struct{}
+	hangOnce                    sync.Once
+	why                         wire.EndReason
+	dtmf                        chan rune
+	said                        said
 
 	legMu         sync.Mutex
 	near, far     voice.Leg
