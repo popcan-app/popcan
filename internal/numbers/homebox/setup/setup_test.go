@@ -30,6 +30,8 @@ type line struct {
 	mu  sync.Mutex
 	cfg voice.Config
 	off atomic.Bool
+	// deaf is a box that takes no codes from this telephone.
+	deaf atomic.Bool
 }
 
 func (l *line) Configure(_ context.Context, c voice.Config) error {
@@ -59,7 +61,9 @@ func (l *line) Registrations() []voice.Registration {
 }
 
 func (l *line) Dial(_ context.Context, r voice.DialRequest) (voice.Leg, error) {
-	l.box.DialCode(r.To)
+	if !l.deaf.Load() {
+		l.box.DialCode(r.To)
+	}
 	return nil, voice.ErrDeclined
 }
 func (l *line) Incoming() <-chan voice.Offer { return nil }
@@ -427,5 +431,23 @@ func TestANumberWithoutItsCountry(t *testing.T) {
 	}
 	if b, err = e.s.Refresh(t.Context(), b.ID); err != nil || b.Numbers[1].Full != "+37037000000" || b.Numbers[1].Line == "" {
 		t.Fatalf("%+v %v", b.Numbers, err)
+	}
+}
+
+func TestABoxThatIgnoresTheTelephoneIsConfirmedAnotherWay(t *testing.T) {
+	e := open(t)
+	b := e.phone(e.create().ID, fritzboxtest.Number, "")
+	if _, err := e.s.SetConfirm(t.Context(), b.ID, homebox.NumbersBoxConfirmInput{Way: "phone", Secret: base32.StdEncoding.EncodeToString(e.box.TOTP)}); err != nil {
+		t.Fatal(err)
+	}
+	e.sip.deaf.Store(true)
+	e.press.Store(false)
+	fault(t, e.send(false), "confirm-expired")
+	if err := e.send(false); err != nil || e.box.Failed() != 0 {
+		t.Fatal("the code was not used", err)
+	}
+	e.press.Store(true)
+	if b = e.phone(b.ID, fritzboxtest.Landline, ""); steps(b) != "done done done done done" {
+		t.Fatal("the press was not used", steps(b))
 	}
 }

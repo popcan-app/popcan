@@ -75,15 +75,16 @@ func (c confirmer) Ready(ctx context.Context) (fritzbox.Way, error) {
 	if err != nil {
 		return "", err
 	}
+	deaf := c.s.known(got.acc.ID).deaf
 	if ctx.Value(makingKey{}) != nil {
-		if c.phone(ctx, got.acc.ID) != "" {
+		if !deaf && c.phone(ctx, got.acc.ID) != "" {
 			return fritzbox.WayPhone, nil
 		}
 		return fritzbox.WayPress, nil
 	}
 	switch fritzbox.Way(got.box.Way) {
 	case fritzbox.WayPhone:
-		if c.phone(ctx, got.acc.ID) != "" {
+		if (!deaf || got.box.CodeSecret == "") && c.phone(ctx, got.acc.ID) != "" {
 			return fritzbox.WayPhone, nil
 		}
 		if got.box.CodeSecret != "" {
@@ -124,6 +125,7 @@ func (c confirmer) Dial(ctx context.Context, code string) error {
 	if t == "" {
 		return errNobody
 	}
+	c.s.with(got.acc.ID, func(st *state) { st.dialled = true })
 	return c.s.calls.DialCode(ctx, t, code)
 }
 
@@ -207,6 +209,7 @@ func (s *Service) SetTries(ctx context.Context, host string, t fritzbox.Tries) {
 	if len(s.tries) >= 64 {
 		clear(s.tries)
 	}
+	worked := len(t) < len(s.tries[host])
 	s.tries[host] = t
 	s.mu.Unlock()
 	if _, err := s.q().TelBoxSetFailed(ctx, db.TelBoxSetFailedParams{Failed: encodeTries(t), Address: host}); err != nil {
@@ -217,7 +220,12 @@ func (s *Service) SetTries(ctx context.Context, host string, t fritzbox.Tries) {
 		return
 	}
 	for _, b := range boxes {
-		s.with(b.AccountID, func(st *state) { st.pressBy = time.Time{} })
+		s.with(b.AccountID, func(st *state) {
+			st.pressBy = time.Time{}
+			if st.dialled {
+				st.dialled, st.deaf = false, !worked
+			}
+		})
 	}
 }
 
