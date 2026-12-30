@@ -57,7 +57,7 @@ type DeviceLanguage struct {
 
 type Clip struct {
 	Asset
-	Language string `json:"language" doc:"One of codes, for the program"`
+	Language string `json:"language" doc:"For the program: one the model knows, perhaps none of the owner's"`
 	Text     string `json:"text" doc:"What the program has to write for it"`
 }
 
@@ -245,7 +245,7 @@ func (m *Manager) offered() Offered {
 				d.Languages = append(d.Languages, DeviceLanguage{Code: c, Codes: g.codes()})
 			}
 		}
-		if d.Clip == nil || !slices.ContainsFunc(d.Languages, func(l DeviceLanguage) bool { return slices.Contains(l.Codes, d.Clip.Language) }) {
+		if d.Clip == nil {
 			continue
 		}
 		hears = append(hears, d)

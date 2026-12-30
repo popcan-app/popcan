@@ -84,9 +84,7 @@ function open(offer: object, listen: object = side) {
   globalThis.fetch = (async (input: string, init?: RequestInit) => {
     if (!input.includes("/speech/files/")) return answer(input, init)
     ranges.push((init!.headers as Record<string, string>)["Range"]!)
-    if (ranges.length > 3) return new Promise<Response>(() => {})
-    const [, from = 0, to = 0] = /(\d+)-(\d+)/.exec(ranges.at(-1)!)!.map(Number)
-    return new Response(new Uint8Array(to - from + 1), { status: 206 })
+    return new Promise<Response>(() => {})
   }) as typeof fetch
 }
 

@@ -29022,7 +29022,7 @@
             "type": "string"
           },
           "language": {
-            "description": "One of codes, for the program",
+            "description": "For the program: one the model knows, perhaps none of the owner's",
             "type": "string"
           },
           "sha256": {

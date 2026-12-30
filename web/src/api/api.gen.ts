@@ -8022,7 +8022,7 @@ export type SpeechChoice = {
 export type SpeechClip = {
   bytes: number
   file: string
-  /** One of codes, for the program */
+  /** For the program: one the model knows, perhaps none of the owner's */
   language: string
   sha256: string
   /** What the program has to write for it */

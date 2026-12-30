@@ -5586,4 +5586,7 @@ These details were decided by the agent and may be revisited.
 - **A lock lets one tab have the model** while its worker lives, which ends after a minute without a phrase. Then another tab may take it.
 - **Captions of the phone written here do not name the app**, which only the server's own listening knows.
 - **The choice belongs to the browser**, not to the settings of the server, since each device differs.
+- **A browser that cannot get or keep the files is left alone for ten minutes**, as when its store is full, instead of fetching them with every phrase. A new choice of the owner tries at once.
+- **One phrase is open at the device.** When a second listener of the same tab begins, as push to talk during captions, its phrase goes to the server.
+- **In a call the server has the last word.** A device that wants to write where the caller was not told, or after the consent was taken back, gets `caption` with `consent` within a second and stops for the rest of that sound. After a notice that failed nothing is written.
 - **Not verified**: a real browser, a real worker with its models, and real phones.

@@ -173,3 +173,13 @@ func TestWithoutGoodFilesTheServerStillHears(t *testing.T) {
 		})
 	}
 }
+
+func TestTheClipOfAModelNeedsNoLanguageOfTheOwner(t *testing.T) {
+	w := newWorld(t)
+	w.browsers(oldImage, forBrowsers(t, "1.0.0", func(l obj, _ map[string][]byte) { l["clips"].([]obj)[0]["language"] = "de" }))
+	w.mustAdd(nil, "en")
+	o := w.m.Offered()
+	if len(o.Models) != 2 || len(o.Models[1].Languages) != 1 || o.Models[1].Languages[0].Code != "en" || o.Models[1].Clip.Language != "de" {
+		t.Fatalf("%+v", o.Models)
+	}
+}
