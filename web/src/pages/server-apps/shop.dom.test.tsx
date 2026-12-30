@@ -14,6 +14,7 @@ import {
   serverApp,
   shelf,
 } from "../../testing/server-apps"
+import { cloud, home, offerOf } from "../../testing/storage"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { default: Apps } = await import("../apps")
@@ -171,6 +172,30 @@ test("an app that wants a shared folder says so on its page before it is install
   await click(await button("Install"))
   await at("/apps/server/app/album")
   expect(sent.at(-1)?.body).toEqual({ plan: "h1", yes: true })
+})
+
+test("an app that keeps files asks where they go before it is installed", async () => {
+  const answer = check({
+    app: "album",
+    title: "Album",
+    storage: {
+      asks: [{ ask: "Uploads", folder: false, needed: false, slot: "files" }],
+      offers: [offerOf(home()), offerOf(cloud())],
+    },
+  })
+  const sent = await shop({
+    "/server-shelf": shelf({ apps: APPS, featured: "" }),
+    "POST /server-apps/check": answer,
+    "PUT /server-apps/album/draft": answer,
+    "/server-apps/album": detail({ id: "album", title: "Album", state: "installing", plan: "", job: job() }),
+  })
+  await click(await until(() => named("Install Album", "button"), "the button"))
+  await at("/apps/server/shop/album")
+  await says("Uploads")
+  expect(sent.some((s) => s.path.endsWith("/apply"))).toBe(false)
+  await click(await button("Install"))
+  await at("/apps/server/app/album")
+  expect(sent.at(-1)?.body).toEqual({ plan: "h1", storage: { files: "sto_home" } })
 })
 
 test("an app that was removed with its data kept leads to the way back", async () => {
