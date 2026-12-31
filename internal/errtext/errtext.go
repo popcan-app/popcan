@@ -16,7 +16,7 @@ closedlist clouds cloudtest config contacts contentline copies cron csvimport de
 door dropbox egress engine examples exits exitspeed export fake fence filesapi fixes fleet folders fritzbox gateway gitpack gitssh google
 googleaccounts help helper holes home homebox hooks housekeeping ical inbox link linkopen machine machines machinetest mail mailbox mailparse
 mcpclient mcpservices mitm modelhttp netapply netdata netplan network npmget numbers objects oidc onedrive openvpn osupdates packfile packs pagedef pages
-people phonefit pipe places portal public publicpage publish repair rest restic routing run runner runs savedfiles schedule scripthost secrets
+people phonefit pipe places portal public publicpage publish push repair rest restic routing run runner runs savedfiles schedule scripthost secrets
 sendlimits serverapps settings setup shelf sidecar signals signin sipua skills slots sources spec speech sqlview stash stats store storepics takes
 tasks telephony tickets toolbox totp trace traffic tunnel typecheck upkeep usage vcard views voice volcopy wallet weather webdav webhooks wgnet
 widgetdef widgetimage widgets wire wireguard work workspace
