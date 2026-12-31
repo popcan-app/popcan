@@ -19,6 +19,7 @@ What it guarantees:
 - A passkey is added only within `stash.revealMinutes` of a sign-in, as for the owner; later the operation answers 428.
 - The last passkey of a member is not deleted by themselves (`ErrLast`). Removing another one signs out every other browser.
 - `Login` answers the login of the person who asks, for an app that is open to them now. Every look is in the history of the entry.
+- `LoginOf` is the login name of a person for apps that ask Popcan who somebody is. It is made once from the name, is never given to somebody else and stays when the name changes.
 - `LastSeen` is exact to a minute. Nothing here knows which app somebody opened.
 
 `peopletest` has a passkey in software and a fake of `Apps`.

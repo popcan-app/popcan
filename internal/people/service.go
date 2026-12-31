@@ -201,6 +201,9 @@ func (p *People) Invite(ctx context.Context, in PersonInput, apps []string) (Per
 		if err := q.PersonCreate(ctx, db.PersonCreateParams{ID: id, Name: in.Name, Email: in.Email, WebauthnID: handle, CreatedAt: p.now()}); err != nil {
 			return err
 		}
+		if _, err := giveLogin(ctx, q, id, in.Name); err != nil {
+			return err
+		}
 		if err := putApps(ctx, q, id, apps); err != nil {
 			return err
 		}
