@@ -212,6 +212,7 @@ func (m *Manager) begin(ctx context.Context, wg *sync.WaitGroup) {
 			m.mu.Lock()
 			delete(m.working, w.id)
 			delete(m.fetched, w.id)
+			delete(m.up, w.app)
 			m.mu.Unlock()
 			m.ring()
 			m.clean()

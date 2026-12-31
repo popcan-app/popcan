@@ -101,6 +101,11 @@ func TestACopyLeavesOutTheFoldersOfAPartThatIsOff(t *testing.T) {
 	if got := leftOut(p); !slices.Equal(got, []string{"data/cache", "models", "thumbs"}) {
 		t.Error(got)
 	}
+	p.Copies.Folders = append(p.Copies.Folders, spec.FolderCopy{Folder: "models/named", Take: "include"})
+	if got := leftOut(p); slices.Contains(got, "models") {
+		t.Error("a folder of the same part that belongs into the copy would be lost", got)
+	}
+	p.Copies.Folders = p.Copies.Folders[:4]
 	p.Folders = own("data", "models/kept")
 	if got := leftOut(p); slices.Contains(got, "models") {
 		t.Error("a folder that belongs into the copy would be lost", got)

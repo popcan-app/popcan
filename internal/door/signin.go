@@ -224,7 +224,7 @@ func enterPage(w http.ResponseWriter, panel string, g gate, who string, store ma
 	if store == nil {
 		store = map[string]string{}
 	}
-	give, err := json.Marshal(map[string]any{"who": auth.HashToken(g.page.App + "\n" + who)[:16], "store": store, "to": to})
+	give, err := json.Marshal(map[string]any{"who": auth.HashToken(g.page.Key() + "\n" + who)[:16], "store": store, "to": to})
 	if err != nil {
 		http.Error(w, "this app cannot be opened now", http.StatusInternalServerError)
 		return

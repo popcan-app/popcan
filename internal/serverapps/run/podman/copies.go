@@ -168,7 +168,11 @@ func leftOut(p spec.Plan) []string {
 		}
 	}
 	for _, c := range p.Copies.Folders {
-		if c.Take != "include" && c.Folder != "." && !owns(p, c.Folder) {
+		switch {
+		case owns(p, c.Folder):
+		case c.Take == "include":
+			in = append(in, c.Folder)
+		case c.Folder != ".":
 			out = append(out, c.Folder)
 		}
 	}

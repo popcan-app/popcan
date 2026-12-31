@@ -131,14 +131,14 @@ func cookie(name, value string, secure bool, life time.Duration) *http.Cookie {
 	return &http.Cookie{Name: api.CookieName(name, secure), Value: value, Path: "/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode, MaxAge: int(life.Seconds())}
 }
 
-// own is the name of a cookie of the door. At a port it is one app's alone, since all ports of a host share their cookies. The
-// pages of an app share who is let in, and each has its own way back.
+// own is the name of a cookie of the door. At a port it is one page's alone, since all ports of a host share their cookies. So
+// everybody comes in at each page by itself, where the storage of whoever was there before is emptied.
 func (g gate) own(name string) string {
 	if g.host == "" {
 		return name
 	}
 	name += "_" + g.page.App
-	if g.page.Service != "" && strings.HasPrefix(name, nonceCookie) {
+	if g.page.Service != "" {
 		name += "." + g.page.Service
 	}
 	return name

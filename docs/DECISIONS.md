@@ -6363,7 +6363,7 @@ Decided by the agent and may be revisited.
 - **The key of a page is what names, ports and the way in know.** The right to open, keys of devices, limits on wrong keys and sign-ins, and the places stay by app: who may open an app may open all of it, and a limit for each page would give a stranger as many tries as there are pages.
 - **With a domain a page is `<app>-<service>`**, one part of the name, since a certificate for all names below a domain covers no deeper one. An app of that name wins and the page becomes `<app>-<service>-page`, so installing an app never fails for a name.
 - **At home each page has a port of its own from the same range**, kept while its part is off, so that bookmarks last. When none is left the page has no address.
-- **Cookies at ports have tags by page.** Programs of one maker use the same names and would sign each other out.
+- **Cookies at ports have tags by page.** Programs of one maker use the same names and would sign each other out. The cookie that says who is let in is by page too: with one for all, the next person at the same browser would come to a page without the step that empties what the last one left in its storage.
 - **A further page is always behind the sign-in with Popcan** and signs nobody in, since only apps without accounts may have one.
 - **A redirect to the name of `host` leads to the address of the page.** Some programs write that name into `Location`, and no browser finds it. Only the name in the file counts, and no other address is changed.
 

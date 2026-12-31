@@ -119,6 +119,18 @@ func TestTheListSaysWhichPageIsDown(t *testing.T) {
 		r.m.Look(t.Context())
 		return maps.Equal(pages(), map[string]bool{"feeds": false, "web": true})
 	})
+	r.box.mu.Lock()
+	r.box.says = nil
+	r.box.mu.Unlock()
+	r.parts(map[string]bool{"feeds": false, "mail": true})
+	r.until("the new page is well", func() bool {
+		r.m.Look(t.Context())
+		return pages()["mail"] && pages()["web"]
+	})
+	r.parts(map[string]bool{"feeds": true, "mail": true})
+	if got := pages(); !got["feeds"] {
+		t.Error("a page that has just begun is said to be down", got)
+	}
 }
 
 func TestTheFirstStepsAreClosedOnce(t *testing.T) {

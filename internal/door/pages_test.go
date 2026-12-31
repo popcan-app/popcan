@@ -211,9 +211,16 @@ func TestPagesAtPortsKeepTheirCookiesApart(t *testing.T) {
 		t.Error("two pages have one nonce")
 	}
 	b.end("films/series", seriesAt, second["series"])
+	for _, at := range []string{loadsAt, filmsAt} {
+		if a := b.ask(http.MethodGet, at+"/"); a.StatusCode != http.StatusUnauthorized {
+			t.Error("a page is open whose storage nobody emptied", at, a.StatusCode)
+		}
+	}
+	b.end("films/loads", loadsAt, second["loads"])
+	b.end("films", filmsAt, first)
 	for name, at := range map[string]string{"series": seriesAt, "loads": loadsAt, "main": filmsAt} {
 		if a := b.ask(http.MethodGet, at+"/in?"+name); a.StatusCode != http.StatusOK {
-			t.Error("let in at one page and not at another", name, a.StatusCode)
+			t.Error(name, a.StatusCode)
 		}
 	}
 	for name, at := range map[string]string{"series": seriesAt, "loads": loadsAt, "main": filmsAt} {
