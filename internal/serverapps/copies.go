@@ -294,40 +294,36 @@ func (m *Manager) restore(ctx context.Context, app string, in ServerAppRestore, 
 	if err != nil {
 		return ServerJob{}, err
 	}
-	made, version := m.remade(ctx, app, c), int64(0)
-	if f, err := m.o.Files.Get(ctx, app, c.Tree); err == nil {
-		version = m.versionOf(ctx, app, c.Tree, f, nil)
-	}
+	made, version := m.remade(ctx, app, c), m.copyVersion(ctx, app, c)
 	to, err := m.chosen(ctx, r, r.shown(), in.Machine)
 	if err != nil {
 		return ServerJob{}, err
 	}
 	return m.orderPart(ctx, app, Restore, by, func(q *db.Queries, now db.ServerApp, d *jobData) error {
-		if err := takesPlan(ctx, q, app, c, made, m.o.Now().Unix(), d); err != nil {
+		if err := takesPlan(ctx, q, app, c, made, version, m.o.Now().Unix(), d); err != nil {
 			return err
-		}
-		if row == nil && made != "" {
-			if err := bringPlan(ctx, q, app, c, made, version, m.o.Now().Unix()); err != nil {
-				return err
-			}
-			d.Plan = c.Plan
-		}
-		if row != nil && row.ApprovedAt > 0 {
-			d.Plan = c.Plan
 		}
 		d.Copy = &copyData{ID: in.Copy, Keep: in.Keep}
 		return again(ctx, q, now, to, came, d)
 	}, Running, Starting, Failing, Stopped, Removed)
 }
 
+func (m *Manager) copyVersion(ctx context.Context, app string, c ServerAppCopy) int64 {
+	f, err := m.o.Files.Get(ctx, app, c.Tree)
+	if err != nil {
+		return 0
+	}
+	return m.versionOf(ctx, app, c.Tree, f, nil)
+}
+
 // takesPlan has the job go back to the plan of the copy, when there is one that was agreed to.
-func takesPlan(ctx context.Context, q *db.Queries, app string, c ServerAppCopy, made string, now int64, d *jobData) error {
+func takesPlan(ctx context.Context, q *db.Queries, app string, c ServerAppCopy, made string, version, now int64, d *jobData) error {
 	row, err := some(q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: app, Hash: c.Plan}))
 	if err != nil {
 		return err
 	}
 	if row == nil && made != "" {
-		if err := bringPlan(ctx, q, app, c, made, now); err != nil {
+		if err := bringPlan(ctx, q, app, c, made, version, now); err != nil {
 			return err
 		}
 		d.Plan = c.Plan

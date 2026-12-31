@@ -57,11 +57,11 @@ INSERT INTO server_apps (id, title, machine, placement, plan, wanted, state, cod
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ServerAppPlanPutBack :exec
-INSERT INTO server_app_plans (app, hash, plan, tree, approved_at, approved_by, asked_at, asked_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO server_app_plans (app, hash, plan, tree, approved_at, approved_by, asked_at, asked_by, created_at, pack_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ServerAppSetupPutBack :exec
-INSERT OR REPLACE INTO server_app_setups (app, kind, chat, told_job, rounds, refused, began_at, ended_at, report, guide, own, wished, step, handed, pages)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO server_app_setups (app, kind, chat, told_job, rounds, refused, began_at, ended_at, report, guide, own, wished, step, handed, pages, alone)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ServerAppPlansAll :many
 SELECT * FROM server_app_plans WHERE app = ? ORDER BY created_at, rowid;

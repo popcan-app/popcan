@@ -1510,6 +1510,13 @@ type ServerApp struct {
 	KnownChangedAt int64
 }
 
+type ServerAppAwaySecret struct {
+	Away   string
+	Person string
+	Name   string
+	Secret string
+}
+
 type ServerAppName struct {
 	App       string
 	Placement int64

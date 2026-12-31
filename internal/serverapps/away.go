@@ -315,7 +315,7 @@ func (m *Manager) awayOf(ctx context.Context, r db.ServerAppsAway) (ServerAppAwa
 	}
 	out := ServerAppAway{
 		ID: r.ID, App: r.App, Title: r.Title, Images: []string{}, Machine: r.Machine, Was: State(r.Was), Code: r.Code, Put: r.PutAt, Days: r.Days, Until: r.Until,
-		Copy: r.Copy, Copied: r.CopiedAt, Proved: r.Proved == 1, Size: r.Size, Way: r.Way, Going: r.Until == awayGoes, IconPath: m.iconPath(r.App),
+		Copy: r.Copy, Copied: r.CopiedAt, Proved: r.Proved == 1, Size: r.Size, Way: r.Way, Going: r.Until == awayGoes, IconPath: m.iconPath(ctx, r.App),
 	}
 	if p := k.runs(); p != nil {
 		out.Icon = p.plan.Icon
@@ -485,7 +485,7 @@ func (m *Manager) BringAway(ctx context.Context, id string, in ServerAppBringAwa
 	if err != nil {
 		return ServerJob{}, err
 	}
-	made := ""
+	made, version := "", m.copyVersion(ctx, a.App, c)
 	if !slices.ContainsFunc(k.Plans, func(p db.ServerAppPlan) bool { return p.Hash == c.Plan }) {
 		made = m.remade(ctx, a.App, c)
 	}
@@ -522,7 +522,7 @@ func (m *Manager) BringAway(ctx context.Context, id string, in ServerAppBringAwa
 		row, err = m.writeIn(ctx, q, a.App, Restore, by, func(q *db.Queries, now db.ServerApp) (jobData, error) {
 			d := jobData{Plan: now.Plan, Old: now.Plan, Was: Removed, Away: &awayData{ID: a.ID}, Copy: &copyData{ID: c.ID, Again: true, Fresh: true, At: at}}
 			d.Wanted = State(a.Was) == Running || State(a.Was) == Failing && c.ID != a.Copy
-			if err := takesPlan(ctx, q, a.App, c, made, m.o.Now().Unix(), &d); err != nil {
+			if err := takesPlan(ctx, q, a.App, c, made, version, m.o.Now().Unix(), &d); err != nil {
 				return d, err
 			}
 			if err := newestPlan(ctx, q, a.App, d.Plan, m.o.Now().Unix()); err != nil {

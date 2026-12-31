@@ -294,19 +294,20 @@ func (q *Queries) ServerAppAwayWay(ctx context.Context, arg ServerAppAwayWayPara
 }
 
 const serverAppPlanPutBack = `-- name: ServerAppPlanPutBack :exec
-INSERT INTO server_app_plans (app, hash, plan, tree, approved_at, approved_by, asked_at, asked_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO server_app_plans (app, hash, plan, tree, approved_at, approved_by, asked_at, asked_by, created_at, pack_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type ServerAppPlanPutBackParams struct {
-	App        string
-	Hash       string
-	Plan       string
-	Tree       string
-	ApprovedAt int64
-	ApprovedBy string
-	AskedAt    int64
-	AskedBy    string
-	CreatedAt  int64
+	App         string
+	Hash        string
+	Plan        string
+	Tree        string
+	ApprovedAt  int64
+	ApprovedBy  string
+	AskedAt     int64
+	AskedBy     string
+	CreatedAt   int64
+	PackVersion int64
 }
 
 func (q *Queries) ServerAppPlanPutBack(ctx context.Context, arg ServerAppPlanPutBackParams) error {
@@ -320,12 +321,13 @@ func (q *Queries) ServerAppPlanPutBack(ctx context.Context, arg ServerAppPlanPut
 		arg.AskedAt,
 		arg.AskedBy,
 		arg.CreatedAt,
+		arg.PackVersion,
 	)
 	return err
 }
 
 const serverAppPlansAll = `-- name: ServerAppPlansAll :many
-SELECT app, hash, "plan", tree, approved_at, approved_by, asked_at, asked_by, created_at FROM server_app_plans WHERE app = ? ORDER BY created_at, rowid
+SELECT app, hash, "plan", tree, approved_at, approved_by, asked_at, asked_by, created_at, pack_version FROM server_app_plans WHERE app = ? ORDER BY created_at, rowid
 `
 
 func (q *Queries) ServerAppPlansAll(ctx context.Context, app string) ([]ServerAppPlan, error) {
@@ -347,6 +349,7 @@ func (q *Queries) ServerAppPlansAll(ctx context.Context, app string) ([]ServerAp
 			&i.AskedAt,
 			&i.AskedBy,
 			&i.CreatedAt,
+			&i.PackVersion,
 		); err != nil {
 			return nil, err
 		}
@@ -425,8 +428,8 @@ func (q *Queries) ServerAppSecretsClear(ctx context.Context, app string) error {
 }
 
 const serverAppSetupPutBack = `-- name: ServerAppSetupPutBack :exec
-INSERT OR REPLACE INTO server_app_setups (app, kind, chat, told_job, rounds, refused, began_at, ended_at, report, guide, own, wished, step, handed, pages)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT OR REPLACE INTO server_app_setups (app, kind, chat, told_job, rounds, refused, began_at, ended_at, report, guide, own, wished, step, handed, pages, alone)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type ServerAppSetupPutBackParams struct {
@@ -445,6 +448,7 @@ type ServerAppSetupPutBackParams struct {
 	Step    string
 	Handed  string
 	Pages   int64
+	Alone   int64
 }
 
 func (q *Queries) ServerAppSetupPutBack(ctx context.Context, arg ServerAppSetupPutBackParams) error {
@@ -464,6 +468,7 @@ func (q *Queries) ServerAppSetupPutBack(ctx context.Context, arg ServerAppSetupP
 		arg.Step,
 		arg.Handed,
 		arg.Pages,
+		arg.Alone,
 	)
 	return err
 }

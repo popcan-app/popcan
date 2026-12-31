@@ -53,6 +53,7 @@ import (
 	"github.com/popcan-app/popcan/internal/netapply"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
+	"github.com/popcan-app/popcan/internal/osupdates"
 	"github.com/popcan-app/popcan/internal/packs"
 	packsources "github.com/popcan-app/popcan/internal/packs/sources"
 	"github.com/popcan-app/popcan/internal/permpolicy"

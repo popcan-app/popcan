@@ -238,6 +238,12 @@ func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcom
 	w.d.Waits = ""
 	w.count()
 	title, refused := w.app, false
+	refold := w.comesBack() && status != JobDone
+	if refold {
+		if err := w.m.o.Files.Remove(ctx, w.app); err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+	}
 	w.m.tellPacks(ctx, w.app)
 	err := w.m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		j, err := q.ServerJobGet(ctx, w.id)
