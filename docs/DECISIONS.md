@@ -5910,6 +5910,7 @@ Decided by the owner as a direction, the details by the agent and may be revisit
 - **A send that was confirmed is never repeated by itself.** An answer Popcan does not know, or the page for people in its place, counts as "may have been sent".
 - **Not tried:** sending an SMS and making a telephone on a real box.
 ## The gate in front of the storages (2026-12-30, amends 487)
+## 496. The gate in front of the storages (2026-12-30, amends 487)
 
 Decided by the agent, may be revisited.
 
@@ -5920,7 +5921,7 @@ Decided by the agent, may be revisited.
 - **A checksum is compared and not kept.** So the storage need not know it, and a head does not have it.
 - **A cut body counts as unclear for a move** unless the storage passed the test that it refuses halves.
 
-## Storages, buckets and keys (2026-12-30)
+## 497. Storages, buckets and keys (2026-12-30)
 
 Decided by the agent and may be revisited.
 
@@ -5931,7 +5932,7 @@ Decided by the agent and may be revisited.
 - **After a restore on the same server the places of files stay those of now**, not those of the backup, because a move since then took the files elsewhere. On another server the owner says which side holds them, and moves that were under way end.
 - **Not verified:** real providers, arm64, storages on joined servers and other disks.
 
-## Apps get their buckets through their own pipe (2026-12-30)
+## 498. Apps get their buckets through their own pipe (2026-12-30)
 
 Decided by the agent and may be revisited.
 
@@ -5944,7 +5945,7 @@ Decided by the agent and may be revisited.
 - **Values of Popcan that an app does not get are a fault of its file**, not a question for the owner, who could not answer it.
 - **The keys are taken out of the log of the app.** When Popcan cannot say which they are, the log is not shown.
 
-## The pages of Storage in the panel (2026-12-30)
+## 499. The pages of Storage in the panel (2026-12-30)
 
 Decided by the agent and may be revisited.
 
@@ -5956,7 +5957,7 @@ Decided by the agent and may be revisited.
 - **Files that already lie in a folder of the app stay there by default.** Elsewhere the usual storage is chosen first.
 - **Not verified**: against a real server and a provider, in a browser, with a screen reader, from right to left.
 
-## The move of a bucket (2026-12-31)
+## 500. The move of a bucket (2026-12-31)
 
 Decided by the agent and may be revisited.
 
@@ -5968,7 +5969,7 @@ Decided by the agent and may be revisited.
 - **A way back copies only what changed**, and is open for seven days by the clock of the server. Deleting the old files is refused while the side in use does not answer, since they may then be the only ones.
 - **Not verified**: with a provider, only with `versitygw` and storages in memory.
 
-## Buckets in the backups (2026-12-31)
+## 501. Buckets in the backups (2026-12-31)
 
 Decided by the agent and may be revisited.
 
@@ -5979,3 +5980,15 @@ Decided by the agent and may be revisited.
 - **A bucket deleted with its files loses its copies.** One that was moved to a provider keeps the old ones until the owner deletes them.
 - **Uploads that were never finished end after 7 days**, also at a provider, since their parts are paid for and nothing shows them.
 - **Not verified:** a restore on a second real server, arm64, storages on joined servers, a bucket larger than the test's.
+
+## 502. Files in buckets wait with an app that was put away (2026-12-31, amends 487, 492)
+
+Decided by the agent and may be revisited.
+
+- **The storages are there.** `objects.Built` is true, so the section Storage is in the panel.
+- **A bucket and its key go over to the app that was put away** in the transaction that frees its name, and come back with it the same way. Otherwise the next app of that name would open the files of the one before, and take them along when it is removed.
+- **The files stay where they are.** The last copy of the app is kept without them, so putting an app away frees no room in the storage. The panel says so before.
+- **Deleting it for good deletes its buckets on servers of the owner** with their copies. Those at a provider stay.
+- **One backup of Popcan follows a move.** It waits while another one runs.
+
+Not verified: a real provider. In all tests a second `versitygw` played it.

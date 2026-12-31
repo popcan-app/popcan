@@ -1,6 +1,6 @@
 # objects
 
-The contract of storages, buckets and keys: where server apps keep files that speak S3. Types, seams and errors, no code of its own. While `Built` is false the operations answer 501 with the code `not-built` and the panel shows no section.
+The contract of storages, buckets and keys: where server apps keep files that speak S3. Types, seams and errors, no code of its own.
 
 - `objects.go` is what the parts say to each other, `panel.go` what the panel asks and gets.
 - **An app speaks to the gate alone** (`Gate`), at `spec.Host` with a key that never changes. `Table` says where a bucket lies now, so a move needs no new value in the app.

@@ -240,7 +240,7 @@ test("files in storages stay when an app is put away, and those at a provider go
 test("deleting an app that was put away for good says what becomes of its files", async () => {
   await open({ buckets }, {})
   await says(t("storage.removal.putAway", { name: "Cloud, Home" }))
-  await click(await button(t("serverapps.away.delete")))
+  await menu(t("serverapps.away.delete"))
   await says(t("storage.removal.goes", { name: "Home" }))
   await says(t("storage.removal.outsideStay", { name: "Cloud" }))
 })

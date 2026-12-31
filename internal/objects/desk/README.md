@@ -9,6 +9,7 @@ Storages, buckets and keys: the tables `storage_*`, what the gate reads from mem
 - **A bucket is full** when its storage has less than `own.Floor` free. Reading and deleting go on.
 - **A test of a storage runs beside the request** and is kept in memory for an hour. Only one that passed can be added, with exactly the keys it was made with. New keys have to open every bucket that is there.
 - **Another server after a restore:** buckets are `unseen` there and closed until the owner says which side holds the files. The mark an ended move left (`Moved`) tells where they went.
+- **An app that is put away takes its buckets and keys along**: `internal/serverapps` hands the rows over with its own, and `owners` reads them again where the desk needs to know whose they are.
 - `HasBucket` keeps backups out of the buckets of apps, `Options.InBackups` the apps out of those of backups.
 - The runtime has to be able to flush its disk (`Flushes`); where it is not, no storage is made.
 
