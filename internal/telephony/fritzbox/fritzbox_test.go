@@ -391,11 +391,56 @@ func TestTheListSaysWhatBecameOfAMessage(t *testing.T) {
 	if err := send("sent"); err != nil {
 		t.Fatal(err)
 	}
-	want(t, send("pending"), fritzbox.FaultAway, telephony.ErrUnsure)
+	if err := send("pending"); err != nil || !slices.Equal(b.Handed(), []string{"501"}) {
+		t.Fatal(b.Handed(), err)
+	}
 	want(t, send("error"), fritzbox.FaultRefused, telephony.ErrRejected)
 	if len(b.Sent()) != 3 {
 		t.Fatal("sent again", len(b.Sent()))
 	}
+}
+
+func TestAMessageTheBoxOnlyKeepsIsNotSent(t *testing.T) {
+	b, _, p := start(t)
+	send := func(f fritzboxtest.Faults) error {
+		b.Set(func(x *fritzboxtest.Faults) { *x = f })
+		_, err := p.Send(t.Context(), b.Cred(), fritzboxtest.Number, "+37060000001", "hi")
+		return err
+	}
+	for i, f := range []fritzboxtest.Faults{{Lists: "pending", Stuck: true}, {Lists: "pending", Stuck: true, CutSend: true}} {
+		want(t, send(f), fritzbox.FaultBox, telephony.ErrUnsure)
+		if n := len(b.Handed()); n != i+1 {
+			t.Fatal("second step", n)
+		}
+	}
+	want(t, send(fritzboxtest.Faults{Lists: "error"}), fritzbox.FaultRefused, telephony.ErrRejected)
+	if err := send(fritzboxtest.Faults{Lists: "pending"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOnlyItsOwnTelephoneMayCallAbroad(t *testing.T) {
+	b, h, p := start(t)
+	h.way = fritzbox.WayPress
+	b.AddPhone(fritzboxtest.Phone{Index: 0, User: "kitchen", Name: "Kitchen", Domestic: true})
+	b.AddPhone(fritzboxtest.Phone{Index: 2, User: "hall", Name: "Hall"})
+	box := p.Box(b.Cred())
+	if _, err := box.SetPhone(t.Context(), phone()); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := box.AllowAbroad(t.Context(), "popcan-1"); err != nil {
+			t.Fatal(err)
+		}
+		for _, q := range b.Phones() {
+			if q.Domestic != (q.User == "kitchen") {
+				t.Fatalf("%+v", b.Phones())
+			}
+		}
+	}
+	b.AddPhone(fritzboxtest.Phone{Index: 5, User: "other", Name: "Popcan", Domestic: true})
+	want(t, box.AllowAbroad(t.Context(), "popcan-1"), fritzbox.FaultRefused, telephony.ErrRejected)
+	want(t, box.AllowAbroad(t.Context(), "nobody"), fritzbox.FaultRefused, telephony.ErrRejected)
 }
 
 func phone() fritzbox.NewPhone {

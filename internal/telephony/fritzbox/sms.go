@@ -208,7 +208,7 @@ func (b *Box) smsPage(ctx context.Context, form url.Values, once bool) (applied,
 }
 
 // became looks into the list of the box for an SMS whose sending had no answer. unsure is the answer when the list does
-// not say it either.
+// not say it either. One the box only keeps gets the second step, without which it goes nowhere.
 func (b *Box) became(ctx context.Context, before smsList, to, text string, unsure error) (string, error) {
 	old := map[word]bool{}
 	for _, raw := range before.Messages {
@@ -217,27 +217,66 @@ func (b *Box) became(ctx context.Context, before smsList, to, text string, unsur
 			old[r.UID] = true
 		}
 	}
+	handed := false
+	return b.watch(ctx, func(r smsRow) bool {
+		if old[r.UID] || telephony.Normalize(string(r.Receiver)) != to || string(r.Text) != text {
+			return false
+		}
+		if r.StatusName == "pending" && !handed {
+			handed = true
+			_ = b.handOver(ctx, to, text, string(r.UID))
+		}
+		return true
+	}, func() (string, error) { return "", unsure })
+}
+
+// watch waits until the list says that the SMS went out or did not. missing answers for one that is not in it.
+func (b *Box) watch(ctx context.Context, ours func(smsRow) bool, missing func() (string, error)) (string, error) {
+	uid := ""
 	for end := b.o.Now().Add(looking); ; {
 		l, err := b.smsList(ctx)
 		if errors.Is(err, telephony.ErrAuth) {
-			return "", unsure
+			break
 		}
 		for _, raw := range l.Messages {
 			var r smsRow
-			if json.Unmarshal(raw, &r) != nil || r.UID == "" || len(r.UID) > 20 || old[r.UID] || telephony.Normalize(string(r.Receiver)) != to || string(r.Text) != text {
+			if json.Unmarshal(raw, &r) != nil || r.UID == "" || len(r.UID) > 20 || !ours(r) {
 				continue
 			}
+			uid = string(r.UID)
 			switch r.StatusName {
 			case "sent":
-				return string(r.UID), nil
+				return uid, nil
 			case "error":
 				return "", fault(FaultRefused, telephony.ErrRejected)
 			}
 		}
+		if err == nil && uid == "" {
+			if id, err := missing(); err == nil {
+				return id, nil
+			}
+		}
 		if !b.o.Now().Before(end) || b.o.Wait(ctx, lookStep) != nil {
-			return "", unsure
+			break
 		}
 	}
+	if uid == "" {
+		return missing()
+	}
+	return uid, fault(FaultBox, telephony.ErrUnsure)
+}
+
+// handOver is the second step of the page, which gives an SMS the box has stored to the network.
+func (b *Box) handOver(ctx context.Context, to, text, uid string) error {
+	d, _, err := b.smsPage(context.WithValue(ctx, slowKey{}, true), url.Values{"recipient": {to}, "newMessage": {text}, "second_apply": {""}, "new_uid": {uid}}, true)
+	switch {
+	case err != nil:
+		f, until := FaultOf(err)
+		return faultUntil(f, telephony.ErrUnsure, until)
+	case cmp.Or(d.Second, d.Apply) != "ok":
+		return fault(FaultRefused, telephony.ErrUnsure)
+	}
+	return nil
 }
 
 // SendSMS sends one part and gives the confirmation the box asks for. A refusal that is no ErrUnsure means that
@@ -313,16 +352,8 @@ func (b *Box) SendSMS(ctx context.Context, to, text string) (string, error) {
 		return "", nil
 	}
 	uid := string(d.NewUID)
-	second := form()
-	second.Set("second_apply", "")
-	second.Set("new_uid", uid)
-	d, _, err = b.smsPage(ctx, second, true)
-	switch {
-	case err != nil:
-		f, until := FaultOf(err)
-		return uid, faultUntil(f, telephony.ErrUnsure, until)
-	case cmp.Or(d.Second, d.Apply) != "ok":
-		return uid, fault(FaultRefused, telephony.ErrUnsure)
+	if err := b.handOver(ctx, to, text, uid); err != nil {
+		return uid, err
 	}
-	return uid, nil
+	return b.watch(ctx, func(r smsRow) bool { return string(r.UID) == uid }, func() (string, error) { return uid, nil })
 }

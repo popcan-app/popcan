@@ -6035,3 +6035,13 @@ Decided by the owner as a direction, the details by the agent and may be revisit
 - **Disconnecting removes the telephones, then the user**, and a message names what stays. The administrator is not asked for again for that.
 - Rejected: switching the second confirmation of the box off, since without it the box sends no SMS; registering as an app of the box, which gets no right to its settings; keeping the password of the administrator.
 - **Not tried on a real box:** everything here. It is taken from the scripts of its pages. Open are whether making a user asks for a press, whether an administrator may set up codes for another user, whether an SMS takes them, whether the press for the user does for the telephone too, and whether a user may remove itself.
+
+## 513. The telephone may call numbers with a country, and an SMS gets its second step (2026-12-31, amends 501)
+
+Decided by the agent and may be revisited.
+
+- **Popcan lifts "only domestic calls" for its own telephone on a FRITZ!Box**, once, right after it made it. FRITZ!OS sets that rule for every new telephone, Popcan dials with the country, and a box without a country set seems to take that for a call abroad. Rejected: setting the country of the box, which changes how all its telephones dial. When it does not work, the telephone still takes calls and the log says why.
+- **An SMS the box only keeps gets the second step of the page also when the first had no answer**, once. Before, Popcan only waited, and the SMS stayed pending.
+- **An SMS counts as sent when the list of the box says so or does not name it.** One that is still pending after 30 seconds is told as one that may not have gone out.
+
+Not verified: on a real box.

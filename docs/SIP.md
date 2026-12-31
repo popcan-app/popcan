@@ -25,5 +25,6 @@ Popcan makes itself a telephone on the box and signs in to it over TCP at port 5
 
 - The connection is kept open with a TCP keep-alive every 15 seconds, which also keeps a router between Popcan and the box from forgetting it. After a restart of the box Popcan signs in again by itself.
 - Numbers are dialled with `00` and the country. A caller the box shows without a country gets that of the line.
+- A box lets a new telephone call only numbers of its own country, and one that was not told its country takes every number with `00` for a call abroad. Popcan lifts that rule for its own telephone when it makes it; other telephones keep theirs. Before a call that may cost more Popcan still asks.
 - Emergency numbers are refused as on every line.
 - The code of a confirmation is dialled by Popcan itself and is in no list of calls.

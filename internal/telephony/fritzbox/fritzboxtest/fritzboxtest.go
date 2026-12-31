@@ -20,6 +20,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -58,6 +59,8 @@ type Phone struct {
 	Index                          int
 	User, Password, Name, Outgoing string
 	Incoming                       string
+	// Domestic is the rule that lets a telephone call only numbers of the country of the box.
+	Domestic bool
 }
 
 // Person is a user of the box. Secret is that of an authenticator app, Ready that its first code was taken.
@@ -84,6 +87,8 @@ type Faults struct {
 	CutSend bool
 	// Lists is the state in which the list shows what was sent; empty leaves it out.
 	Lists string
+	// Stuck keeps an SMS pending also after the second step.
+	Stuck bool
 	// PageSend answers with the page for people after the SMS was taken.
 	PageSend bool
 	// LockAfterSend blocks the sign-in and ends the sessions once the SMS was taken.
@@ -125,6 +130,7 @@ type Box struct {
 	faults    Faults
 	sms       []SMS
 	sent      []SMS
+	handed    []string
 	phones    []Phone
 	confirm   *confirmation
 	started   int
@@ -493,6 +499,9 @@ func (b *Box) servePages(w http.ResponseWriter, r *http.Request) {
 
 func (b *Box) page(r *http.Request) any {
 	name := r.Form.Get("page")
+	if name == "phoneline" {
+		return b.phoneline(r)
+	}
 	if b.faults.NoGSM || name != "smsList" && name != "smsSendMsg" {
 		return map[string]any{"pid": "overview", "data": map[string]any{}}
 	}
@@ -514,6 +523,12 @@ func (b *Box) page(r *http.Request) any {
 	switch {
 	case r.Form.Has("second_apply"):
 		data["second_apply"] = "ok"
+		b.handed = append(b.handed, r.Form.Get("new_uid"))
+		for i, m := range b.sms {
+			if strconv.Itoa(m.UID) == r.Form.Get("new_uid") && m.Status == "pending" && !b.faults.Stuck {
+				b.sms[i].Status = "sent"
+			}
+		}
 		if b.faults.SecondState != "" {
 			data["second_apply"] = b.faults.SecondState
 		}
@@ -555,6 +570,47 @@ func (b *Box) page(r *http.Request) any {
 		}
 	}
 	return map[string]any{"pid": name, "data": data}
+}
+
+func (b *Box) phoneline(r *http.Request) any {
+	data := map[string]any{}
+	if r.Form.Has("apply_national") {
+		const owner = "national"
+		sid := r.Form.Get("sid")
+		again := b.confirm != nil && b.confirm.owner == owner+sid && b.confirm.state == "done" && r.Form.Has("twofactor")
+		if !again && !b.confirmed(sid) {
+			methods, refused := b.begin(owner + sid)
+			data["apply_national"], data["twofactor"] = "twofactor", methods
+			if refused != "" {
+				data = map[string]any{"apply_national": "saveerror"}
+			}
+			return map[string]any{"pid": "phoneline", "data": data}
+		}
+		if again {
+			b.confirm = nil
+		}
+		for i, p := range b.phones {
+			b.phones[i].Domestic = r.Form.Has("voipext" + strconv.Itoa(p.Index))
+		}
+		return map[string]any{"pid": "phoneline", "data": map[string]any{"apply_national": "ok"}}
+	}
+	values := []any{}
+	for _, p := range b.phones {
+		only := "0"
+		if p.Domestic {
+			only = "1"
+		}
+		values = append(values, map[string]any{"idx": p.Index, "Name": p.Name, "NationalCallsOnly": only})
+	}
+	data["security"] = map[string]any{"nationalCalls": map[string]any{"max_selectable": len(values), "values": values}}
+	return map[string]any{"pid": "phoneline", "data": data}
+}
+
+// Handed are the ids of the SMS that got the second step.
+func (b *Box) Handed() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.Clone(b.handed)
 }
 
 func (b *Box) twofactor(r *http.Request) any {
@@ -669,7 +725,7 @@ func (b *Box) serveSOAP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if b.phones = keep; action == "X_AVM-DE_SetClient4" {
-			b.phones = append(b.phones, Phone{Index: i, User: in[own+"ClientUsername"], Password: in[own+"ClientPassword"], Name: in[own+"PhoneName"], Outgoing: in[own+"OutGoingNumber"], Incoming: in[own+"InComingNumbers"]})
+			b.phones = append(b.phones, Phone{Index: i, User: in[own+"ClientUsername"], Password: in[own+"ClientPassword"], Name: in[own+"PhoneName"], Outgoing: in[own+"OutGoingNumber"], Incoming: in[own+"InComingNumbers"], Domestic: true})
 			out[own+"InternalNumber"] = strconv.Itoa(620 + i)
 		}
 	case "SetConfig":

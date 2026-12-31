@@ -89,6 +89,9 @@ func TestOnePressAndNoneAfterwards(t *testing.T) {
 	if e.box.Presses() != 1 || len(mine) != 1 || mine[0].Admin != 3 || !mine[0].Ready {
 		t.Fatal(e.box.Presses(), len(mine))
 	}
+	if e.box.Phones()[0].Domestic {
+		t.Fatal("the telephone may not call numbers with a country")
+	}
 	e.press.Store(false)
 	for range 2 {
 		if err := e.send(false); err != nil {
