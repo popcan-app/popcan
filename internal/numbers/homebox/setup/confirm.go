@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/numbers/homebox"
@@ -55,9 +56,7 @@ func (c confirmer) phone(ctx context.Context, id string) string {
 	}
 	gone := map[string]bool{}
 	c.s.with(id, func(st *state) {
-		for u, g := range st.gone {
-			gone[u] = g
-		}
+		maps.Copy(gone, st.gone)
 	})
 	for _, r := range rows {
 		if !r.TrunkID.Valid || gone[r.Username] {
