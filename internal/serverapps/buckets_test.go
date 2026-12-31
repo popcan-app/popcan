@@ -132,7 +132,7 @@ func TestTheOwnerChoosesWhereTheFilesOfAnAppGo(t *testing.T) {
 		t.Error(env)
 	}
 	got := r.get()
-	if !strings.Contains(got.Files.Override, "use: true") || len(got.Buckets) != 1 || got.Buckets[0].Slot != "files" || got.Buckets[0].Bytes != 7 {
+	if !strings.Contains(got.Files.Override, `"use": true`) || len(got.Buckets) != 1 || got.Buckets[0].Slot != "files" || got.Buckets[0].Bytes != 7 {
 		t.Errorf("%+v %+v", got.Files, got.Buckets)
 	}
 	r.box.lines = []run.Line{{Service: "web", Text: "signing with a long secret of the bucket and PCkeyofnotes"}}
