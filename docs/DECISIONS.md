@@ -5967,6 +5967,7 @@ Decided by the agent and may be revisited.
 - **The new bucket always gets a name of its own**, so that a second move never meets what the first one left.
 - **A way back copies only what changed**, and is open for seven days by the clock of the server. Deleting the old files is refused while the side in use does not answer, since they may then be the only ones.
 - **Not verified**: with a provider, only with `versitygw` and storages in memory.
+
 ## Buckets in the backups (2026-12-31)
 
 Decided by the agent and may be revisited.

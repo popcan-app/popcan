@@ -182,6 +182,7 @@ type BucketCard struct {
 	App         string      `json:"app,omitempty" doc:"The app it belongs to"`
 	Title       string      `json:"title,omitempty" doc:"The name of that app, also when it is gone"`
 	Gone        int64       `json:"gone,omitempty" doc:"Since when the app is gone"`
+	PutAway     bool        `json:"putAway,omitempty" doc:"The app was put away. Its files wait here until it comes back or is deleted for good"`
 	For         string      `json:"for,omitempty" doc:"Which files of the app these are, in the words of its file"`
 	Storage     string      `json:"storage"`
 	StorageName string      `json:"storageName"`

@@ -12,7 +12,9 @@ import { main, server } from "../../testing/machines"
 import { holding, named, openPage, restore, serve, setNarrow } from "../../testing/page"
 import { copy, detail, job, serverApp } from "../../testing/server-apps"
 
-void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
+void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({
+  default: "",
+}))
 const { default: Apps } = await import("../apps")
 
 let page: Mounted | undefined
@@ -26,13 +28,23 @@ afterEach(async () => {
 
 type Answers = Parameters<typeof serve>[0]
 
-const setting = (key: string, value: string) => ({ key, value, kind: "string", group: "x", isSet: true })
+const setting = (key: string, value: string) => ({
+  key,
+  value,
+  kind: "string",
+  group: "x",
+  isSet: true,
+})
 const settings = [
   setting("serverapps.enabled", "true"),
   setting("server.appsOrigin", "https://apps.example.org"),
   setting("machines.enabled", "true"),
 ]
-const places = { "/backups-places": { items: [{ id: "p_disk", kind: "smb", name: "Disk at home" }] } }
+const places = {
+  "/backups-places": {
+    items: [{ id: "p_disk", kind: "smb", name: "Disk at home" }],
+  },
+}
 
 const says = (text: string) => until(() => document.body.textContent?.includes(text), text)
 const silent = (text: string) => expect(document.body.textContent).not.toContain(text)
@@ -181,13 +193,71 @@ test("deleting for good is asked a second time with the number of copies", async
   expect(data as string | null).toBe("true")
 })
 
+const at = { ask: "Uploads", bytes: 5, measured: 1 }
+const buckets = [
+  {
+    ...at,
+    bucket: "notes-files",
+    kind: "outside" as const,
+    slot: "files",
+    storage: "sto_cloud",
+    storageName: "Cloud",
+  },
+  {
+    ...at,
+    bucket: "notes-own",
+    kind: "own" as const,
+    slot: "own",
+    storage: "sto_home",
+    storageName: "Home",
+  },
+]
+
+test("files in storages stay when an app is put away, and those at a provider go only when the owner says so", async () => {
+  let asked = ""
+  const gone: Answers = {
+    "/buckets": [],
+    "DELETE /server-apps/notes": (_, url) => {
+      asked = url.search
+      return job({ kind: "remove" })
+    },
+  }
+  await remove({}, { buckets }, gone)
+  await says(t("storage.removal.putAway", { name: "Cloud, Home" }))
+  silent(t("storage.removal.delete"))
+  await click(await radio(t("serverapps.remove.keep")))
+  silent(t("storage.removal.putAway", { name: "Cloud, Home" }))
+  silent(t("storage.removal.delete"))
+  await click(await radio(t("serverapps.remove.gone")))
+  await says(t("storage.removal.own", { name: "Home" }))
+  await click(await radio(t("storage.removal.delete")))
+  await click(await button(t("serverapps.remove.further")))
+  await click(await button(t("serverapps.away.delete")))
+  await until(() => location.pathname === "/apps/server/mine", "the list")
+  expect(asked).toBe("?data=true&buckets=true")
+})
+
+test("deleting an app that was put away for good says what becomes of its files", async () => {
+  await open({ buckets }, {})
+  await says(t("storage.removal.putAway", { name: "Cloud, Home" }))
+  await click(await button(t("serverapps.away.delete")))
+  await says(t("storage.removal.goes", { name: "Home" }))
+  await says(t("storage.removal.outsideStay", { name: "Cloud" }))
+})
+
 test("a copy that would stay on this server is not what is chosen first", async () => {
   await remove({ onlyHere: true, frees: 1e9 })
   await chosen(t("serverapps.remove.keep"))
   await says(t("serverapps.away.optionHintHereFrees", { frees: "1 GB", size: "3 GB" }).split(" of ")[0]!.slice(0, 40))
 })
 
-const PROBLEMS = { off: "off", place: "place", room: "room", machine: "machine", "no-data": "noData" } as const
+const PROBLEMS = {
+  off: "off",
+  place: "place",
+  room: "room",
+  machine: "machine",
+  "no-data": "noData",
+} as const
 for (const [problem, word] of Object.entries(PROBLEMS))
   test(`putting away says why it is not possible: ${problem}`, async () => {
     await remove({ problem: problem as keyof typeof PROBLEMS })
@@ -223,7 +293,14 @@ for (const [code, why] of [
     serve({
       "/settings": settings,
       ...places,
-      "/server-apps/notes": detail({ job: job({ kind: "putaway", status: "back", code, steps: ["check", "copy"] }) }),
+      "/server-apps/notes": detail({
+        job: job({
+          kind: "putaway",
+          status: "back",
+          code,
+          steps: ["check", "copy"],
+        }),
+      }),
       [PUT]: look(),
     })
     page = await openPage("/apps/server/app/notes", Apps)
@@ -237,13 +314,18 @@ test("while it is put away the steps say until when nothing is lost", async () =
   const steps = ["check", "warm", "copy", "prove", "switch", "remove", "sweep"]
   serve({
     "/settings": settings,
-    "/server-apps/notes": detail({ job: job({ kind: "putaway", step: "prove", steps }) }),
+    "/server-apps/notes": detail({
+      job: job({ kind: "putaway", step: "prove", steps }),
+    }),
   })
   page = await openPage("/apps/server/app/notes", Apps)
   await says(t("serverapps.away.compare"))
   await says(t("serverapps.away.safe"))
   page.unmount()
-  await open({ way: "out", job: job({ kind: "putaway", step: "remove", steps }) })
+  await open({
+    way: "out",
+    job: job({ kind: "putaway", step: "remove", steps }),
+  })
   await says(t("serverapps.away.leaving"))
   expect(named(t("serverapps.away.bring"))).toBeUndefined()
 })
@@ -253,7 +335,15 @@ test("the list keeps those that were put away and those whose data is here apart
   const list: ServerAppAway[] = [row, { ...row, id: "a2", app: "wiki", title: "Wiki", way: "back" }]
   serve({
     "/settings": settings,
-    "/server-apps": [serverApp({ id: "old", title: "Old", state: "removed", disk: 2e9, address: "" })],
+    "/server-apps": [
+      serverApp({
+        id: "old",
+        title: "Old",
+        state: "removed",
+        disk: 2e9,
+        address: "",
+      }),
+    ],
     "/server-apps-away": list,
   })
   page = await openPage("/apps/server/mine", Apps)
@@ -267,7 +357,12 @@ test("the list keeps those that were put away and those whose data is here apart
 test("the address of an app that was put away leads to its page", async () => {
   await open({})
   page?.unmount()
-  serve({ "/settings": settings, ...places, "/server-apps-away": [away()], [AWAY]: away() })
+  serve({
+    "/settings": settings,
+    ...places,
+    "/server-apps-away": [away()],
+    [AWAY]: away(),
+  })
   page = await openPage("/apps/server/app/notes", Apps)
   await until(() => location.pathname === "/apps/server/away/a1", "the page")
 })
@@ -284,16 +379,28 @@ test("its page says where the last copy lies and changes how long it stays", asy
   await says(t("serverapps.away.proved"))
   await pick(t("serverapps.away.ask.days"), "1 year")
   await until(() => sent.length === 1, "the change")
-  expect(sent[0]).toEqual({ method: "PUT", path: `${AWAY}/keep`, body: { days: 365 } })
+  expect(sent[0]).toEqual({
+    method: "PUT",
+    path: `${AWAY}/keep`,
+    body: { days: 365 },
+  })
 })
 
 test("its page says while the last copy is not in all its places yet", async () => {
-  await open({ copies: [copy({ id: "c2", places: ["here"], waiting: ["p_disk"] })] })
+  await open({
+    copies: [copy({ id: "c2", places: ["here"], waiting: ["p_disk"] })],
+  })
   await says(t("backups.spot.onWay", { names: "Disk at home" }))
 })
 
 test("it comes back from another copy, on another server, with the passwords that are gone", async () => {
-  const secret = { name: "DB", label: "Database", ask: "", given: true, gone: true }
+  const secret = {
+    name: "DB",
+    label: "Database",
+    ask: "",
+    given: true,
+    gone: true,
+  }
   const sent = await open(
     { secrets: [secret] },
     {
@@ -313,7 +420,11 @@ test("it comes back from another copy, on another server, with the passwords tha
   await type("input[type=password]", "hunter2")
   await click(await until(() => named(t("serverapps.away.bring"), "[role=dialog] button:not(:disabled)"), "the button"))
   await until(() => location.pathname === "/apps/server/app/notes", "the app")
-  expect(sent[0]?.body).toEqual({ copy: "c1", machine: "m_attic", secrets: { DB: "hunter2" } })
+  expect(sent[0]?.body).toEqual({
+    copy: "c1",
+    machine: "m_attic",
+    secrets: { DB: "hunter2" },
+  })
 })
 
 test("deleting it for good is asked first", async () => {

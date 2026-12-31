@@ -29,7 +29,7 @@ type Kept struct {
 
 // Kept are all buckets, the app of one empty once it is gone.
 func (d *Desk) Kept(ctx context.Context) ([]Kept, error) {
-	if err := d.ready(ctx); err != nil {
+	if err := d.owners(ctx); err != nil {
 		return nil, err
 	}
 	d.mu.Lock()

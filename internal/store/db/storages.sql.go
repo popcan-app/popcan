@@ -275,6 +275,23 @@ func (q *Queries) StorageBuckets(ctx context.Context) ([]StorageBucket, error) {
 	return items, nil
 }
 
+const storageBucketsHand = `-- name: StorageBucketsHand :execrows
+UPDATE storage_buckets SET app = ?1 WHERE app = ?2 AND app_gone_at = 0
+`
+
+type StorageBucketsHandParams struct {
+	After  string
+	Before string
+}
+
+func (q *Queries) StorageBucketsHand(ctx context.Context, arg StorageBucketsHandParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, storageBucketsHand, arg.After, arg.Before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const storageBucketsLeft = `-- name: StorageBucketsLeft :execrows
 UPDATE storage_buckets SET app_gone_at = ?1 WHERE app = ?2 AND app_gone_at = 0
 `
@@ -492,6 +509,23 @@ func (q *Queries) StorageKeys(ctx context.Context) ([]StorageKey, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const storageKeysHand = `-- name: StorageKeysHand :execrows
+UPDATE storage_keys SET app = ?1 WHERE app = ?2 AND kind = 'app'
+`
+
+type StorageKeysHandParams struct {
+	After  string
+	Before string
+}
+
+func (q *Queries) StorageKeysHand(ctx context.Context, arg StorageKeysHandParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, storageKeysHand, arg.After, arg.Before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const storageMoveAdd = `-- name: StorageMoveAdd :exec
@@ -798,6 +832,17 @@ func (q *Queries) StorageMoves(ctx context.Context) ([]StorageMove, error) {
 	return items, nil
 }
 
+const storageMovesChanged = `-- name: StorageMovesChanged :one
+SELECT CAST(coalesce(max(max(switched_at, ended_at)), 0) AS INTEGER) FROM storage_moves WHERE switched_at > 0
+`
+
+func (q *Queries) StorageMovesChanged(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, storageMovesChanged)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const storageMovesLeft = `-- name: StorageMovesLeft :many
 SELECT id, bucket, from_storage, from_bucket, to_storage, to_bucket, back, step, paused, code, old, data, began_at, step_at, switched_at, until_at, ended_at FROM storage_moves WHERE step = 'ended' AND old = 'removing' ORDER BY began_at, id
 `
@@ -841,17 +886,6 @@ func (q *Queries) StorageMovesLeft(ctx context.Context) ([]StorageMove, error) {
 		return nil, err
 	}
 	return items, nil
-}
-
-const storageMovesChanged = `-- name: StorageMovesChanged :one
-SELECT CAST(coalesce(max(max(switched_at, ended_at)), 0) AS INTEGER) FROM storage_moves WHERE switched_at > 0
-`
-
-func (q *Queries) StorageMovesChanged(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, storageMovesChanged)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
 }
 
 const storagePlaceAdd = `-- name: StoragePlaceAdd :exec

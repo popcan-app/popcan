@@ -47,6 +47,12 @@ func (a *App) makeObjects(g serverAppGround) {
 			return s3.New(s3.Options{Address: s.Address, Region: s.Region, Key: s.AccessKey, Secret: s.Secret, Dial: dial, Log: a.Log})
 		},
 		Title: func(ctx context.Context, app string) string {
+			if id, away := spec.AwayIn(app); away {
+				if row, err := a.Store.Q.ServerAppAwayGet(ctx, id); err == nil {
+					return row.Title
+				}
+				return ""
+			}
 			if row, err := a.Store.Q.ServerAppGet(ctx, app); err == nil && row.Title != "" {
 				return row.Title
 			}
@@ -87,7 +93,6 @@ func (a *App) makeObjects(g serverAppGround) {
 			return free
 		},
 		InBackups: inBackups,
-		Switched:  a.bucketSwitched,
 	})
 	o.care = a.makeCare(g, d)
 	apps := appgate.NewInward(o.gate, inwardHosts, a.Log)
@@ -136,14 +141,4 @@ func (a *App) wireObjects() {
 	a.Shell.Add(shell.SourceFunc(func(ctx context.Context, s *shell.Status) {
 		s.Storage = a.objects.built && a.serverAppsOn(ctx)
 	}))
-}
-
-// bucketSwitched makes a backup of Popcan, since one from before the switch leads a bucket to its old files.
-func (a *App) bucketSwitched(ctx context.Context, bucket string) {
-	if a.Surfaces.Own == nil {
-		return
-	}
-	if _, err := a.Surfaces.Own.Create(ctx); err != nil {
-		a.Log.Warn("no backup was made after a bucket moved", "bucket", bucket, "err", err)
-	}
 }

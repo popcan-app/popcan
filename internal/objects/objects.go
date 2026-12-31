@@ -16,7 +16,7 @@ import (
 )
 
 // Built says that the parts behind this contract work. The panel shows no section while it is false.
-const Built = false
+const Built = true
 
 const (
 	StoragePrefix = "sto_"

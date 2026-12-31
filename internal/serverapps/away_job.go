@@ -315,6 +315,9 @@ func takeRows(ctx context.Context, q *db.Queries, app, id string) error {
 			return err
 		}
 	}
+	if err := handBuckets(ctx, q, app, spec.AwayOf(id)); err != nil {
+		return err
+	}
 	logins, err := q.PersonLoginsOfApp(ctx, app)
 	if err != nil {
 		return err
@@ -334,6 +337,16 @@ func takeRows(ctx context.Context, q *db.Queries, app, id string) error {
 		return err
 	}
 	_, err = q.ServerAppDelete(ctx, app)
+	return err
+}
+
+// handBuckets gives the buckets of an app and its key to another name. Another app that is installed under the old one
+// finds none of its files.
+func handBuckets(ctx context.Context, q *db.Queries, from, to string) error {
+	if _, err := q.StorageBucketsHand(ctx, db.StorageBucketsHandParams{After: to, Before: from}); err != nil {
+		return err
+	}
+	_, err := q.StorageKeysHand(ctx, db.StorageKeysHandParams{After: to, Before: from})
 	return err
 }
 
@@ -439,6 +452,9 @@ func (m *Manager) unfold(ctx context.Context, q *db.Queries, a db.ServerAppsAway
 		if _, err := q.DoorPathAdd(ctx, db.DoorPathAddParams{App: a.App, Name: x.Name, Path: x.Path, Most: doorMost}); err != nil {
 			return err
 		}
+	}
+	if err := handBuckets(ctx, q, spec.AwayOf(a.ID), a.App); err != nil {
+		return err
 	}
 	return m.o.Copier.TakeBack(ctx, q, spec.AwayOf(a.ID), a.App, k.Copies)
 }

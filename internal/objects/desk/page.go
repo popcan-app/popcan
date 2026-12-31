@@ -11,6 +11,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/objects/own"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -71,7 +72,7 @@ func (d *Desk) rows() []db.StorageBucket {
 }
 
 func (d *Desk) Page(ctx context.Context) (objects.StoragesPage, error) {
-	if err := d.ready(ctx); err != nil {
+	if err := d.owners(ctx); err != nil {
 		return objects.StoragesPage{}, err
 	}
 	old, err := d.old(ctx)
@@ -290,7 +291,7 @@ func (d *Desk) offers(b db.StorageBucket, buckets int) []objects.StorageOffer {
 }
 
 func (d *Desk) Cards(ctx context.Context) ([]objects.BucketCard, error) {
-	if err := d.ready(ctx); err != nil {
+	if err := d.owners(ctx); err != nil {
 		return nil, err
 	}
 	out := []objects.BucketCard{}
@@ -307,6 +308,7 @@ func (d *Desk) card(ctx context.Context, r db.StorageBucket) objects.BucketCard 
 	}
 	if r.App != "" && r.AppGoneAt == 0 {
 		c.Title = cmp.Or(d.o.Title(ctx, r.App), r.AppTitle)
+		_, c.PutAway = spec.AwayIn(r.App)
 	}
 	_, c.Warning = d.backed(ctx, r)
 	c.Move = d.moveOf(ctx, r.Name)
@@ -333,7 +335,7 @@ func (d *Desk) card(ctx context.Context, r db.StorageBucket) objects.BucketCard 
 }
 
 func (d *Desk) Detail(ctx context.Context, name string) (objects.BucketDetail, error) {
-	if err := d.ready(ctx); err != nil {
+	if err := d.owners(ctx); err != nil {
 		return objects.BucketDetail{}, err
 	}
 	d.mu.Lock()
@@ -471,7 +473,7 @@ func (d *Desk) went(ctx context.Context, c objects.Client, bucket string, marks 
 
 // RemoveBucket deletes a bucket no app uses, with its files.
 func (d *Desk) RemoveBucket(ctx context.Context, name string) error {
-	if err := d.ready(ctx); err != nil {
+	if err := d.owners(ctx); err != nil {
 		return err
 	}
 	d.mu.Lock()

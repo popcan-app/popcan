@@ -31,6 +31,7 @@ import { Head } from "./facts"
 import { JobSteps } from "./job"
 import { askText, whyText, works } from "./model"
 import { awayPath, MINE_PATH, serverAppPath } from "./paths"
+import { endOf, StorageStays } from "./storage-line"
 import { useServerNames } from "./servers"
 
 const SLOW = 30_000
@@ -142,7 +143,10 @@ function BringDialog({ away, now, onClose }: { away: ServerAppAwayDetail; now: n
               onValueChange={setCopy}
               options={copies.map((c) => {
                 const when = saidWhen(c.created, now)
-                return { value: c.id, label: c.id === away.copy ? t("serverapps.away.bringLast", { when }) : when }
+                return {
+                  value: c.id,
+                  label: c.id === away.copy ? t("serverapps.away.bringLast", { when }) : when,
+                }
               })}
             />
           </Field>
@@ -153,7 +157,11 @@ function BringDialog({ away, now, onClose }: { away: ServerAppAwayDetail; now: n
               label={t("serverapps.away.bringOn")}
               value={machine ?? at?.id ?? ""}
               onValueChange={setMachine}
-              options={servers.map((m) => ({ value: m.id, label: m.name, disabled: m.state !== "works" }))}
+              options={servers.map((m) => ({
+                value: m.id,
+                label: m.name,
+                disabled: m.state !== "works",
+              }))}
             />
           </Field>
         )}
@@ -216,36 +224,39 @@ function Facts({ away, now, reload }: { away: ServerAppAwayDetail; now: number; 
   const names = last?.places.map((id) => nameIn(places, id)) ?? []
   const keep = (days: number) => void tried(() => serverAppsAwayKeep({ id: away.id }, { days }).finally(reload))
   return (
-    <Group>
-      <Row
-        label={t("serverapps.away.copied")}
-        hint={t(away.proved ? "serverapps.away.proved" : "serverapps.away.unproved")}
-        value={saidWhen(away.copied, now)}
-      />
-      {names.length > 0 && (
+    <>
+      <StorageStays buckets={away.buckets} />
+      <Group>
         <Row
-          label={t("serverapps.away.where")}
-          hint={last?.waiting.length ? onItsWay(last, places) : undefined}
-          value={listed(names)}
+          label={t("serverapps.away.copied")}
+          hint={t(away.proved ? "serverapps.away.proved" : "serverapps.away.unproved")}
+          value={saidWhen(away.copied, now)}
         />
-      )}
-      {away.size > 0 && <Row label={t("serverapps.away.size")} value={bytes(away.size)} />}
-      {away.shared.length > 0 && <Row label={t("serverapps.shared.title")} hint={t("serverapps.away.ask.shared")} />}
-      <Row
-        label={t("serverapps.away.ask.days")}
-        hint={
-          away.until > 0 &&
-          `${t("serverapps.away.until", { date: shortDate(away.until) })}. ${t("serverapps.away.staysText")}`
-        }
-      >
-        <Choose
+        {names.length > 0 && (
+          <Row
+            label={t("serverapps.away.where")}
+            hint={last?.waiting.length ? onItsWay(last, places) : undefined}
+            value={listed(names)}
+          />
+        )}
+        {away.size > 0 && <Row label={t("serverapps.away.size")} value={bytes(away.size)} />}
+        {away.shared.length > 0 && <Row label={t("serverapps.shared.title")} hint={t("serverapps.away.ask.shared")} />}
+        <Row
           label={t("serverapps.away.ask.days")}
-          value={String(away.days)}
-          onValueChange={(v) => keep(Number(v))}
-          options={daysOptions(away.days)}
-        />
-      </Row>
-    </Group>
+          hint={
+            away.until > 0 &&
+            `${t("serverapps.away.until", { date: shortDate(away.until) })}. ${t("serverapps.away.staysText")}`
+          }
+        >
+          <Choose
+            label={t("serverapps.away.ask.days")}
+            value={String(away.days)}
+            onValueChange={(v) => keep(Number(v))}
+            options={daysOptions(away.days)}
+          />
+        </Row>
+      </Group>
+    </>
   )
 }
 
@@ -311,7 +322,7 @@ function OneAway({ away, reload }: { away: ServerAppAwayDetail; reload: () => vo
         open={asked === "delete"}
         onClose={() => setAsked(undefined)}
         title={t("serverapps.away.deleteTitle", { title })}
-        description={t("serverapps.away.deleteText")}
+        description={`${t("serverapps.away.deleteText")} ${endOf(away.buckets)}`.trim()}
         confirm={t("serverapps.away.delete")}
         onConfirm={() =>
           void tried(() =>

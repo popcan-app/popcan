@@ -1,11 +1,14 @@
 package desk
 
 import (
+	"slices"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/objects/own"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 func TestABucketThatIsGoneIsOpenedOnceItsFilesAreBack(t *testing.T) {
@@ -35,4 +38,53 @@ func TestABucketThatIsGoneIsOpenedOnceItsFilesAreBack(t *testing.T) {
 	r.is(r.Up(t.Context(), "nobody"), objects.ErrNotFound)
 	r.engine.Away(true)
 	r.is(r.Up(t.Context(), home), objects.ErrAway)
+}
+
+func TestAnAppThatIsPutAwayTakesItsBucketAlong(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	id := r.home("Home")
+	hand := func(from, to string) {
+		t.Helper()
+		if n, err := r.st.Q.StorageBucketsHand(t.Context(), db.StorageBucketsHandParams{After: to, Before: from}); err != nil || n != 1 {
+			t.Fatal(n, err)
+		}
+		if n, err := r.st.Q.StorageKeysHand(t.Context(), db.StorageKeysHandParams{After: to, Before: from}); err != nil || n != 1 {
+			t.Fatal(n, err)
+		}
+	}
+	old, err := r.ForApps().Give(t.Context(), "notes", want("files"), "")
+	r.must(err)
+	write(t, r.real(id), "notes-files", "a", "mine")
+	away := spec.AwayOf(ids.New(spec.AwayID))
+	hand("notes", away)
+	d, err := r.Detail(t.Context(), "notes-files")
+	r.must(err)
+	if !d.PutAway || d.Removeable || d.Gone != 0 {
+		t.Fatalf("%+v", d)
+	}
+	r.is(r.RemoveBucket(t.Context(), "notes-files"), objects.ErrInUse)
+	other, err := r.ForApps().Give(t.Context(), "notes", want("files"), "")
+	r.must(err)
+	if other.Buckets["files"] == old.Buckets["files"] || other.Key == old.Key {
+		t.Fatalf("another app got the files of the one put away: %+v", other)
+	}
+	if k, ok := r.Key(old.Key); !ok || k.App != away {
+		t.Fatalf("%+v %v", k, ok)
+	}
+	r.must(r.ForApps().End(t.Context(), "notes", true))
+	if got := r.real(id).Files("notes-files"); len(got) != 1 {
+		t.Fatal(got)
+	}
+	hand(away, "notes")
+	back, err := r.ForApps().Give(t.Context(), "notes", want("files"), "")
+	r.must(err)
+	if back.Buckets["files"] != "notes-files" || back.Key != old.Key || back.Secret.Open() != old.Secret.Open() {
+		t.Fatalf("%+v", back)
+	}
+	hand("notes", away)
+	r.must(r.ForApps().End(t.Context(), away, false))
+	if all, _ := r.real(id).Buckets(t.Context()); slices.Contains(all, "notes-files") {
+		t.Fatal(all)
+	}
 }

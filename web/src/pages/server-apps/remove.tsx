@@ -19,7 +19,7 @@ import { saidWhen } from "../settings/said"
 import { awayHint, daysOptions, firstWay, type WayOut } from "./away-model"
 import { tried } from "./bits"
 import { MINE_PATH } from "./paths"
-import { StorageRemoval } from "./storage-line"
+import { StorageRemoval, StorageStays } from "./storage-line"
 
 const MINUTE = 60_000
 
@@ -45,7 +45,10 @@ function RemoveRest({ detail, then = MINE_PATH, onClose }: Props) {
       onConfirm={() => {
         onClose()
         void tried(() =>
-          serverAppsRemove({ app: detail.id, ...(!draft && { data: true }) }).then(() => navigate(then, true)),
+          serverAppsRemove({
+            app: detail.id,
+            ...(!draft && { data: true }),
+          }).then(() => navigate(then, true)),
         )
       }}
     />
@@ -107,10 +110,11 @@ function RemoveApp({ detail, then = MINE_PATH, reload, onClose }: Props) {
   const missed = detail.job?.kind === "putaway" && detail.job.status !== "done"
   const remove = (data: boolean) => {
     onClose()
-    void tried(() => 
-      serverAppsRemove({ app: detail.id, ...(data && { data, ...(buckets && { buckets }) }) }).then(() =>
-        navigate(then, true),
-      ),
+    void tried(() =>
+      serverAppsRemove({
+        app: detail.id,
+        ...(data && { data, ...(buckets && { buckets }) }),
+      }).then(() => navigate(then, true)),
     )
   }
   const putAway = () => {
@@ -130,7 +134,11 @@ function RemoveApp({ detail, then = MINE_PATH, reload, onClose }: Props) {
         onConfirm={() => remove(true)}
       />
     )
-  const act = { away: putAway, keep: () => remove(false), gone: () => setSure(true) }[way]
+  const act = {
+    away: putAway,
+    keep: () => remove(false),
+    gone: () => setSure(true),
+  }[way]
   const label = {
     away: t("serverapps.away.option"),
     keep: t("serverapps.remove.confirm"),
@@ -191,6 +199,7 @@ function RemoveApp({ detail, then = MINE_PATH, reload, onClose }: Props) {
           offers={look.broken || missed}
         />
       )}
+      {way === "away" && !blocked && <StorageStays buckets={detail.buckets} />}
       {way === "gone" && <StorageRemoval buckets={detail.buckets} value={buckets} onValue={setBuckets} />}
       {(look?.problem === "off" || look?.problem === "place") && (
         <Act className="justify-self-start" onClick={() => navigate("/backups")}>

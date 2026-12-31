@@ -564,7 +564,7 @@ type forApps struct{ d *Desk }
 // Give takes at only for buckets that are not there yet. Without it that is the usual storage.
 func (f forApps) Give(ctx context.Context, app string, want []spec.Storage, at string) (objects.Values, error) {
 	d := f.d
-	if err := d.ready(ctx); err != nil {
+	if err := d.owners(ctx); err != nil {
 		return objects.Values{}, err
 	}
 	want = slices.DeleteFunc(slices.Clone(want), func(s spec.Storage) bool { return !s.Use })
@@ -719,7 +719,7 @@ func (d *Desk) renew(ctx context.Context, id string) error {
 // list.
 func (f forApps) End(ctx context.Context, app string, outside bool) error {
 	d := f.d
-	if err := d.ready(ctx); err != nil {
+	if err := d.owners(ctx); err != nil {
 		return err
 	}
 	done, err := d.turns.take(ctx, "app "+app)

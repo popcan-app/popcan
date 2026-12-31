@@ -24,7 +24,12 @@ const MINUTE = 60_000
 
 function headText(b: BucketDetail, now: number): string {
   const outside = b.kind === "outside"
-  const values = { app: appOf(b), size: bytes(b.bytes), files: filesText(b.files), name: b.storageName }
+  const values = {
+    app: appOf(b),
+    size: bytes(b.bytes),
+    files: filesText(b.files),
+    name: b.storageName,
+  }
   if (b.gone)
     return t(outside ? "storage.bucket.goneOutside" : "storage.bucket.goneOwn", {
       ...values,
@@ -103,7 +108,10 @@ function State({ b, onRemove, reload }: { b: BucketDetail; onRemove: () => void;
         >
           <p>
             {b.measured > 0
-              ? t("storage.bucket.awaySince", { app, when: saidWhen(b.measured, now) })
+              ? t("storage.bucket.awaySince", {
+                  app,
+                  when: saidWhen(b.measured, now),
+                })
               : t("storage.bucket.awayText", { app })}
           </p>
         </Heads>
@@ -126,6 +134,12 @@ function State({ b, onRemove, reload }: { b: BucketDetail; onRemove: () => void;
         <p>
           {t("storage.bucket.goneText", { app })} {b.kind === "outside" && t("storage.bucket.gonePay", { name })}
         </p>
+      </Heads>
+    )
+  if (b.putAway)
+    return (
+      <Heads tone="off" title={t("storage.bucket.putAway", { app })}>
+        <p>{t("storage.bucket.putAwayText")}</p>
       </Heads>
     )
   if (!b.warning || holds(b.move)) return null

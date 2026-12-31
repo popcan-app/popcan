@@ -318,14 +318,3 @@ func TestTheFilesOfAnAppFromAStorageToItsEnd(t *testing.T) {
 		t.Fatalf("%d entries are left in Stash", n)
 	}
 }
-
-func TestNothingOfTheStoragesIsThereBeforeTheyAreBuilt(t *testing.T) {
-	t.Parallel()
-	if objects.Built {
-		t.Skip("they are built")
-	}
-	d := openDoor(t)
-	if o := &d.a.objects; o.desk != nil || o.inward != nil || d.a.serverSide.engine.inward != nil || o.services() != (objects.Services{}) {
-		t.Fatalf("%+v", o)
-	}
-}

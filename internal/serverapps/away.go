@@ -62,6 +62,7 @@ type ServerAppAwayDetail struct {
 	Missing bool              `json:"missing" doc:"Its last copy is in no place Popcan knows now. A place of the backups may be away or not in use"`
 	Secrets []ServerAppSecret `json:"secrets" doc:"Its passwords; one that is gone has to be given again to bring it back"`
 	Shared  []string          `json:"shared" doc:"The shared folders it uses. They were not touched"`
+	Buckets []ServerAppBucket `json:"buckets,omitempty" doc:"Its files in buckets. They stay where they are and come back with it; those on servers of the owner go when it is deleted for good"`
 }
 
 type ServerAppPutAway struct {
@@ -390,7 +391,7 @@ func (m *Manager) GetAway(ctx context.Context, id string) (ServerAppAwayDetail, 
 	if p == nil {
 		return out, nil
 	}
-	out.Shared = sharedOf(p.plan)
+	out.Shared, out.Buckets = sharedOf(p.plan), m.bucketsOf(ctx, spec.AwayOf(r.ID), p.plan)
 	gone, err := m.awayGone(ctx, r.ID)
 	if err != nil {
 		return out, err
@@ -659,6 +660,9 @@ func (m *Manager) dropAway(ctx context.Context, id string) error {
 		return err
 	})
 	if err != nil {
+		return err
+	}
+	if err := m.endBuckets(ctx, spec.AwayOf(id), false); err != nil {
 		return err
 	}
 	rows, err := q.ServerAppAwaySecrets(ctx, id)

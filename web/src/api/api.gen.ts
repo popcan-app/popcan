@@ -1601,6 +1601,8 @@ export type BucketCard = {
   /** The move that runs, or that can still go back or has old files */
   move?: BucketMove
   name: string
+  /** The app was put away. Its files wait here until it comes back or is deleted for good */
+  putAway?: boolean
   /** waits: a backup from before a move was restored, and the owner says what holds */
   state: "works" | "making" | "no-writes" | "away" | "gone" | "waits"
   storage: string
@@ -1654,6 +1656,8 @@ export type BucketDetail = {
   /** The move that runs, or that can still go back or has old files */
   move?: BucketMove
   name: string
+  /** The app was put away. Its files wait here until it comes back or is deleted for good */
+  putAway?: boolean
   /** No app uses it and no move runs */
   removeable: boolean
   /** waits: a backup from before a move was restored, and the owner says what holds */
@@ -4033,6 +4037,82 @@ export type Holder = {
 export type Holdings = {
   named: NamedSnapshot
   works: View[]
+}
+
+export type Hole = {
+  /** The other names of the same hole */
+  aliases: string[]
+  /** It is on CISA's public list of holes that are used in attacks */
+  attacked: boolean
+  ecosystem: string
+  /** The version that closes it; missing when none is known */
+  fixed?: string
+  id: string
+  /** Its page in the public database */
+  link: string
+  /** The package itself was made to do harm */
+  malicious: boolean
+  package: string
+  /** The thing names this package itself; otherwise another package brought it */
+  pinned: boolean
+  severity: "critical" | "high" | "medium" | "low" | "unknown"
+  /** What the database says, in its words. Text from elsewhere, to be shown as text only */
+  title?: string
+  /** It deserves a notice: used in attacks, malicious, or critical with a version that closes it */
+  urgent: boolean
+  /** The one that is installed */
+  version: string
+}
+
+export type HoleTask = {
+  /** The agent's chat that works on it */
+  chat: string
+}
+
+export type HoleThing = {
+  /** The owner put the notice away. It comes back only for a new hole */
+  away: boolean
+  /** The agent's chat that got the task */
+  chat?: string
+  /** When the oldest of the answers came; 0 without any */
+  checked: number
+  /** update: a new version of Popcan closes them. version: a newer version of a package does. remove: take the package out. wait: no version closes them yet */
+  do?: "update" | "version" | "remove" | "wait"
+  /** The most urgent first */
+  holes: Hole[]
+  id: string
+  /** popcan, skill, service, widget or page; other kinds may follow */
+  kind: string
+  name: string
+  /** Parts whose packages are not known, so nothing is said about them */
+  notRead: string[]
+  /** How many were compared */
+  packages: number
+  /** How many are not asked about because they come from a registry of the owner */
+  private: number
+  /** open has a hole that deserves a notice, quiet only others, none has no known one. unchecked has none that is known, but not every package was compared */
+  state: "open" | "quiet" | "none" | "unchecked"
+  /** How many were not, because the database has not answered yet */
+  unchecked: number
+}
+
+export type HoleThingInput = {
+  id: string
+  kind: string
+}
+
+export type HolesReport = {
+  /** From when the list of holes used in attacks is; 0 before the first time or when nothing was found to compare it with */
+  attacks: number
+  /** When everything was compared last; 0 before the first time */
+  checked: number
+  looking: boolean
+  /** The setting holes.check */
+  on: boolean
+  /** Why the last try did not finish: the database did not answer, answered something else, or a list of packages could not be read. The answers from before stay */
+  problem?: "away" | "answer" | "things"
+  things: HoleThing[]
+  tried: number
 }
 
 export type HomeLayoutEntry = {
@@ -6629,8 +6709,8 @@ export type PhoneCalendars = {
 export type PhoneDownload = {
   /** What has arrived, of the parts the container engine has named so far */
   bytes: number
-  /** Why it failed: the disk is full, or the image did not arrive */
-  code?: "space" | "failed"
+  /** Why it failed: the disk is full, nobody of Popcan signed the image, or it did not arrive */
+  code?: "space" | "signature" | "failed"
   failedAt?: number
   /** When something last arrived; a slow connection shows by it */
   movedAt: number
@@ -6649,7 +6729,7 @@ export type PhoneDownload = {
 
 export type PhoneFault = {
   /** Absent while the phone is up, at work or turned off by the owner, and while its machine is away */
-  code?: "host" | "engine" | "refused" | "memory" | "exited" | "silent" | "download" | "space"
+  code?: "host" | "engine" | "refused" | "memory" | "exited" | "silent" | "download" | "space" | "signature"
   /** The exit code of the phone's container */
   exit?: number
   /** The last lines the phone's container wrote */
@@ -6817,6 +6897,42 @@ export type RecoveryCodesOut = {
   codes?: string[]
   left: number
   total: number
+}
+
+export type ReleaseNext = {
+  digest: string
+  /** Absent for a newer build of main, which has no number */
+  version?: string
+}
+
+export type ReleaseRestic = {
+  amd64: string
+  arm64: string
+  version: string
+}
+
+export type ReleaseStatus = {
+  /** When Popcan last looked, in Unix seconds */
+  checkedAt?: number
+  /** The image of the server; absent for one that was built here */
+  digest?: string
+  /** main: a test version of the last push. own: built by the owner, so Popcan looks for nothing newer */
+  kind: "release" | "main" | "own"
+  /** Absent while nothing newer is known. popcan-server on the machine installs it */
+  next?: ReleaseNext
+  /** Why the last look found nothing. away: the registry did not answer. signature: what is offered was not built by Popcan, or is older, and is not installed */
+  problem?: "away" | "signature"
+  /** What this version was tried with. A release uses exactly these, unless a setting names another image; main uses the newest phone and the newest program for speech */
+  tested: ReleaseTested
+  version: string
+}
+
+export type ReleaseTested = {
+  agents: string
+  device: string
+  restic: ReleaseRestic
+  shell: string
+  voice: string
 }
 
 export type RemoteState = {
@@ -7236,6 +7352,117 @@ export type ServerAppApply = {
   yes?: boolean
 }
 
+export type ServerAppAway = {
+  /** The id it had, and has again once it is back */
+  app: string
+  /** Why it was failing */
+  code: string
+  copied: number
+  /** The id of its last copy */
+  copy: string
+  /** How long it stays, 0 for ever */
+  days: number
+  /** It is being deleted for good. That goes on by itself until it is done */
+  going: boolean
+  icon: string
+  /** Its icon as WebP, a path of this server; absent when the shop has none for this name */
+  iconPath?: string
+  id: string
+  /** What it ran, as name:tag */
+  images: string[]
+  /** The job that does that; without a way the one that did not bring it back */
+  job?: ServerJob
+  /** The id of the machine it was on; empty is the one of the server */
+  machine: string
+  /** The last copy was put back once and came out whole */
+  proved: boolean
+  put: number
+  /** The size of its data in bytes */
+  size: number
+  /** Another app has its name now. It comes back once that one is put away or deleted */
+  taken: boolean
+  title: string
+  /** When it is deleted for good by itself, 0 never */
+  until: number
+  /** How it was. One that was failing comes back stopped */
+  was: "running" | "stopped" | "failing"
+  /** out while what is left of it on its machine goes, back while it is brought back */
+  way: "" | "out" | "back"
+}
+
+export type ServerAppAwayDetail = {
+  /** The id it had, and has again once it is back */
+  app: string
+  /** Its files in buckets. They stay where they are and come back with it; those on servers of the owner go when it is deleted for good */
+  buckets?: ServerAppBucket[]
+  /** Why it was failing */
+  code: string
+  copied: number
+  /** All its copies, the newest first */
+  copies: ServerAppCopy[]
+  /** The id of its last copy */
+  copy: string
+  /** How long it stays, 0 for ever */
+  days: number
+  /** It is being deleted for good. That goes on by itself until it is done */
+  going: boolean
+  icon: string
+  /** Its icon as WebP, a path of this server; absent when the shop has none for this name */
+  iconPath?: string
+  id: string
+  /** What it ran, as name:tag */
+  images: string[]
+  /** The job that does that; without a way the one that did not bring it back */
+  job?: ServerJob
+  /** The id of the machine it was on; empty is the one of the server */
+  machine: string
+  /** Its last copy is in no place Popcan knows now. A place of the backups may be away or not in use */
+  missing: boolean
+  /** The last copy was put back once and came out whole */
+  proved: boolean
+  put: number
+  /** Its passwords; one that is gone has to be given again to bring it back */
+  secrets: ServerAppSecret[]
+  /** The shared folders it uses. They were not touched */
+  shared: string[]
+  /** The size of its data in bytes */
+  size: number
+  /** Another app has its name now. It comes back once that one is put away or deleted */
+  taken: boolean
+  title: string
+  /** When it is deleted for good by itself, 0 never */
+  until: number
+  /** How it was. One that was failing comes back stopped */
+  was: "running" | "stopped" | "failing"
+  /** out while what is left of it on its machine goes, back while it is brought back */
+  way: "" | "out" | "back"
+}
+
+export type ServerAppAwayLook = {
+  /** It can only be put away as it is */
+  broken: boolean
+  /** How many copies there are already. They stay with it */
+  copies: number
+  /** How long it stays when nothing else is said */
+  days: number
+  /** How much room its machine has afterwards, in bytes, without the images */
+  frees: number
+  /** When the newest of them was made, 0 without one */
+  last: number
+  /** Its data is not here, so the newest copy there is becomes the last */
+  noNew: boolean
+  /** The copy lies on this server alone, and is lost with it */
+  onlyHere: boolean
+  /** The places of the backups the copy goes to */
+  places: string[]
+  /** Why it cannot be put away now. no-data: there is neither data nor a copy */
+  problem?: "off" | "place" | "room" | "machine" | "no-data"
+  /** The shared folders it uses, which are not touched */
+  shared: string[]
+  /** What its data takes, in bytes; 0 when that is not known */
+  size: number
+}
+
 export type ServerAppBack = {
   kind: "move" | "update"
   /** What the app wrote since then is lost: after an update, and after a move to a machine that is gone */
@@ -7246,6 +7473,15 @@ export type ServerAppBack = {
   since: number
   /** When it is deleted */
   until: number
+}
+
+export type ServerAppBringAway = {
+  /** One of its copies; empty is the last */
+  copy?: string
+  /** The machine it comes to; empty is the one it was on, or that of the server when that is gone */
+  machine?: string
+  /** Passwords that are gone from the Stash */
+  secrets?: Record<string, string>
 }
 
 export type ServerAppBucket = {
@@ -7510,6 +7746,11 @@ export type ServerAppHistory = {
   more?: string
   /** The newest first */
   versions: ServerAppVersionOf[]
+}
+
+export type ServerAppKeepAway = {
+  /** How long it stays from now on, 0 for ever */
+  days: number
 }
 
 export type ServerAppKeptFiles = {
@@ -7808,6 +8049,13 @@ export type ServerAppProved = {
   list: "works" | "fails" | "left"
 }
 
+export type ServerAppPutAway = {
+  /** Put it away also when files cannot be read or its copy does not come back whole in the trial */
+  asIs?: boolean
+  /** How long it stays, 0 for ever, also without it */
+  days?: number
+}
+
 export type ServerAppReach = {
   /** own is its folder on this server, app another app, outside that people reach it from the internet */
   kind: "own" | "shared" | "internet" | "app" | "outside"
@@ -8070,13 +8318,13 @@ export type ServerJob = {
   /** The machine a move leaves; empty is the one of the server */
   from?: string
   id: string
-  kind: "install" | "change" | "start" | "stop" | "restart" | "remove" | "copy" | "restore" | "update" | "downgrade" | "move" | "reclaim"
+  kind: "install" | "change" | "start" | "stop" | "restart" | "remove" | "copy" | "restore" | "update" | "downgrade" | "move" | "reclaim" | "putaway"
   /** How many bytes of memory are missing, 0 when that is not known */
   missing: number
   started: number
   /** back undid what it had begun */
   status: "running" | "done" | "failed" | "back"
-  step: "check" | "pull" | "prepare" | "stop" | "start" | "switch" | "sweep" | "remove" | "warm" | "copy" | "last" | "compare" | "bring" | "swap" | "trial" | "confirm"
+  step: "check" | "pull" | "prepare" | "stop" | "start" | "switch" | "sweep" | "remove" | "warm" | "copy" | "last" | "compare" | "bring" | "swap" | "trial" | "confirm" | "prove"
   /** All steps of this kind in their order */
   steps: string[]
   stopping: boolean
@@ -8997,8 +9245,8 @@ export type SpeechHearing = {
 export type SpeechJob = {
   /** Downloaded so far; it stays when the job ended */
   bytes: number
-  /** Why it failed or went back. changed: a file is not the one of the list */
-  code?: "network" | "space" | "changed" | "trial" | "engine" | "failed"
+  /** Why it failed or went back. signature: nobody of Popcan signed the program. changed: a file is not the one of the list */
+  code?: "network" | "space" | "changed" | "signature" | "trial" | "engine" | "failed"
   ended?: number
   /** Of an update: the version before */
   from?: string
@@ -9943,8 +10191,86 @@ export type StoreVersionState = {
   state: "new" | "update" | "installed" | "older" | "other-signer" | "unfit"
 }
 
+export type SystemMachineRestartRequest = {
+  /** With now: cut off what is going on */
+  anyway?: boolean
+  /** The id of the server; empty for the one Popcan runs on */
+  machine?: string
+  /** not takes back quiet, which waits until nobody uses the phone and no chat or run is going on, at most as long as service time lasts */
+  when: "now" | "quiet" | "not"
+}
+
 export type SystemResetRequest = {
   confirm: string
+}
+
+export type SystemBack = {
+  /** In Unix seconds */
+  at: number
+  /** packages, or the version of the kernel the machine did not work with */
+  what: string
+}
+
+export type SystemMachine = {
+  /** The release, as 3.25.1 */
+  alpine: string
+  /** When the machine went back to the files of before for the last time */
+  back?: SystemBack
+  /** The first four have to end before an update or a restart; the others would be cut off by a restart now */
+  busy: ("backup" | "phone" | "move" | "apps" | "phone-in-use" | "call" | "chats" | "runs")[]
+  /** When Alpine was asked and answered last, in Unix seconds; 0 for never */
+  checkedAt: number
+  /** settle is the look whether the machine works after a restart, at most ten minutes */
+  doing?: "look" | "update" | "restart" | "settle"
+  /** When Alpine did not answer, if that was later */
+  failedAt?: number
+  /** Known holes that the updates close */
+  holes: number
+  /** The kernel that runs */
+  kernel: string
+  last?: SystemWork
+  /** Its id among the servers; empty for the only one */
+  machine: string
+  /** Popcan runs on this one */
+  main: boolean
+  /** The owner's word for it; empty for the only one */
+  name: string
+  /** A restart waits until nobody uses the machine */
+  quiet: boolean
+  /** Why a restart is due: a new kernel waits; the kernel that runs can load no more modules; some programs still run with files of before */
+  restart?: "kernel" | "modules" | "programs"
+  /** unknown: nothing on the machine tells about its system, for example because it was set up by an older version */
+  state: "works" | "away" | "unknown"
+  updates: SystemUpdate[]
+}
+
+export type SystemUpdate = {
+  from: string
+  /** Known holes the version here has and the new one closes, as CVE-2026-1; at most 50 */
+  holes: string[]
+  /** It is installed by a restart and not by the update. Alpine lists no holes for it */
+  kernel: boolean
+  name: string
+  to: string
+}
+
+export type SystemUpdates = {
+  /** When Alpine's list of closed holes was read, in Unix seconds; 0 for never, and then no update names a hole */
+  listedAt: number
+  machines: SystemMachine[]
+}
+
+export type SystemWhich = {
+  /** The id of the server; empty for the one Popcan runs on */
+  machine?: string
+}
+
+export type SystemWork = {
+  /** Absent while it goes on. offline: Alpine did not answer; unwell: the machine did not work before, so nothing was changed; no-kernel: the new kernel cannot run a phone, so the one of before stays; went-back: the machine did not work with the new files and has those of before; cut-off: the machine was restarted in the middle; lost: nobody on the machine took it up */
+  code?: "ok" | "offline" | "unwell" | "disk-full" | "boot-full" | "no-kernel" | "failed" | "went-back" | "cut-off" | "no-way-back" | "lost"
+  do: "look" | "update" | "restart"
+  /** In Unix seconds */
+  endedAt?: number
 }
 
 export type Table = {
@@ -12719,6 +13045,26 @@ export function helpVisit(options?: RequestOptions): Promise<HelpVisit> {
   return request<HelpVisit>("GET", `/api/v1/help/visit`, undefined, undefined, options)
 }
 
+/** Known security holes in the packages of Popcan, skills, services, widgets and pages (owner only) */
+export function holesGet(options?: RequestOptions): Promise<HolesReport> {
+  return request<HolesReport>("GET", `/api/v1/holes`, undefined, undefined, options)
+}
+
+/** Have an agent close the known holes of a skill, a service, a widget or a page (owner only) */
+export function holesGive(body: HoleThingInput, options?: RequestOptions): Promise<HoleTask> {
+  return request<HoleTask>("POST", `/api/v1/holes/give`, undefined, body, options)
+}
+
+/** Compare everything with the public database again soon (owner only) */
+export function holesLook(options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/holes/look`, undefined, undefined, options)
+}
+
+/** Put the notice of one thing away until it has a new hole that deserves one (owner only) */
+export function holesPutAway(body: HoleThingInput, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/holes/put-away`, undefined, body, options)
+}
+
 /** Save the order, sizes, tones and hidden widgets */
 export function homeLayoutPut(body: HomeLayoutRequest, options?: RequestOptions): Promise<void> {
   return request<void>("PUT", `/api/v1/home/layout`, undefined, body, options)
@@ -13844,6 +14190,16 @@ export function recoveryCodesNew(options?: RequestOptions): Promise<RecoveryCode
   return request<RecoveryCodesOut>("POST", `/api/v1/session/recovery-codes`, undefined, undefined, options)
 }
 
+/** Which version of Popcan runs, what it was tried with and which one is newer */
+export function releaseGet(options?: RequestOptions): Promise<ReleaseStatus> {
+  return request<ReleaseStatus>("GET", `/api/v1/release`, undefined, undefined, options)
+}
+
+/** Look for a newer version of Popcan now and check its signature. Nothing is fetched or installed */
+export function releaseLook(options?: RequestOptions): Promise<ReleaseStatus> {
+  return request<ReleaseStatus>("POST", `/api/v1/release/look`, undefined, undefined, options)
+}
+
 /** A skill's repairs of the last 30 days, newest first */
 export function repairsList(params: { skill: string }, options?: RequestOptions): Promise<RepairItem[]> {
   return request<RepairItem[]>("GET", `/api/v1/repairs`, { "skill": params.skill }, undefined, options)
@@ -13887,6 +14243,31 @@ export function sendLimits(params: { task?: string } = {}, options?: RequestOpti
 /** Install an app or change it to its newest plan. 409 with the code yes when the owner did not agree to what it wants; a token asks them instead */
 export function serverAppsApply(params: { app: string }, body: ServerAppApply, options?: RequestOptions): Promise<ServerAppApplied> {
   return request<ServerAppApplied>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/apply`, undefined, body, options)
+}
+
+/** Bring an app back with its data, settings, files and passwords. 409 with the code there while another app has its name (owner only) */
+export function serverAppsAwayBring(params: { id: string }, body: ServerAppBringAway, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("POST", `/api/v1/server-apps-away/${encodeURIComponent(String(params.id))}/bring`, undefined, body, options)
+}
+
+/** Delete an app that was put away for good, with all its copies and passwords; needs a recent sign-in (owner only) */
+export function serverAppsAwayDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/server-apps-away/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** One app that was put away, with its copies (owner only) */
+export function serverAppsAwayGet(params: { id: string }, options?: RequestOptions): Promise<ServerAppAwayDetail> {
+  return request<ServerAppAwayDetail>("GET", `/api/v1/server-apps-away/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Say how long an app that was put away stays from now on (owner only) */
+export function serverAppsAwayKeep(params: { id: string }, body: ServerAppKeepAway, options?: RequestOptions): Promise<ServerAppAway> {
+  return request<ServerAppAway>("PUT", `/api/v1/server-apps-away/${encodeURIComponent(String(params.id))}/keep`, undefined, body, options)
+}
+
+/** The apps that were put away, the last one first (owner only) */
+export function serverAppsAwayList(options?: RequestOptions): Promise<ServerAppAway[]> {
+  return request<ServerAppAway[]>("GET", `/api/v1/server-apps-away`, undefined, undefined, options)
 }
 
 /** Take the way back of the last move or update that is still open (owner only, recent sign-in) */
@@ -14042,6 +14423,16 @@ export function serverAppsLogs(params: { app: string; service?: string; since?: 
 /** Move an app with its data to another machine. It runs until the last part goes over (owner only) */
 export function serverAppsMove(params: { app: string }, body: ServerAppMove, options?: RequestOptions): Promise<ServerJob> {
   return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/move`, undefined, body, options)
+}
+
+/** Remove an app and keep a last copy of it. The copy is put back once beside the app before anything goes. Shared folders are not touched (owner only) */
+export function serverAppsPutAway(params: { app: string }, body: ServerAppPutAway, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/put-away`, undefined, body, options)
+}
+
+/** What putting an app away would do now, and why it may not work (owner only) */
+export function serverAppsPutAwayLook(params: { app: string }, options?: RequestOptions): Promise<ServerAppAwayLook> {
+  return request<ServerAppAwayLook>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/put-away`, undefined, undefined, options)
 }
 
 /** Remove an app. Its data and passwords stay unless data is set, which needs a recent sign-in (owner only) */
@@ -14939,6 +15330,11 @@ export function systemLogFile(options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/system/log/file`, undefined, undefined, options)
 }
 
+/** Restart a server, with its new kernel when one waits (owner session signed in recently) */
+export function systemMachineRestart(body: SystemMachineRestartRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/system/updates/restart`, undefined, body, options)
+}
+
 /** How many jobs run at once and why */
 export function systemParallel(options?: RequestOptions): Promise<ParallelJobs> {
   return request<ParallelJobs>("GET", `/api/v1/system/parallel`, undefined, undefined, options)
@@ -14957,6 +15353,21 @@ export function systemRestart(options?: RequestOptions): Promise<void> {
 /** Whether Popcan can be restarted here, and what its last end stopped halfway (owner session only) */
 export function systemRestartState(options?: RequestOptions): Promise<AdminRestart> {
   return request<AdminRestart>("GET", `/api/v1/system/restart`, undefined, undefined, options)
+}
+
+/** What updates of Alpine and its kernel wait on each server, and which close known holes */
+export function systemUpdates(options?: RequestOptions): Promise<SystemUpdates> {
+  return request<SystemUpdates>("GET", `/api/v1/system/updates`, undefined, undefined, options)
+}
+
+/** Ask Alpine now (owner session only) */
+export function systemUpdatesCheck(body: SystemWhich, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/system/updates/check`, undefined, body, options)
+}
+
+/** Install what waits, except for a kernel; the phone goes on (owner session signed in recently) */
+export function systemUpdatesInstall(body: SystemWhich, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/system/updates/install`, undefined, body, options)
 }
 
 /** Create a task */

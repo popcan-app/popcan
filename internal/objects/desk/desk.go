@@ -419,6 +419,32 @@ func (d *Desk) reread(ctx context.Context, name string) error {
 	return nil
 }
 
+// owners reads anew which app a bucket and a key belong to: putting an app away and bringing it back changes that together
+// with the rows of the app.
+func (d *Desk) owners(ctx context.Context) error {
+	if err := d.ready(ctx); err != nil {
+		return err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	buckets, err1 := d.o.Store.Q.StorageBuckets(ctx)
+	keys, err2 := d.o.Store.Q.StorageKeys(ctx)
+	if err := errors.Join(err1, err2); err != nil {
+		return err
+	}
+	for _, r := range buckets {
+		if b := d.buckets[r.Name]; b != nil {
+			b.App, b.AppGoneAt = r.App, r.AppGoneAt
+		}
+	}
+	for _, r := range keys {
+		if k := d.keys[r.ID]; k != nil {
+			k.App = r.App
+		}
+	}
+	return nil
+}
+
 func (d *Desk) Used(id string, from netip.Addr) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

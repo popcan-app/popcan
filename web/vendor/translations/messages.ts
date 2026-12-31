@@ -11150,6 +11150,8 @@ export type MessageKey =
   | "storage.bucket.move"
   | "storage.bucket.noWrites"
   | "storage.bucket.noWritesText"
+  | "storage.bucket.putAway"
+  | "storage.bucket.putAwayText"
   | "storage.bucket.remove"
   | "storage.bucket.settings"
   | "storage.bucket.waits"
@@ -11505,10 +11507,13 @@ export type MessageKey =
   | "storage.plan.unknown"
   | "storage.removal.delete"
   | "storage.removal.deleteText"
+  | "storage.removal.goes"
   | "storage.removal.keep"
   | "storage.removal.keepText"
   | "storage.removal.label"
+  | "storage.removal.outsideStay"
   | "storage.removal.own"
+  | "storage.removal.putAway"
   | "storage.removal.title"
   | "storage.row.away"
   | "storage.row.gone"
@@ -15529,6 +15534,7 @@ export interface MessageArgs {
   "storage.bucket.lostText": { app: string | number }
   "storage.bucket.noWrites": { name: string | number }
   "storage.bucket.noWritesText": { app: string | number }
+  "storage.bucket.putAway": { app: string | number }
   "storage.bucket.waitsNewText": { app: string | number; name: string | number }
   "storage.bucket.waitsOld": { name: string | number }
   "storage.bucket.waitsOldText": { app: string | number }
@@ -15666,7 +15672,10 @@ export interface MessageArgs {
   "storage.plan.stop": { app: string | number }
   "storage.plan.tags": { name: string | number }
   "storage.plan.title": { name: string | number }
+  "storage.removal.goes": { name: string | number }
+  "storage.removal.outsideStay": { name: string | number }
   "storage.removal.own": { name: string | number }
+  "storage.removal.putAway": { name: string | number }
   "storage.removal.title": { name: string | number; size: string | number }
   "storage.row.gone": { app: string | number; files: string | number; size: string | number }
   "storage.row.moving": { percent: string | number }

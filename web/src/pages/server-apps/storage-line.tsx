@@ -4,7 +4,7 @@ import { t } from "../../i18n"
 import { bytes } from "../../lib/format"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
-import { Act, OpenRow, Row } from "../settings/quiet"
+import { Act, OpenRow, Quiet, Row } from "../settings/quiet"
 import { bucketState, holds, runs, WARNINGS } from "../storage/model"
 import { bucketPath } from "../storage/paths"
 
@@ -16,7 +16,10 @@ function textOf(b: ServerAppBucket): string {
   const where =
     b.measured === 0
       ? t("storage.line.unmeasured", { name })
-      : t(b.kind === "outside" ? "storage.line.outside" : "storage.line.own", { name, size: bytes(b.bytes) })
+      : t(b.kind === "outside" ? "storage.line.outside" : "storage.line.own", {
+          name,
+          size: bytes(b.bytes),
+        })
   return `${where} ${b.warning ? `${t(WARNINGS[b.warning])}.` : t("storage.line.inBackup")}`
 }
 
@@ -72,6 +75,24 @@ export function StorageLines({ buckets }: { buckets: readonly ServerAppBucket[] 
   ))
 }
 
+const namesOf = (buckets: readonly ServerAppBucket[]) => [...new Set(buckets.map((b) => b.storageName))].join(", ")
+
+/** An app that is put away leaves its files where they are. */
+export const StorageStays = ({ buckets = [] }: { buckets?: readonly ServerAppBucket[] }) =>
+  buckets.length > 0 && <Quiet>{t("storage.removal.putAway", { name: namesOf(buckets) })}</Quiet>
+
+/** What becomes of its files when an app that was put away is deleted for good. */
+export function endOf(buckets: readonly ServerAppBucket[] = []): string {
+  const own = buckets.filter((b) => b.kind === "own")
+  const outside = outsideOf(buckets)
+  return [
+    own.length > 0 && t("storage.removal.goes", { name: namesOf(own) }),
+    outside.length > 0 && t("storage.removal.outsideStay", { name: namesOf(outside) }),
+  ]
+    .filter(Boolean)
+    .join(" ")
+}
+
 /** Files that lie at a provider, which go only when the owner says so. */
 export const outsideOf = (buckets: readonly ServerAppBucket[] | undefined): ServerAppBucket[] =>
   buckets?.filter((b) => b.kind === "outside") ?? []
@@ -89,8 +110,11 @@ export function StorageRemoval({
   const outside = outsideOf(buckets)
   const own = buckets?.find((b) => b.kind === "own")
   const [one] = outside
-  const names = [...new Set(outside.map((b) => b.storageName))].join(", ")
-  const title = t("storage.removal.title", { name: names, size: bytes(outside.reduce((n, b) => n + b.bytes, 0)) })
+  const names = namesOf(outside)
+  const title = t("storage.removal.title", {
+    name: names,
+    size: bytes(outside.reduce((n, b) => n + b.bytes, 0)),
+  })
   return (
     <>
       {own && <p className="text-sm text-muted-foreground">{t("storage.removal.own", { name: own.storageName })}</p>}
