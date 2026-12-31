@@ -156,6 +156,15 @@ func open(t *testing.T, b []byte) (id string, files map[string][]byte) {
 	return id, files
 }
 
+func TestTheFirstNameOfAContactIsKnown(t *testing.T) {
+	t.Parallel()
+	k := &known{}
+	k.contact(contacts.ContactItem{Name: plantedName, Given: "Marta", Family: "Lindqvist"})
+	if !slices.Contains(k.list, takes.Private{Kind: takes.KindGiven, Text: "Marta"}) {
+		t.Fatalf("%+v", k.list)
+	}
+}
+
 func TestNothingPlantedIsInAShare(t *testing.T) {
 	t.Parallel()
 	e := newSignInEnv(t)

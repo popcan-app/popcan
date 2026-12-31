@@ -39,6 +39,23 @@ type private struct {
 	answers []FindAnswer
 	// with has the stand-in of each text, the same one the takes get.
 	with map[string]string
+	// given are first names, which go only where they are written as names.
+	given map[string]bool
+}
+
+func givenIn(known []takes.Private) map[string]bool {
+	out := map[string]bool{}
+	for _, k := range known {
+		if k.Kind == takes.KindGiven {
+			out[k.Text] = true
+		}
+	}
+	for _, k := range known {
+		if k.Kind != takes.KindGiven {
+			delete(out, k.Text)
+		}
+	}
+	return out
 }
 
 // written says whether people wrote a text. Data beside code is cleaned whole, takes are made.
@@ -46,8 +63,15 @@ func written(p, s string) bool {
 	return (ofServer(p) || p == recipeFile || !takes.IsData(p)) && utf8.ValidString(s)
 }
 
-func replaced(s, known, with string) string {
-	at := takes.Places(s, known)
+func (p *private) places(s, known string) [][2]int {
+	if p.given[known] {
+		return takes.NamePlaces(s, known)
+	}
+	return takes.Places(s, known)
+}
+
+func (p *private) replaced(s, known, with string) string {
+	at := p.places(s, known)
 	slices.SortFunc(at, func(a, b [2]int) int { return a[0] - b[0] })
 	var b strings.Builder
 	last := 0
@@ -108,7 +132,7 @@ func (p *private) spoken(files map[string]string) map[string]string {
 	for _, a := range slices.Concat(p.chosen(doSetting), p.chosen(doReplace)) {
 		for at, s := range out {
 			if written(at, s) {
-				out[at] = replaced(s, a.Text, "")
+				out[at] = p.replaced(s, a.Text, "")
 			}
 		}
 	}
@@ -141,7 +165,7 @@ func (p *private) settings(m codeOf) (files map[string]string, values map[string
 			if ext := path.Ext(at); at == settingsFile || !takes.IsCode(at) || ext != ".ts" && ext != ".tsx" {
 				continue
 			}
-			src, ok := asSetting(files[at], a.Text, name, a.Setting, at == hooksFile)
+			src, ok := p.asSetting(files[at], a.Text, name, a.Setting, at == hooksFile)
 			if !ok {
 				continue
 			}
@@ -211,7 +235,7 @@ func (p *private) replace(files map[string]string) {
 
 func (p *private) without(s string) string {
 	for _, a := range slices.Concat(p.chosen(doSetting), p.chosen(doReplace)) {
-		s = replaced(s, a.Text, p.with[a.Text])
+		s = p.replaced(s, a.Text, p.with[a.Text])
 	}
 	return s
 }
@@ -228,7 +252,7 @@ func (p *private) finds(files map[string]string, known []takes.Private, authors 
 	for _, f := range takes.FindPrivate(texts, known) {
 		fine := !f.Secret && slices.ContainsFunc(p.answers, func(a FindAnswer) bool { return a.Do == doFine && a.File == f.File && a.Text == f.Text })
 		named := f.File == packfile.File && slices.ContainsFunc(authors, func(a packfile.Author) bool {
-			return strings.EqualFold(a.GitHub, f.Text) || strings.EqualFold(a.Name, f.Text)
+			return strings.EqualFold(a.GitHub, f.Text) || strings.EqualFold(a.Name, f.Text) || slices.Contains(strings.Fields(a.Name), f.Text)
 		})
 		if !fine && !named && !slices.Contains(out, f) && len(out) < maxFinds {
 			out = append(out, f)

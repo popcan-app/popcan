@@ -94,7 +94,7 @@ type swap struct {
 
 // asSetting puts the setting where a text of the code has the known one, alone or inside a longer text. A setting has a value only
 // while a function runs: a constant of the file becomes a function, and other texts read before that stay as they are.
-func asSetting(src, known, settings, name string, hook bool) (string, bool) {
+func (p *private) asSetting(src, known, settings, name string, hook bool) (string, bool) {
 	get, ref := settings+`.get("`+name+`")`, settings+`.ref("`+name+`")`
 	all := spots(src)
 	var swaps []swap
@@ -103,7 +103,7 @@ func asSetting(src, known, settings, name string, hook bool) (string, bool) {
 			continue
 		}
 		text := src[x.From:x.To]
-		if len(takes.Places(text, known)) == 0 {
+		if len(p.places(text, known)) == 0 {
 			continue
 		}
 		open, end := src[x.From-1], src[x.To]
@@ -125,9 +125,9 @@ func asSetting(src, known, settings, name string, hook bool) (string, bool) {
 		case whole:
 			swaps = append(swaps, swap{x.From - 1, x.To + 1, get})
 		case quoted && open != '`':
-			swaps = append(swaps, swap{x.From - 1, x.To + 1, "`" + replaced(strings.NewReplacer("`", "\\`", "${", "\\${").Replace(text), known, "${"+get+"}") + "`"})
+			swaps = append(swaps, swap{x.From - 1, x.To + 1, "`" + p.replaced(strings.NewReplacer("`", "\\`", "${", "\\${").Replace(text), known, "${"+get+"}") + "`"})
 		default:
-			swaps = append(swaps, swap{x.From, x.To, replaced(text, known, "${"+get+"}")})
+			swaps = append(swaps, swap{x.From, x.To, p.replaced(text, known, "${"+get+"}")})
 		}
 	}
 	return swapped(src, swaps), len(swaps) > 0

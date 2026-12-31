@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/popcan-app/popcan/internal/traffic/sketch"
 )
@@ -14,6 +16,8 @@ const (
 	KindMail    = "mail"
 	KindNumber  = "number"
 	KindPattern = "pattern"
+	// KindGiven is a first name. Many are ordinary words too, so it is found as a name is written and told as a contact.
+	KindGiven = "given"
 
 	minPrivate = 3
 	phoneEnd   = 8
@@ -92,9 +96,18 @@ func FindPrivate(files map[string]string, known []Private) []Find {
 					add(KindPattern, m[1])
 				}
 			}
+			var names [][2]int
 			for _, p := range here {
-				if holds(line, p.Text) {
+				if at := Places(line, p.Text); p.Kind != KindGiven && len(at) > 0 {
+					names = append(names, at...)
 					add(cmp.Or(p.Kind, "contact"), p.Text)
+				}
+			}
+			for _, p := range here {
+				if p.Kind == KindGiven && slices.ContainsFunc(NamePlaces(line, p.Text), func(at [2]int) bool {
+					return !slices.ContainsFunc(names, func(n [2]int) bool { return n[0] <= at[0] && at[1] <= n[1] })
+				}) {
+					add("contact", p.Text)
 				}
 			}
 		}
@@ -114,8 +127,6 @@ func standIn(token string) bool {
 	}
 	return made
 }
-
-func holds(line, text string) bool { return len(Places(line, text)) > 0 }
 
 // Places finds a known text as whole words, and a known number however it is written.
 func Places(text, known string) [][2]int {
@@ -148,6 +159,17 @@ func Places(text, known string) [][2]int {
 		}
 	}
 	return out
+}
+
+// NamePlaces are the places of a first name with a capital, or in capitals alone.
+func NamePlaces(text, name string) [][2]int {
+	name = strings.TrimSpace(name)
+	first, n := utf8.DecodeRuneInString(name)
+	written, loud := string(unicode.ToUpper(first))+name[n:], strings.ToUpper(name)
+	return slices.DeleteFunc(Places(text, name), func(at [2]int) bool {
+		s := text[at[0]:at[1]]
+		return s != written && s != loud
+	})
 }
 
 // numberEnd is what two ways to write one phone number have in common, empty for what is no number.

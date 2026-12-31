@@ -184,6 +184,7 @@ func (k *known) contact(c contacts.ContactItem) {
 	if c.Given != "" && c.Family != "" {
 		k.add(knownContact, c.Given+" "+c.Family, c.Family+" "+c.Given, c.Family)
 	}
+	k.add(takes.KindGiven, c.Given)
 	for _, x := range c.Phones {
 		k.add(takes.KindNumber, x.Value)
 	}

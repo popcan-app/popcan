@@ -32,7 +32,9 @@ type making struct {
 	st  shareState
 	c   *collected
 	own private
-	out *Share
+	// known is what Popcan knows of the owner.
+	known []takes.Private
+	out   *Share
 	// files are by their path in the workspace, and recorded the takes by theirs below takes/.
 	files, recorded map[string]string
 	values          map[string]map[string]json.RawMessage
@@ -58,8 +60,12 @@ func (x *Sharer) build(ctx context.Context, st shareState) (*Share, map[string]s
 	if err != nil {
 		return nil, nil, 0, err
 	}
+	known, err := x.o.Known(ctx)
+	if err != nil {
+		return nil, nil, 0, err
+	}
 	m := &making{
-		x: x, st: st, c: c, own: private{answers: st.Answers}, files: maps.Clone(c.files), recorded: map[string]string{},
+		x: x, st: st, c: c, known: known, own: private{answers: st.Answers, given: givenIn(known)}, files: maps.Clone(c.files), recorded: map[string]string{},
 		values: map[string]map[string]json.RawMessage{}, metas: map[string]skills.Meta{},
 		out: &Share{
 			Source: src.ID, SourceName: src.Name, Missing: []string{}, Mattered: []ShareMattered{}, LeftOut: []string{}, Stayed: []string{}, Problems: []packfile.Problem{}, Look: []string{},
@@ -391,11 +397,7 @@ func (m *making) check(ctx context.Context, before *packfile.Pack, files map[str
 	if err != nil {
 		return err
 	}
-	known, err := m.x.o.Known(ctx)
-	if err != nil {
-		return err
-	}
-	m.out.Finds = m.own.finds(files, known, m.out.Header.Authors)
+	m.out.Finds = m.own.finds(files, m.known, m.out.Header.Authors)
 	for _, p := range slices.Concat(problems, rep.Problems) {
 		open := (p.Code == "secret" || p.Code == "private") && slices.ContainsFunc(m.out.Finds, func(f takes.Find) bool { return f.File == p.File && f.Line == p.Line })
 		if !open && !slices.Contains(m.out.Problems, p) {

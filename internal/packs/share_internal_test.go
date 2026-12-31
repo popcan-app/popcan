@@ -59,7 +59,7 @@ func TestATextBecomesASetting(t *testing.T) {
 		"const who: string = 'Marta Vogel'\nconst f = () => g(who, { who, a: x.who, who: 1 })": `const who: string = () => settings.get("who")` + "\nconst f = () => g(who(), { who: who(), a: x.who, who: 1 })",
 	} {
 		want = strings.Replace(want, "who: string = ()", "who = ()", 1)
-		if got, ok := asSetting(src, "Marta Vogel", "settings", "who", false); !ok || got != want {
+		if got, ok := new(private).asSetting(src, "Marta Vogel", "settings", "who", false); !ok || got != want {
 			t.Errorf("%s became %s", src, got)
 		}
 	}
@@ -67,11 +67,11 @@ func TestATextBecomesASetting(t *testing.T) {
 		`import a from "Marta Vogel"`, `const f = () => "Martas Vogel"`, "// Marta Vogel\n", `export const who = "Marta Vogel"`, `const all = ["Marta Vogel"]`,
 		`fn({ why: "Marta Vogel" }, () => 1)`, "const who = \"Marta Vogel\"\nconst both = [who]",
 	} {
-		if got, ok := asSetting(src, "Marta Vogel", "settings", "who", false); ok || got != src {
+		if got, ok := new(private).asSetting(src, "Marta Vogel", "settings", "who", false); ok || got != src {
 			t.Errorf("%s became %s", src, got)
 		}
 	}
-	if got, _ := asSetting(`hooks.onMail({ from: "Marta Vogel" })`, "Marta Vogel", "all", "who", true); got != `hooks.onMail({ from: all.ref("who") })` {
+	if got, _ := new(private).asSetting(`hooks.onMail({ from: "Marta Vogel" })`, "Marta Vogel", "all", "who", true); got != `hooks.onMail({ from: all.ref("who") })` {
 		t.Error(got)
 	}
 	p := private{answers: []FindAnswer{{Text: "Marta Vogel", Do: doSetting, Setting: "letterSender"}}}
@@ -143,7 +143,7 @@ func (w *world) sharer(o *outs) *Sharer {
 			return []string{"workflows/tool"}, nil
 		},
 		Known: func(context.Context) ([]takes.Private, error) {
-			return []takes.Private{{Kind: "contact", Text: "Marta Vogel"}}, nil
+			return []takes.Private{{Kind: "contact", Text: "Marta Vogel"}, {Kind: takes.KindGiven, Text: "Marta"}, {Kind: takes.KindGiven, Text: "Mark"}}, nil
 		},
 	})
 	w.t.Cleanup(func() { _ = x.Close() })
@@ -350,5 +350,37 @@ func TestATryThatFailsSaysWhy(t *testing.T) {
 	s = settled(t, x, s, err)
 	if len(s.Tried) != 2 || !strings.Contains(s.Tried[0].Error, "no such function") || s.Tried[1].Error != "the phone is off" {
 		t.Fatalf("%+v", s.Tried)
+	}
+}
+
+func TestAFirstNameAloneIsFoundWhereItIsWrittenAsOne(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(map[string]string{theDir + "index.ts": sharedCode})
+	w.edits(theDir+"index.ts", sharedCode+"const mark = () => mark(\"mark\")\n// Ask Marta, then Mark\n")
+	x := w.sharer(&outs{})
+	s, err := x.Begin(ownerCtx(t), thePack)
+	s = settled(t, x, s, err)
+	var in ShareEdit
+	for _, f := range s.Finds {
+		if f.Kind != "contact" || f.Line != 3 {
+			t.Fatalf("%+v", f)
+		}
+		in.Answers = append(in.Answers, FindAnswer{File: f.File, Kind: f.Kind, Text: f.Text, Do: doReplace})
+	}
+	if len(s.Finds) != 2 {
+		t.Fatalf("%+v", s.Finds)
+	}
+	s, err = x.Set(ownerCtx(t), s.ID, in)
+	if s = settled(t, x, s, err); len(s.Finds) != 0 {
+		t.Fatalf("%+v", s.Finds)
+	}
+	st, err := x.read(t.Context(), s.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, _, err := unpacked(st.Files)
+	if text := files["files/"+theDir+"index.ts"]; err != nil || !strings.Contains(text, "const mark = () => mark(\"mark\")") || strings.Contains(text, "Marta") || strings.Contains(text, "Mark") {
+		t.Fatalf("%q %v", text, err)
 	}
 }
