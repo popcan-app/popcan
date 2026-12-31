@@ -1,4 +1,4 @@
-import { pushDeviceAdd, pushDeviceRenew, pushKey, type PushDevice } from "../api/api.gen"
+import { inboxGet, pushDeviceAdd, pushDeviceRenew, pushKey, type PushDevice } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { OPEN_MESSAGE, ownPage, wire } from "../push/worker"
 
@@ -93,12 +93,27 @@ export async function renew(): Promise<PushDevice | undefined> {
   }
 }
 
+/** Whether nothing is left to do for the entry of the Inbox at a page. */
+async function settled(path: unknown): Promise<boolean> {
+  const id = typeof path === "string" ? /^\/inbox\/(\w+)$/.exec(path)?.[1] : undefined
+  if (!id) return false
+  try {
+    const it = await inboxGet({ id })
+    return it.status !== "pending" && (it.status !== "open" || !it.unread || it.stale === true)
+  } catch (e) {
+    return e instanceof ApiError && e.status === 404
+  }
+}
+
 /** Takes away the notices of what is settled and of the page that is open now. */
 export async function tidy(location: string): Promise<void> {
-  for (const n of (await (await registered())?.getNotifications()) ?? []) {
-    const data = n.data as { path?: unknown; quiet?: unknown } | null
-    if (data?.quiet === true || data?.path === location) n.close()
-  }
+  const notices = (await (await registered())?.getNotifications()) ?? []
+  await Promise.all(
+    notices.map(async (n) => {
+      const data = n.data as { path?: unknown; quiet?: unknown } | null
+      if (data?.quiet === true || data?.path === location || (await settled(data?.path))) n.close()
+    }),
+  )
 }
 
 /** Hears which page a pressed notice opens, and tells the worker that this window opens it. */
