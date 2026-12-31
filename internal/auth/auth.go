@@ -16,6 +16,7 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 
+	"github.com/popcan-app/popcan/internal/attempts"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
@@ -136,9 +137,9 @@ type Service struct {
 	now    func() time.Time
 	policy Policy
 
-	passwords attempts
+	passwords *attempts.List
 	// changes are counted apart, so that strangers at the sign-in cannot keep the owner from changing the password.
-	changes attempts
+	changes *attempts.List
 	hashing chan struct{}
 	hash    func(password string) (string, error)
 	check   func(encoded, password string) bool
@@ -152,7 +153,7 @@ type Service struct {
 }
 
 func New(q *db.Queries, now func() time.Time) *Service {
-	return &Service{q: q, now: now, ceremonies: Ceremonies{Now: now}, hashing: make(chan struct{}, maxHashing), hash: HashPassword, check: CheckPassword}
+	return &Service{q: q, now: now, ceremonies: Ceremonies{Now: now}, passwords: newAttempts(), changes: newAttempts(), hashing: make(chan struct{}, maxHashing), hash: HashPassword, check: CheckPassword}
 }
 
 func (s *Service) SetPolicy(p Policy) { s.policy = p }
@@ -303,19 +304,19 @@ func (s *Service) ChangePassword(ctx context.Context, visitor, session, current,
 		return ErrNoOwner
 	}
 	if o.PasswordHash.Valid && o.PasswordHash.String != "" {
-		forget, wait := s.changes.add(visitor, s.now())
+		try, wait := s.changes.Add(visitor, "", s.now())
 		if wait > 0 {
 			return &Limited{After: wait}
 		}
 		ok, err := s.checkPassword(ctx, o.PasswordHash.String, current)
 		if err != nil {
-			forget()
+			s.changes.Forget(try)
 			return err
 		}
 		if !ok {
 			return ErrBadCredentials
 		}
-		forget()
+		s.changes.Forget(try)
 	}
 	hash, err := s.hashPassword(ctx, next)
 	if err != nil {
@@ -341,13 +342,13 @@ func (s *Service) unchanged(ctx context.Context, checked db.Owner) bool {
 
 // Login counts the attempt before it checks the password. The visitor is whoever the caller says is asking, for counting.
 func (s *Service) Login(ctx context.Context, visitor, password, ua string) (string, error) {
-	forget, wait := s.passwords.add(visitor, s.now())
+	try, wait := s.passwords.Add(visitor, "", s.now())
 	if wait > 0 {
 		return "", &Limited{After: wait}
 	}
 	o, err := s.q.GetOwner(ctx)
 	if err != nil {
-		forget()
+		s.passwords.Forget(try)
 		return "", ErrNoOwner
 	}
 	if !o.PasswordHash.Valid {
@@ -355,13 +356,13 @@ func (s *Service) Login(ctx context.Context, visitor, password, ua string) (stri
 	}
 	ok, err := s.checkPassword(ctx, o.PasswordHash.String, password)
 	if err != nil {
-		forget()
+		s.passwords.Forget(try)
 		return "", err
 	}
 	if !ok {
 		return "", ErrBadCredentials
 	}
-	forget()
+	s.passwords.Forget(try)
 	s.changing.Lock()
 	defer s.changing.Unlock()
 	if !s.unchanged(ctx, o) {

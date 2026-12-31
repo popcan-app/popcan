@@ -163,7 +163,7 @@ func TestAFloodOfWrongPasswordsLeavesPasskeysAndCodesWorking(t *testing.T) {
 	for i := range 2 * maxAttempts {
 		_, _ = s.Login(ctx, fmt.Sprintf("visitor-%d", i), wrong, "")
 	}
-	if n := len(s.passwords.list); n > maxAttempts {
+	if n := s.passwords.Len(); n > maxAttempts {
 		t.Fatalf("%d attempts kept", n)
 	}
 	if _, err := s.Login(ctx, home, good, ""); !errors.Is(err, ErrRateLimited) {
@@ -286,8 +286,8 @@ func TestAVisitorWhoLeftWhileWaitingCostsNothing(t *testing.T) {
 	for range maxHashing {
 		<-s.hashing
 	}
-	if hashes.Load() != 0 || len(s.passwords.list) != 0 {
-		t.Fatalf("%d hashes, %d attempts", hashes.Load(), len(s.passwords.list))
+	if hashes.Load() != 0 || s.passwords.Len() != 0 {
+		t.Fatalf("%d hashes, %d attempts", hashes.Load(), s.passwords.Len())
 	}
 	if _, err := s.Login(t.Context(), home, good, ""); err != nil {
 		t.Fatal(err)
