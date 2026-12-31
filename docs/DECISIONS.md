@@ -5911,6 +5911,7 @@ Decided by the owner as a direction, the details by the agent and may be revisit
 - **Not tried:** sending an SMS and making a telephone on a real box.
 ## The gate in front of the storages (2026-12-30, amends 487)
 ## 496. The gate in front of the storages (2026-12-30, amends 487)
+## 501. The gate in front of the storages (2026-12-30, amends 487)
 
 Decided by the agent, may be revisited.
 
@@ -5921,7 +5922,7 @@ Decided by the agent, may be revisited.
 - **A checksum is compared and not kept.** So the storage need not know it, and a head does not have it.
 - **A cut body counts as unclear for a move** unless the storage passed the test that it refuses halves.
 
-## 497. Storages, buckets and keys (2026-12-30)
+## 502. Storages, buckets and keys (2026-12-30)
 
 Decided by the agent and may be revisited.
 
@@ -5932,7 +5933,7 @@ Decided by the agent and may be revisited.
 - **After a restore on the same server the places of files stay those of now**, not those of the backup, because a move since then took the files elsewhere. On another server the owner says which side holds them, and moves that were under way end.
 - **Not verified:** real providers, arm64, storages on joined servers and other disks.
 
-## 498. Apps get their buckets through their own pipe (2026-12-30)
+## 503. Apps get their buckets through their own pipe (2026-12-30)
 
 Decided by the agent and may be revisited.
 
@@ -5945,7 +5946,7 @@ Decided by the agent and may be revisited.
 - **Values of Popcan that an app does not get are a fault of its file**, not a question for the owner, who could not answer it.
 - **The keys are taken out of the log of the app.** When Popcan cannot say which they are, the log is not shown.
 
-## 499. The pages of Storage in the panel (2026-12-30)
+## 504. The pages of Storage in the panel (2026-12-30)
 
 Decided by the agent and may be revisited.
 
@@ -5957,7 +5958,7 @@ Decided by the agent and may be revisited.
 - **Files that already lie in a folder of the app stay there by default.** Elsewhere the usual storage is chosen first.
 - **Not verified**: against a real server and a provider, in a browser, with a screen reader, from right to left.
 
-## 500. The move of a bucket (2026-12-31)
+## 505. The move of a bucket (2026-12-31)
 
 Decided by the agent and may be revisited.
 
@@ -5969,7 +5970,7 @@ Decided by the agent and may be revisited.
 - **A way back copies only what changed**, and is open for seven days by the clock of the server. Deleting the old files is refused while the side in use does not answer, since they may then be the only ones.
 - **Not verified**: with a provider, only with `versitygw` and storages in memory.
 
-## 501. Buckets in the backups (2026-12-31)
+## 506. Buckets in the backups (2026-12-31)
 
 Decided by the agent and may be revisited.
 
@@ -5981,7 +5982,7 @@ Decided by the agent and may be revisited.
 - **Uploads that were never finished end after 7 days**, also at a provider, since their parts are paid for and nothing shows them.
 - **Not verified:** a restore on a second real server, arm64, storages on joined servers, a bucket larger than the test's.
 
-## 502. Files in buckets wait with an app that was put away (2026-12-31, amends 487, 492)
+## 507. Files in buckets wait with an app that was put away (2026-12-31, amends 487, 492)
 
 Decided by the agent and may be revisited.
 

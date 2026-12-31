@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/objects"
+	"github.com/popcan-app/popcan/internal/packs"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 )
@@ -46,7 +47,7 @@ type cloud struct {
 
 func (c *cloud) start() {
 	c.t.Helper()
-	at := net.JoinHostPort(*first, cloudPort)
+	at := net.JoinHostPort(*homeAt, cloudPort)
 	c.cmd = exec.CommandContext(context.WithoutCancel(c.t.Context()), "/it/versitygw", "--port", at, "--access", cloudKey, "--secret", cloudSecret, "--region", "eu-test-1", "--quiet", "posix", c.dir)
 	if err := c.cmd.Start(); err != nil {
 		c.t.Fatal(err)
@@ -216,17 +217,13 @@ func (m *machine) enterAgain(w *writer, words map[string]string, test []shelf.Re
 }
 
 func TestITStorage(t *testing.T) {
-	s, err := shelf.Embedded()
-	if err != nil {
-		t.Fatal(err)
+	pack, ok := packIn(t, *now)
+	if !ok || !strings.Contains(pack.App.Compose, "$PopcanBucket_files") {
+		t.Fatalf("no pack has an app %q that can keep its files in a bucket", *app)
 	}
-	a, _ := s.App(*app)
-	if *app != "karakeep" {
-		t.Fatalf("no app that keeps files in a bucket: %q", *app)
-	}
-	test, m := s.Test(a.Name), &machine{t: t}
-	m.open(place{*first, ""})
-	m.call(http.MethodPost, "/server-shelf/notice", serverapps.ServerShelfAgree{Version: serverapps.ShopNoticeVersion}, nil)
+	a, test, m := pack.App, pack.Test, &machine{t: t}
+	m.open(place{*homeAt, ""})
+	m.call(http.MethodPost, "/packs/notice", map[string]int{"version": packs.NoticeVersion}, nil)
 	m.until("the engine", time.Minute, func() (bool, string) {
 		out, err := exec.CommandContext(t.Context(), "podman", "--url", appsEngine, "info").CombinedOutput()
 		return err == nil, string(out)
@@ -259,7 +256,7 @@ func TestITStorage(t *testing.T) {
 			t.Errorf("%s was taken as a storage", address)
 		}
 	}
-	tried, err := try("http://" + net.JoinHostPort(*first, cloudPort))
+	tried, err := try("http://" + net.JoinHostPort(*homeAt, cloudPort))
 	if err != nil || tried.Status != "done" {
 		t.Fatalf("%+v %v", tried, err)
 	}

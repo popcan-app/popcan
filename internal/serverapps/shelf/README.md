@@ -73,4 +73,4 @@ An app with `web.secure` is opened as `<app>.apps.localhost`, and its address ch
 
 `scripts/it-shelf.sh --more <app>...` tries apps of the public list: installed from the shop, page through the door, restart, removal. It says nothing about what the app does. On a host with Podman its default network must not be 10.88.0.0/16, which Podman inside uses too.
 
-`scripts/it-shelf.sh --storage karakeep` lets a checked app keep its files in a bucket. A second `versitygw` on the machine plays the provider. The files are moved there while the app writes, and back, with the provider cut off once; then come a backup, a restore, putting away, coming back and the removal. It takes most of an hour, since a move away from an outside storage waits ten minutes.
+`scripts/it-shelf.sh --packs <folder> --storage karakeep` lets an app whose pack says how keep its files in a bucket. A second `versitygw` on the machine plays the provider. The files are moved there while the app writes, and back, with the provider cut off once; then come a backup, a restore, putting away, coming back and the removal. It takes most of an hour, since a move away from an outside storage waits ten minutes.
