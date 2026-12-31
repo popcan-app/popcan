@@ -59,6 +59,8 @@ type Box struct {
 	o    Options
 
 	pages, soap *http.Client
+	// slow is pages for a request the box takes long to answer.
+	slow *http.Client
 
 	mu        sync.Mutex
 	sid       string
@@ -79,6 +81,7 @@ func newBox(cred telephony.Credentials, o Options) *Box {
 	b.pages = &http.Client{Timeout: timeout, CheckRedirect: stay, Transport: &http.Transport{
 		DialContext: o.Dial, DialTLSContext: b.sealed, MaxIdleConns: 2, IdleConnTimeout: time.Minute, MaxResponseHeaderBytes: 64 << 10,
 	}}
+	b.slow = &http.Client{Timeout: sending, CheckRedirect: stay, Transport: b.pages.Transport}
 	b.soap = &http.Client{Timeout: timeout, CheckRedirect: stay, Transport: &digest.Transport{Username: cred.Account, Password: cred.Secret, Transport: &http.Transport{
 		DialContext: o.Dial, TLSClientConfig: pinned(cred.Key), MaxIdleConns: 2, IdleConnTimeout: time.Minute, MaxResponseHeaderBytes: 64 << 10,
 	}}}
@@ -214,8 +217,13 @@ func (b *Box) post(ctx context.Context, path string, form url.Values) (int, []by
 		return 0, nil, fault(FaultAddress, telephony.ErrInvalid)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if ctx.Value(slowKey{}) != nil {
+		return do(b.slow, req)
+	}
 	return do(b.pages, req)
 }
+
+type slowKey struct{}
 
 type session struct {
 	SID       string   `xml:"SID"`

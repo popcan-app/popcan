@@ -65,6 +65,8 @@ type Faults struct {
 	NoGSM, NoTFA, NoCountry, Redirect, Garbage, Huge, NoMethods bool
 	// CutSend closes the connection after the SMS was taken.
 	CutSend bool
+	// Lists is the state in which the list shows what was sent; empty leaves it out.
+	Lists string
 	// PageSend answers with the page for people after the SMS was taken.
 	PageSend bool
 	// LockAfterSend blocks the sign-in and ends the sessions once the SMS was taken.
@@ -433,6 +435,11 @@ func (b *Box) page(r *http.Request) any {
 	case b.confirm != nil && b.confirm.owner == owner && b.confirm.state == "done" && r.Form.Has("twofactor"):
 		b.confirm = nil
 		b.sent = append(b.sent, SMS{UID: 500 + len(b.sent), To: r.Form.Get("recipient"), Text: r.Form.Get("newMessage"), Status: "sent"})
+		if b.faults.Lists != "" {
+			m := b.sent[len(b.sent)-1]
+			m.Status, m.Date = b.faults.Lists, b.now.Format(time.RFC3339)
+			b.sms = append(b.sms, m)
+		}
 		if b.faults.CutSend {
 			return nil
 		}

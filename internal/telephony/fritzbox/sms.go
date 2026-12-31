@@ -25,6 +25,11 @@ const (
 	MaxPart     = 70
 	MaxParts    = 4
 	maxMessages = 1000
+
+	// sending is how long the box may take to hand an SMS to the network, looking how long its list is asked after that.
+	sending  = time.Minute
+	looking  = 30 * time.Second
+	lookStep = 2 * time.Second
 )
 
 type smsList struct {
@@ -202,6 +207,39 @@ func (b *Box) smsPage(ctx context.Context, form url.Values, once bool) (applied,
 	return d, sid, nil
 }
 
+// became looks into the list of the box for an SMS whose sending had no answer. unsure is the answer when the list does
+// not say it either.
+func (b *Box) became(ctx context.Context, before smsList, to, text string, unsure error) (string, error) {
+	old := map[word]bool{}
+	for _, raw := range before.Messages {
+		var r smsRow
+		if json.Unmarshal(raw, &r) == nil {
+			old[r.UID] = true
+		}
+	}
+	for end := b.o.Now().Add(looking); ; {
+		l, err := b.smsList(ctx)
+		if errors.Is(err, telephony.ErrAuth) {
+			return "", unsure
+		}
+		for _, raw := range l.Messages {
+			var r smsRow
+			if json.Unmarshal(raw, &r) != nil || r.UID == "" || len(r.UID) > 20 || old[r.UID] || telephony.Normalize(string(r.Receiver)) != to || string(r.Text) != text {
+				continue
+			}
+			switch r.StatusName {
+			case "sent":
+				return string(r.UID), nil
+			case "error":
+				return "", fault(FaultRefused, telephony.ErrRejected)
+			}
+		}
+		if !b.o.Now().Before(end) || b.o.Wait(ctx, lookStep) != nil {
+			return "", unsure
+		}
+	}
+}
+
 // SendSMS sends one part and gives the confirmation the box asks for. A refusal that is no ErrUnsure means that
 // nothing was sent.
 func (b *Box) SendSMS(ctx context.Context, to, text string) (string, error) {
@@ -254,8 +292,11 @@ func (b *Box) SendSMS(ctx context.Context, to, text string) (string, error) {
 		again.Set("apply", "")
 		again.Set("confirmed", "")
 		again.Set("twofactor", "")
-		if d, sid, err = b.smsPage(ctx, again, true); err != nil {
-			return "", maySent(err)
+		if d, sid, err = b.smsPage(context.WithValue(ctx, slowKey{}, true), again, true); err != nil {
+			if err = maySent(err); errors.Is(err, telephony.ErrUnsure) {
+				return b.became(ctx, l, to, text, err)
+			}
+			return "", err
 		}
 		if d.Apply == "twofactor" {
 			b.fail(ctx, sidVenue{b, sid}, time.Time{})

@@ -380,6 +380,24 @@ func TestWhatIsKnownOfAMessageThatDidNotWork(t *testing.T) {
 	}
 }
 
+// TestTheListSaysWhatBecameOfAMessage when the box took it and did not answer.
+func TestTheListSaysWhatBecameOfAMessage(t *testing.T) {
+	b, _, p := start(t)
+	send := func(state string) error {
+		b.Set(func(x *fritzboxtest.Faults) { *x = fritzboxtest.Faults{CutSend: true, Lists: state} })
+		_, err := p.Send(t.Context(), b.Cred(), fritzboxtest.Number, "+37060000001", "hi")
+		return err
+	}
+	if err := send("sent"); err != nil {
+		t.Fatal(err)
+	}
+	want(t, send("pending"), fritzbox.FaultAway, telephony.ErrUnsure)
+	want(t, send("error"), fritzbox.FaultRefused, telephony.ErrRejected)
+	if len(b.Sent()) != 3 {
+		t.Fatal("sent again", len(b.Sent()))
+	}
+}
+
 func phone() fritzbox.NewPhone {
 	return fritzbox.NewPhone{User: "popcan-1", Password: "a-long.password_1", Name: "Popcan", Number: fritzbox.Number{Raw: fritzboxtest.Number, Type: "eGSM", Index: "0"}}
 }
