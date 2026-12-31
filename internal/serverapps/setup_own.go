@@ -61,6 +61,9 @@ func (m *Manager) ownFiles(ctx context.Context, app string, x setupOf) (ServerAp
 			return f, err
 		}
 	}
+	if x.files == nil {
+		return ServerAppFiles{}, ErrNotFound
+	}
 	return *x.files, nil
 }
 
