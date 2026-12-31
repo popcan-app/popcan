@@ -112,6 +112,7 @@ export const move = (more: Partial<BucketMove> = {}): BucketMove => ({
   left: 0,
   noBackup: false,
   oldFiles: false,
+  lossy: false,
   oldRemoves: false,
   paused: false,
   since: NOW - 60,

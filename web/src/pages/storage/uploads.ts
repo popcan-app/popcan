@@ -61,6 +61,7 @@ const pause = (signal: AbortSignal) =>
 
 const isCut = (e: unknown) =>
   e instanceof ApiError ? [502, 503, 504].includes(e.status) && codeOf(e) !== "storage" : e instanceof TypeError
+const isLate = (e: unknown) => e instanceof ApiError && e.status === 408
 const isLost = (e: unknown) => e instanceof ApiError && e.status === 404
 
 interface Job {
@@ -115,12 +116,14 @@ async function sendParts(job: Job): Promise<void> {
   let at: BucketUpload = { ...(await begin()) }
   let tries = 0
   let finishing = false
+  let unsure = false
   try {
     for (;;) {
       signal.throwIfAborted()
       onDone(at.done)
+      const sent = at.done >= file.size
       try {
-        if (at.done >= file.size) {
+        if (sent) {
           finishing = true
           await bucketUploadFinish({ bucket, id: at.id })
           return
@@ -129,9 +132,16 @@ async function sendParts(job: Job): Promise<void> {
         if (done > at.done) tries = 0
         at.done = done
       } catch (e) {
-        if (signal.aborted || !(isCut(e) || isLost(e) || codeOf(e) === "changed")) throw e
+        if (unsure && !signal.aborted && codeOf(e) === "exists" && (await isThere(job))) {
+          void bucketUploadStop({ bucket, id: at.id }).catch(() => undefined)
+          return
+        }
+        if (signal.aborted || !(isCut(e) || isLost(e) || isLate(e) || codeOf(e) === "changed")) throw e
         if (!isCut(e) && ++tries > TRIES) throw e
-        if (isCut(e)) onCut()
+        if (isCut(e)) {
+          onCut()
+          unsure ||= sent
+        }
         await pause(signal)
         signal.throwIfAborted()
         const id = at.id

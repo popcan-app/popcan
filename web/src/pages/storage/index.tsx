@@ -28,7 +28,7 @@ function View({ match: { params, query } }: RouteProps) {
     return <BucketPage key={bucket} name={bucket} part={part} folder={query.get("folder") ?? ""} to={said("to")} />
   }
   if (kind === "own") return <OwnPage />
-  if (kind === "outside") return <OutsidePage test={said("test")} />
+  if (kind === "outside") return <OutsidePage test={said("test")} from={said("provider")} />
   if (kind) return <NotFound />
   return window.location.pathname.startsWith("/storage/add") ? <AddPage /> : <MainPage />
 }

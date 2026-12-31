@@ -121,6 +121,7 @@ test("old files of a move stand in the list and lead to their page", async () =>
             bucket: "karakeep-files",
             bytes: 3 * GB,
             files: 9,
+            lossy: false,
             kept: false,
             move: "mov_1",
             since: NOW - 900_000,
@@ -209,7 +210,7 @@ for (const narrow of [false, true])
     await fill({ account: " acc ", ...KEYS })
     await shows("Reach it")
     expect(net.to("POST /storages/tests")).toEqual([{ kind: "outside", provider: "r2", account: "acc", ...KEYS }])
-    expect(at()).toBe("/storage/add/outside?test=try_1")
+    expect(at()).toBe("/storage/add/outside?test=try_1&provider=r2")
     await shows("Cloudflare R2 works")
     expect(said()).toContain("mine")
     await type("input[name=name]", "Bucket land")
@@ -268,6 +269,25 @@ test("a key nobody knows is said beside the key", async () => {
   await fill({ account: "acc", ...KEYS })
   await shows("Cloudflare R2 does not know this key.")
   expect(alert()).toContain("does not know this key")
+})
+
+test("a reload keeps the provider a test is about", async () => {
+  const net = await openStorage(
+    "/storage/add/outside?test=try_1&provider=amazon",
+    world({ tries: [failed("unknown-key")] }),
+  )
+  await shows("Amazon S3 does not know this key.")
+  await fill({ region: "eu-1", ...KEYS })
+  await until(() => net.to("POST /storages/tests").length === 1, "the test")
+  expect(net.to("POST /storages/tests")).toEqual([{ kind: "outside", provider: "amazon", region: "eu-1", ...KEYS }])
+})
+
+test("a test of an unknown provider leads to the choice of one", async () => {
+  await openStorage("/storage/add/outside?test=try_1", world({ tries: [failed("unknown-key")] }))
+  await shows("This storage does not know this key.")
+  expect(document.querySelector("input[name=secret]")).toBeNull()
+  await press("Change the key")
+  await shows("Where is your account?")
 })
 
 const BAD: [StorageTry["code"], string, string, Partial<StorageTry>?][] = [

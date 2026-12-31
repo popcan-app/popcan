@@ -23,7 +23,7 @@ import { Loaded } from "../../lib/loaded"
 import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
-import { Dlg, DlgActions } from "../settings/quiet"
+import { Ask, Dlg, DlgActions } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { rows } from "./add"
 import { Acts, Btn, Fold, Heads, List, Mark, Note, Out, Pairs, Part, Say, Sides, Steps, Tile, Top, tried } from "./bits"
@@ -571,9 +571,7 @@ function Running({
   const stands = m.code !== undefined || m.paused
   const stop = () => {
     close()
-    run("stop", () =>
-      bucketMoveStop({ bucket: name }).then(() => onSaid({ kind: "stopped", name: m.from.name, back: m.back })),
-    )
+    run("stop", () => bucketMoveStop({ bucket: name }).then(() => onSaid({ name: m.from.name, back: m.back })))
   }
   return (
     <>
@@ -677,7 +675,7 @@ function BackDialog({
 }: {
   b: BucketDetail
   m: BucketMove
-  onBack: (lossy?: number) => void
+  onBack: (lossy: boolean) => void
   onClose: () => void
 }) {
   const q = useQuery(`bucket-back:${b.name}`, () => bucketMoveBackLook({ bucket: b.name }))
@@ -689,14 +687,7 @@ function BackDialog({
       <Dlg
         onClose={onClose}
         title={t("storage.back.lossyTitle")}
-        footer={
-          <DlgActions
-            danger
-            onCancel={onClose}
-            onDo={() => onBack(x.new + x.changed)}
-            label={t("storage.back.lossyDo")}
-          />
-        }
+        footer={<DlgActions danger onCancel={onClose} onDo={() => onBack(true)} label={t("storage.back.lossyDo")} />}
       >
         <Say strong>{t("storage.back.lossyMissing", { count: x.new, changed: x.changed })}</Say>
         <Say>{t("storage.back.lossyText", { name: m.to.name })}</Say>
@@ -712,7 +703,9 @@ function BackDialog({
     <Dlg
       onClose={onClose}
       title={t("storage.back.title", { name: to })}
-      footer={<DlgActions onCancel={onClose} onDo={() => onBack()} disabled={!x?.room} label={t("storage.back.do")} />}
+      footer={
+        <DlgActions onCancel={onClose} onDo={() => onBack(false)} disabled={!x?.room} label={t("storage.back.do")} />
+      }
     >
       {!x ? (
         <p role="status" className="text-base text-muted-foreground">
@@ -757,13 +750,9 @@ function Moved({
   const app = appOf(b)
   const dead = m.to.dead
   const seconds = Math.ceil(m.waited / 1000)
-  const back = (lossy?: number) => {
+  const back = (lossy: boolean) => {
     setAsks(false)
-    run("back", () =>
-      bucketMoveBack({ bucket: b.name }, { ...(lossy !== undefined && { lossy: true }) }).then(() =>
-        onSaid(lossy === undefined ? undefined : { kind: "lossy", name: m.from.name, count: lossy }),
-      ),
-    )
+    run("back", () => bucketMoveBack({ bucket: b.name }, { ...(lossy && { lossy }) }).then(() => onSaid(undefined)))
   }
   return (
     <>
@@ -813,20 +802,18 @@ function Moved({
 }
 
 /** What the page itself saw end. The server does not keep it. */
-export type Ended = { kind: "stopped"; name: string; back: boolean } | { kind: "lossy"; name: string; count: number }
+export interface Ended {
+  name: string
+  back: boolean
+}
 
 /** The move of a bucket above its files: how far it is, what stands in its way, the way back and what it left. */
 export function MoveCard({ b, reload }: { b: BucketDetail; reload: () => void }) {
   const [said, setSaid] = useState<Ended>()
+  const [asks, setAsks] = useState(false)
   const { busy, run } = useRun(reload)
   const m = b.move
   if (runs(m)) return <Running b={b} m={m} reload={reload} onSaid={setSaid} />
-  if (said?.kind === "lossy")
-    return (
-      <Heads title={t("storage.done.lossy", { name: said.name, count: said.count })}>
-        <p>{t("storage.done.lossyText", { app: appOf(b) })}</p>
-      </Heads>
-    )
   if (m?.step === "open") return <Moved b={b} m={m} reload={reload} onSaid={setSaid} />
   if (said)
     return (
@@ -841,6 +828,35 @@ export function MoveCard({ b, reload }: { b: BucketDetail; reload: () => void })
         <p>{t("storage.done.removingText", { name: m.from.name })}</p>
       </Heads>
     )
+  const clean = () => run("clean", () => bucketMoveClean({ bucket: b.name }, { move: m.id, remove: true }))
+  if (m.back && m.lossy)
+    return (
+      <>
+        <Card
+          m={m}
+          app={appOf(b)}
+          title={t("storage.done.lossy", { name: m.to.name })}
+          mark="warn"
+          there={bytes(b.bytes)}
+          acts={
+            <Btn loading={busy === "clean"} onClick={() => setAsks(true)}>
+              {t("storage.done.lossyDelete", { name: m.from.name })}
+            </Btn>
+          }
+        >
+          <p>{t("storage.done.lossyText", { app: appOf(b), name: m.from.name })}</p>
+        </Card>
+        <Ask
+          open={asks}
+          onClose={() => setAsks(false)}
+          title={t("storage.done.lossyTitle")}
+          description={t("storage.done.lossyAsk", { name: m.from.name })}
+          confirm={t("storage.set.removeDo")}
+          tone="danger"
+          onConfirm={clean}
+        />
+      </>
+    )
   if (m.back)
     return (
       <Card
@@ -850,10 +866,7 @@ export function MoveCard({ b, reload }: { b: BucketDetail; reload: () => void })
         mark="ok"
         there={bytes(b.bytes)}
         acts={
-          <Btn
-            loading={busy === "clean"}
-            onClick={() => run("clean", () => bucketMoveClean({ bucket: b.name }, { move: m.id, remove: true }))}
-          >
+          <Btn loading={busy === "clean"} onClick={clean}>
             {t("storage.done.deleteCopy", { name: m.from.name })}
           </Btn>
         }

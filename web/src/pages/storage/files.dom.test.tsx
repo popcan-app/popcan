@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { type, until } from "../../testing/dom"
+import { click, type, until } from "../../testing/dom"
 import { bucket, NOW, Refused, world, type World } from "../../testing/storage"
 import { at, closeStorage, dialog, offered, openStorage, press, said, shows } from "../../testing/storage-page"
 
@@ -35,7 +35,6 @@ const file = (name: string) =>
     name,
   )
 const open = async (name: string) => {
-  const { click } = await import("../../testing/dom")
   await click(await file(name))
 }
 function give(...given: File[]) {
@@ -93,6 +92,20 @@ test("a file is deleted after a question that counts", async () => {
   await until(() => net.to("POST /buckets/karakeep-files/files/delete").length === 1, "the delete")
   expect(net.to("POST /buckets/karakeep-files/files/delete")).toEqual([{ files: ["notes.txt"] }])
   await until(() => !said().includes("notes.txt"), "the list without it")
+})
+
+test("more names than one request takes go in several", async () => {
+  const w = world()
+  for (let i = 0; i < 620; i++) w.files[`${i}/a`] = { size: 10, changed: NOW }
+  const net = await openStorage(HERE, w)
+  await file("619")
+  await click(await until(() => document.querySelector("[aria-label='Select all']"), "all of them"))
+  await press("Delete")
+  await shows("These are 620 files")
+  await press("Delete")
+  await until(() => Object.keys(w.files).length === 0, "all are gone")
+  const sent = net.to("POST /buckets/karakeep-files/files/delete") as { folders: string[] }[]
+  expect(sent.map((s) => s.folders.length)).toEqual([500, 120])
 })
 
 test("files that were not deleted are said", async () => {
@@ -182,6 +195,35 @@ test("a cut in the middle keeps what arrived", async () => {
   await file("film.mkv")
   expect(net.sent.filter((s) => s.method === "PATCH").map((s) => Number(s.query.get("at")) / MIB)).toEqual([0, 6, 12])
   expect(net.to("POST /buckets/karakeep-files/uploads")).toHaveLength(1)
+})
+
+const finishes = (w: World, theirs: boolean) => {
+  let asked = 0
+  return () => {
+    const id = Object.keys(w.uploads)[0] ?? ""
+    const u = w.uploads[id]
+    if (!u) return new Refused("not-found", 404)
+    if (!w.files[u.name]) w.files[u.name] = { size: u.size, changed: NOW }
+    return asked++ === 0 && !theirs ? new Refused("unclear", 503) : new Refused("exists")
+  }
+}
+
+test("a large upload whose finish was not answered is there", async () => {
+  const w = world({ part: 16 * MIB })
+  const net = await openStorage(HERE, w, { answers: { "POST /buckets/*/uploads/*/finish": finishes(w, false) } })
+  await shows("Nothing here yet")
+  give(new File([new Uint8Array(17 * MIB)], "film.mkv"))
+  await file("film.mkv")
+  expect(uploads.get().all).toEqual([])
+  expect(net.to("POST /buckets/karakeep-files/uploads")).toHaveLength(1)
+})
+
+test("a file of somebody else that came during a large upload is asked about", async () => {
+  const w = world({ part: 16 * MIB })
+  await openStorage(HERE, w, { answers: { "POST /buckets/*/uploads/*/finish": finishes(w, true) } })
+  await shows("Nothing here yet")
+  give(new File([new Uint8Array(17 * MIB)], "film.mkv"))
+  await shows("film.mkv is already there")
 })
 
 test("a full storage ends an upload with a reason, and an upload can be dropped", async () => {

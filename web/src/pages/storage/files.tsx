@@ -17,6 +17,7 @@ import {
   bucketFilesCount,
   bucketFilesDelete,
   bucketFilesList,
+  type BucketCount,
   type BucketDetail,
   type BucketFiles,
 } from "../../api/api.gen"
@@ -42,6 +43,8 @@ const MINUTE = 60_000
 const TYPING_MS = 250
 const TEXT_BYTES = 64 << 10
 const lastOf = (name: string) => name.slice(name.lastIndexOf("/", name.length - 2) + 1)
+/** So many names fit in one request. */
+const NAMES = 500
 const isFolder = (id: string) => id.endsWith("/")
 
 const entriesOf = (
@@ -128,6 +131,44 @@ function Going({ bucket }: { bucket: string }) {
   )
 }
 
+type Names = Parameters<typeof bucketFilesCount>[1]
+
+function namesIn(names: readonly string[]): Names[] {
+  const all: Names[] = []
+  for (let i = 0; i < names.length; i += NAMES) {
+    const some = names.slice(i, i + NAMES)
+    const folders = some.filter(isFolder)
+    const files = some.filter((n) => !isFolder(n))
+    all.push({ ...(files.length > 0 && { files }), ...(folders.length > 0 && { folders }) })
+  }
+  return all
+}
+
+async function countAll(bucket: string, names: readonly string[]): Promise<BucketCount> {
+  const sum = { files: 0, bytes: 0, more: false }
+  for (const ask of namesIn(names)) {
+    const some = await bucketFilesCount({ bucket }, ask)
+    sum.files += some.files
+    sum.bytes += some.bytes
+    sum.more = some.more
+    if (some.more) break
+  }
+  return sum
+}
+
+/** Says what was not deleted also when a later request is refused. */
+async function deleteAll(bucket: string, names: readonly string[], large: boolean, onDone: (failed: number) => void) {
+  let failed: number | undefined
+  try {
+    for (const ask of namesIn(names)) {
+      const some = await bucketFilesDelete({ bucket }, { ...ask, ...(large && { large }) })
+      failed = (failed ?? 0) + some.failed.length
+    }
+  } finally {
+    if (failed !== undefined) onDone(failed)
+  }
+}
+
 function Removing({
   b,
   names,
@@ -143,18 +184,13 @@ function Removing({
   const [sure, setSure] = useState(false)
   const folders = names.filter(isFolder)
   const files = names.filter((n) => !isFolder(n))
-  const ask = { ...(files.length > 0 && { files }), ...(folders.length > 0 && { folders }) }
-  const count = useQuery(`bucket-count:${b.name}:${names.join("\n")}`, () => bucketFilesCount({ bucket: b.name }, ask))
+  const count = useQuery(`bucket-count:${b.name}:${names.join("\n")}`, () => countAll(b.name, names))
   const large =
     folders.length > 0 &&
     (count.error !== undefined || (count.data ? count.data.more || count.data.files > LARGE_FOLDER : false))
   const remove = () => {
     onClose()
-    void tried(() =>
-      bucketFilesDelete({ bucket: b.name }, { ...ask, ...(large && { large }) }).then(({ failed }) =>
-        onDone(failed.length),
-      ),
-    )
+    void tried(() => deleteAll(b.name, names, large, onDone))
   }
   const both = folders.length > 0 && files.length > 0
   return (

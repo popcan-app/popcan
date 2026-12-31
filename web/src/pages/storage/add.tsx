@@ -247,7 +247,7 @@ function Keys({
           maxLength={200}
           error={
             missing("key") ??
-            (failed === "key" ? t("storage.test.bad.key", { name: p?.name ?? t("storage.card.provider") }) : undefined)
+            (failed === "key" ? t("storage.test.bad.key", { name: p?.name ?? t("storage.test.it") }) : undefined)
           }
           {...field("key")}
         />
@@ -301,7 +301,7 @@ function Good({ test, name: first, usual: start }: { test: StorageTry; name: str
         add({ try: test.id, name, usual }, () => navigate(STORAGES, true))
       }}
     >
-      <Passed test={test} name={first || t("storage.card.provider")} />
+      <Passed test={test} name={first || t("storage.test.it")} />
       <div className="grid min-w-0 gap-5">
         <Box
           label={t("storage.add.name")}
@@ -339,15 +339,16 @@ const hostOf = (address: string) => {
   }
 }
 
-/** From the choice of a provider over its keys and the test to the storage. The address holds the test, so a reload keeps it. */
-export function OutsidePage({ test }: { test: string | undefined }) {
+/** From the choice of a provider over its keys and the test to the storage. The address holds both, so a reload keeps them. */
+export function OutsidePage({ test, from }: { test: string | undefined; from: string | undefined }) {
   const q = useQuery("storages", () => storagesList())
-  const [picked, setPicked] = useState<string>()
+  const [chosen, setPicked] = useState(from)
   const [stage, setStage] = useState<"choose" | "keys">("choose")
   const [typed, setTyped] = useState(NOTHING)
   const [one, setOne] = useState(false)
   const [busy, setBusy] = useState(false)
   const providers = q.data?.providers.filter((x) => x.id !== OTHER) ?? []
+  const picked = chosen === OTHER || providers.some((x) => x.id === chosen) ? chosen : undefined
   const provider = picked ?? providers[0]?.id ?? OTHER
   const p = providers.find((x) => x.id === provider)
   const known = typed.key !== ""
@@ -356,11 +357,12 @@ export function OutsidePage({ test }: { test: string | undefined }) {
     setBusy(true)
     void tried(async () => {
       const { id } = await storagesTry(askOf(provider, p, typed, withBucket))
-      navigate(addPath("outside", id), test !== undefined)
+      setPicked(provider)
+      navigate(addPath("outside", id, provider), test !== undefined)
     }).then(() => setBusy(false))
   }
   const edit = (next: "choose" | "keys", withBucket = one) => {
-    setStage(next)
+    setStage(picked ? next : "choose")
     setOne(withBucket)
     navigate(addPath("outside"), true)
   }
@@ -382,7 +384,7 @@ export function OutsidePage({ test }: { test: string | undefined }) {
   const ended = (it: StorageTry, usual: boolean) => {
     if (it.status === "done") return <Good key={it.id} test={it} name={name} usual={usual} />
     const field = it.code && FIELD_OF[it.code]
-    if (field && !(field === "bucket" && one)) return keys(one || field === "bucket", field)
+    if (picked && field && !(field === "bucket" && one)) return keys(one || field === "bucket", field)
     const label =
       it.code === "late"
         ? "storage.test.another"
@@ -390,7 +392,7 @@ export function OutsidePage({ test }: { test: string | undefined }) {
           ? "storage.test.changeAddress"
           : "storage.test.changeKey"
     return (
-      <Failed test={it} name={name || t("storage.card.provider")} note={t("storage.test.nothing")}>
+      <Failed test={it} name={name || t("storage.test.it")} note={t("storage.test.nothing")}>
         {it.code !== "clock" && (
           <Btn main onClick={() => edit(it.code === "late" ? "choose" : "keys", one || OF_BUCKET.has(it.code))}>
             {t(label)}

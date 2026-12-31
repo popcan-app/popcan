@@ -12,8 +12,8 @@ const withQuery = (path: string, query: Record<string, string | undefined>) => {
   return text ? `${path}?${text}` : path
 }
 
-export const addPath = (kind: "own" | "outside", test?: string) =>
-  withQuery(kind === "own" ? "/storage/add/own" : "/storage/add/outside", { test })
+export const addPath = (kind: "own" | "outside", test?: string, provider?: string) =>
+  withQuery(kind === "own" ? "/storage/add/own" : "/storage/add/outside", { test, provider })
 
 /** The page of a storage. With `test` it shows that test, with `keys` one of a new key. */
 export const storagePath = (id: string, test?: string, keys = false) =>

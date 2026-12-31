@@ -222,6 +222,32 @@ test("back again: the copy at the provider goes when the owner says so", async (
   expect(net.to(`${POST}/clean`)).toEqual([{ move: "mov_1", remove: true }])
 })
 
+test("back without the newest files: they are named, and go only after a question", async () => {
+  const side = { from: moved().to, to: moved().from }
+  const w = going({ step: "over", back: true, lossy: true, oldFiles: true, uses: "to", ...side })
+  const net = await openStorage(HERE, w)
+  await shows("Back in Home storage, without the newest files")
+  expect(said()).toContain("What it saved or changed after the move is only in Cloud.")
+  expect(said()).not.toContain("Nothing is lost")
+  await press("Delete the files in Cloud")
+  await shows("Delete the newest files too?")
+  expect(net.sent).toEqual([])
+  await press("Delete for good")
+  await until(() => net.to(`${POST}/clean`).length === 1, "the clean up")
+})
+
+test("old files with the newest ones among them say so before they are deleted", async () => {
+  const net = await openStorage(`${HERE}/old?move=mov_1`, world({ page: { old: [old({ lossy: true })] } }))
+  await shows("The newest files are only here")
+  await press("Delete the old files")
+  await shows("What was saved or changed after the move is only in Cloud.")
+  expect(said()).not.toContain("The files in the other storage are then the only ones.")
+  expect(net.sent).toEqual([])
+  await closeStorage()
+  await openStorage("/storage", world({ page: { old: [old({ lossy: true })] } }))
+  await shows("with the newest files, which are only here")
+})
+
 test("old files that are being deleted are said", async () => {
   await openStorage(HERE, going({ step: "over", oldRemoves: true }))
   await shows("The old files are being deleted")
@@ -232,6 +258,7 @@ const old = (more: Partial<StorageOldFiles> = {}): StorageOldFiles => ({
   bytes: 3 * GB,
   files: 9,
   kept: false,
+  lossy: false,
   move: "mov_1",
   since: NOW - 900_000,
   storage: "sto_cloud",
@@ -289,6 +316,7 @@ test("only a bucket without an app is deleted, after a question", async () => {
   await shows("No app uses these files")
   await press("Delete the bucket")
   await shows("Delete karakeep-files?")
+  expect(said()).toContain("Their copies in your backups are deleted too")
   await press("Delete for good")
   await until(() => at() === "/storage", "the page")
   expect(net.sent).toEqual([])

@@ -11211,7 +11211,10 @@ export type MessageKey =
   | "storage.done.deleteCopy"
   | "storage.done.goBack"
   | "storage.done.lossy"
+  | "storage.done.lossyAsk"
+  | "storage.done.lossyDelete"
   | "storage.done.lossyText"
+  | "storage.done.lossyTitle"
   | "storage.done.noBackup"
   | "storage.done.removing"
   | "storage.done.removingText"
@@ -11386,6 +11389,8 @@ export type MessageKey =
   | "storage.old.goneText"
   | "storage.old.keep"
   | "storage.old.kept"
+  | "storage.old.lossy"
+  | "storage.old.lossyText"
   | "storage.old.note"
   | "storage.old.over"
   | "storage.old.page"
@@ -11524,6 +11529,7 @@ export type MessageKey =
   | "storage.row.noWrites"
   | "storage.row.old"
   | "storage.row.oldBack"
+  | "storage.row.oldLossy"
   | "storage.row.oldText"
   | "storage.row.paused"
   | "storage.row.still"
@@ -11598,6 +11604,7 @@ export type MessageKey =
   | "storage.test.failed.reach"
   | "storage.test.failed.tags"
   | "storage.test.failed.write"
+  | "storage.test.it"
   | "storage.test.left"
   | "storage.test.limits"
   | "storage.test.lost"
@@ -15560,8 +15567,10 @@ export interface MessageArgs {
   "storage.done.backTitle": { name: string | number }
   "storage.done.deleteCopy": { name: string | number }
   "storage.done.goBack": { name: string | number }
-  "storage.done.lossy": { count: number; name: string | number }
-  "storage.done.lossyText": { app: string | number }
+  "storage.done.lossy": { name: string | number }
+  "storage.done.lossyAsk": { name: string | number }
+  "storage.done.lossyDelete": { name: string | number }
+  "storage.done.lossyText": { app: string | number; name: string | number }
   "storage.done.removingText": { name: string | number }
   "storage.done.title": { name: string | number }
   "storage.done.until": { date: string | number; name: string | number }
@@ -15681,6 +15690,7 @@ export interface MessageArgs {
   "storage.row.moving": { percent: string | number }
   "storage.row.old": { bucket: string | number }
   "storage.row.oldBack": { size: string | number; when: string | number }
+  "storage.row.oldLossy": { size: string | number; when: string | number }
   "storage.row.oldText": { size: string | number; when: string | number }
   "storage.row.unmeasured": { app: string | number }
   "storage.row.unmeasuredGone": { app: string | number }

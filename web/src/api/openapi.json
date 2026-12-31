@@ -5960,7 +5960,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 100,
+            "maxItems": 1000,
             "type": "array"
           },
           "large": {
@@ -6231,7 +6231,7 @@
             "type": "string"
           },
           "lossy": {
-            "description": "It went back without the side that did not answer, so the newest files are only among the old ones",
+            "description": "It went back without the files of the other side, so the newest ones are only there",
             "type": "boolean"
           },
           "noBackup": {
@@ -6328,7 +6328,8 @@
           "until",
           "noBackup",
           "oldFiles",
-          "oldRemoves"
+          "oldRemoves",
+          "lossy"
         ],
         "type": "object"
       },
@@ -6576,7 +6577,7 @@
             "items": {
               "type": "string"
             },
-            "maxItems": 100,
+            "maxItems": 1000,
             "type": "array"
           }
         },
@@ -36104,7 +36105,7 @@
             "type": "boolean"
           },
           "lossy": {
-            "description": "The bucket went back without them, so its newest files are only here",
+            "description": "The bucket went back without them, so its newest files are only among these",
             "type": "boolean"
           },
           "move": {
@@ -36135,7 +36136,8 @@
           "files",
           "since",
           "until",
-          "kept"
+          "kept",
+          "lossy"
         ],
         "type": "object"
       },

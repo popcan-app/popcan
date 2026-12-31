@@ -120,7 +120,7 @@ function OldRow({ o, of, icon, now }: { o: StorageOldFiles; of: BucketCard | und
     <Row
       media={<Tile name={of ? appOf(of) : o.bucket} src={icon} faded />}
       title={t("storage.row.old", { bucket: o.bucket })}
-      text={t(back ? "storage.row.oldBack" : "storage.row.oldText", values)}
+      text={t(o.lossy ? "storage.row.oldLossy" : back ? "storage.row.oldBack" : "storage.row.oldText", values)}
       state={o.storageName}
       href={back ? bucketPath(o.bucket) : bucketPath(o.bucket, "old", { move: o.move })}
     />

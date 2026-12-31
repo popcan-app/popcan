@@ -6,7 +6,7 @@ import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { saidWhen } from "../settings/said"
 import { Ask } from "../settings/quiet"
-import { Acts, Btn, Missing, Note, Pairs, Tile, Top, tried, useIcons } from "./bits"
+import { Acts, Btn, Heads, Missing, Note, Pairs, Tile, Top, tried, useIcons } from "./bits"
 import { appOf, filesText } from "./model"
 import type { All } from "./page"
 import { STORAGES } from "./paths"
@@ -47,8 +47,13 @@ function OldFiles({ o, all, reload }: { o: StorageOldFiles; all: All; reload: ()
           ...(outside ? [[t("storage.old.costs"), t("storage.old.costsText", { name: o.storageName })] as const] : []),
         ]}
       />
+      {o.lossy && (
+        <Heads title={t("storage.old.lossy")}>
+          <p>{t("storage.old.lossyText")}</p>
+        </Heads>
+      )}
       <Acts>
-        <Btn main loading={busy} onClick={() => setAsks(true)}>
+        <Btn main={!o.lossy} loading={busy} onClick={() => setAsks(true)}>
           {t("storage.old.delete")}
         </Btn>
         {!o.kept && (
@@ -67,7 +72,8 @@ function OldFiles({ o, all, reload }: { o: StorageOldFiles; all: All; reload: ()
         title={t("storage.old.deleteTitle")}
         description={
           <>
-            {t("storage.old.deleteText")} {o.until > 0 && `${t("storage.old.deleteBack")} `}
+            {o.lossy ? t("storage.done.lossyAsk", { name: o.storageName }) : t("storage.old.deleteText")}{" "}
+            {o.until > 0 && `${t("storage.old.deleteBack")} `}
             {!outside && t("storage.old.deleteOlder")}
           </>
         }
