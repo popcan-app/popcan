@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -26,6 +27,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/objects/objectstest"
+	community "github.com/popcan-app/popcan/internal/packs/first"
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	goods "github.com/popcan-app/popcan/internal/serverapps/shelf"
@@ -221,23 +223,40 @@ func holding(t *testing.T, dir string, data []byte) (out []string) {
 	return out
 }
 
+const karakeepStorage = `
+  storage:
+    files:
+      ask: Pictures, files and the copies of pages
+      set:
+        web:
+          ASSET_STORE_S3_ENDPOINT: $PopcanS3Address
+          ASSET_STORE_S3_REGION: $PopcanS3Region
+          ASSET_STORE_S3_BUCKET: $PopcanBucket_files
+          ASSET_STORE_S3_ACCESS_KEY_ID: $PopcanS3Key
+          ASSET_STORE_S3_SECRET_ACCESS_KEY: $PopcanS3Secret
+          ASSET_STORE_S3_FORCE_PATH_STYLE: "true"`
+
 func TestITServerAppsKarakeepKeepsItsFilesInABucket(t *testing.T) {
 	const app = "karakeep"
 	at, dir := gateway(t)
 	b, _ := inwards(t, at)
-	s, err := goods.Embedded()
+	all, err := goods.FromPacks(community.Packs())
 	if err != nil {
 		t.Fatal(err)
 	}
-	of, ok := s.App(app)
-	if !ok {
-		t.Fatal("it is not on the shelf")
+	i := slices.IndexFunc(all, func(p goods.Packed) bool { return p.App.Name == app })
+	if i < 0 {
+		t.Fatal("no pack has it")
+	}
+	file := all[i].App.Compose
+	if !strings.Contains(file, "$PopcanBucket_files") {
+		file = strings.Replace(file, "\nx-casaos:", karakeepStorage+"\nx-casaos:", 1)
 	}
 	over, err := compose.SetStorage(nil, map[string]bool{"files": true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, lines := compose.Read(compose.Files{Compose: []byte(of.Compose), Override: over}, compose.Vars{App: app, TZ: "UTC", PUID: "1000", PGID: "1000"})
+	p, lines := compose.Read(compose.Files{Compose: []byte(file), Override: over}, compose.Vars{App: app, TZ: "UTC", PUID: "1000", PGID: "1000"})
 	if p.App == "" {
 		t.Fatalf("%+v", lines)
 	}

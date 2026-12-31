@@ -142,7 +142,7 @@ if [ -n "$(ls "$work/before/packs")" ]; then
 fi
 CGO_ENABLED=0 "$go" test -tags it -c -o "$work/shelf.test" ./internal/serverapps/shelf
 : >"$work/versitygw"
-[ "$kind" != Storage ] || cp "$(command -v versitygw)" "$work/versitygw"
+[ "$kind" != Storage ] || install -m 0755 "$(command -v versitygw)" "$work/versitygw"
 cp -R host/root host/packages host/popcan.conf "$work/"
 scripts/build-again.sh "${root[@]}" docker build -q --target restic -t "$name-server" -f images/popcan/Dockerfile images/popcan >/dev/null
 "${root[@]}" docker create --name "$name-server" "$name-server" true >/dev/null
