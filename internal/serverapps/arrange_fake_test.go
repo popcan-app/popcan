@@ -119,6 +119,12 @@ func (m *Manager) ArrangedBy(f *FakeArranger) { m.arranger = f }
 
 func (m *Manager) FollowArrangements(ctx context.Context) { m.followArrangements(ctx) }
 
+func (m *Manager) Works() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.working) > 0
+}
+
 func (m *Manager) OrderArrange(ctx context.Context, app string, anew bool, by By) (ServerJob, error) {
 	return m.orderArrange(ctx, app, anew, by)
 }

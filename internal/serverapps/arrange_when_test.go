@@ -67,7 +67,7 @@ func (r *rig) arrangedTimes(n int) {
 		if got := r.arranger.Jobs(); got > n {
 			r.t.Fatalf("%d arrangements, not %d", got, n)
 		}
-		return len(left) == 0 && r.arranger.Jobs() == n
+		return len(left) == 0 && !r.m.Works() && r.arranger.Jobs() == n
 	})
 }
 
