@@ -9,7 +9,9 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/objects/own"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
@@ -444,7 +446,12 @@ func (d *Desk) choose(ctx context.Context, b objects.Bucket, side string) error 
 		if err != nil {
 			return err
 		}
-		if err := d.Switch(ctx, b.Name, b.At, to, func(tx *sql.Tx) error { return d.live(ctx, tx, b.Name, to) }); err != nil {
+		if err := d.Switch(ctx, b.Name, b.At, to, func(tx *sql.Tx) error {
+			if err := d.live(ctx, tx, b.Name, to); err != nil {
+				return err
+			}
+			return d.leaves(ctx, tx, b, to, lastMark(p.Objects).Changed)
+		}); err != nil {
 			return err
 		}
 	default:
@@ -460,7 +467,7 @@ func (d *Desk) went(ctx context.Context, c objects.Client, b objects.Bucket, mar
 	if len(marks) == 0 {
 		return none, objects.ErrNotFound
 	}
-	last := slices.MaxFunc(marks, func(a, b objects.Object) int { return a.Changed.Compare(b.Changed) })
+	last := lastMark(marks)
 	f, _, err := c.Get(ctx, b.At.Bucket, last.Key, objects.Range{})
 	if err != nil {
 		return none, err
@@ -496,6 +503,10 @@ func (d *Desk) went(ctx context.Context, c objects.Client, b objects.Bucket, mar
 	return objects.Side{Storage: to.Storage, Bucket: to.Bucket}, nil
 }
 
+func lastMark(marks []objects.Object) objects.Object {
+	return slices.MaxFunc(marks, func(a, b objects.Object) int { return a.Changed.Compare(b.Changed) })
+}
+
 // left says that a move of this bucket is over and its old files are not being deleted.
 func left(m db.StorageMove, bucket string) bool {
 	return m.Bucket == bucket && m.Step == string(objects.MoveOver) && m.Old != "removing"
@@ -520,6 +531,33 @@ func (d *Desk) live(ctx context.Context, tx *sql.Tx, bucket string, at objects.S
 		}
 	}
 	return nil
+}
+
+// leaves puts the side a bucket is switched away from among the old files, as the move did that the database forgot.
+func (d *Desk) leaves(ctx context.Context, tx *sql.Tx, b objects.Bucket, to objects.Side, at time.Time) error {
+	q, id, now := d.o.Store.Q.WithTx(tx), ids.New(objects.MovePrefix), d.o.Now()
+	if at.IsZero() || at.After(now) {
+		at = now
+	}
+	r, err := q.StorageBucketGet(ctx, b.Name)
+	if err != nil {
+		return err
+	}
+	data, err := json.Marshal(map[string]int64{"files": r.Files, "bytes": r.Bytes})
+	if err != nil {
+		return err
+	}
+	if err := q.StorageMoveAdd(ctx, db.StorageMoveAddParams{
+		ID: id, Bucket: b.Name, FromStorage: b.At.Storage, FromBucket: b.At.Bucket, ToStorage: to.Storage, ToBucket: to.Bucket, Step: string(objects.MoveOver), Data: "{}", Now: now.Unix(),
+	}); err != nil {
+		return err
+	}
+	// The end is now, so that Popcan is backed up after it, while the files are old since the switch.
+	if _, err := q.StorageMoveEnd(ctx, db.StorageMoveEndParams{Now: now.Unix(), ID: id}); err != nil {
+		return err
+	}
+	_, err = q.StorageMoveOver(ctx, db.StorageMoveOverParams{Old: "there", Data: string(data), Now: now.Unix(), Switched: at.Unix(), ID: id})
+	return err
 }
 
 // RemoveBucket deletes a bucket no app uses, with its files.

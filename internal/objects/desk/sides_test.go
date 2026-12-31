@@ -184,6 +184,14 @@ func TestARestoredBucketGoesBackToTheSideThatHolds(t *testing.T) {
 	if is, _ := r.Bucket(b.Name); is.At.Storage != home || is.At.Bucket != b.At.Bucket || is.Closed != "" || m.Step != "ended" || m.Old != "" {
 		t.Fatal(is, m)
 	}
+	p, err = r.Page(t.Context())
+	r.must(err)
+	mark := r.fake(away)
+	marks, err := mark.List(t.Context(), to.Bucket, objects.Mark, "", "", 1)
+	r.must(err)
+	if len(p.Old) != 1 || p.Old[0].Storage != cloud || p.Old[0].Bucket != b.Name || p.Old[0].Since != marks.Objects[0].Changed.Unix() || p.Old[0].Kept || p.Old[0].Until != 0 {
+		t.Fatalf("%+v", p.Old)
+	}
 }
 
 func TestNoChangeGoesToASideNobodyIsSureOf(t *testing.T) {

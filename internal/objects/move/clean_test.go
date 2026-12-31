@@ -165,3 +165,36 @@ func TestTwoStoragesAtOneAddress(t *testing.T) {
 	r.until(objects.MoveEnded)
 	r.holds(map[string]string{"a": "kept"})
 }
+
+// TestTheSideARestoredBucketLeavesCanBeDeleted: the database is from before the move, so only the mark tells of it.
+func TestTheSideARestoredBucketLeavesCanBeDeleted(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.fill(5)
+	was := r.side()
+	r.must(r.stores[cloud].MakeBucket(t.Context(), "there"))
+	r.foreign(r.stores[cloud], "there", "new.jpg")
+	_, err := r.stores[home].Put(t.Context(), was.Bucket, objects.Mark+"mov_1", strings.NewReader(`{"storage":"sto_cloud","bucket":"there"}`), 40, objects.Object{}, objects.Condition{})
+	r.must(err)
+	_, err = r.st.DB.ExecContext(t.Context(), "UPDATE storage_buckets SET closed = 'moved', bytes = 700, files = 5")
+	r.must(err)
+	r.again(false)
+	_, err = r.desk.ChangeBucket(t.Context(), files, objects.BucketChange{Side: "new"})
+	r.must(err)
+	changed, err := r.st.Q.StorageMovesChanged(t.Context())
+	r.must(err)
+	p, err := r.desk.Page(t.Context())
+	r.must(err)
+	if len(p.Old) != 1 || p.Old[0].Storage != home || p.Old[0].Bytes != 700 || p.Old[0].Files != 5 || p.Old[0].Since == 0 || changed < p.Old[0].Since {
+		t.Fatalf("%+v %d", p.Old, changed)
+	}
+	r.again(false)
+	_, err = r.mover.Clean(t.Context(), files, p.Old[0].Move, true)
+	r.must(err)
+	r.until(objects.MoveEnded)
+	all, err := r.stores[home].Buckets(t.Context())
+	r.must(err)
+	if p, err = r.desk.Page(t.Context()); err != nil || len(p.Old) != 0 || len(all) != 0 || r.side().Bucket != "there" || r.stores[cloud].Files("there")["new.jpg"] != "theirs" {
+		t.Fatal(p.Old, all, r.side(), err)
+	}
+}
