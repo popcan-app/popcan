@@ -45,6 +45,8 @@ type Visit struct {
 type Entry struct {
 	Cookies []string
 	Store   map[string]string
+	// instead says that the sign-in with Popcan did not work and the password was used.
+	instead bool
 }
 
 // Frames says whether the page of an app works inside the panel.
@@ -176,7 +178,7 @@ func (m *Manager) Enter(ctx context.Context, app string, v Visit) (Entry, error)
 	defer done()
 	e, err := m.signIn(within, app, v)
 	if v.Person == "" && ctx.Err() == nil {
-		m.ended(opening{app, v.Session}, err, within.Err() != nil)
+		m.ended(opening{app, v.Session}, e.instead, err, within.Err() != nil)
 	}
 	return e, err
 }
@@ -211,6 +213,7 @@ func (m *Manager) signIn(ctx context.Context, app string, v Visit) (Entry, error
 	if errors.Is(err, ErrNoSignIn) {
 		err = failed
 	}
+	out.instead = err == nil
 	return out, err
 }
 

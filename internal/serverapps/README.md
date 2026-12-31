@@ -72,7 +72,7 @@ A registry that has some trouble is asked twice more, and is `registry` or `regi
 - `compose.SetImages` writes other images into the files of an app and leaves the rest as it is.
 - `Copier`, `Tags`, `carry.Opener` and `LineSpeed` are what the parts stand on; `serverappstest` and `carry/carrytest` have fakes.
 
-`Arrange` sets up the sign-in with Popcan and the first settings in an app (DECISIONS 515 to 517). `arrange_types.go` has the contract `arranger`, `signins_state.go` what the panel gets and the operation `server-apps-arrange`. `unarranged` stands in until the work is there: the job is `not-built`, every opening uses the recipe. `arrange_when.go` begins the job: after an install or a change of plan, machine, data or address, and again one and ten minutes after a failure. Then it takes the owner or a restart. Nothing waits for it, and an app whose sign-in with Popcan does not work opens with its recipe.
+`Arrange` sets up the sign-in with Popcan and the first settings in an app (DECISIONS 515 to 517). `arrange_types.go` has the contract `arranger`, `signins_state.go` what the panel gets and the operation `server-apps-arrange`. `arrange.go` does the four steps, `arrange_steps.go` goes through the steps of the file as a new browser, `arrange_place.go` answers the provider and opens the app for a person, and `signins_login.go` says which login somebody has there. `arrange_when.go` begins the job: after an install or a change of plan, machine, data or address, and again one and ten minutes after a failure. Then it takes the owner or a restart. Nothing waits for it, and an app whose sign-in with Popcan does not work opens with its recipe.
 
 ## Copies
 

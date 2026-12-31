@@ -7411,6 +7411,7 @@ const messages: Messages = {
   "serverapps.open.ask": "Sign you in to {title}?",
   "serverapps.open.askText": "Popcan keeps an account for you in {title}: {login}. Its password is in your Stash, and Popcan can enter it for you.",
   "serverapps.open.back": "Back to your apps",
+  "serverapps.open.byPassword": "Signed in with your password. Popcan's sign-in did not work.",
   "serverapps.open.close": "Close",
   "serverapps.open.failed": "{title} could not be opened",
   "serverapps.open.failedText": "Try again in a minute. If it stays so, look at the page of the app.",

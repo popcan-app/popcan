@@ -29769,10 +29769,11 @@
             "type": "boolean"
           },
           "last": {
-            "description": "How the last opening from this session of the panel ended: refused is a password the app did not take, silent an app that did not answer. Empty when there was none",
+            "description": "How the last opening from this session of the panel ended: refused is a password the app did not take, silent an app that did not answer, password one that took the password while its sign-in with Popcan did not work. Empty when there was none",
             "enum": [
               "",
               "done",
+              "password",
               "refused",
               "silent"
             ],

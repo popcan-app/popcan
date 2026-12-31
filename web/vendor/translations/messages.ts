@@ -7426,6 +7426,7 @@ export type MessageKey =
   | "serverapps.open.ask"
   | "serverapps.open.askText"
   | "serverapps.open.back"
+  | "serverapps.open.byPassword"
   | "serverapps.open.close"
   | "serverapps.open.failed"
   | "serverapps.open.failedText"

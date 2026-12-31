@@ -70,7 +70,7 @@ func (m *Manager) secretsGiven(ctx context.Context, app string) ([]string, error
 			continue
 		}
 		if _, asks := m.oneSignIn(k.plan, row.Machine); asks != nil {
-			out = append(out, asks[givenSecret])
+			out = append(out, asks[spec.GivenSecret])
 		}
 		v, err := m.given(ctx, k.plan, nil)
 		if errors.Is(err, ErrNotBuilt) {

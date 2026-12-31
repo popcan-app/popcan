@@ -14,9 +14,13 @@ The way from a browser to the page of a server app: the port 8082, or one for ea
 
 1. An app's address without its cookie sets `popcan_nonce` and sends the browser to `<panel>/open/<app>?n=<hash of the nonce>`. Only what a browser opens as a page goes there; the rest gets 401.
 2. That page of the panel asks `door-enter` with the hash and goes to the `url` it answers.
-3. `/.popcan/in?c=<code>` takes the code, sets `popcan_door` and goes to where the visitor wanted. A code works once, for 30 seconds, for this nonce, app and session, and is in memory only; a session has 8 at most.
+3. `/.popcan/in?c=<code>` takes the code, sets `popcan_door` and answers a small page, which empties the storage of the browser at this address when somebody else was here before and goes to where the visitor wanted. A code works once, for 30 seconds, for this nonce, app and session, and is in memory only; a session has 8 at most.
 
 `popcan_door` is a row of `door_sessions` with the session behind it: 30 days, and gone with that session or the app. A session has 100 at most, over all apps and browsers; the one used longest ago goes. Over https both cookies are `__Host-`.
+
+## Who is there
+
+An app that signs people in with Popcan sends the browser to `/.popcan/signin` at its own address (`signin_oidc.go`). The door asks session and right as for every request, and `internal/oidc` for the answer; the browser goes back to the app and sees no page. When the app does not take the answer again and again, or nobody is signed in this way now, a page says so, and leads the owner to the app's own form for the password. `/.popcan/out` is where the app sends the browser after a sign-out; it ends nothing in Popcan. A page the owner opens tells `Seen` the address of the app.
 
 ## A port for each app
 

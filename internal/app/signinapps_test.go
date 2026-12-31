@@ -21,13 +21,13 @@ func TestWhatAnAppHearsOfAPerson(t *testing.T) {
 	if _, err := by.SignInOf(ctx, "notes"); !errors.Is(err, oidc.ErrOff) {
 		t.Error("an app that signs nobody in", err)
 	}
-	in, err := d.a.serverSide.people.Invite(ctx, people.PersonInput{Name: "Мария", Email: "maria@example.org"}, []string{"notes"})
+	in, err := d.a.serverSide.people.Invite(ctx, people.PersonInput{Name: "María Example", Email: "maria@example.org"}, []string{"notes"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	maria := oidc.Who{Person: in.Person.ID, Session: auth.HashToken("hers")}
 	c, err := by.Claims(ctx, "notes", maria, false)
-	if err != nil || c.Name != "Мария" || c.Login != "mariya" || c.Mail == "maria@example.org" || c.UID == c.Login || c.Sub == "" {
+	if err != nil || c.Name != "María Example" || c.Login != "maria" || c.Mail == "maria@example.org" || c.UID == c.Login || c.Sub == "" {
 		t.Errorf("%+v %v", c, err)
 	}
 	o, err := by.Claims(ctx, "notes", oidc.Who{Session: auth.HashToken(owner.Value)}, false)
@@ -58,7 +58,7 @@ func TestWhatAnAppHearsOfAPerson(t *testing.T) {
 	if _, err := by.Claims(ctx, "notes", oidc.Who{Person: "nobody"}, true); !errors.Is(err, oidc.ErrClosed) {
 		t.Error("nobody", err)
 	}
-	if res := d.ask(http.MethodGet, homePanel+"/api/v1/session", "", map[string]string{"Authorization": "Bearer " + c.Sub}); res.StatusCode != http.StatusUnauthorized {
+	if res := d.ask(http.MethodGet, homePanel+"/api/v1/server-apps", "", map[string]string{"Authorization": "Bearer " + c.Sub}); res.StatusCode != http.StatusUnauthorized {
 		t.Error("what an app knows opens the panel", res.StatusCode)
 	}
 }

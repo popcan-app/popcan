@@ -4,7 +4,7 @@ Popcan as the sign-in of server apps (DECISIONS 515 to 517). `oidc.go` is the co
 
 - **The question is asked in the browser at the app's own address**, `/.popcan/signin`, where `internal/door` knows the visitor. It calls `Service.Answer` (`answer.go`). `Refused` is an error that names the app's own form for a password.
 - **All else the app asks at `Issuer`** over the way `spec.WaySignIn` (`inward.go`, `serve.go`): the document, `/keys`, `/token`, `/userinfo`. The socket says which app it is, never what the app sends (`Service.Take`). One app has 64 connections at most.
-- `People` answers who somebody is at one app, `Apps` where that app is and whether it may ask now. Both are asked again at the token and at userinfo.
+- `People` answers who somebody is at one app, `Apps` where that app is and whether it may ask now. `internal/app/signinapps.go` is both. Both are asked again at the token and at userinfo.
 - `Place.On` is false until the accounts that were there are joined. Until then only `Arrangement` is answered.
 - No app hears a real mail address, and no two apps can compare their people (`Service.Derived`).
 

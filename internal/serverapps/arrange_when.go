@@ -380,14 +380,6 @@ func (w *work) forgetsNewer(ctx context.Context) error {
 	return err
 }
 
-// The names of the values a file can use for the sign-in with Popcan. The scheme is that of the address of the app.
-const (
-	givenIssuer = "PopcanSignInIssuer"
-	givenClient = "PopcanSignInClient"
-	givenSecret = "PopcanSignInSecret"
-	givenScheme = "PopcanScheme"
-)
-
 // oneSignIn is the plan as the containers of an app on a machine get it, with the values for the sign-in with Popcan. An app
 // where the owner switched it off keeps the way to Popcan, so that it can be set up again without a restart.
 func (m *Manager) oneSignIn(p spec.Plan, machine string) (spec.Plan, map[string]string) {
@@ -395,7 +387,7 @@ func (m *Manager) oneSignIn(p spec.Plan, machine string) (spec.Plan, map[string]
 		return p, nil
 	}
 	id, secret := m.o.OneSignIn.Client(p.App)
-	return p.WithSignIn(true), map[string]string{givenIssuer: oidc.Issuer, givenClient: id, givenSecret: secret}
+	return p.WithSignIn(true), map[string]string{spec.GivenIssuer: oidc.Issuer, spec.GivenClient: id, spec.GivenSecret: secret}
 }
 
 // withSignIn adds to a slot what the sign-in with Popcan needs.
@@ -405,9 +397,9 @@ func (m *Manager) withSignIn(s *run.Slot, machine string) {
 	given := map[string]string{}
 	maps.Copy(given, s.Given)
 	maps.Copy(given, asks)
-	if slices.Contains(s.Plan.Given(), givenScheme) {
+	if slices.Contains(s.Plan.Given(), spec.GivenScheme) {
 		scheme, _, _ := strings.Cut(s.Address, "://")
-		given[givenScheme] = cmp.Or(scheme, "http")
+		given[spec.GivenScheme] = cmp.Or(scheme, "http")
 	}
 	if len(given) > 0 {
 		s.Given = given

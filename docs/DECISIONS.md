@@ -6069,7 +6069,7 @@ Decided by the agent and may be revisited.
 
 ## 515. Popcan is the sign-in of server apps (2026-12-31, amends 383, 455)
 
-Decided by the agent and may be revisited. The contract, the tables and the words are there; the provider, the arrangement and the first pack follow.
+Decided by the agent and may be revisited. Audiobookshelf is the first pack.
 
 - **An app asks Popcan who somebody is, with OpenID Connect.** The provider is our own and small (`internal/oidc`). A ready one wants to own all addresses and a page to sign in at. Here the question is answered at the door and the rest over a socket.
 - **The question is asked at the app's own address**, `/.popcan/signin`, where the door knows the visitor and the right already. It needs no domain, works in a frame and at a home port, and nobody sees another page. Rejected: the address of the panel, which refuses frames and needs a second check of the session.

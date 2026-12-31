@@ -32,9 +32,11 @@ type openingEnd struct {
 	at  int64
 }
 
-func (m *Manager) ended(o opening, err error, late bool) {
+func (m *Manager) ended(o opening, instead bool, err error, late bool) {
 	how := SignInDone
 	switch {
+	case err == nil && instead:
+		how = SignInPassword
 	case err == nil:
 	case errors.Is(err, ErrNoSignIn):
 		how = ""

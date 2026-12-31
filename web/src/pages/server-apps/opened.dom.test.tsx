@@ -155,6 +155,17 @@ for (const narrow of [false, true])
     await until(() => door(sent).length === 2, "another try")
   })
 
+test("a sign-in that did not work is told when the password did", async () => {
+  await opened({
+    signs: [
+      { always: true, at: 5 },
+      { always: true, last: "password", at: 9 },
+    ],
+  })
+  await load()
+  await says("Signed in with your password. Popcan's sign-in did not work.")
+})
+
 test("another password is saved and tried", async () => {
   const { sent } = await opened({
     signs: [

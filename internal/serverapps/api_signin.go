@@ -14,6 +14,8 @@ const (
 	SignInDone    SignInEnd = "done"
 	SignInRefused SignInEnd = "refused"
 	SignInSilent  SignInEnd = "silent"
+	// SignInPassword is an app that took the password after the sign-in with Popcan did not work.
+	SignInPassword SignInEnd = "password"
 )
 
 // ServerAppSignIn is how the owner gets into an app that is opened from the panel.
@@ -25,7 +27,7 @@ type ServerAppSignIn struct {
 	Secret string    `json:"secret" doc:"The name of the password, for server-apps-secret-show; empty while there is none"`
 	Always bool      `json:"always" doc:"The owner is signed in without being asked"`
 	Frame  bool      `json:"frame" doc:"The page works inside the panel. false: it opens in a tab of its own"`
-	Last   SignInEnd `json:"last" enum:",done,refused,silent" doc:"How the last opening from this session of the panel ended: refused is a password the app did not take, silent an app that did not answer. Empty when there was none"`
+	Last   SignInEnd `json:"last" enum:",done,password,refused,silent" doc:"How the last opening from this session of the panel ended: refused is a password the app did not take, silent an app that did not answer, password one that took the password while its sign-in with Popcan did not work. Empty when there was none"`
 	At     int64     `json:"at" doc:"When that was, in seconds"`
 }
 

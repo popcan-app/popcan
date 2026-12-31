@@ -8220,8 +8220,8 @@ export type ServerAppSignIn = {
   frame: boolean
   /** Popcan can sign the owner in. false: they do it themselves */
   known: boolean
-  /** How the last opening from this session of the panel ended: refused is a password the app did not take, silent an app that did not answer. Empty when there was none */
-  last: "" | "done" | "refused" | "silent"
+  /** How the last opening from this session of the panel ended: refused is a password the app did not take, silent an app that did not answer, password one that took the password while its sign-in with Popcan did not work. Empty when there was none */
+  last: "" | "done" | "password" | "refused" | "silent"
   login: string
   /** The app belongs to whoever signs up first, and Popcan makes the owner's account at the first opening */
   makes: boolean

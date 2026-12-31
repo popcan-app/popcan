@@ -354,6 +354,9 @@ func TestAnOpeningAsksNothingAndFallsBackToThePassword(t *testing.T) {
 	if e := r.enters(ask); !slices.Equal(e.Cookies, []string{"sid=of-owner; Path=/"}) {
 		t.Errorf("%+v", e)
 	}
+	if is := did[serverapps.ServerAppSignIn](t)(r.m.SignIn(t.Context(), "demo", "a")); is.Last != serverapps.SignInPassword {
+		t.Errorf("%+v", is)
+	}
 	if _, err := r.m.Enter(t.Context(), "demo", serverapps.Visit{Person: "ben", Session: "b", Address: demoAt}); !errors.Is(err, broken) {
 		t.Error("a member without a password hears why not", err)
 	}

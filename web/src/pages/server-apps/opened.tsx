@@ -31,7 +31,7 @@ const FRAME = "popcan-app"
 
 type Named = Pick<ServerAppDetail, "id"> & { title: string; iconPath?: string }
 /** `shown`: the app is there, and whether it took the sign-in is not known yet. */
-type End = "shown" | "in" | "refused" | "silent" | "failed" | "tab"
+type End = "shown" | "in" | "password" | "refused" | "silent" | "failed" | "tab"
 
 /** A question or a word in the place where the app would be. */
 function Middle({ app, title, end, children }: { app: Named; title: string; end: ReactNode; children?: ReactNode }) {
@@ -373,7 +373,9 @@ export function Opened({ detail, send = sendOpening }: { detail: ServerAppDetail
         ? t("serverapps.open.not")
         : end === "in" && signs && signin.login
           ? t("serverapps.open.as", { login: signin.login })
-          : undefined
+          : end === "password"
+            ? t("serverapps.open.byPassword")
+            : undefined
 
   const reload = { id: "reload", label: t("serverapps.open.reload", { title }), onSelect: again }
   const tab = { id: "tab", label: t("serverapps.menu.tab"), onSelect: () => openTab(app.id, how) }
