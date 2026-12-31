@@ -119,8 +119,8 @@ func (p *Popcan) settleThing(ctx context.Context, row *db.BackupArea, snaps []en
 	return p.put(ctx, row)
 }
 
-// NoteErased writes down which folders on this server have copies of apps that were put away and of their buckets, before the database is
-// emptied. Nothing else has these apps any more, so "Erase everything" takes them with it.
+// NoteErased writes down which folders on this server have copies of apps that were put away and of their buckets, before the
+// database is emptied. Nothing else has these apps any more, so "Erase everything" takes them with it.
 func (p *Popcan) NoteErased(ctx context.Context) error {
 	all, err := p.areas(ctx)
 	if err != nil {

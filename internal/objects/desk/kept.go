@@ -79,12 +79,9 @@ func (d *Desk) CloseGone(ctx context.Context, name string) error {
 		return err
 	}
 	defer done()
-	b, ok := d.Bucket(name)
-	if !ok {
-		return objects.ErrNotFound
-	}
-	if b.Closed == objects.ClosedGone {
-		return nil
+	b, err := d.look(name)
+	if err != nil || b.Closed == objects.ClosedGone {
+		return err
 	}
 	_, err = d.o.Store.Q.StorageBucketClosed(ctx, db.StorageBucketClosedParams{Closed: objects.ClosedGone, Name: name})
 	return d.changed(ctx, name, err)

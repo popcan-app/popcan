@@ -5970,7 +5970,7 @@ Decided by the agent and may be revisited.
 - **Ten minutes are the longest a write without an answer may still arrive.** So nothing is switched within ten minutes of a start of Popcan, and a move away from an outside storage takes at least as long. A storage on a server of the owner lists at once and needs no such wait.
 - **The app waits 20 seconds at the most for a switch**, and five minutes when the owner asks for it, which is possible after an hour without a quiet moment. A switch that was called off is tried again later each time, up to 15 minutes apart.
 - **The new bucket always gets a name of its own**, so that a second move never meets what the first one left.
-- **A way back copies only what changed**, and is open for seven days by the clock of the server. Deleting the old files is refused while the side in use does not answer, since they may then be the only ones.
+- **A way back copies only what changed**, and is open for seven days by the clock of the server. Deleting the old files is refused while the bucket is closed or the side in use does not answer, since they may then be the only ones.
 - **Not verified**: with a provider, only with `versitygw` and storages in memory.
 
 ## 507. Buckets in the backups (2026-12-31)

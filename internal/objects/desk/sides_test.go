@@ -226,6 +226,7 @@ func TestNoChangeGoesToASideNobodyIsSureOf(t *testing.T) {
 		t.Fatal("a delete went to the side that was left")
 	}
 	r.is(r.Remove(t.Context(), b.Name, true), objects.ErrClosed)
+	r.is(r.CloseGone(t.Context(), b.Name), objects.ErrClosed)
 	r.must(os.Chmod(wal, 0o600))
 	r.later(2 * settleWait)
 	r.must(<-gone)

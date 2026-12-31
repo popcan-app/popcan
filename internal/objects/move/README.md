@@ -7,5 +7,6 @@ Moves a bucket to another storage while its app goes on: look, copy, compare, wa
 - **A list of a storage is only a hint.** A file is deleted on the new side only after the old one was asked for it and its bucket answers.
 - **A write nobody answered may still happen.** Its name waits ten minutes (`settle`) and is copied again. The same wait holds after each start, and before the first list of an outside storage is believed.
 - **After a stop that was not clean both sides are compared as a whole** before a switch.
+- **A move deletes only what it brought.** It counts the new side as its own once that was empty as copying began. While the bucket is closed no old files are deleted, since they may be the ones that count.
 - Outside `Hold` nothing keeps the app waiting. A switch that takes longer than the hold is called off, and the app goes on at the old side.
 - Tests run the real desk and gate over two storages in memory that fall silent, answer late and show old lists, and over two `versitygw` that are killed on the way. `Mover.step` cuts the work at a step.
