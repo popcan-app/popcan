@@ -34,7 +34,7 @@ func (d *Door) byKey(w http.ResponseWriter, r *http.Request, g *gate) (keyed, an
 		return false, false
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	if _, wait := d.tries.of(g.page.App).keys.Add(api.VisitorOf(r), auth.HashToken(sent[0]), d.o.Now()); wait > 0 {
+	if _, wait := d.tries.of(g.page.App, false).keys.Add(api.VisitorOf(r), auth.HashToken(sent[0]), d.o.Now()); wait > 0 {
 		tooMany(w, r, wait)
 		return false, true
 	}

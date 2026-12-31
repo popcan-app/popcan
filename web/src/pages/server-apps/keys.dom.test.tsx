@@ -25,7 +25,7 @@ async function shown(more: Parameters<typeof detail>[0] = {}, keys: DeviceKey[] 
     "/server-apps/notes": detail(more),
     "/server-apps/notes/signin": signIn({ always: true, login: "ann" }),
     "/server-apps/notes/keys": data,
-    "POST /server-apps/notes/keys": { key: { ...PHONE, id: "key_2", name: "Phone", person: "" }, value: "pck_x" },
+    "POST /server-apps/notes/keys": { key: { ...PHONE, id: "key_2", name: "Phone", person: "" }, value: "pcd_x" },
     "DELETE /server-apps/notes/keys/key_1": {},
   })
   page = await openPage("/apps/server/app/notes", Apps)

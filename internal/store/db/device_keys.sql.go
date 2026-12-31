@@ -131,6 +131,15 @@ func (q *Queries) DeviceKeysDeleteOf(ctx context.Context, person sql.NullString)
 	return err
 }
 
+const deviceKeysDeleteOfApp = `-- name: DeviceKeysDeleteOfApp :exec
+DELETE FROM device_keys WHERE purpose = 'app' AND app = ?
+`
+
+func (q *Queries) DeviceKeysDeleteOfApp(ctx context.Context, app sql.NullString) error {
+	_, err := q.db.ExecContext(ctx, deviceKeysDeleteOfApp, app)
+	return err
+}
+
 const deviceKeysOfApp = `-- name: DeviceKeysOfApp :many
 SELECT k.id, k.name, k.person, k.created_at, k.used_at, CAST(coalesce(p.name, '') AS TEXT) AS holder
 FROM device_keys k LEFT JOIN people p ON p.id = k.person

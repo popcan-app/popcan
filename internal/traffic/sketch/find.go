@@ -22,7 +22,7 @@ var (
 	pemKey    = regexp.MustCompile(`-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?-----`)
 	jwtLike   = regexp.MustCompile(`eyJ[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]*`)
 	bearer    = regexp.MustCompile(`(?i)\bbearer[ \t]+([A-Za-z0-9._~+/=-]{20,})`)
-	ownToken  = regexp.MustCompile(`\bpc[su]?_[A-Za-z0-9_-]{20,}`)
+	ownToken  = regexp.MustCompile(`\bpc[sukwd]?_[A-Za-z0-9_-]{20,}`)
 	knownKeys = regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,}|glpat-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{32,}|AKIA[0-9A-Z]{16}|xox[abeprs]-[A-Za-z0-9-]{20,}|AIza[A-Za-z0-9_-]{35})`)
 	assigned  = regexp.MustCompile("([A-Za-z_][A-Za-z0-9_-]{0,63})[\"']?[ \t]*[:=][ \t]*[\"'`]([A-Za-z0-9+/=_.~-]{16,512})[\"'`]")
 	solid     = regexp.MustCompile(`[A-Za-z0-9]{16,}`)

@@ -401,7 +401,7 @@ test("a member connects a device of their own after one more look at the passkey
       if (!fresh) return new Refusal(428)
       const key = { id: "key_1", name: "Phone", person: "", created: 1, used: 0 }
       made.push(key)
-      return { key, value: "pck_x" }
+      return { key, value: "pcd_x" }
     },
     "POST /me/sign-in/begin": begun,
     "POST /me/sign-in/finish": () => {

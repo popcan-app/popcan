@@ -2,6 +2,7 @@ package serverapps_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"strings"
@@ -529,5 +530,24 @@ func TestARestoreMakesALostPlanAgainFromItsFiles(t *testing.T) {
 	}
 	if r.row().Plan != c.Plan || r.box.Text(app) != "then" {
 		t.Fatalf("%+v %q", r.row(), r.box.Text(app))
+	}
+}
+
+func TestKeysOfDevicesEndWithARemovedApp(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	restores(r)
+	id := sql.NullString{String: app, Valid: true}
+	if err := r.st.Q.DeviceKeyCreate(t.Context(), db.DeviceKeyCreateParams{ID: "k", Purpose: "app", App: id, Name: "Lost phone", Hash: "h", Now: 1}); err != nil {
+		t.Fatal(err)
+	}
+	r.ended(did[serverapps.ServerJob](t)(r.m.Stop(t.Context(), app, owner)).ID)
+	if keys, err := r.st.Q.DeviceKeysOfApp(t.Context(), id); err != nil || len(keys) != 1 {
+		t.Fatal("a stop ends keys", keys, err)
+	}
+	r.ended(did[serverapps.ServerJob](t)(r.m.Remove(t.Context(), app, false, owner)).ID)
+	r.ended(r.restore(true).ID)
+	if keys, err := r.st.Q.DeviceKeysOfApp(t.Context(), id); err != nil || len(keys) != 0 {
+		t.Error("the app came back with its keys", keys, err)
 	}
 }

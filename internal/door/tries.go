@@ -32,7 +32,8 @@ const (
 	maxTryBody = 16 << 10
 )
 
-// tries is what visitors tried in each app. It has only apps that exist.
+// tries is what visitors tried in each app, and apart from it what pages of other addresses made their browsers try. It has only
+// apps that exist.
 type tries struct {
 	mu   sync.Mutex
 	apps map[string]*appTries
@@ -40,7 +41,10 @@ type tries struct {
 
 type appTries struct{ wrong, all, keys *attempts.List }
 
-func (t *tries) of(app string) *appTries {
+func (t *tries) of(app string, foreign bool) *appTries {
+	if foreign {
+		app += " from elsewhere"
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.apps == nil {
@@ -78,7 +82,7 @@ type try struct {
 var (
 	signInParts = []string{"login", "logon", "signin", "authenticat", "twofactor"}
 	signInWords = []string{"auth", "session", "sessions", "token", "challenge", "totp", "otp", "mfa", "2fa"}
-	secretWords = []string{"password", "passwd", "pass", "pwd"}
+	secretParts = []string{"password", "passwd", "pwd"}
 )
 
 func plainWord(s string) string {
@@ -119,7 +123,8 @@ func tryOf(r *http.Request) tryKind {
 	}
 	query, _ := url.ParseQuery(r.URL.RawQuery)
 	for name := range query {
-		if slices.Contains(secretWords, plainWord(name)) {
+		word := plainWord(name)
+		if strings.HasSuffix(word, "pass") || slices.ContainsFunc(secretParts, func(p string) bool { return strings.Contains(word, p) }) {
 			return queryTry
 		}
 	}
@@ -146,7 +151,7 @@ func (d *Door) mayTry(w http.ResponseWriter, r *http.Request, g *gate) bool {
 		}
 		who = "person " + v.Person
 	}
-	t, now, same := &try{kind: kind, in: d.tries.of(g.page.App)}, d.o.Now(), ""
+	t, now, same := &try{kind: kind, in: d.tries.of(g.page.App, ofAnotherPage(r.Header))}, d.o.Now(), ""
 	if kind == basicTry {
 		same = auth.HashToken(strings.Join(r.Header.Values("Authorization"), "\n"))
 	}
@@ -169,6 +174,12 @@ func (d *Door) mayTry(w http.ResponseWriter, r *http.Request, g *gate) bool {
 	}
 	g.try = t
 	return true
+}
+
+// ofAnotherPage says that a browser asks for a page of another address. Any page can make it do so.
+func ofAnotherPage(h http.Header) bool {
+	from := h.Get("Sec-Fetch-Site")
+	return from == "cross-site" || from == "same-site"
 }
 
 // headSum is the same for the same request made again. All heads the app gets are in it, since it may take a password in any of
@@ -238,7 +249,7 @@ func (d *Door) tried(g gate, res *http.Response) {
 		return
 	}
 	if t.kind == basicTry {
-		if res.StatusCode != http.StatusUnauthorized && res.StatusCode != http.StatusForbidden {
+		if res.StatusCode != http.StatusUnauthorized && res.StatusCode != http.StatusForbidden && !toSignIn(res) {
 			t.in.wrong.Forget(t.wrong)
 		}
 		return
@@ -261,11 +272,16 @@ func (t *try) refused(res *http.Response) bool {
 		return false
 	case code == http.StatusOK:
 		return strings.HasPrefix(strings.ToLower(res.Header.Get("Content-Type")), "text/html")
-	case code >= 300 && code < 400:
-		to, err := url.Parse(res.Header.Get("Location"))
-		return err == nil && signInPlace(to)
 	}
-	return false
+	return toSignIn(res)
+}
+
+func toSignIn(res *http.Response) bool {
+	if res.StatusCode < 300 || res.StatusCode >= 400 {
+		return false
+	}
+	to, err := url.Parse(res.Header.Get("Location"))
+	return err == nil && signInPlace(to)
 }
 
 // untried takes back a sign-in the app never answered.

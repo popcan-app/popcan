@@ -42,7 +42,7 @@ func text(s string) sql.NullString { return sql.NullString{String: s, Valid: tru
 
 // may refuses a member an app they may not open, as if there was none.
 func may(ctx context.Context, q *db.Queries, person, app string) error {
-	if _, err := q.ServerAppGet(ctx, app); errors.Is(err, sql.ErrNoRows) {
+	if a, err := q.ServerAppGet(ctx, app); errors.Is(err, sql.ErrNoRows) || err == nil && a.State == "removed" {
 		return ErrNotFound
 	} else if err != nil || person == "" {
 		return err

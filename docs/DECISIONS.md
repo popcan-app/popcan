@@ -6131,8 +6131,9 @@ Decided by the agent and may be revisited.
 
 Decided by the agent and may be revisited.
 
-- **A key is made for one purpose, one app and one device**, begins with `pck_`, is told once and stored as a hash. The purpose is a column with one value so far, `app`: to open one server app at the door. Calendars, senders from outside and storages get values of their own when they are built.
+- **A key is made for one purpose, one app and one device**, begins with `pcd_`, is told once and stored as a hash. The purpose is a column with one value so far, `app`: to open one server app at the door. Calendars, senders from outside and storages get values of their own when they are built.
 - **It is sent as `X-Popcan-Key`.** A password in the address or in `Authorization` would get in the way of the app's own sign-in, and no page of a stranger can add this header.
+- **Popcan never keeps it.** The recorded traffic of the phone has the head without its value, since the maker's app may run there and agents read that traffic.
 - **A key opens nothing of Popcan.** `Authenticate` and `api.Members` do not know it. The door takes it off before the app sees the request. The app's own sign-in still comes after it.
 - **Making one needs a recent sign-in**, for the owner and for members, since a key outlives the browser it was made in. 20 for each person and app.
 
@@ -6143,7 +6144,7 @@ Decided by the agent and may be revisited.
 - **Its person or the owner ends it alone.** Open connections of it end at once.
 - **It ends with the right**: when the owner takes the app away, signs the person out, invites them again or removes them. A lost phone is what those are for.
 - **A member's own "sign out other browsers" leaves the keys.** They are devices of the same person, and a photo backup that stops without a word is worse. The list shows each with its last use.
-- **An app that is removed takes its keys along**, and they do not come back with it.
+- **An app that is removed takes its keys along**, also when its data stays here, and they do not come back with it.
 - **A backup never brings an ended key back.** After a restore on the same server the keys are as they were just before it; on another server there are none. An export has none.
 
 ## 530. A keyed request is no browser (2026-12-31)
@@ -6161,12 +6162,13 @@ Decided by the agent and may be revisited.
 - Where the app is the lock, the door counts for each visitor and app: 20 different wrong sign-ins in ten minutes, and 60 of any end, since some apps answer 200 to a wrong one. An IPv6 /56 has three times as many. After that only sign-ins of this visitor are refused, with 429; pages, uploads and sockets go on.
 - **The same request made again counts once.** A phone with an old password sends it all day and would lock out the household. This needs the body to be at most 16 KiB; it is summed up while it passes.
 - The counts are in memory, so a restart empties them.
+- **What a page of another address makes a browser ask is counted apart** (`Sec-Fetch-Site`). Otherwise any page could spend the tries of the household that opened it. Plain http has no such sign, so at a port at home this does not help.
 
 ## 532. What counts as a sign-in (2026-12-31)
 
 Decided by the agent and may be revisited.
 
-- A change sent to an address whose last parts say so (`login`, `signin`, `auth`, `token`, `session` and their like), a password in the query, or `Authorization: Basic`. It is wrong when the app answers 400, 401, 403, 404, 422, 423 or 429, shows a page again, or leads back to a sign-in.
+- A change sent to an address whose last parts say so (`login`, `signin`, `auth`, `token`, `session` and their like), a password in the query, or `Authorization: Basic`. It is wrong when the app answers 400, 401, 403, 404, 422, 423 or 429, shows a page again, or leads back to a sign-in. One with `Basic` is wrong at 401, 403 and when it leads to a sign-in.
 - There is no field in the pack for it: a new app would then be without the limit until somebody remembers.
 - **Not seen**: a sign-in inside a WebSocket, and one at an address that says nothing. A wrong one answered with 200 and JSON counts only for the wider limit.
 

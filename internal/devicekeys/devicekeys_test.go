@@ -15,6 +15,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/devicekeys"
+	"github.com/popcan-app/popcan/internal/mcpservices"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -177,6 +178,24 @@ func TestKeysHaveALimitAndAName(t *testing.T) {
 	r.wants(err, devicekeys.ErrInvalid)
 	_, err = r.Create(t.Context(), "", "", "worker", "x")
 	r.wants(err, devicekeys.ErrNotFound)
+}
+
+func TestARemovedAppGetsNoKeyAnyMore(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	_, err := r.e.Store.Q.ServerAppStateSet(t.Context(), db.ServerAppStateSetParams{State: "removed", ID: "photos"})
+	r.must(err)
+	_, err = r.Create(t.Context(), "", "", "photos", "x")
+	r.wants(err, devicekeys.ErrNotFound)
+}
+
+func TestNoOtherKindOfKeyBeginsLikeThis(t *testing.T) {
+	t.Parallel()
+	for _, other := range []string{"pc_", auth.SessionPrefix, auth.MemberPrefix, auth.WidgetPrefix, mcpservices.KeyPrefix} {
+		if devicekeys.Prefix == other {
+			t.Error(other)
+		}
+	}
 }
 
 type members struct{}

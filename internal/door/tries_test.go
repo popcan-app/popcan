@@ -30,6 +30,8 @@ func ownLock(t *testing.T) *house {
 		b, _ := io.ReadAll(r.Body)
 		_, basic, _ := r.BasicAuth()
 		switch {
+		case r.URL.Path == "/web" && basic != right:
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
 		case r.URL.Path == "/api/login" && string(b) != right, r.Header.Get("Authorization") != "" && basic != right:
 			w.WriteHeader(http.StatusUnauthorized)
 		case r.URL.Path == "/login" && string(b) != right:
@@ -80,10 +82,17 @@ func basic(password string) string {
 func TestWrongSignInsOfAnAppStopTheVisitor(t *testing.T) {
 	t.Parallel()
 	for name, wrong := range map[string]func(h *house, i int) answer{
-		"answered with 401":    func(h *house, i int) answer { return h.post("/api/login", strconv.Itoa(i)) },
-		"sent back to sign in": func(h *house, i int) answer { return h.post("/login", strconv.Itoa(i)) },
-		"with the form again":  func(h *house, i int) answer { return h.post("/form/login", strconv.Itoa(i)) },
-		"with Basic":           func(h *house, i int) answer { return h.ask(http.MethodGet, feeds, "/", basic(strconv.Itoa(i))) },
+		"answered with 401":           func(h *house, i int) answer { return h.post("/api/login", strconv.Itoa(i)) },
+		"sent back to sign in":        func(h *house, i int) answer { return h.post("/login", strconv.Itoa(i)) },
+		"with the form again":         func(h *house, i int) answer { return h.post("/form/login", strconv.Itoa(i)) },
+		"with Basic":                  func(h *house, i int) answer { return h.ask(http.MethodGet, feeds, "/", basic(strconv.Itoa(i))) },
+		"with Basic, sent to sign in": func(h *house, i int) answer { return h.ask(http.MethodGet, feeds, "/web", basic(strconv.Itoa(i))) },
+		"with a password in the address": func(h *house, i int) answer {
+			return h.ask(http.MethodGet, feeds, "/expired?user%5Bpassword%5D="+strconv.Itoa(i))
+		},
+		"for a page of another address": func(h *house, i int) answer {
+			return h.ask(http.MethodGet, feeds, "/expired?password="+strconv.Itoa(i), "Sec-Fetch-Site: cross-site")
+		},
 		"with a forged address": func(h *house, i int) answer {
 			return h.post("/api/login", strconv.Itoa(i), fmt.Sprintf("X-Forwarded-For: 10.0.0.%d, 198.51.100.7", i), fmt.Sprintf("X-Real-Ip: 10.0.0.%d", i), "Forwarded: for=10.0.0."+strconv.Itoa(i))
 		},
@@ -145,6 +154,17 @@ func TestAStoppedVisitorStopsNobodyElse(t *testing.T) {
 	}
 	if a := h.ask(http.MethodPost, notes, "/api/login"); a.StatusCode == http.StatusTooManyRequests {
 		t.Error("another app is closed too")
+	}
+}
+
+func TestAPageOfAnotherAddressSpendsNoTriesOfItsReader(t *testing.T) {
+	t.Parallel()
+	h := ownLock(t)
+	for i := range 2 * door.MaxTries {
+		h.ask(http.MethodGet, feeds, "/expired?password="+strconv.Itoa(i), "Sec-Fetch-Site: "+[]string{"cross-site", "same-site"}[i%2], "Sec-Fetch-Mode: no-cors")
+	}
+	if a := h.post("/api/login", right); a.StatusCode != http.StatusOK {
+		t.Error(a.StatusCode)
 	}
 }
 

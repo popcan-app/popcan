@@ -26,6 +26,9 @@ AND (CAST(sqlc.arg(person) AS TEXT) = '' OR person = CAST(sqlc.arg(person) AS TE
 -- name: DeviceKeysDeleteOf :exec
 DELETE FROM device_keys WHERE person = ?;
 
+-- name: DeviceKeysDeleteOfApp :exec
+DELETE FROM device_keys WHERE purpose = 'app' AND app = ?;
+
 -- name: DeviceKeysDeleteClosed :exec
 DELETE FROM device_keys WHERE device_keys.person = sqlc.arg(person) AND device_keys.purpose = 'app'
 AND device_keys.app NOT IN (SELECT a.app FROM people_apps a WHERE a.person = sqlc.arg(person));

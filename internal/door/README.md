@@ -30,7 +30,7 @@ A request with `X-Popcan-Key` comes from a device or a program (`key.go`, `Optio
 
 Where the app itself is the lock (`signin: app`, open paths, outside), the door counts sign-ins to it (`tries.go`, `internal/attempts`, DECISIONS 531 to 533): 20 different wrong ones in ten minutes for each visitor and app, 60 of any end, three times as many for an IPv6 /56. Then sign-ins of this visitor get 429 with `Retry-After`; everything else passes. Wrong keys are counted the same way, apart from these. A sign-in is known by its address, a password in the query or `Basic`. Bodies are summed up while they pass and never held back.
 
-The visitor is `api.VisitorOf`, which believes `X-Forwarded-For` only from a trusted proxy. A browser with a door session of the owner is not counted, one of a member is counted as that member.
+The visitor is `api.VisitorOf`, which believes `X-Forwarded-For` only from a trusted proxy. A browser with a door session of the owner is not counted, one of a member is counted as that member. What a page of another address makes a browser ask is counted apart, so that it does not spend the tries of whoever opened that page.
 
 ## A port for each app
 
@@ -48,7 +48,7 @@ What stays open: a hostile app can read cookies of its neighbours that are not `
 
 ## Every request
 
-`ServeHTTP` asks in this order: the name (421), the page, the key or the sign-in and the right, the limit on sign-ins to the app, the origin of a change or a WebSocket (403), the state (503 with a page in plain words), the 240 places of the app. While the request lasts, `still` asks page, state and right again every 30 seconds, and at once after `Recheck`, and ends it when one is gone. An app that is starting is open too (`Page.Young`): whoever gets no answer from it reads that it starts.
+`ServeHTTP` asks in this order: the name (421), the page, the key or the sign-in and the right, the origin of a change or a WebSocket (403), the state (503 with a page in plain words), the limit on sign-ins to the app, the 240 places of the app. While the request lasts, `still` asks page, state and right again every 30 seconds, and at once after `Recheck`, and ends it when one is gone. An app that is starting is open too (`Page.Young`): whoever gets no answer from it reads that it starts.
 
 `out` takes Popcan's cookies and everything off that an app could take for the word of a proxy, and writes `X-Forwarded-For`, `-Proto`, `-Host`, `-Port` and `Host`. FreshRSS takes the port from `-Port` alone and gives readers wrong addresses for its icons without it. The heads come from `spec.Web.Forwarded`, which every try of Popcan itself uses too. `back` takes `Domain`, `Clear-Site-Data`, `Alt-Svc`, orders to a proxy in front (`X-Accel-Redirect`, `X-Sendfile`) and cookies with Popcan's names off the answer and adds `Secure`. `Page.Inner` is what the app hears as `Host` when it refuses its own address, and `Web.Unforwarded` leaves the `X-Forwarded` heads out. Bodies pass unchanged and without a limit, but for the script above.
 

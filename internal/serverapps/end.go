@@ -3,6 +3,7 @@ package serverapps
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 
@@ -280,6 +281,11 @@ func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcom
 			}
 			if _, err := q.ServerAppStateSet(ctx, db.ServerAppStateSetParams{State: string(o.state), Code: code, Now: now, ID: w.app}); err != nil {
 				return err
+			}
+			if o.state == Removed {
+				if err := q.DeviceKeysDeleteOfApp(ctx, sql.NullString{String: w.app, Valid: true}); err != nil {
+					return err
+				}
 			}
 			if o.state == Draft && w.d.Machine != "" {
 				if _, err := q.ServerAppMachineSet(ctx, db.ServerAppMachineSetParams{ID: w.app}); err != nil {

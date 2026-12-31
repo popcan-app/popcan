@@ -8,7 +8,7 @@ import (
 
 const (
 	// Prefix starts a key. auth.Authenticate knows no such prefix, so a key is nobody in the panel and its API.
-	Prefix = "pck_"
+	Prefix = "pcd_"
 	// Header is the head a device sends its key in.
 	Header = "X-Popcan-Key"
 	// MaxKeys is how many one person has for one thing.

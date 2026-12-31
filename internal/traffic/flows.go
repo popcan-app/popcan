@@ -98,7 +98,7 @@ func NewRing(size int) *Ring {
 	return &Ring{size: size, subs: map[int]chan Flow{}}
 }
 
-var redact = map[string]bool{"authorization": true, "cookie": true, "set-cookie": true, "proxy-authorization": true, "x-api-key": true}
+var redact = map[string]bool{"authorization": true, "cookie": true, "set-cookie": true, "proxy-authorization": true, "x-api-key": true, "x-popcan-key": true}
 
 func clean(h map[string]string) map[string]string {
 	if h == nil {

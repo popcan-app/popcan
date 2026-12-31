@@ -55,7 +55,7 @@ func TestAKeyOpensItsAppAndNothingElse(t *testing.T) {
 		}
 		got := h.last().Header
 		for name, values := range got {
-			if strings.Contains(strings.ToLower(name), "popcan") || strings.Contains(strings.Join(values, ""), "pck_") {
+			if strings.Contains(strings.ToLower(name), "popcan") || strings.Contains(strings.Join(values, ""), "pcd_") {
 				t.Error("the app hears of the key", name)
 			}
 		}
@@ -175,14 +175,14 @@ func TestWrongKeysAreCounted(t *testing.T) {
 		}
 	}
 	for i := range door.MaxWrong - 1 {
-		if a := h.ask(http.MethodGet, notes, "/", keyHead+"pck_"+strconv.Itoa(i)); a.StatusCode != http.StatusUnauthorized {
+		if a := h.ask(http.MethodGet, notes, "/", keyHead+"pcd_"+strconv.Itoa(i)); a.StatusCode != http.StatusUnauthorized {
 			t.Fatal(i, a.StatusCode)
 		}
 	}
-	if a := h.ask(http.MethodGet, notes, "/", keyHead+"pck_x"); a.StatusCode != http.StatusTooManyRequests || a.Header.Get("Retry-After") == "" {
+	if a := h.ask(http.MethodGet, notes, "/", keyHead+"pcd_x"); a.StatusCode != http.StatusTooManyRequests || a.Header.Get("Retry-After") == "" {
 		t.Error(a.StatusCode, a.Header)
 	}
-	if a := h.ask(http.MethodGet, notes, "/", keyHead+"pck_x", "X-Forwarded-For: 198.51.100.9"); a.StatusCode != http.StatusUnauthorized {
+	if a := h.ask(http.MethodGet, notes, "/", keyHead+"pcd_x", "X-Forwarded-For: 198.51.100.9"); a.StatusCode != http.StatusUnauthorized {
 		t.Error("another visitor is stopped", a.StatusCode)
 	}
 	if a := h.ask(http.MethodGet, notes, "/", other); a.StatusCode != http.StatusOK {

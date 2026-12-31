@@ -79,3 +79,14 @@ func TestRingHidesForAgentsOnly(t *testing.T) {
 		t.Fatal("found nothing")
 	}
 }
+
+func TestTheKeyOfADeviceIsNotKept(t *testing.T) {
+	r := NewRing(1)
+	id := r.Add(Flow{ReqHead: map[string]string{"x-popcan-key": "pcd_a", "X-Popcan-Key": "pcd_b"}})
+	f, _ := r.Get(id)
+	for name, v := range f.ReqHead {
+		if v != "[redacted]" {
+			t.Errorf("%s: %s", name, v)
+		}
+	}
+}
