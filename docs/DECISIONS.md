@@ -5886,7 +5886,8 @@ These details were decided by the agent and may be revisited.
 - **An app of an own place never stands among the checked ones** and leads to the page of its pack, which says where it comes from.
 - **Every conflict wants an answer of its own.** Nothing is chosen beforehand; "all of mine" and "all new" are there when each file takes them.
 - **What stays when a pack is taken away is asked each time**, and keeping is the answer that is set.
-## NEXT. A FRITZ!Box is a provider of numbers, and Popcan a telephone on it (2026-12-30, amends 81, 276, 295)
+
+## 501. A FRITZ!Box is a provider of numbers, and Popcan a telephone on it (2026-12-30, amends 81, 276, 295)
 
 Decided by the owner as a direction, the details by the agent and may be revisited.
 
