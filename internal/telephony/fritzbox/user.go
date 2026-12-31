@@ -168,10 +168,11 @@ func (b *Box) confirmSession(ctx context.Context, c confirming) error {
 	if r.Active == "1" {
 		return nil
 	}
-	if r.State != "" {
-		return fault(FaultConfirmBusy, telephony.ErrRejected)
-	}
 	v, began := restVenue{b}, b.count(ctx)
+	// The refused call may have begun the confirmation of this session. One of somebody else shows only at the start.
+	if r.State != "" {
+		return b.confirm(ctx, c, parseState(string(r.State)), v, began)
+	}
 	r = rightsAnswer{}
 	stays := context.WithoutCancel(ctx)
 	err := b.rest(stays, http.MethodPut, pathRights, map[string]string{"twofactor_auth_start": "1"}, nil)

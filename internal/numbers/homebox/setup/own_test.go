@@ -112,6 +112,15 @@ func TestOnePressAndNoneAfterwards(t *testing.T) {
 	}
 }
 
+func TestABoxThatBeginsTheConfirmationItself(t *testing.T) {
+	e := open(t)
+	e.box.Set(func(f *fritzboxtest.Faults) { f.Begins = true })
+	b := e.connect()
+	if steps(b) != allDone || e.box.Presses() != 1 || e.box.Failed() != 0 {
+		t.Fatal(steps(b), e.box.Presses(), e.box.Failed())
+	}
+}
+
 func TestATelephonyThatWantsItsOwnPress(t *testing.T) {
 	e := open(t)
 	e.box.Set(func(f *fritzboxtest.Faults) { f.Apart = true })

@@ -135,6 +135,11 @@ func (b *Box) change(w http.ResponseWriter, refuse func(status, code int), sid, 
 		refuse(http.StatusForbidden, 2002)
 		return
 	case !b.confirmed(sid):
+		if b.faults.Begins {
+			if _, refused := b.begin("session " + sid); refused == "" {
+				b.confirm.sid = sid
+			}
+		}
 		refuse(http.StatusForbidden, 3008)
 		return
 	}

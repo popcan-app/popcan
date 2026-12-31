@@ -78,6 +78,8 @@ type Faults struct {
 	NoUsers, UsersRefused, UsersFull bool
 	// NoCodes takes no code of a new authenticator app, CodesBySelf sets one up only for whoever is signed in.
 	NoCodes, CodesBySelf bool
+	// Begins starts the confirmation of a session with the call it refuses for the lack of one.
+	Begins bool
 	// WrongClock is a box that does not know the time.
 	WrongClock bool
 	// Made is called once a user was made, before the box answers.
