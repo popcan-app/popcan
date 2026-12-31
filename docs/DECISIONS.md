@@ -6055,3 +6055,11 @@ Decided by the agent and may be revisited.
 - **An SMS counts as sent when the list of the box says so or does not name it.** One that is still pending after 30 seconds is told as one that may not have gone out.
 
 Not verified: on a real box.
+
+## 514. A pack is updated without its server app while that is away (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **The code of the pack is updated and goes back alone**, and the card says so. When the app comes back at an older version, the update is offered again.
+- **An app whose side of the server only starts counts as here**, so its code does not run ahead of it.
+- **Going back names the files the owner changed or added since the update** before the yes. A file that was deleted since is not named, it comes back. An update made before this change names none.
