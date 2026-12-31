@@ -252,11 +252,33 @@ func (t *table) folders(ctx context.Context, bad func(name string)) error {
 // ready makes the bucket of the new side. Its name is in the row already.
 func (j *job) ready(ctx context.Context, c *copier) error {
 	if c.to.storage.Only == "" {
-		if err := c.to.MakeBucket(ctx, c.to.bucket); err != nil && !errors.Is(err, objects.ErrExists) {
-			return of(sideTo, err)
+		if err := j.make(ctx, c.to); err != nil {
+			return err
 		}
 	}
 	return j.empty(ctx)
+}
+
+// make notes that the bucket is ours before it asks for it, since the answer may be lost.
+func (j *job) make(ctx context.Context, to end) error {
+	was := j.data.Made
+	if !was {
+		j.data.Made = true
+		if err := j.save(ctx, objects.MoveLook, ""); err != nil {
+			return err
+		}
+	}
+	err := to.MakeBucket(ctx, to.bucket)
+	if err != nil && !was && ctx.Err() == nil && !errors.Is(err, objects.ErrUnclear) {
+		j.data.Made = false
+		if err := j.save(ctx, objects.MoveLook, ""); err != nil {
+			return err
+		}
+	}
+	if errors.Is(err, objects.ErrExists) {
+		return nil
+	}
+	return of(sideTo, err)
 }
 
 // empty deletes what a look left and fails with ErrInUse when more is there.

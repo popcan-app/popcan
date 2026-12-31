@@ -27,8 +27,12 @@ type data struct {
 	Waits      int64                   `json:"waits,omitempty"`
 	Waited     int64                   `json:"waited,omitempty"`
 	NoBackup   bool                    `json:"noBackup,omitempty"`
-	// Mine says that the bucket of the new side was empty when copying began, so everything in it came from here.
-	Mine  bool `json:"mine,omitempty"`
+	// Made says that Popcan made the bucket of the new side, Began that copying began, and Cleaned that nothing is left to
+	// delete.
+	Made    bool `json:"made,omitempty"`
+	Began   bool `json:"began,omitempty"`
+	Cleaned bool `json:"cleaned,omitempty"`
+
 	Lossy bool `json:"lossy,omitempty"`
 	// Mark and Unmark are the marks of a switch that a side did not take yet.
 	Mark   bool `json:"mark,omitempty"`
@@ -202,6 +206,7 @@ func codeOf(err error) string {
 		code string
 	}{
 		{errTable, "not-trusted"},
+		{errForeign, "not-trusted"},
 		{errRoom, "room"},
 		{errAsks, "test"},
 		{objects.ErrFull, "full"},
@@ -280,7 +285,11 @@ func (j *job) copier(ctx context.Context) (*copier, error) {
 	if err != nil {
 		return nil, of(sideTo, err)
 	}
-	return &copier{from: from, to: to, tags: from.storage.Can.Tags == objects.Yes && to.storage.Can.Tags == objects.Yes, single: j.m.single, part: j.m.part}, nil
+	c := &copier{from: from, to: to, tags: from.storage.Can.Tags == objects.Yes && to.storage.Can.Tags == objects.Yes, single: j.m.single, part: j.m.part}
+	if !j.back() {
+		c.list = j.list
+	}
+	return c, nil
 }
 
 // moving copies, compares and switches. Its first step after a stop is always one that can be done again.
@@ -315,7 +324,11 @@ func (j *job) moving(ctx context.Context) error {
 		return of(sideTo, errRoom)
 	}
 	if !j.dropped {
-		if err := j.drop(ctx, c.to); err != nil {
+		drop := j.drop
+		if !j.back() {
+			drop = j.dropOwn
+		}
+		if err := drop(ctx, c.to); err != nil {
 			return of(sideTo, err)
 		}
 		j.dropped = true
@@ -357,7 +370,7 @@ func (j *job) fill(ctx context.Context, c *copier) error {
 	return j.save(ctx, objects.MoveCompare, "")
 }
 
-// drop ends the uploads in parts on a side no app writes to: they are left of our own, or of before the switch.
+// drop ends the uploads in parts on a side no app writes to: they are of the app, from before the switch.
 func (*job) drop(ctx context.Context, at end) error {
 	all, err := at.Uploads(ctx, at.bucket)
 	if errors.Is(err, objects.ErrUnsupported) {

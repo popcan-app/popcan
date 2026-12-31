@@ -20,7 +20,9 @@ import (
 
 // schema has a row for each name. The columns of a are the side the bucket was moved from, those of b the one it was moved
 // to: fingerprint and date as they were when both sides were last the same, an empty fingerprint where there is no file.
-// after and last are times: until then a write to the side it is copied to, or of the app, may still happen.
+// after and last are times: until then a write to the side it is copied to, or of the app, may still happen. open and loose
+// are of the first copy alone: a write to b that runs, and until when one without an answer may arrive. It is 0 when b_tag
+// says what the move wrote there last.
 const schema = `
 CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS names (
@@ -32,10 +34,12 @@ CREATE TABLE IF NOT EXISTS names (
   copied INTEGER NOT NULL DEFAULT 0,
   after INTEGER NOT NULL DEFAULT 0,
   last INTEGER NOT NULL DEFAULT 0,
+  open INTEGER NOT NULL DEFAULT 0, loose INTEGER NOT NULL DEFAULT 0,
   l_round INTEGER NOT NULL DEFAULT 0, l_tag TEXT NOT NULL DEFAULT '', l_size INTEGER NOT NULL DEFAULT 0, l_at INTEGER NOT NULL DEFAULT 0,
   m_round INTEGER NOT NULL DEFAULT 0, m_tag TEXT NOT NULL DEFAULT '',
   kind INTEGER NOT NULL DEFAULT 0, now_size INTEGER NOT NULL DEFAULT 0
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS uploads (name TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (name, id)) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS names_todo ON names (name, size) WHERE todo = 1;
 CREATE INDEX IF NOT EXISTS names_last ON names (last) WHERE last > 0;
 CREATE INDEX IF NOT EXISTS names_after ON names (after) WHERE after > 0;`
@@ -46,6 +50,8 @@ const (
 	factListed = "listed"
 	factRound  = "round"
 	factTurned = "turned"
+	// factFirst is in the list a move began with, not in one that took its place.
+	factFirst = "first"
 )
 
 var errTable = errors.New("objects: the list of a move cannot be read or written")
@@ -181,6 +187,9 @@ func (t *table) open(ctx context.Context) error {
 	}
 	// Dates of a wrong clock would hold a name back for ever.
 	if _, err := db.ExecContext(ctx, "UPDATE names SET after = min(after, ?1), last = min(last, ?1) WHERE after > ?1 OR last > ?1", t.now().Add(t.settle).Unix()); err != nil {
+		return fail(err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE names SET loose = CASE WHEN open = 1 THEN ?1 ELSE min(loose, ?1) END, open = 0 WHERE open = 1 OR loose > ?1", t.now().Add(t.settle).Unix()); err != nil {
 		return fail(err)
 	}
 	t.db = db
@@ -482,10 +491,11 @@ func (t *table) done(back bool, r row) error {
 	if changed {
 		todo = 1
 	}
-	query := "UPDATE names SET size = ?, " + src + "_tag = ?, " + src + "_at = ?, " + dst + "_tag = ?, " + dst + "_at = 0, copied = 1, after = 0, todo = ? WHERE name = ?"
-	args := []any{r.size, r.srcTag, r.srcAt, r.dstTag, todo, r.name}
+	query := "UPDATE names SET size = ?, " + src + "_tag = ?, " + src + "_at = ?, " + dst + "_tag = ?, " + dst + "_at = 0, copied = 1, after = 0, open = 0, loose = CASE WHEN loose > ? THEN loose ELSE 0 END, todo = ? WHERE name = ?"
+	now := t.now().Unix()
+	args := []any{r.size, r.srcTag, r.srcAt, r.dstTag, now, todo, r.name}
 	if r.srcTag == "" && !changed {
-		query, args = "DELETE FROM names WHERE name = ? AND last = 0", []any{r.name}
+		query, args = "DELETE FROM names WHERE name = ? AND last = 0 AND loose <= ?", []any{r.name, now}
 	}
 	ctx := context.Background()
 	res, err := t.db.ExecContext(ctx, query, args...)

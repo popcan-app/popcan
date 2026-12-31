@@ -442,13 +442,15 @@ func (m *Mover) Start(ctx context.Context, bucket, move string) (objects.BucketM
 		// The list of an outside storage may come late. It is believed once it was read long after the start.
 		from, _ := m.o.Storages.Storage(j.row.FromStorage)
 		j.watch(run, from.Kind == objects.Own)
-		j.data.Files, j.data.Bytes, j.data.Mine = j.data.Plan.Files, j.data.Plan.Bytes, true
-		err = j.save(ctx, objects.MoveCopy, "")
+		j.data.Files, j.data.Bytes, j.data.Began = j.data.Plan.Files, j.data.Plan.Bytes, true
+		if err = j.list.setFact(ctx, factFirst, 1); err == nil {
+			err = j.save(ctx, objects.MoveCopy, "")
+		}
 		if err = errors.Join(err, m.o.Store.Flush()); err == nil {
 			err = m.o.Changed(context.WithoutCancel(ctx), bucket)
 		}
 		if err != nil {
-			j.data.Mine = false
+			j.data.Began = false
 			err = errors.Join(err, j.save(context.WithoutCancel(ctx), objects.MovePlanned, ""), m.o.Changed(context.WithoutCancel(ctx), bucket))
 			j.unwatch(true)
 		}

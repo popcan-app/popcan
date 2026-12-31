@@ -10,7 +10,7 @@ import (
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-// leave ends a move before its switch. What was copied is deleted by the work that follows.
+// leave ends a move before its switch. What was copied is deleted by the work that follows, which needs the list for that.
 func (j *job) leave(ctx context.Context) error {
 	if moves(j.now()) {
 		if from, err := j.end(ctx, j.row.FromStorage, j.row.FromBucket); err == nil {
@@ -23,7 +23,7 @@ func (j *job) leave(ctx context.Context) error {
 	if err = errors.Join(err, j.m.o.Store.Flush()); err != nil {
 		return err
 	}
-	j.shut(ctx)
+	j.quiet(ctx)
 	return nil
 }
 
@@ -65,6 +65,12 @@ func (j *job) after(ctx context.Context) error {
 	if err := j.at("after"); err != nil {
 		return err
 	}
+	if j.now() == objects.MoveEnded && j.row.Old == "removing" {
+		if j.list != nil {
+			j.quiet(ctx)
+		}
+		return j.removes(ctx)
+	}
 	if j.list != nil {
 		j.shut(ctx)
 	} else if err := removeTable(j.path()); err != nil {
@@ -104,9 +110,12 @@ func (j *job) after(ctx context.Context) error {
 
 // removes deletes the files of a side nobody uses: the old one, or the new one of a move that was stopped.
 func (j *job) removes(ctx context.Context) error {
-	storage, bucket, mine := j.row.FromStorage, j.row.FromBucket, true
-	if j.now() == objects.MoveEnded {
-		storage, bucket, mine = j.row.ToStorage, j.row.ToBucket, j.data.Mine
+	storage, bucket, stopped := j.row.FromStorage, j.row.FromBucket, j.now() == objects.MoveEnded
+	if stopped {
+		storage, bucket = j.row.ToStorage, j.row.ToBucket
+	}
+	if j.data.Cleaned {
+		return j.removed(ctx)
 	}
 	b, err := j.m.side(ctx, j.bucket)
 	if err != nil && !errors.Is(err, objects.ErrNotFound) {
@@ -136,25 +145,14 @@ func (j *job) removes(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	clear := j.wipe
-	if !mine {
-		clear = tried
+	if stopped {
+		return j.undo(ctx, at)
 	}
-	if err := clear(ctx, at); err != nil && !errors.Is(err, objects.ErrNotFound) {
+	if err := j.wipe(ctx, at); err != nil && !errors.Is(err, objects.ErrNotFound) {
 		return err
 	}
-	// The next move to a storage with one bucket gets the same one, so a copy nobody answered has to come before.
-	if left := j.late(); left > 0 && mine && at.storage.Only != "" {
-		if !pause(ctx, left) {
-			return ctx.Err()
-		}
-		if err := j.wipe(ctx, at); err != nil && !errors.Is(err, objects.ErrNotFound) {
-			return err
-		}
-	}
 	if at.storage.Only == "" && at.storage.Can.MakeBuckets == objects.Yes {
-		err := at.RemoveBucket(ctx, at.bucket)
-		if err != nil && !errors.Is(err, objects.ErrNotFound) && (mine || !errors.Is(err, objects.ErrInUse) && !errors.Is(err, objects.ErrDenied)) {
+		if err := at.RemoveBucket(ctx, at.bucket); err != nil && !errors.Is(err, objects.ErrNotFound) {
 			return err
 		}
 	}
@@ -163,16 +161,25 @@ func (j *job) removes(ctx context.Context) error {
 
 // late is how long a copy of a move that was stopped may still arrive. The row knows whole seconds only.
 func (j *job) late() time.Duration {
-	if j.now() != objects.MoveEnded {
-		return 0
-	}
 	settle := j.m.times.settle + time.Second
 	return min(time.Unix(j.row.EndedAt, 0).Add(settle).Sub(j.m.o.Now()), settle)
 }
 
-func (j *job) removed(ctx context.Context) error {
+func (j *job) removed(ctx context.Context) error { return j.removedWith(ctx, "") }
+
+func (j *job) removedWith(ctx context.Context, code string) error {
 	var err error
 	if j.now() == objects.MoveEnded {
+		// Without this a stop between the list and the row would look like a list that was lost.
+		if !j.data.Cleaned {
+			j.data.Cleaned = true
+			if err := j.save(ctx, objects.MoveEnded, code); err != nil {
+				return err
+			}
+		}
+		if err := removeTable(j.path()); err != nil {
+			return err
+		}
 		_, err = j.m.o.Store.Q.StorageMoveOld(ctx, db.StorageMoveOldParams{ID: j.id})
 	} else {
 		_, err = j.m.o.Store.Q.StorageMoveEnd(ctx, db.StorageMoveEndParams{Now: j.m.o.Now().Unix(), ID: j.id})

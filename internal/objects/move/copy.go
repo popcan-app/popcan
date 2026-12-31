@@ -64,6 +64,8 @@ type copier struct {
 	tags     bool
 	single   int64
 	part     int64
+	// list hears of each write to the new side before it is sent. It is nil on a way back, where the side was the app's.
+	list *table
 	// odd are sides whose fingerprints look like an MD5 and are none.
 	odd [2]atomic.Bool
 }
@@ -148,12 +150,20 @@ func (c *copier) once(ctx context.Context, r row) (row, string, error) {
 		return out, "", err
 	}
 	sum, in := md5.New(), &noted{src: body}
+	if err := c.begins(r.name); err != nil {
+		return r, "", err
+	}
 	out.dstTag, err = c.to.Put(ctx, c.to.bucket, r.name, io.TeeReader(in, sum), o.Size, o, objects.Condition{})
 	if err != nil {
-		return r, "", c.why(ctx, in, err)
+		return r, "", c.failed(r.name, c.why(ctx, in, err))
 	}
 	text := hex.EncodeToString(sum.Sum(nil))
 	if c.damaged(text, out) {
+		if c.list != nil {
+			if err := c.list.unanswered(r.name); err != nil {
+				return r, "", err
+			}
+		}
 		return out, text, errDamage
 	}
 	return out, text, nil
@@ -181,6 +191,9 @@ func (c *copier) remove(ctx context.Context, name string) error {
 	if _, err := c.from.List(ctx, c.from.bucket, name, "", "", 1); err != nil {
 		return of(sideFrom, err)
 	}
+	if ours, err := c.ours(ctx, name); err != nil || !ours {
+		return err
+	}
 	left, err := c.to.Delete(ctx, c.to.bucket, []string{name})
 	if err != nil {
 		return c.why(ctx, nil, err)
@@ -193,15 +206,20 @@ func (c *copier) remove(ctx context.Context, name string) error {
 
 // large sends a file in parts, each read by itself, so that a line that breaks costs one part.
 func (c *copier) large(ctx context.Context, name string, o objects.Object) (tag string, err error) {
-	u, err := c.to.Upload(ctx, c.to.bucket, name, o)
+	u, err := c.upload(ctx, name, o)
 	if err != nil {
-		return "", of(sideTo, err)
+		return "", err
 	}
 	defer func() {
 		if err != nil {
 			end, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 			defer stop()
-			_ = c.to.Abort(end, u)
+			if bad := c.to.Abort(end, u); bad != nil && !errors.Is(bad, objects.ErrNotFound) {
+				return
+			}
+		}
+		if c.list != nil {
+			_ = c.list.uploaded(u)
 		}
 	}()
 	size := max(c.part, o.Size/maxParts+1)
@@ -230,9 +248,12 @@ func (c *copier) large(ctx context.Context, name string, o objects.Object) (tag 
 		}
 		parts = append(parts, p)
 	}
+	if err = c.begins(name); err != nil {
+		return "", err
+	}
 	tag, err = c.to.Complete(ctx, u, parts, objects.Condition{})
 	if err != nil {
-		return "", c.why(ctx, nil, err)
+		return "", c.failed(name, c.why(ctx, nil, err))
 	}
 	return tag, nil
 }

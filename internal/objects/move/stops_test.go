@@ -151,6 +151,7 @@ func TestALookIsCut(t *testing.T) {
 				left, err := r.stores[cloud].Buckets(t.Context())
 				return err == nil && len(left) == 0
 			})
+			r.cleaned(m.ID)
 			r.holds(want)
 			r.noLists()
 		})
@@ -184,7 +185,7 @@ func TestAMoveIsStopped(t *testing.T) {
 				left, err := r.stores[cloud].Buckets(t.Context())
 				return err == nil && len(left) == 0
 			})
-			time.Sleep(50 * time.Millisecond)
+			r.cleaned(m.ID)
 			a.check()
 			r.noLists()
 			if r.side().Storage != home || r.stores[home].Files(files)[objects.Mark+m.ID] != "" {

@@ -104,13 +104,18 @@ func (j *job) close(ctx context.Context, old string) error {
 
 // shut drops the list of a move that no longer needs one.
 func (j *job) shut(ctx context.Context) {
+	j.quiet(ctx)
+	if err := removeTable(j.path()); err != nil {
+		j.m.o.Log.Warn("the list of a move was not deleted", "err", err)
+	}
+}
+
+// quiet ends the watch of a bucket and leaves the list where it is.
+func (j *job) quiet(ctx context.Context) {
 	if err := j.m.o.Changed(context.WithoutCancel(ctx), j.bucket); err != nil {
 		j.m.o.Log.Warn("the end of a move was not told", "err", err)
 	}
 	j.unwatch(true)
-	if err := removeTable(j.path()); err != nil {
-		j.m.o.Log.Warn("the list of a move was not deleted", "err", err)
-	}
 }
 
 func (m *Mover) opened(ctx context.Context, bucket string) (*job, error) {

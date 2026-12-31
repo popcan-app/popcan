@@ -5996,3 +5996,13 @@ Decided by the agent and may be revisited.
 - **One backup of Popcan follows a move.** It waits while another one runs.
 
 Not verified: a real provider. In all tests a second `versitygw` played it.
+
+## 509. A move deletes only files it wrote (2026-12-31, amends 506)
+
+Decided by the agent and may be revisited.
+
+- **A stopped move deletes by its list, not by what lies in the bucket.** The key of a storage with one bucket is often used for other things too. A file with another fingerprint or size than the move wrote stays.
+- **A write without an answer counts as the move's own**, so a file put in under that very name within these ten minutes can go with it.
+- **A lost list deletes nothing.** The copied files stay in the new bucket, and the move ends with a code that says so. While a move still copies, a lost list lets it stand when the new side has a file the app does not have.
+- **A file of somebody else in the new bucket does not stop a move.** After the switch the app has it in its bucket.
+- **Deleting the old files after a switch still empties the whole old bucket**, since that was the bucket of the app and the owner asks for it.
