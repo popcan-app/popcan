@@ -318,6 +318,18 @@ test("the account of a box says what holds SMS back", async () => {
   await says(t("numbers.box.state.off"))
 })
 
+test("a telephone somebody removed on the box is made again from its account", async () => {
+  connected()
+  box.step("phone", { state: "failed", fault: "phone-gone" })
+  await row(t("numbers.box.accounts.about", { count: 1 }))
+  await says(fault("phone-gone", "next"))
+  await press(t("numbers.box.numbers.connectOf", { number: "+37060000000" }))
+  await says(fault("phone-gone"))
+  await press(t("common.action.retry"))
+  await press(t("numbers.box.go.start"))
+  await says(t("numbers.box.press.title"))
+})
+
 test("the way to confirm an SMS is chosen, a code only with its secret", async () => {
   connected()
   await row(t("numbers.box.accounts.about", { count: 1 }))

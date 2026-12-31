@@ -5197,7 +5197,7 @@ const messages: Messages = {
   "numbers.box.fault.number.short": "Popcan needs this number with its country",
   "numbers.box.fault.old.next": "Update the box under System, Update. Then try again.",
   "numbers.box.fault.old.short": "The FRITZ!OS of this box is too old",
-  "numbers.box.fault.phoneGone.next": "Somebody removed it under Telephony, Telephony Devices. Popcan needs it for calls and to confirm SMS. Make it again from the page of the number.",
+  "numbers.box.fault.phoneGone.next": "Somebody removed it under Telephony, Telephony Devices. Popcan needs it for calls and to confirm SMS. To make it again, choose Connect for calls in the account of the box.",
   "numbers.box.fault.phoneGone.short": "The telephone of Popcan is no longer on the box",
   "numbers.box.fault.phonesFull.next": "It takes ten internet telephones. Delete one you do not use under Telephony, Telephony Devices, then try again.",
   "numbers.box.fault.phonesFull.short": "The box has no room for another telephone",

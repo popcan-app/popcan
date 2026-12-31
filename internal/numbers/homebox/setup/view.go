@@ -40,10 +40,10 @@ func (s *Service) Get(ctx context.Context, id string) (homebox.NumbersBox, error
 	if st.job != nil {
 		until, making = st.job.until, st.job.number
 	}
-	gone := 0
+	gone := map[string]bool{}
 	for _, p := range phones {
 		if st.gone[p.Username] {
-			gone++
+			gone[p.Username] = true
 		}
 	}
 	s.mu.Unlock()
@@ -71,14 +71,17 @@ func (s *Service) Get(ctx context.Context, id string) (homebox.NumbersBox, error
 			}
 		}
 		if p := byNumber[n.Raw]; p.TrunkID.Valid {
-			v.Phone, v.Trunk = "ready", p.TrunkID.String
+			v.Trunk = p.TrunkID.String
+			if !gone[p.Username] {
+				v.Phone = "ready"
+			}
 		}
 		if making == n.Raw {
 			v.Phone = "making"
 		}
 		out.Numbers = append(out.Numbers, v)
 	}
-	out.Steps = append(readSteps(c, st, len(nums)), phoneStep(st, until, gone, phones), s.callStep(ctx, phones))
+	out.Steps = append(readSteps(c, st, len(nums)), phoneStep(st, until, len(gone), phones), s.callStep(ctx, phones))
 	return out, nil
 }
 

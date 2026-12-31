@@ -326,7 +326,7 @@ func TestATelephoneRemovedOnTheBoxIsMadeAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.s.look(t.Context())
-	if b = e.get(b.ID); steps(b) != "done done done failed:phone-gone failed:sip" {
+	if b = e.get(b.ID); steps(b) != "done done done failed:phone-gone failed:sip" || b.Numbers[0].Phone != "none" {
 		t.Fatal(steps(b))
 	}
 	started := e.box.Started()
