@@ -59,14 +59,14 @@ export function useSetup(app: string | undefined, mark = "") {
 }
 
 /** Begins a setup or goes on with it, and opens its chat. */
-export function useBegin(app: string, before: string | undefined, reload: () => void) {
+export function useBegin(app: string, before: string | undefined, reload: () => void, choice = "") {
   const [busy, setBusy] = useState(false)
   const running = useRef(false)
   const begin = (wish = "") => {
     if (running.current) return
     running.current = true
     setBusy(true)
-    const said = wish.trim()
+    const said = [wish.trim().slice(0, MAX_WISH - choice.length - 1), choice].filter(Boolean).join("\n")
     void tried(async () => {
       try {
         let chat: string | undefined
@@ -131,10 +131,10 @@ function Wish({ value, onValue }: { value: string; onValue: (wish: string) => vo
 }
 
 /** The way of the agent on the page of an app that is not installed: its button, and what stands below the head. */
-export function useAgentWay(app: string, s: ServerAppSetup | undefined, reload: () => void) {
+export function useAgentWay(app: string, s: ServerAppSetup | undefined, reload: () => void, choice = "") {
   const about = useId()
   const [wish, setWish] = useState("")
-  const { busy, begin } = useBegin(app, s?.chat, reload)
+  const { busy, begin } = useBegin(app, s?.chat, reload, s?.noWish ? "" : choice)
   const big = { size: "lg", variant: "neutral" } as const
   if (!s)
     return {

@@ -14,6 +14,7 @@ import { codeOf } from "../../api/problem"
 import { sendOwnFile } from "../../api/server-files"
 import { useHeld } from "../../lib/held"
 import { useQuery } from "../../lib/use-query"
+import { wishFor, type Uses } from "./include-model"
 import { MB, nameFits, readOverride, sameFiles } from "./model"
 import { topValue } from "./outline"
 import {
@@ -58,7 +59,7 @@ export interface Desk {
   drop: () => void
   reload: () => void
   /** What would become of the files */
-  ask: (files: ServerAppFiles) => Promise<ServerAppCheck>
+  ask: (files: ServerAppFiles, uses?: Uses) => Promise<ServerAppCheck>
   /** What to send to keep own files too, or nothing when none changed */
   edit: (app: string, files: ServerAppFiles) => Promise<ServerAppEdit | undefined>
 }
@@ -136,10 +137,10 @@ export function useDesk(first: ServerAppFiles, detail: ServerAppDetail | undefin
       else setMine(NO_WORK)
     },
     reload: q.reload,
-    ask: async (wanted) => {
+    ask: async (wanted, uses = {}) => {
       const to = app || appOf(wanted)
       const changed = await edit(to, wanted)
-      if (!changed) return serverAppsCheck({ ...wanted, app: detail?.id })
+      if (!changed) return serverAppsCheck({ ...wanted, ...wishFor(uses), app: detail?.id })
       try {
         return await serverAppsFilesCheck({ app: to }, changed)
       } catch (e) {

@@ -20,9 +20,12 @@ import { afterNotice } from "../packs/notice"
 import { COMMUNITY, packPath } from "../packs/paths"
 import { Act, Group, OpenRow, Row } from "../settings/quiet"
 import { Checked, Notice, Out, tried, Unchecked } from "./bits"
+import { FirstSteps, GoesWith, Know } from "./beside"
 import { About, Head, Pictures } from "./facts"
 import { Read, Refusal } from "./failed"
 import { Flow } from "./flow"
+import { Include, toNeeds } from "./include"
+import { choiceText, sumFor, sumText, unmetOf, wishFor, withUses, type Uses } from "./include-model"
 import { install } from "./install"
 import { KnownPassword } from "./known"
 import { askedOf, askText, firstPlace, roomFor, wishText } from "./model"
@@ -73,14 +76,20 @@ const Allows = ({ wishes }: Pick<ServerAppPlan, "wishes">) =>
 export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDetail }) {
   const form = useId()
   const { several } = useServerNames()
-  const lack = lackOf(offer, several)
+  const extra = "include" in offer ? offer : undefined
+  const missing = lackOf(offer, several)
+  // With less of it an app may fit after all.
+  const lack = missing === "memory" && extra && extra.include.length > 0 ? undefined : missing
+  const [uses, setUses] = useState<Uses>({})
   // What the owner chose before a first try that did not work.
   const own = detail && { override: detail.files.override, answers: detail.files.answers }
-  const files = { ...offer.files, ...own }
-  const q = useQuery(`server-offer-check:${offer.checked}:${offer.app}:${lack ?? ""}`, () =>
+  const files = { ...offer.files, ...own, ...wishFor(uses) }
+  const q = useQuery(`server-offer-check:${offer.checked}:${offer.app}:${lack ?? ""}:${JSON.stringify(uses)}`, () =>
     lack ? Promise.resolve(undefined) : serverAppsCheck({ ...files, app: detail?.id }),
   )
   const [other, setOther] = useState<ServerAppCheck>()
+  const [last, setLast] = useState<ServerAppCheck>()
+  if (q.data && q.data !== last) setLast(q.data)
   const [secrets, setSecrets] = useState<Record<string, string>>({})
   const [chosen, setMachine] = useState<string>()
   const [stored, setStored] = useState<StorageChoice>()
@@ -88,7 +97,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
   const [stepwise, setStepwise] = useState(false)
   const [alone, setAlone] = useState(false)
   const setup = useSetup(lack ? undefined : offer.app)
-  const way = useAgentWay(offer.app, setup.data, setup.reload)
+  const way = useAgentWay(offer.app, setup.data, setup.reload, choiceText(extra?.include ?? [], uses))
   useEffect(() => {
     if (!alone) return
     const fields = document.getElementById(form)
@@ -99,11 +108,18 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
     return (
       <>
         <Head app={offer} chip={<Unchecked />} text={offer.text} />
-        <Flow first={files} detail={detail} at="review" />
+        <Flow first={{ ...offer.files, ...own }} uses={uses} detail={detail} at="review" />
       </>
     )
 
-  const check = other ?? q.data
+  const check = other ?? q.data ?? (q.error ? undefined : last)
+  const old = check !== undefined && !other && !q.data
+  const include = check && !old ? check.include : withUses(check?.include ?? extra?.include ?? [], uses)
+  const [unmet] = unmetOf(include)
+  const use = (id: string, on: boolean) => {
+    setOther(undefined)
+    setUses({ ...uses, [id]: on })
+  }
   const plan = check?.plan
   const known = check?.known ?? ("known" in offer ? offer.known : undefined)
   const machine = chosen ?? firstPlace(check?.places ?? [])
@@ -118,7 +134,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
   const steps = !offer.checked && check !== undefined && !asksNothing(check)
   const unread = !check && !q.loading && codeOf(q.error) === "notice"
   const failed = !lack && !unread && !steps && ((check && !plan) || (!check && q.error && !q.loading))
-  const waits = !lack && !check && !failed && !unread
+  const waits = !lack && (!check || old) && !failed && !unread
   const agent = !lack && !alone && (setup.data ? agentFirst(setup.data) : setup.loading)
   const agree = () => {
     setBusy(true)
@@ -153,11 +169,16 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
   return (
     <>
       <Head app={offer} chip={offer.checked ? <Checked /> : <Unchecked />} text={offer.text}>
-        {agent && (
+        {!lack && unmet && (
+          <Act size="lg" variant="neutral" onClick={() => toNeeds(unmet)}>
+            {t("serverapps.include.choose", { name: unmet.name })}
+          </Act>
+        )}
+        {agent && !unmet && (
           <>
             {way.press}
             {setup.data && !isGoing(setup.data) && (
-              <Act size="lg" variant="quiet" loading={busy} onClick={withoutAgent}>
+              <Act size="lg" variant="quiet" loading={busy || old} onClick={withoutAgent}>
                 {setupWords.without(setup.data)}
               </Act>
             )}
@@ -165,6 +186,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
         )}
         {!lack &&
           !agent &&
+          !unmet &&
           (failed ? (
             <Act
               size="lg"
@@ -188,7 +210,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
               {t("serverapps.review.install")}
             </Act>
           ))}
-        {alone && setup.data?.can && (
+        {alone && !unmet && setup.data?.can && (
           <Act size="lg" variant="quiet" onClick={() => setAlone(false)}>
             {pressText(setup.data)}
           </Act>
@@ -216,7 +238,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
         className="grid min-w-0 gap-8 empty:hidden"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!busy && (steps || !(full || homeless))) start()
+          if (!busy && !unmet && !old && (steps || !(full || homeless))) start()
         }}
       >
         {other && <p role="alert">{t("serverapps.review.moved")}</p>}
@@ -249,9 +271,28 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
         )}
       </form>
       <Pictures title={offer.title} pictures={offer.pictures} />
+      <Include
+        include={include}
+        title={t("serverapps.include.title")}
+        sum={sumText(
+          extra ? sumFor(extra.memory, extra.include, include, "memory") : (plan?.memory ?? offer.memory),
+          extra ? sumFor(extra.download, extra.include, include, "download") : 0,
+          free?.memory,
+        )}
+        onUse={lack ? undefined : use}
+      />
       <About
         about={offer.about}
         checked={offer.checked}
+        beside={
+          extra && (
+            <>
+              <Know know={extra.know} />
+              <FirstSteps steps={extra.steps} />
+              <GoesWith apps={extra.goesWith} />
+            </>
+          )
+        }
         needs={{
           memory: offer.memory,
           free: free?.memory,

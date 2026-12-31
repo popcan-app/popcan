@@ -8,6 +8,7 @@ import { t } from "../../i18n"
 import { isWeb, sendOpening } from "../../lib/open-app"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
+import { serverAppPath } from "../server-apps/paths"
 import { MemberSignIn, NoAnswer, NotHere, Waiting } from "./bits"
 import { MY_APPS, type Said } from "./paths"
 
@@ -40,12 +41,15 @@ export function Open({
   app,
   nonce: sent,
   said: answer,
+  page,
   leave = replacePage,
   send = sendOpening,
 }: {
   app: string
   nonce: string
   said?: Said
+  /** One of its pages, by the name of its program */
+  page?: string
   leave?: (url: string) => void
   send?: typeof sendOpening
 }) {
@@ -56,8 +60,10 @@ export function Open({
   const [wanted, setWanted] = useState(() => sent === "" && cameFromPanel())
   const enter = useCallback(() => setAt("opening"), [])
   useEffect(() => {
-    if (window.location.search) window.history.replaceState(null, "", window.location.pathname)
-  }, [])
+    if (!window.location.search) return
+    const kept = page ? `?page=${encodeURIComponent(page)}` : ""
+    window.history.replaceState(null, "", `${window.location.pathname}${kept}`)
+  }, [page])
   const opening = at === "opening" && nonce !== ""
   useEffect(() => {
     if (!opening) return undefined
@@ -80,19 +86,26 @@ export function Open({
     if (!signing) return undefined
     const stop = new AbortController()
     let gone = false
-    doorOpen({ app, ...(said && { [said]: true }) }, { signal: stop.signal }).then(
+    const which = { app, ...(page && { page }), ...(said && { [said]: true }) }
+    doorOpen(which, { signal: stop.signal }).then(
       (o) => {
         if (gone) return
         if (isWeb(o.action)) send(o)
         else setAt("failed")
       },
-      (e: unknown) => !gone && setAt(refusal(e)),
+      async (e: unknown) => {
+        const next = refusal(e)
+        const owner = next === "gone" && page && (await sessionState().catch(() => undefined))?.signedIn
+        if (gone) return
+        if (owner) navigate(serverAppPath(app), true)
+        else setAt(next)
+      },
     )
     return () => {
       gone = true
       stop.abort()
     }
-  }, [app, said, signing, send])
+  }, [app, page, said, signing, send])
 
   const end = (title: string, text: string, more?: ReactNode) => (
     <Entry step={at} art="apart" off title={title} text={text}>

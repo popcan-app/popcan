@@ -1,4 +1,5 @@
 import { match } from "../../lib/router"
+import { usesIn, type Uses } from "./include-model"
 import type { Kind } from "./shop-model"
 
 /** The shop, where the apps on the server begin. */
@@ -19,6 +20,7 @@ export const PARTS = [
   "versions",
   "move",
   "open",
+  "include",
 ] as const
 export type Part = (typeof PARTS)[number]
 
@@ -30,10 +32,23 @@ export type ServerView =
   | { kind: "area" }
   | { kind: "shared" }
   | { kind: "away"; id: string }
-  | { kind: "app"; app: string; part: Part | undefined }
+  | { kind: "app"; app: string; part: Part | undefined; uses?: Uses }
 
 export const serverAppPath = (app: string, part?: Part) =>
   `${SERVER_PATH}/app/${encodeURIComponent(app)}${part ? `/${part}` : ""}`
+
+/** Where parts of an app are switched on and off, with what is pressed already. */
+export function includePath(app: string, uses: Uses = {}): string {
+  const of = (use: boolean) => Object.keys(uses).filter((id) => uses[id] === use)
+  const said = [["on", of(true)] as const, ["off", of(false)] as const].flatMap(([k, ids]) =>
+    ids.length > 0 ? [`${k}=${ids.join(",")}`] : [],
+  )
+  return [serverAppPath(app, "include"), ...(said.length > 0 ? [said.join("&")] : [])].join("?")
+}
+
+/** Where a press on an app leads: into its page, or to the list of its pages. */
+export const openAt = (app: { id: string; pages: readonly unknown[] }) =>
+  serverAppPath(app.id, app.pages.length === 0 ? "open" : undefined)
 
 /** An app that was put away. */
 export const awayPath = (id: string) => `${SERVER_PATH}/away/${encodeURIComponent(id)}`
@@ -66,5 +81,7 @@ export function serverViewOf(location: string): ServerView | undefined {
   if (away) return { kind: "away", id: away }
   const found = match("/apps/server/app/:server/:part", location) ?? match("/apps/server/app/:server", location)
   const app = found?.params["server"]
-  return app ? { kind: "app", app, part: PARTS.find((p) => p === found.params["part"]) } : undefined
+  if (!app) return undefined
+  const part = PARTS.find((p) => p === found.params["part"])
+  return { kind: "app", app, part, ...(part === "include" && { uses: usesIn(found.query) }) }
 }

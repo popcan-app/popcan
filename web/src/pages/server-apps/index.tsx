@@ -17,6 +17,7 @@ import { Area } from "./area"
 import { GoneApp, useAwayPage } from "./away"
 import { Column, JOBS_EVENTS_PATH } from "./bits"
 import { Flow } from "./flow"
+import type { Uses } from "./include-model"
 import { ServerAppsList } from "./list"
 import { works } from "./model"
 import { OfferPage } from "./offer"
@@ -128,9 +129,10 @@ const TITLES = {
   open: "serverapps.action.open",
   history: "serverapps.history.title",
   data: "serverapps.data.title",
+  include: "serverapps.include.here",
 } as const
 
-function AppPage({ app, part }: { app: string; part: Part | undefined }) {
+function AppPage({ app, part, uses }: { app: string; part: Part | undefined; uses?: Uses }) {
   const [busy, setBusy] = useState(false)
   const q = useQuery(`server-app:${app}`, () => serverAppsGet({ app }), busy ? FAST : SLOW)
   useServerEvents(JOBS_EVENTS_PATH, q.reload)
@@ -145,7 +147,7 @@ function AppPage({ app, part }: { app: string; part: Part | undefined }) {
       <Loaded q={q}>
         {(detail) =>
           part ? (
-            <AppPart key={part} detail={detail} part={part} reload={q.reload} />
+            <AppPart key={part} detail={detail} part={part} uses={uses} reload={q.reload} />
           ) : (
             <AppHome detail={detail} reload={q.reload} />
           )
@@ -215,6 +217,6 @@ export function ServerApps({ view, settings }: { view: ServerView; settings: Set
         </Page>
       )
     default:
-      return <AppPage key={view.app} app={view.app} part={view.part} />
+      return <AppPage key={view.app} app={view.app} part={view.part} uses={view.uses} />
   }
 }

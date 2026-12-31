@@ -57,6 +57,14 @@ test("Home shows the apps on the server, those that run open at once", async () 
   expect(yours()?.querySelector('a[href="/apps/server/mine"]')?.textContent).toBe("All")
 })
 
+test("Home leads to the list of pages of an app that has several", async () => {
+  const pages = [{ service: "shows", title: "Series", path: "/open/films?page=shows", up: true }]
+  serve({ ...shared(true), "/server-apps": [serverApp({ id: "films", title: "Films", pages })] })
+  app = await openPage("/", Home)
+  await until(yours, "your apps")
+  expect(tiles()).toEqual([["Films", "/apps/server/app/films"]])
+})
+
 test("Home offers a few apps to begin with while none is installed", async () => {
   serve({ ...shared(true), "/server-apps": [] })
   app = await openPage("/", Home)

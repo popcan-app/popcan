@@ -26,6 +26,7 @@ import { Act, Ask, Dlg, DlgActions, Group, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { Lead, Notice, tried } from "./bits"
 import { Read } from "./failed"
+import { offIn } from "./include-model"
 import { works } from "./model"
 import { serverAppPath } from "./paths"
 import { SharedRow } from "./shared"
@@ -165,6 +166,7 @@ function RestoreDialog({
   onClose: () => void
 }) {
   const made = fits(files, copy)
+  const off = offIn(copy, detail)
   const [keep, setKeep] = useState(canKeep)
   const [back, setBack] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -192,6 +194,11 @@ function RestoreDialog({
       }
     >
       {isOther(copy, detail) && <p className="text-sm">{t("serverapps.copies.restoreOther")}</p>}
+      {off.length > 0 && (
+        <p className="text-sm">
+          {t("serverapps.copies.restoreOff", { count: off.length, names: listed(off.map((x) => x.name)) })}
+        </p>
+      )}
       {!canKeep && <p className="text-sm">{t("serverapps.copies.keepNot")}</p>}
       {canKeep && (
         <Field layout="choice" label={t("serverapps.copies.keep")} description={t("serverapps.copies.keepHint")}>

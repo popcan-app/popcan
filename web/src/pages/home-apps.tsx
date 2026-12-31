@@ -7,7 +7,7 @@ import { useServerEvents } from "../lib/widget-events"
 import { homeApps } from "./home-model"
 import { JOBS_EVENTS_PATH } from "./server-apps/bits"
 import { canOpen, stateDot, stateText } from "./server-apps/model"
-import { MINE_PATH, offerPath, SERVER_PATH, serverAppPath } from "./server-apps/paths"
+import { MINE_PATH, offerPath, openAt, SERVER_PATH, serverAppPath } from "./server-apps/paths"
 import { Act } from "./settings/quiet"
 
 const SLOW = 60_000
@@ -66,7 +66,7 @@ export function YourApps() {
         id: app.id,
         title: app.title || app.id,
         iconPath: app.iconPath,
-        to: serverAppPath(app.id, canOpen(app) ? "open" : undefined),
+        to: canOpen(app) ? openAt(app) : serverAppPath(app.id),
         app,
       }))
   if (!q.data) return null

@@ -107,6 +107,7 @@ function RemoveApp({ detail, then = MINE_PATH, reload, onClose }: Props) {
   const title = detail.title || detail.id
   const blocked = !look || look.problem !== undefined
   const way = picked ?? firstWay(look)
+  const off = detail.include.filter((x) => !x.use)
   const missed = detail.job?.kind === "putaway" && detail.job.status !== "done"
   const remove = (data: boolean) => {
     onClose()
@@ -200,6 +201,9 @@ function RemoveApp({ detail, then = MINE_PATH, reload, onClose }: Props) {
         />
       )}
       {way === "away" && !blocked && <StorageStays buckets={detail.buckets} />}
+      {way === "gone" && off.length > 0 && (
+        <Quiet>{t("serverapps.remove.goneOff", { names: listed(off.map((x) => x.name)) })}</Quiet>
+      )}
       {way === "gone" && <StorageRemoval buckets={detail.buckets} value={buckets} onValue={setBuckets} />}
       {(look?.problem === "off" || look?.problem === "place") && (
         <Act className="justify-self-start" onClick={() => navigate("/backups")}>

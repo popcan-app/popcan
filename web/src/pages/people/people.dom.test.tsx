@@ -135,3 +135,23 @@ test("one app has a switch for each person", async () => {
   await click(await there("Mara may open Films"))
   await until(() => h.state.people[0]?.apps.length === 0, "closed")
 })
+
+test("letting people into an app without accounts says what they get", async () => {
+  const h = household([mara])
+  const all = [
+    { ...app("films", "Films"), pages: [{ service: "a", title: "A", path: "/open/films?page=a", up: true }] },
+  ]
+  h.answers["GET /api/v1/server-apps"] = () => all
+  for (const [shared, text] of [
+    [["Media"], "can change everything in it, and the files in Media."],
+    [["."], "and the files in all shared folders."],
+    [[], "can change everything in it."],
+  ] as const) {
+    h.answers["GET /api/v1/server-apps/films"] = () => ({ ...all[0], shared })
+    page = openPage(AppPeople, h.answers, { settings, item: "films" })
+    await says(text)
+    page.close()
+  }
+  page = openPage(OnePerson, h.answers, { settings, item: "p1" })
+  await says("It has no accounts of its own")
+})

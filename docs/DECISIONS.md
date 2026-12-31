@@ -6378,3 +6378,15 @@ Decided by the agent and may be revisited.
 ## 553. A copy leaves out what a part that is off left behind (2026-12-31)
 
 Decided by the agent and may be revisited. The line of a folder in `copies` stays in the plan while its part is off, and a folder marked `skip` stays out of the copies. Without that, switching a part off would put gigabytes of models into every copy. Before a copy the runtime asks which of these folders exist, since hiding one that was never made would make it. Bringing a copy back keeps what lies there, as for every folder left out.
+
+## 554. The panel shows what is included and asks before it switches (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **Before the installation the switches only change the choice.** Every press asks the server for the plan again, and until it answers nothing can be installed. The sum counts from what the offer said, so it follows at once.
+- **An unmet need takes the place of the button.** The button names the part and leads to the switch that helps. It installs nothing.
+- **After the installation a switch leads to the look at the change**, also from the page of the app. The switch says in words what happens, and the lines of the plan that say the same are left out. Whatever else the change gives an app keeps its own line and its tick.
+- **An app with several pages has a list instead of one Open button**, on its page and for people who were let in. Home leads to the page of the app.
+- **An app counts as one without accounts when it has a list of pages.** Its settings offer no other sign-in, and letting somebody in says what they get.
+- **That the first steps were closed is kept in the browser.** They stay at the bottom of the page.
+- **An agent that sets an app up hears the choice as a sentence with ids** in the wish of the owner, never the names, which are words of strangers.

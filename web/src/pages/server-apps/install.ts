@@ -8,8 +8,8 @@ import {
   serverShelfGet,
   type ServerAppCheck,
   type ServerAppDetail,
+  type ServerAppDraft,
   type ServerAppEdit,
-  type ServerAppFiles,
   type ServerAppVersions,
 } from "../../api/api.gen"
 import { needsTick, sameFiles } from "./model"
@@ -32,7 +32,7 @@ export async function install({
   onKept,
 }: {
   check: ServerAppCheck
-  files: ServerAppFiles
+  files: ServerAppDraft
   detail?: ServerAppDetail
   secrets: Record<string, string>
   yes: boolean
@@ -75,7 +75,7 @@ export async function installNow(app: string): Promise<boolean> {
   const { files, kept } = await serverShelfGet({ app })
   if (kept) return false
   const check = await serverAppsCheck(files)
-  if (!asksNothing(check)) return false
+  if (check.include.length > 0 || !asksNothing(check)) return false
   return (await install({ check, files, secrets: {}, yes: false, machine: "" })) === undefined
 }
 

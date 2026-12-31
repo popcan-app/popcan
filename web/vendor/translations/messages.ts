@@ -5078,6 +5078,8 @@ export type MessageKey =
   | "member.app.loginShow"
   | "member.app.noAddress"
   | "member.app.open"
+  | "member.app.pageDown"
+  | "member.app.pages"
   | "member.app.stopped"
   | "member.error.generic"
   | "member.error.refused"
@@ -6400,6 +6402,10 @@ export type MessageKey =
   | "people.address.open"
   | "people.app.gone"
   | "people.app.may"
+  | "people.app.noAccounts"
+  | "people.app.noAccountsAll"
+  | "people.app.noAccountsFiles"
+  | "people.app.noAccountsRow"
   | "people.apps.hint"
   | "people.apps.none"
   | "people.apps.onlyYou"
@@ -6632,6 +6638,7 @@ export type MessageKey =
   | "requests.writes"
   | "serverapps.about.by"
   | "serverapps.about.code"
+  | "serverapps.about.codeOf"
   | "serverapps.about.disk"
   | "serverapps.about.docs"
   | "serverapps.about.does"
@@ -6648,6 +6655,7 @@ export type MessageKey =
   | "serverapps.about.packager"
   | "serverapps.about.reach"
   | "serverapps.about.site"
+  | "serverapps.about.siteOf"
   | "serverapps.about.size"
   | "serverapps.about.sizeFree"
   | "serverapps.about.support"
@@ -6919,6 +6927,7 @@ export type MessageKey =
   | "serverapps.copies.problem.title"
   | "serverapps.copies.restore"
   | "serverapps.copies.restoreOf"
+  | "serverapps.copies.restoreOff"
   | "serverapps.copies.restoreOther"
   | "serverapps.copies.restoreText"
   | "serverapps.copies.restoreTitle"
@@ -6975,6 +6984,7 @@ export type MessageKey =
   | "serverapps.error.noData"
   | "serverapps.error.notBuilt"
   | "serverapps.error.off"
+  | "serverapps.error.parts"
   | "serverapps.error.place"
   | "serverapps.error.registry"
   | "serverapps.error.registryLimit"
@@ -7204,6 +7214,10 @@ export type MessageKey =
   | "serverapps.files.unread"
   | "serverapps.files.unreadOne"
   | "serverapps.files.use"
+  | "serverapps.first.close"
+  | "serverapps.first.title"
+  | "serverapps.goes.have"
+  | "serverapps.goes.title"
   | "serverapps.gone.text"
   | "serverapps.gone.title"
   | "serverapps.guide.all"
@@ -7263,6 +7277,31 @@ export type MessageKey =
   | "serverapps.import.do"
   | "serverapps.import.text"
   | "serverapps.import.title"
+  | "serverapps.include.choose"
+  | "serverapps.include.free"
+  | "serverapps.include.goesOff"
+  | "serverapps.include.goesOn"
+  | "serverapps.include.here"
+  | "serverapps.include.isOff"
+  | "serverapps.include.isOn"
+  | "serverapps.include.memory"
+  | "serverapps.include.needs"
+  | "serverapps.include.new"
+  | "serverapps.include.off"
+  | "serverapps.include.offOthers"
+  | "serverapps.include.offToo"
+  | "serverapps.include.onBoth"
+  | "serverapps.include.onDownload"
+  | "serverapps.include.onMemory"
+  | "serverapps.include.onStops"
+  | "serverapps.include.sum"
+  | "serverapps.include.sumDownload"
+  | "serverapps.include.switchOff"
+  | "serverapps.include.switchOn"
+  | "serverapps.include.title"
+  | "serverapps.include.unmet"
+  | "serverapps.include.wishOff"
+  | "serverapps.include.wishOn"
   | "serverapps.job.again"
   | "serverapps.job.back.change"
   | "serverapps.job.back.downgrade"
@@ -7296,6 +7335,7 @@ export type MessageKey =
   | "serverapps.job.slowDisk"
   | "serverapps.job.stop"
   | "serverapps.job.stopping"
+  | "serverapps.know.title"
   | "serverapps.known.both"
   | "serverapps.known.password"
   | "serverapps.known.text"
@@ -7551,6 +7591,8 @@ export type MessageKey =
   | "serverapps.open.yes"
   | "serverapps.own.hint"
   | "serverapps.own.title"
+  | "serverapps.pages.silent"
+  | "serverapps.pages.title"
   | "serverapps.phase.again"
   | "serverapps.phase.bring"
   | "serverapps.phase.close"
@@ -7597,6 +7639,7 @@ export type MessageKey =
   | "serverapps.remove.further"
   | "serverapps.remove.gone"
   | "serverapps.remove.goneHint"
+  | "serverapps.remove.goneOff"
   | "serverapps.remove.goneText"
   | "serverapps.remove.keep"
   | "serverapps.remove.keepHint"
@@ -7846,6 +7889,7 @@ export type MessageKey =
   | "serverapps.shop.none"
   | "serverapps.shop.noneText"
   | "serverapps.shop.open"
+  | "serverapps.shop.parts"
   | "serverapps.shop.percent"
   | "serverapps.shop.pick"
   | "serverapps.shop.search"
@@ -7916,10 +7960,13 @@ export type MessageKey =
   | "serverapps.version.misfit.answersText"
   | "serverapps.version.misfit.changes"
   | "serverapps.version.misfit.changesText"
+  | "serverapps.version.misfit.choose"
   | "serverapps.version.misfit.edit"
   | "serverapps.version.misfit.file"
   | "serverapps.version.misfit.fileText"
   | "serverapps.version.misfit.pack"
+  | "serverapps.version.misfit.parts"
+  | "serverapps.version.misfit.partsText"
   | "serverapps.version.never"
   | "serverapps.version.new"
   | "serverapps.version.notes"
@@ -14626,6 +14673,7 @@ export interface MessageArgs {
   "member.app.login": { app: string | number }
   "member.app.loginHint": { app: string | number; host: string | number }
   "member.app.noAddress": { host: string | number }
+  "member.app.pages": { app: string | number }
   "member.app.stopped": { host: string | number }
   "member.home.hello": { name: string | number }
   "member.home.noneText": { host: string | number }
@@ -14853,6 +14901,7 @@ export interface MessageArgs {
   "pages.shared.warning.opensReadable": { link: string | number }
   "pages.shared.warning.sends": { name: string | number }
   "people.app.may": { app: string | number; name: string | number }
+  "people.app.noAccountsFiles": { names: string | number }
   "people.apps.who": { names: string | number }
   "people.apps.youAnd": { name: string | number }
   "people.link.addressHint": { host: string | number }
@@ -14924,7 +14973,9 @@ export interface MessageArgs {
   "requests.until": { time: string | number }
   "requests.voice": { code: string | number }
   "requests.writes": { who: string | number }
+  "serverapps.about.codeOf": { name: string | number }
   "serverapps.about.licenceRead": { date: string | number }
+  "serverapps.about.siteOf": { name: string | number }
   "serverapps.about.size": { need: string | number }
   "serverapps.about.sizeFree": { free: string | number; need: string | number }
   "serverapps.about.versionChecked": { version: string | number }
@@ -14934,6 +14985,7 @@ export interface MessageArgs {
   "serverapps.app.password": { name: string | number }
   "serverapps.app.qrOf": { title: string | number }
   "serverapps.app.since": { when: string | number }
+  "serverapps.arranged.failedSettings": { names: string | number }
   "serverapps.arranged.formAs": { login: string | number }
   "serverapps.away.bringLast": { when: string | number }
   "serverapps.away.bringTitle": { title: string | number }
@@ -14984,6 +15036,7 @@ export interface MessageArgs {
   "serverapps.copies.places": { names: string | number }
   "serverapps.copies.plan.ask": { title: string | number }
   "serverapps.copies.restoreOf": { when: string | number }
+  "serverapps.copies.restoreOff": { count: number; names: string | number }
   "serverapps.copies.restoreText": { title: string | number; when: string | number }
   "serverapps.copies.until": { date: string | number }
   "serverapps.data.free": { size: string | number }
@@ -15008,6 +15061,21 @@ export interface MessageArgs {
   "serverapps.history.of": { name: string | number }
   "serverapps.history.size": { after: string | number; before: string | number }
   "serverapps.import.title": { name: string | number }
+  "serverapps.include.choose": { name: string | number }
+  "serverapps.include.free": { free: string | number }
+  "serverapps.include.goesOff": { name: string | number }
+  "serverapps.include.goesOn": { name: string | number }
+  "serverapps.include.memory": { memory: string | number }
+  "serverapps.include.needs": { names: string | number }
+  "serverapps.include.offToo": { names: string | number }
+  "serverapps.include.onBoth": { download: string | number; memory: string | number }
+  "serverapps.include.onDownload": { download: string | number }
+  "serverapps.include.onMemory": { memory: string | number }
+  "serverapps.include.sum": { memory: string | number }
+  "serverapps.include.sumDownload": { download: string | number; memory: string | number }
+  "serverapps.include.unmet": { name: string | number; names: string | number }
+  "serverapps.include.wishOff": { ids: string | number }
+  "serverapps.include.wishOn": { ids: string | number }
   "serverapps.job.long": { minutes: number; step: string | number; steps: string | number }
   "serverapps.known.both": { login: string | number; password: string | number }
   "serverapps.known.password": { password: string | number }
@@ -15123,6 +15191,7 @@ export interface MessageArgs {
   "serverapps.reach.shared": { name: string | number }
   "serverapps.refuse.title": { title: string | number }
   "serverapps.refused.title": { count: number }
+  "serverapps.remove.goneOff": { names: string | number }
   "serverapps.remove.goneText": { count: number }
   "serverapps.remove.title": { title: string | number }
   "serverapps.review.changeTitle": { title: string | number }
@@ -15159,6 +15228,7 @@ export interface MessageArgs {
   "serverapps.shop.needMemory": { free: string | number; need: string | number }
   "serverapps.shop.none": { query: string | number }
   "serverapps.shop.open": { title: string | number }
+  "serverapps.shop.parts": { count: number }
   "serverapps.shop.percent": { percent: string | number }
   "serverapps.shop.showAll": { count: string | number }
   "serverapps.shop.source": { licence: string | number; name: string | number }

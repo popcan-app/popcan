@@ -35,9 +35,12 @@ import { FirstSignIn, Password, Says } from "./card"
 import { AppCopies } from "./copies"
 import { AppData } from "./data"
 import { AppKeys } from "./keys"
+import { GoesWith, Know, Pages, StepsHere, useStepsClosed } from "./beside"
 import { About, Head, Pictures } from "./facts"
 import { Flow } from "./flow"
 import { AppHistory } from "./history"
+import { Include } from "./include"
+import type { Uses } from "./include-model"
 import { isPlain, updateNow } from "./install"
 import { JobSteps } from "./job"
 import { MissingData } from "./missing"
@@ -51,6 +54,7 @@ import {
   doable,
   isLost,
   lacksData,
+  noAccounts,
   opensAt,
   pageOf,
   readOverride,
@@ -66,7 +70,7 @@ import { OfferPage } from "./offer"
 import { OpenApp, openTab } from "./open"
 import { SecureAct } from "./opens"
 import { OwnAccount } from "./own-account"
-import { AREA_PATH, SERVER_PATH, serverAppPath, type Part } from "./paths"
+import { AREA_PATH, includePath, SERVER_PATH, serverAppPath, type Part } from "./paths"
 import { useServerNames } from "./servers"
 import { SettingsForm } from "./settings"
 import { RemoveDialog } from "./remove"
@@ -544,11 +548,14 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
   const draft = detail.state === "draft"
   const missed = detail.job?.status === "back" || detail.job?.status === "failed"
   const title = detail.title || detail.id
+  const steps = useStepsClosed(detail)
   const setup = useSetup(removed ? undefined : detail.id, `${detail.state}:${detail.job?.id}:${detail.job?.status}`)
   const s = setup.data
   const pack = usePackOf(removed || draft ? undefined : detail.id)
   const menu: MoreMenuItem[] = [
-    ...(canOpen(detail) ? [{ id: "tab", label: t("serverapps.menu.tab"), onSelect: () => openTab(detail.id) }] : []),
+    ...(canOpen(detail) && detail.pages.length === 0
+      ? [{ id: "tab", label: t("serverapps.menu.tab"), onSelect: () => openTab(detail.id) }]
+      : []),
     ...(can.restart
       ? [{ id: "restart", label: t("serverapps.action.restart"), onSelect: act(serverAppsRestart) }]
       : []),
@@ -582,7 +589,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
           </div>
         }
       >
-        <OpenApp app={detail} size="lg" variant="neutral" />
+        {detail.pages.length === 0 && <OpenApp app={detail} size="lg" variant="neutral" />}
         {(can.again || draft) && !busy && (
           <Act size="lg" variant="neutral" onClick={look}>
             {t(draft && !missed ? "serverapps.asks.look" : "serverapps.job.again")}
@@ -600,6 +607,12 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
         )}
         {!busy && <MoreMenu size="md" label={kitProps.pageHeader.moreLabel} className="max-md:size-11" items={menu} />}
       </Head>
+      {!removed && !draft && (
+        <>
+          <Pages app={detail} />
+          {detail.plan !== "" && <StepsHere detail={detail} at="top" {...steps} />}
+        </>
+      )}
       {(draft || removed) && !busy && (
         <Quiet>{t(draft ? "serverapps.app.draftText" : "serverapps.app.removedText")}</Quiet>
       )}
@@ -637,6 +650,14 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
       {s && draft && !busy && <SetupFurther app={detail.id} s={s} reload={setup.reload} />}
       {!removed && !draft && (
         <>
+          <Include
+            include={detail.include}
+            title={t("serverapps.include.here")}
+            onUse={
+              busy || detail.plan === "" ? undefined : (id, use) => navigate(includePath(detail.id, { [id]: use }))
+            }
+          />
+          <GoesWith apps={detail.goesWith} />
           {!busy && <SharedOffer detail={detail} />}
           <HowToOpen detail={detail} reload={reload} />
           <SignInRow detail={detail} reload={reload} />
@@ -680,6 +701,8 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
         </>
       )}
       {offer && <FromShop offer={offer} />}
+      {!draft && <Know know={detail.know} />}
+      {!removed && !draft && <StepsHere detail={detail} at="bottom" {...steps} />}
       {removing && <RemoveDialog detail={detail} reload={reload} onClose={() => setRemoving(false)} />}
     </>
   )
@@ -699,7 +722,14 @@ function SettingsPart({ detail }: { detail: ServerAppDetail }) {
         ) : (
           <>
             <Quiet>{t("serverapps.review.restarts")}</Quiet>
-            <SettingsForm app={detail.id} parts={c.parts} web={c.web} files={detail.files} onFiles={setFiles} />
+            <SettingsForm
+              app={detail.id}
+              parts={c.parts}
+              web={c.web}
+              files={detail.files}
+              alone={noAccounts(detail)}
+              onFiles={setFiles}
+            />
           </>
         )
       }
@@ -737,7 +767,27 @@ function RefuseDialog({
   )
 }
 
-export function AppPart({ detail, part, reload }: { detail: ServerAppDetail; part: Part; reload: () => void }) {
+const NONE: Uses = {}
+
+/** Parts are switched on and off with a look at what that does. */
+function IncludePart({ detail, uses = NONE }: { detail: ServerAppDetail; uses?: Uses }) {
+  const known = Object.fromEntries(Object.entries(uses).filter(([id]) => detail.include.some((x) => x.id === id)))
+  if (detail.include.length === 0 || detail.plan === "" || detail.state === "removed")
+    return <Quiet>{t("serverapps.error.state")}</Quiet>
+  return <Flow first={detail.files} detail={detail} at="review" uses={known} />
+}
+
+export function AppPart({
+  detail,
+  part,
+  uses,
+  reload,
+}: {
+  detail: ServerAppDetail
+  part: Part
+  uses?: Uses
+  reload: () => void
+}) {
   const [discarding, setDiscarding] = useState(false)
   const draft = detail.state === "draft"
   const waits = detail.state !== "removed" && detail.plan !== "" && detail.draft !== undefined
@@ -755,6 +805,7 @@ export function AppPart({ detail, part, reload }: { detail: ServerAppDetail; par
     !detail.asks
   )
     return <OfferPage app={detail.id} checked detail={detail} />
+  if (part === "include") return <IncludePart detail={detail} uses={uses} />
   if (part === "settings") return <SettingsPart detail={detail} />
   return (
     <>

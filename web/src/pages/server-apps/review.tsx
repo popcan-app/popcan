@@ -4,19 +4,34 @@ import type {
   ServerAppCheck,
   ServerAppDetail,
   ServerAppFiles,
+  ServerAppInclude,
   ServerAppPlace,
   ServerAppPlan,
   ServerAppRoom,
 } from "../../api/api.gen"
-import { t } from "../../i18n"
+import { t, type MessageKey } from "../../i18n"
 import { ErrorLine } from "../../lib/act"
 import { bytes } from "../../lib/format"
-import { hard } from "../machines/model"
+import { hard, listed } from "../machines/model"
 import { Act, Group, Row } from "../settings/quiet"
+import { Know } from "./beside"
 import { Lead, Notice } from "./bits"
 import { Changes, Wishes } from "./changes"
 import { FileText } from "./file"
 import { KnownPassword } from "./known"
+import { Include, toNeeds } from "./include"
+import {
+  falloutOf,
+  flipsOf,
+  flipText,
+  isSaid,
+  sumFor,
+  sumText,
+  unmetOf,
+  unmetText,
+  withUses,
+  type Uses,
+} from "./include-model"
 import { onlyKeeps } from "./install"
 import { Notes } from "./notes"
 import { askedOf, askText, firstPlace, linesOf, needsTick, partMemory, placeText, roomFor } from "./model"
@@ -122,6 +137,31 @@ export function Insides({
   )
 }
 
+function Flips({ flips, include }: { flips: readonly ServerAppInclude[]; include: readonly ServerAppInclude[] }) {
+  return (
+    <section aria-label={t("serverapps.review.changes")} className="grid min-w-0 gap-2">
+      <h2 className="text-title font-medium">{t("serverapps.review.changes")}</h2>
+      <ul className="grid max-w-[68ch] gap-2 text-sm">
+        {flips.map((x) => (
+          <li key={x.id} className="grid gap-0.5 text-pretty">
+            <span className="font-medium">
+              {t(x.use ? "serverapps.include.goesOn" : "serverapps.include.goesOff", { name: x.name })}
+            </span>
+            <span className="text-muted-foreground">{flipText(x, include)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** One word for what the press does, when switching is all it does. */
+function pressOf(flips: readonly ServerAppInclude[], only: boolean): MessageKey {
+  if (!only || flips.length === 0) return "serverapps.review.apply"
+  if (flips.every((x) => x.use)) return "serverapps.include.switchOn"
+  return flips.some((x) => x.use) ? "serverapps.review.apply" : "serverapps.include.switchOff"
+}
+
 /** Everything a file would do, before anything is done. */
 export function Review({
   check,
@@ -129,8 +169,11 @@ export function Review({
   files,
   detail,
   edited,
+  uses,
+  old,
   moved,
   busy,
+  onUse,
   onStart,
   onSettings,
   onFile,
@@ -142,32 +185,49 @@ export function Review({
   detail?: ServerAppDetail
   /** There is something the server does not have yet */
   edited: boolean
+  uses: Uses
+  /** The look is not at these uses yet */
+  old: boolean
   /** The file came to mean something else since it was looked at */
   moved: boolean
   busy: boolean
+  /** Without it the parts are only shown */
+  onUse?: (uses: Uses) => void
   onStart: (secrets: Record<string, string>, yes: boolean, machine: string, storage: StorageChoice) => void
   onSettings?: () => void
   onFile?: () => void
   onDiscard?: () => void
 }) {
   const tick = useId()
-  const [agreed, setAgreed] = useState(false)
+  const [agreedTo, setAgreedTo] = useState<string>()
+  const agreed = agreedTo === plan.hash
   const [missed, setMissed] = useState(false)
   const [secrets, setSecrets] = useState<Record<string, string>>({})
-  const [machine, setMachine] = useState(() => firstPlace(check.places))
-  const [storage, setStorage] = useState(() => firstStorage(check.storage))
+  const [picked, setMachine] = useState<string>()
+  const machine = check.places.find((p) => p.machine === picked)?.machine ?? firstPlace(check.places)
+  const [stored, setStorage] = useState<StorageChoice>()
+  const storage = { ...firstStorage(check.storage), ...stored }
   const place = check.places.find((p) => p.machine === machine)
   const free = place?.room ?? check.room
   const title = check.title || check.app
   const again = detail?.state === "removed"
   const installed = !again && Boolean(detail?.plan)
-  const changes = installed ? plan.changes : []
+  const include = old ? withUses(check.include, uses) : check.include
+  const flips = installed ? flipsOf(detail?.include ?? [], include) : []
+  const all = installed ? plan.changes : []
+  const changes = all.filter((c) => !isSaid(c, flips))
   const same = onlyKeeps(check, detail)
   const more = changes.some(needsTick)
+  const said = all.length > changes.length
+  const unmet = unmetOf(include)
+  const fallout = flips.some((x) => !x.use) && onUse ? falloutOf(include) : []
+  const [lacking] = unmet
   const needsWord = installed ? more : plan.wishes.length > 0
   const asked = askedOf(check.secrets)
   const room = roomFor(plan.memory, free.memory)
   const blocked =
+    lacking !== undefined ||
+    old ||
     !storageFits(check.storage, storage) ||
     room === "full" ||
     room === "none" ||
@@ -180,7 +240,7 @@ export function Review({
       document.getElementById(tick)?.focus()
       return
     }
-    onStart(secrets, needsWord && agreed, machine, storage)
+    onStart(secrets, needsWord ? agreed : all.some(needsTick), machine, storage)
   }
   return (
     <form
@@ -207,7 +267,25 @@ export function Review({
       </Lead>
       {!installed && !again && check.says && <Says text={check.says} folded />}
       {check.known && <KnownPassword known={check.known} />}
-      {installed && <Changes changes={changes} />}
+      <Include
+        include={include}
+        title={t(installed || again ? "serverapps.include.here" : "serverapps.include.title")}
+        sum={sumText(sumFor(plan.memory, check.include, include, "memory"), 0, free.memory)}
+        onUse={onUse && ((id, on) => onUse({ [id]: on }))}
+      />
+      {flips.length > 0 && <Flips flips={flips} include={include} />}
+      {flips.some((x) => x.use) && detail && <Know know={detail.know} />}
+      {fallout.length > 0 && (
+        <Notice
+          title={unmet.map((x) => unmetText(include, x)).join(" ")}
+          end={
+            <Act onClick={() => onUse?.(Object.fromEntries(fallout.map((x) => [x.id, false])))}>
+              {t("serverapps.include.offToo", { names: listed(fallout.map((x) => x.name)) })}
+            </Act>
+          }
+        />
+      )}
+      {installed && (changes.length > 0 || !said) && <Changes changes={changes} />}
       {detail && !again && waits && <OwnDiff app={detail.id} hash={waits.hash} fresh={!installed} />}
       <Wishes
         wishes={plan.wishes}
@@ -215,7 +293,7 @@ export function Review({
         tick={tick}
         agreed={agreed}
         missed={missed}
-        onAgreed={setAgreed}
+        onAgreed={(on) => setAgreedTo(on ? plan.hash : undefined)}
       />
       {asked.length > 0 && (
         <section aria-label={t("serverapps.review.passwords")} className="grid min-w-0 gap-4">
@@ -236,22 +314,29 @@ export function Review({
       {check.places.length > 0 && <Places places={check.places} value={machine} onValue={setMachine} />}
       <Insides check={check} plan={plan} files={files} free={free} onLess={onSettings} />
       <div className="flex flex-wrap items-center gap-2">
-        <Act
-          type="submit"
-          variant="neutral"
-          loading={busy}
-          disabled={blocked || asked.some((s) => !secrets[s.name]) || (same && !edited)}
-        >
-          {t(
-            again
-              ? "serverapps.review.again"
-              : same && edited
-                ? "serverapps.review.keep"
-                : installed
-                  ? "serverapps.review.apply"
-                  : "serverapps.review.install",
-          )}
-        </Act>
+        {lacking && (
+          <Act variant="neutral" onClick={() => toNeeds(lacking)}>
+            {t("serverapps.include.choose", { name: lacking.name })}
+          </Act>
+        )}
+        {!lacking && (
+          <Act
+            type="submit"
+            variant="neutral"
+            loading={busy || old}
+            disabled={blocked || asked.some((s) => !secrets[s.name]) || (same && !edited)}
+          >
+            {t(
+              again
+                ? "serverapps.review.again"
+                : same && edited
+                  ? "serverapps.review.keep"
+                  : installed
+                    ? pressOf(flips, changes.length === 0)
+                    : "serverapps.review.install",
+            )}
+          </Act>
+        )}
         {onSettings && <Act onClick={onSettings}>{t("serverapps.app.settings")}</Act>}
         {onFile && <Act onClick={onFile}>{t("serverapps.file.edit")}</Act>}
         {onDiscard && (

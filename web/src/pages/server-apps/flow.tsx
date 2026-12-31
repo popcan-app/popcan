@@ -7,8 +7,9 @@ import { navigate } from "../../lib/router"
 import { Act } from "../settings/quiet"
 import { Column, Lead, Notice, tried } from "./bits"
 import { Opening } from "./file"
+import { wishFor, type Uses } from "./include-model"
 import { install } from "./install"
-import { asksName, faultsOf, nameFits, readOverride, sameFiles, withName } from "./model"
+import { asksName, faultsOf, nameFits, noAccounts, readOverride, sameFiles, withName } from "./model"
 import { heldWork, NO_WORK } from "./own-files"
 import { serverAppPath } from "./paths"
 import { Review } from "./review"
@@ -131,27 +132,37 @@ const stageOf = (c: ServerAppCheck, taken = false): Stage => {
   return c.plan ? "review" : "file"
 }
 
+const NONE: Uses = {}
+
 /** From a file to an app: read it, mend it, answer it, look at it and start it. */
 export function Flow({
   first,
   detail,
   at,
+  uses: wanted = NONE,
   onDiscard,
 }: {
   first: ServerAppFiles
   detail?: ServerAppDetail
   /** Where it begins: with the text of the file, or with what it means */
   at: "file" | "review"
+  /** What is switched on or off already */
+  uses?: Uses
   onDiscard?: () => void
 }) {
   const again = detail?.state === "removed"
   const full = at === "file"
   const desk = useDesk(first, detail, full)
   const { files } = desk
+  // An edit of the files of an app is sent whole and takes no choice beside it.
+  const whole = Object.keys(desk.edits).length > 0
   const [check, setCheck] = useState<ServerAppCheck | undefined>(() => (again ? kept(detail) : undefined))
   const [stage, setStage] = useState<Stage>(at)
   const [busy, setBusy] = useState(at === "review" && !again)
   const [moved, setMoved] = useState(false)
+  const [uses, setUses] = useState(wanted)
+  const [seen, setSeen] = useState<Uses | undefined>(again ? wanted : undefined)
+  const turn = useRef(0)
   const [named, setNamed] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const from = useRef(stage)
@@ -180,11 +191,14 @@ export function Flow({
     await tried(work)
     setBusy(false)
   }
-  const read = async (next: ServerAppFiles) => {
+  const read = async (next: ServerAppFiles, on: Uses) => {
+    const mine = ++turn.current
     try {
-      const [c, apps] = await Promise.all([desk.ask(next), detail ? [] : serverAppsList()])
+      const [c, apps] = await Promise.all([desk.ask(next, on), detail ? [] : serverAppsList()])
+      if (mine !== turn.current) return
       const taken = apps.some((a) => a.id === c.app && a.state !== "draft")
       setCheck(c)
+      setSeen(on)
       setNamed(false)
       goOn(stageOf(c, taken), next)
     } catch (e) {
@@ -196,11 +210,24 @@ export function Flow({
   const look = (next: ServerAppFiles) => {
     desk.change({ files: next })
     setMoved(false)
-    void run(() => read(next))
+    const on = whole ? NONE : uses
+    setUses(on)
+    void run(() => read(next, on))
+  }
+  const use = (more: Uses) => {
+    const next = { ...uses, ...more }
+    setUses(next)
+    setMoved(false)
+    void tried(() =>
+      read(files, next).catch((e: unknown) => {
+        setUses((now) => (now === next ? uses : now))
+        throw e
+      }),
+    )
   }
   const begin = useEffectEvent(() => {
     if (at !== "review" || again) return
-    void tried(() => read(first)).then((done) => {
+    void tried(() => read(first, uses)).then((done) => {
       setBusy(false)
       if (!done) toText(first, true)
     })
@@ -220,7 +247,17 @@ export function Flow({
     void run(async () => {
       const edit = await desk.edit(check.app, files)
       const onKept = () => desk.change({ files, own: {}, folders: [] })
-      const sent = { check, files, detail, secrets, yes, machine, storage, edit, onKept }
+      const sent = {
+        check,
+        files: { ...files, ...wishFor(uses) },
+        detail,
+        secrets,
+        yes,
+        machine,
+        storage,
+        edit,
+        onKept,
+      }
       const other = await install(sent).catch((e: unknown) => {
         if (edit && codeOf(e) === "changed") {
           desk.reload()
@@ -270,6 +307,7 @@ export function Flow({
           parts={check.parts}
           web={check.web}
           files={files}
+          alone={noAccounts(detail)}
           onFiles={(next) => look(next)}
         />
       ) : (
@@ -281,12 +319,14 @@ export function Flow({
     if (stage === "review" && check?.plan)
       return (
         <Review
-          key={check.plan.hash}
           check={check}
           plan={check.plan}
           files={files}
           detail={detail}
           edited={desk.dirty}
+          uses={uses}
+          old={seen !== uses}
+          onUse={again || whole ? undefined : use}
           moved={moved}
           busy={busy}
           onStart={start}

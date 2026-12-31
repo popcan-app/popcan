@@ -8,6 +8,7 @@ import { navigate } from "../../lib/router"
 import type { BodyProps } from "../settings/body"
 import { useHead } from "../settings/head"
 import { Act, Quiet } from "../settings/quiet"
+import { noAccounts } from "../server-apps/model"
 import { LinkDialog, NoAddress, PersonForm } from "./bits"
 import { useHousehold } from "./data"
 import { panelOrigin } from "./model"
@@ -44,7 +45,12 @@ export function Invite({ s }: BodyProps) {
                       setPicked((all) => (on === true ? [...all, a.id] : all.filter((id) => id !== a.id)))
                     }
                   />
-                  <bdi className="min-w-0 [overflow-wrap:anywhere]">{a.title}</bdi>
+                  <span className="grid min-w-0 py-1">
+                    <bdi className="[overflow-wrap:anywhere]">{a.title}</bdi>
+                    {noAccounts(a) && (
+                      <span className="text-pretty text-muted-foreground">{t("people.app.noAccountsRow")}</span>
+                    )}
+                  </span>
                 </label>
               ))}
             </fieldset>

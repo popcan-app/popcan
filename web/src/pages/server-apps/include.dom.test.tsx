@@ -1,0 +1,325 @@
+import { afterEach, beforeEach, expect, mock, test } from "bun:test"
+import type { ServerAppDetail, ServerAppInclude, ServerAppPage } from "../../api/api.gen"
+import { button, byText, click, type Mounted, type, until } from "../../testing/dom"
+import { named, openPage, restore, serve, type Sent } from "../../testing/page"
+import { write } from "../../testing/editor"
+import {
+  check,
+  COMPOSE,
+  copy,
+  detail,
+  included,
+  job,
+  offered,
+  plan,
+  serverApp,
+  setup,
+  shelf,
+} from "../../testing/server-apps"
+
+void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
+const { default: Apps } = await import("../apps")
+
+let page: Mounted | undefined
+beforeEach(() => localStorage.clear())
+afterEach(() => {
+  page?.unmount()
+  page = undefined
+  restore()
+})
+
+type Answers = Parameters<typeof serve>[0]
+const MB = 2 ** 20
+const settings = [{ key: "serverapps.enabled", value: "true", kind: "string", group: "x", isSet: true }]
+const PARTS = [
+  included({ id: "torrents", name: "Torrents", program: "Seed", services: ["seed"] }),
+  included({ id: "usenet", name: "Usenet", services: ["news"], use: false }),
+  included({ id: "series", name: "Series", services: ["shows"], needs: ["torrents", "usenet"] }),
+]
+const PAGES: ServerAppPage[] = [
+  { service: "shows", title: "Series", program: "Shows", path: "/open/films?page=shows", up: true },
+  { service: "seed", title: "Torrents", path: "/open/films?page=seed", up: false },
+]
+const has = (text: string) => document.body.textContent?.includes(text) ?? false
+const says = (text: string) => until(() => has(text), text)
+const flip = (name: string) =>
+  until(() => document.querySelector<HTMLElement>(`[role=switch][aria-label="${name}"]`), name)
+const isOn = (name: string) =>
+  document.querySelector(`[role=switch][aria-label="${name}"]`)?.getAttribute("aria-checked") === "true"
+const ready = (name: string) => until(() => byText("button:not(:disabled):not([aria-busy=true])", name), name)
+const partsOf = (sent: Sent) => (sent.body as { parts?: Record<string, boolean> }).parts
+const chosen = (was: readonly ServerAppInclude[], sent: Sent) =>
+  was.map((x) => ({ ...x, use: partsOf(sent)?.[x.id] ?? x.use }))
+const memoryOf = (all: readonly ServerAppInclude[]) => all.reduce((n, x) => n + (x.use ? x.memory : 0), 0)
+const answer = (was: readonly ServerAppInclude[]) => (sent: Sent) => {
+  const include = chosen(was, sent)
+  return check({
+    app: "films",
+    title: "Films",
+    include,
+    plan: plan({ memory: memoryOf(include), changes: changes(was, include) }),
+  })
+}
+const changes = (was: readonly ServerAppInclude[], now: readonly ServerAppInclude[]) =>
+  now.flatMap((x, i) =>
+    x.use === was[i]?.use
+      ? []
+      : [
+          {
+            what: x.use ? "service-added" : "service-removed",
+            service: x.services[0] ?? "",
+            old: "",
+            new: "",
+            subject: "",
+            weight: "more",
+          } as const,
+        ],
+  )
+
+const films = (more: Partial<ServerAppDetail> = {}) =>
+  detail({ id: "films", title: "Films", include: PARTS, pages: PAGES, ...more })
+
+async function open(path: string, answers: Answers = {}) {
+  const offer = offered({
+    app: "films",
+    title: "Films",
+    include: PARTS,
+    parts: 3,
+    memory: memoryOf(PARTS),
+    download: 208 * MB,
+    know: ["Everything stays on your server."],
+    steps: ["Open Series and look for a show."],
+    goesWith: [
+      { pack: "photos", title: "Photos", text: "Shows your pictures.", here: true },
+      { pack: "player", title: "Player", text: "Plays what is in Media.", here: false },
+    ],
+  })
+  const sent = serve({
+    "/settings": settings,
+    "/server-apps": [],
+    "/server-shelf": shelf({ apps: [offer], featured: "" }),
+    "/server-shelf/films": offer,
+    "POST /server-apps/check": answer(PARTS),
+    "PUT /server-apps/films/draft": answer(PARTS),
+    "POST /server-apps/films/apply": { asks: false, job: job({ app: "films" }) },
+    ...answers,
+  })
+  page = await openPage(path, Apps)
+  return sent
+}
+
+const by = (name: string) => ({
+  name,
+  site: `https://${name}.example`,
+  code: `https://code.example/${name}`,
+  maker: `${name} makers`,
+  licence: "MIT",
+})
+
+const SHOP = "/apps/server/shop/films"
+
+test("the card in the shop counts the parts", async () => {
+  await open("/apps/server")
+  await says("3 parts to choose from")
+})
+
+test("the sum follows the switches, and the choice goes along with the installation", async () => {
+  const sent = await open(SHOP)
+  await says("Together: 1.0 GB of memory, 208 MB to download. Your server has 2.0 GB free.")
+  await click(await flip("Usenet"))
+  await says("Together: 1.5 GB of memory, 312 MB to download.")
+  expect(isOn("Usenet")).toBe(true)
+  await click(await ready("Install"))
+  await until(() => sent.some((s) => s.path.endsWith("/apply")), "the start")
+  expect(sent.filter((s) => s.path === "/server-apps/check").map(partsOf)).toEqual([undefined, { usenet: true }])
+  expect(sent.filter((s) => s.method === "PUT").map(partsOf)).toEqual([{ usenet: true }])
+})
+
+test("an unmet need takes the place of the button and leads to the switch", async () => {
+  const sent = await open(SHOP)
+  await ready("Install")
+  await click(await flip("Torrents"))
+  await says("Needs Torrents or Usenet")
+  expect(byText("button", "Install")).toBeUndefined()
+  await click(await button("Choose what Series needs"))
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Torrents")
+  document.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }))
+  expect(sent.filter((s) => s.path !== "/server-apps/check")).toEqual([])
+  await click(await flip("Usenet"))
+  await ready("Install")
+  expect(has("Needs Torrents or Usenet")).toBe(false)
+})
+
+test("a refused choice keeps its switches, so it can be taken back", async () => {
+  await open(SHOP, {
+    "POST /server-apps/check": (sent: Sent) =>
+      partsOf(sent) ? new Response(JSON.stringify({ code: "parts" }), { status: 422 }) : answer(PARTS)(sent),
+  })
+  await ready("Install")
+  await click(await flip("Usenet"))
+  await until(() => byText("button", "Install") === undefined || has("again"), "the refusal")
+  expect(isOn("Usenet")).toBe(true)
+  await click(await flip("Usenet"))
+  expect(isOn("Usenet")).toBe(false)
+})
+
+test("the page before the installation says what is good to know, first and beside it", async () => {
+  await open(SHOP)
+  await says("Everything stays on your server.")
+  expect(has("Open Series and look for a show.")).toBe(true)
+  expect(named("Look at Player", "a")?.getAttribute("href")).toBe("/apps/server/shop/player")
+  expect(named("Look at Photos", "a")).toBeUndefined()
+  expect(has("You have it")).toBe(true)
+  const order = [...document.querySelectorAll("h2")].map((h) => h.textContent)
+  const at = (title: string) => order.indexOf(title)
+  expect(at("What to include")).toBeGreaterThanOrEqual(0)
+  expect(at("What to include")).toBeLessThan(at("Good to know"))
+  expect(at("Good to know")).toBeLessThan(at("First steps"))
+  expect(at("First steps")).toBeLessThan(at("Goes well with"))
+})
+
+const HERE = "/apps/server/app/films"
+
+test("an app of several pages opens them from a list, not from one button", async () => {
+  await open(HERE, { "/server-apps/films": films() })
+  await says("Seed")
+  expect(document.querySelector("a[href='/open/films?page=shows']")?.getAttribute("target")).toBe("_blank")
+  expect(document.querySelector("a[href='/open/films?page=seed']")).toBeNull()
+  expect(document.querySelector("a[href='/apps/server/app/films/open']")).toBeNull()
+})
+
+test("first steps stay until they are closed, and are still found below", async () => {
+  const app = { "/server-apps/films": films({ steps: ["Open Series and look for a show."] }) }
+  await open(HERE, app)
+  await click(await button("Got it"))
+  const folded = await until(() => document.querySelector("details:has(ol)"), "the steps below")
+  expect(folded.textContent).toContain("Open Series and look for a show.")
+  page?.unmount()
+  await open(HERE, app)
+  await until(() => document.querySelector("details:has(ol)"), "the steps below again")
+  expect(byText("button", "Got it")).toBeUndefined()
+})
+
+test("a part is switched on after one look with one button", async () => {
+  const sent = await open(HERE, { "/server-apps/films": films({ know: ["It talks to a news server."] }) })
+  await click(await flip("Usenet"))
+  await until(() => location.pathname.endsWith("/include"), "the look")
+  await says("Downloads 104 MB, needs 512 MB of memory. The programs stop for a moment.")
+  expect(has("It talks to a news server.")).toBe(true)
+  expect(has("A new program")).toBe(false)
+  await click(await ready("Switch on"))
+  await until(() => sent.some((s) => s.path.endsWith("/apply")), "the start")
+  expect(sent.filter((s) => s.method === "PUT").map(partsOf)).toEqual([{ usenet: true }])
+  expect(sent.find((s) => s.path.endsWith("/apply"))?.body).toMatchObject({ yes: true })
+})
+
+test("what needs a part goes off with it in one look", async () => {
+  const sent = await open(`${HERE}/include?off=torrents`, { "/server-apps/films": films() })
+  await says("Series needs Torrents or Usenet.")
+  expect(byText("button", "Switch off")).toBeUndefined()
+  await click(await button("Switch off Series too"))
+  await click(await ready("Switch off"))
+  await until(() => sent.some((s) => s.path.endsWith("/apply")), "the start")
+  expect(sent.filter((s) => s.method === "PUT").map(partsOf)).toEqual([{ torrents: false, series: false }])
+})
+
+test("a change that also gives an app more still needs its own tick", async () => {
+  await open(`${HERE}/include?on=usenet`, {
+    "/server-apps/films": films(),
+    "POST /server-apps/check": (sent: Sent) => {
+      const c = answer(PARTS)(sent)
+      const more = { what: "privileged", service: "shows", old: "", new: "true", subject: "", weight: "risk" } as const
+      return { ...c, plan: { ...c.plan, changes: [...(c.plan?.changes ?? []), more] } }
+    },
+  })
+  await until(() => document.querySelector("[role=checkbox]"), "the tick")
+  expect(byText("button", "Switch on")).toBeUndefined()
+})
+
+test("the settings of an app are a form after a choice of parts and of storage", async () => {
+  const override = `${JSON.stringify({
+    services: { shows: { environment: { A: "1" } } },
+    "x-popcan": { version: 1, parts: { usenet: true }, storage: { library: "home" } },
+  })}\n`
+  const sent = await open(`${HERE}/settings`, {
+    "/server-apps/films": films({ files: { compose: COMPOSE, override } }),
+  })
+  await until(() => document.querySelector("form input[inputmode=numeric]"), "the form")
+  await type("form input[inputmode=numeric]", "300")
+  document.querySelector("form")?.requestSubmit()
+  const asked = await until(
+    () => sent.filter((s) => s.path === "/server-apps/check").find((s) => JSON.stringify(s.body).includes("mem_limit")),
+    "the look",
+  )
+  expect(JSON.parse((asked.body as { override: string }).override)).toMatchObject({
+    services: { shows: { environment: { A: "1" } } },
+    "x-popcan": { parts: { usenet: true }, storage: { library: "home" } },
+  })
+})
+
+test("a pasted file shows its parts in the look at it", async () => {
+  await open("/apps/server/file")
+  await write(COMPOSE)
+  await click(await button("Check it"))
+  await flip("Usenet")
+  await says("Together: 1.0 GB of memory.")
+})
+
+test("a removal names what is off and goes too", async () => {
+  await open(HERE, { "/server-apps/films": films() })
+  await click(await until(() => document.querySelector('header button[aria-haspopup="menu"]'), "the menu"))
+  await click(await until(() => byText("[role=menuitem]", /^Remove/), "the removal"))
+  const gone = await until(() => [...document.querySelectorAll("[role=radio]")].at(-1), "the ways")
+  expect(has("What these have kept goes too")).toBe(false)
+  await click(gone)
+  await says("What these have kept goes too, although they are switched off: Usenet.")
+})
+
+test("several programs each have their maker and links", async () => {
+  const one = offered({
+    app: "films",
+    title: "Films",
+    about: { ...offered().about, madeBy: [by("seed"), by("shows")] },
+  })
+  await open(SHOP, { "/server-shelf/films": one })
+  await says("shows makers, MIT")
+  expect(named("Site of seed, opens a new tab", "a")?.getAttribute("href")).toBe("https://seed.example")
+  expect(document.querySelector("a[href='https://code.example/shows']")).not.toBeNull()
+})
+
+test("a copy from before says what will be off again", async () => {
+  const run = (name: string) => ({ ...films().services[0]!, name, image: `example.org/${name}:2` })
+  const held = { preset: "light", places: [] }
+  await open(`${HERE}/copies`, {
+    "/server-apps/films": films({ services: [run("seed"), run("shows")] }),
+    "/server-apps/films/copies": { copies: [copy({ images: ["example.org/seed:1"], plan: "old" })], plan: held },
+  })
+  await click(await until(() => document.querySelector('button[aria-label^="Bring back the copy"]'), "the copy"))
+  await says("Series was off at that time.")
+})
+
+test("in the list an app of several pages leads to its own page", async () => {
+  await open("/apps/server", { "/server-apps": [serverApp({ id: "films", title: "Films", pages: PAGES })] })
+  await until(() => document.querySelector("a[href='/apps/server/app/films']"), "the app")
+  expect(document.querySelector("a[href='/apps/server/app/films/open']")).toBeNull()
+})
+
+test("an agent that sets the app up hears the choice by its ids", async () => {
+  const sent = await open(SHOP, {
+    "/server-apps/films/setup": setup(),
+    "POST /server-apps/films/setup": setup({ state: "working", chat: "chat_a" }),
+  })
+  await ready("Set up with an agent")
+  await click(await flip("Torrents"))
+  await until(() => byText("button", "Set up with an agent") === undefined, "the other button")
+  await click(await flip("Usenet"))
+  await type("textarea", "Quiet at night")
+  await click(await ready("Set up with an agent"))
+  const wish = await until(
+    () => (sent.find((s) => s.path.endsWith("/setup"))?.body as { wish: string } | undefined)?.wish,
+    "the wish",
+  )
+  expect(wish).toStartWith("Quiet at night\n")
+  expect(wish).toContain("usenet")
+  expect(wish).toContain("torrents")
+})

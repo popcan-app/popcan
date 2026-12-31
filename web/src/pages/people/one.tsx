@@ -15,6 +15,7 @@ import { Loaded } from "../../lib/loaded"
 import type { BodyProps } from "../settings/body"
 import { useHead } from "../settings/head"
 import { Act, Ask, Dlg, DlgActions, Flip, Group, NoRows, OpenRow, Row } from "../settings/quiet"
+import { noAccounts } from "../server-apps/model"
 import { LinkDialog, NoAddress, PersonForm } from "./bits"
 import { setApp, useHousehold } from "./data"
 import { Logins } from "./logins"
@@ -88,6 +89,7 @@ function One({
           <Flip
             key={a.id}
             label={<bdi>{a.title}</bdi>}
+            hint={noAccounts(a) ? t("people.app.noAccountsRow") : undefined}
             name={t("people.app.may", { name, app: a.title })}
             checked={person.apps.includes(a.id)}
             onChange={(on) => void attempt(() => setApp(id, a.id, on).finally(reload))}

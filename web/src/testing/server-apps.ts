@@ -4,6 +4,7 @@ import type {
   ServerAppCheck,
   ServerAppCopy,
   ServerAppDetail,
+  ServerAppInclude,
   ServerAppMore,
   ServerAppMoreOffered,
   ServerAppOffered,
@@ -70,6 +71,18 @@ export const check = (more: Partial<ServerAppCheck> = {}): ServerAppCheck => ({
     signIn: "popcan",
     tls: false,
   },
+  ...more,
+})
+
+export const included = (more: Partial<ServerAppInclude> = {}): ServerAppInclude => ({
+  download: 104 * MB,
+  id: "music",
+  memory: 512 * MB,
+  name: "Music",
+  needs: [],
+  services: ["tunes"],
+  text: "Finds the albums you want.",
+  use: true,
   ...more,
 })
 

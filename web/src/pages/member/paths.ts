@@ -14,9 +14,10 @@ export type MemberPlace =
   | { at: "home" }
   | { at: "account" }
   | { at: "invite" }
-  | { at: "open"; app: string; nonce: string; said?: Said }
+  | { at: "open"; app: string; nonce: string; said?: Said; page?: string }
 
 const NONCE = /^[A-Za-z0-9_-]{43,64}$/
+const PAGE = /^[a-z0-9][a-z0-9-]{0,62}$/
 
 /** The page of an invited person an address names, or undefined for one of the panel. */
 export function memberPlace(location: string): MemberPlace | undefined {
@@ -26,10 +27,12 @@ export function memberPlace(location: string): MemberPlace | undefined {
   const open = match("/open/:app", location)
   if (!open) return undefined
   const nonce = open.query.get("n") ?? ""
+  const page = open.query.get("page") ?? ""
   return {
     at: "open",
     app: open.params["app"] ?? "",
     nonce: NONCE.test(nonce) ? nonce : "",
+    ...(PAGE.test(page) && { page }),
     ...(open.query.has("self") ? { said: "self" } : open.query.has("once") && { said: "once" }),
   }
 }

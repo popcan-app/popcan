@@ -8,6 +8,7 @@ import {
 } from "../../api/api.gen"
 import { t, type MessageKey } from "../../i18n"
 import { useQuery } from "../../lib/use-query"
+import { listed } from "../machines/model"
 import { Act, Dlg, Group, Quiet, Row } from "../settings/quiet"
 import { Out, tried } from "./bits"
 import { Password } from "./card"
@@ -42,8 +43,13 @@ function wayText(is: ServerAppOneSignIn): MessageKey | undefined {
   return is.state === "waits" && is.code === "address" ? "serverapps.arranged.later" : undefined
 }
 
-function failedText(is: ServerAppOneSignIn): MessageKey {
-  if (is.state !== "fails") return "serverapps.arranged.failedSettings"
+function failedText(is: ServerAppOneSignIn): string {
+  if (is.state === "fails") return t(failedSignIn(is))
+  const names = is.settings.filter((s) => s.state === "failed").map((s) => s.says)
+  return t("serverapps.arranged.failedSettings", { names: listed(names) })
+}
+
+function failedSignIn(is: ServerAppOneSignIn): MessageKey {
   if (is.way === "oidc" && is.members && is.open) return "serverapps.arranged.failedOpen"
   return is.way === "oidc" && is.members ? "serverapps.arranged.failedMembers" : "serverapps.arranged.failed"
 }
@@ -96,7 +102,7 @@ export function SignInRow({ detail, reload }: { detail: ServerAppDetail; reload:
             </Row>
           )}
           {how === "failed" && (
-            <Row label={label} hint={t(failedText(is))}>
+            <Row label={label} hint={failedText(is)}>
               <Act loading={busy} onClick={() => again(false)}>
                 {t("serverapps.job.again")}
               </Act>

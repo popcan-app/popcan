@@ -22,7 +22,7 @@ import { Lead, Notice, tried } from "./bits"
 import { Changes, Wishes } from "./changes"
 import { Read } from "./failed"
 import { needsTick, versionText, works } from "./model"
-import { serverAppPath } from "./paths"
+import { serverAppPath, type Part } from "./paths"
 
 const HOW = ["copy", "closed", "back", "week"] as const
 
@@ -92,8 +92,12 @@ function Update({
   )
 }
 
+/** Where a version that does not fit is made to. */
+const PLACES: Readonly<Record<string, Part>> = { parts: "include" }
+
 function Misfit({ app, misfit }: { app: string; misfit: NonNullable<ServerAppVersions["misfit"]> }) {
   const row = usePackOf(app)
+  const place = PLACES[misfit] ?? "file"
   return (
     <Notice
       title={t(`serverapps.version.misfit.${misfit}`)}
@@ -101,7 +105,9 @@ function Misfit({ app, misfit }: { app: string; misfit: NonNullable<ServerAppVer
         misfit === "file" && row ? (
           <Goes to={packPath(row.source, app)}>{t("serverapps.version.misfit.pack")}</Goes>
         ) : (
-          <Goes to={serverAppPath(app, "file")}>{t("serverapps.version.misfit.edit")}</Goes>
+          <Goes to={serverAppPath(app, place)}>
+            {t(place === "include" ? "serverapps.version.misfit.choose" : "serverapps.version.misfit.edit")}
+          </Goes>
         )
       }
     >

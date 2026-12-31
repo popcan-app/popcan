@@ -140,6 +140,25 @@ const madeBy = ({ maker, site, code }: ServerAppMadeBy): KeyValueGridItem[] => [
   ...link(t("serverapps.about.code"), code),
 ]
 
+const program = ({ name, maker, licence: of, site, code }: ServerAppMadeBy): KeyValueGridItem => ({
+  label: name,
+  value: (
+    <span className="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
+      <bdi>{[maker, of].filter(Boolean).join(", ")}</bdi>
+      {isWeb(site) && (
+        <Out href={site} label={t("serverapps.about.siteOf", { name })}>
+          {t("serverapps.about.site")}
+        </Out>
+      )}
+      {isWeb(code) && (
+        <Out href={code} label={t("serverapps.about.codeOf", { name })}>
+          {t("serverapps.about.code")}
+        </Out>
+      )}
+    </span>
+  ),
+})
+
 const about = (need: number, free = 0) =>
   need > 0
     ? free > 1
@@ -152,11 +171,14 @@ export function About({
   about: it,
   checked,
   needs,
+  beside,
   children,
 }: {
   about: ServerAppAbout
   checked: boolean
   needs: { memory: number; disk?: number; download?: number; free?: number }
+  /** What stands before who makes it */
+  beside?: ReactNode
   /** More about what it needs */
   children?: ReactNode
 }) {
@@ -167,9 +189,7 @@ export function About({
   ]
   const [one, ...others] = it.madeBy
   const maker = [
-    ...(one && others.length === 0
-      ? madeBy(one)
-      : it.madeBy.flatMap((p) => row(p.name, [p.maker, p.licence].filter(Boolean).join(", ")))),
+    ...(one && others.length === 0 ? madeBy(one) : it.madeBy.map(program)),
     ...link(t("serverapps.about.docs"), it.docs),
     ...link(t("serverapps.about.support"), it.support),
     ...(one && others.length === 0 ? licence(one.licence, it) : []),
@@ -177,7 +197,7 @@ export function About({
       t("serverapps.about.version"),
       it.version && checked ? t("serverapps.about.versionChecked", { version: it.version }) : it.version,
     ),
-    ...row(t("serverapps.about.packager"), it.packager === one?.maker ? "" : it.packager),
+    ...row(t("serverapps.about.packager"), others.length === 0 && it.packager === one?.maker ? "" : it.packager),
   ]
   return (
     <>
@@ -204,6 +224,7 @@ export function About({
           </Section>
         )}
       </div>
+      {beside}
       {maker.length > 0 && (
         <Section title={t("serverapps.about.maker")}>
           <KeyValueGrid layout="rows" items={maker} className="gap-y-3 text-base" />

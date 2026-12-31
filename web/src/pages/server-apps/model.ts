@@ -165,6 +165,9 @@ const ON: ReadonlySet<ServerApp["state"]> = new Set(["running", "starting", "fai
 
 export const canOpen = (a: Pick<ServerApp, "state" | "address">) => a.state === "running" && a.address !== ""
 
+/** An app with several pages has no accounts: Popcan's sign-in is its only one. */
+export const noAccounts = (a: Partial<Pick<ServerApp, "pages">> | undefined): boolean => (a?.pages?.length ?? 0) > 0
+
 /** Where a press on Open leads: the first page of the app. */
 export const opensAt = (a: Pick<ServerApp, "address" | "opens">) => a.opens || a.address
 

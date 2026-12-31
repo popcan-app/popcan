@@ -58,7 +58,11 @@ test("the page of an app says how its sign-in with Popcan is", async () => {
       ["Everyone still gets in as before", "Try again"],
       "only you get in",
     ],
-    [{ settings: [{ ...LIBRARY, state: "failed" }] }, ["Not all of it worked", "Did not work"], "Set up by Popcan"],
+    [
+      { settings: [{ ...LIBRARY, state: "failed" }] },
+      ["Popcan could not set up: A library for the books. You can do it yourself", "Did not work"],
+      "Set up by Popcan",
+    ],
     [{ settings: [{ ...LIBRARY, state: "yours" }] }, ["Set up by Popcan", "You had your own"], "Try again"],
     [{ state: "elsewhere" }, ["only you are signed in by Popcan"], "Each person has"],
     [{ notJoined: ["bob", "eve"] }, ["with the password you gave", "bob, eve"], "Try again"],

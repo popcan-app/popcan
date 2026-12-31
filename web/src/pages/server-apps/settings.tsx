@@ -13,12 +13,15 @@ export function SettingsForm({
   parts,
   web,
   files,
+  alone = false,
   onFiles,
 }: {
   app: string
   parts: readonly ServerAppPart[]
   web: ServerAppWeb | undefined
   files: ServerAppFiles
+  /** It has no sign-in but the one of Popcan */
+  alone?: boolean
   onFiles: (files: ServerAppFiles) => void
 }) {
   const [before] = useState(() => formOf(app, parts, web))
@@ -111,13 +114,15 @@ export function SettingsForm({
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
             </Field>
-            <Flip
-              label={t("serverapps.settings.popcan")}
-              hint={t("serverapps.settings.popcanHint")}
-              checked={form.popcan}
-              onChange={(popcan) => setForm({ ...form, popcan })}
-            />
-            {(!form.popcan || (web?.open.length ?? 0) > 0) && (
+            {!alone && (
+              <Flip
+                label={t("serverapps.settings.popcan")}
+                hint={t("serverapps.settings.popcanHint")}
+                checked={form.popcan}
+                onChange={(popcan) => setForm({ ...form, popcan })}
+              />
+            )}
+            {!alone && (!form.popcan || (web?.open.length ?? 0) > 0) && (
               <Flip
                 label={t("serverapps.settings.outside")}
                 hint={t("serverapps.settings.outsideHint")}

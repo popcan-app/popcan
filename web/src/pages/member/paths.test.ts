@@ -17,6 +17,12 @@ test("an app is opened only with a hash of the right shape", () => {
     expect(memberPlace(`/open/notes${bad}`)).toEqual({ at: "open", app: "notes", nonce: "" })
 })
 
+test("a page of an app is named by its program and by nothing else", () => {
+  expect(memberPlace("/open/films?page=shows")).toEqual({ at: "open", app: "films", nonce: "", page: "shows" })
+  for (const bad of ["", "A", "a%2Fb", "-a", "a".repeat(64)])
+    expect(memberPlace(`/open/films?page=${bad}`)).toEqual({ at: "open", app: "films", nonce: "" })
+})
+
 test("who signs in alone says so in the address", () => {
   expect(memberPlace(openPath("notes", "self"))).toEqual({ at: "open", app: "notes", nonce: "", said: "self" })
   expect(memberPlace(openPath("notes"))).toEqual({ at: "open", app: "notes", nonce: "" })

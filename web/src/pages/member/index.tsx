@@ -112,7 +112,7 @@ export default function MemberPage({ place }: { place: MemberPlace }) {
     case "invite":
       return <Invitation />
     case "open":
-      return <Open app={place.app} nonce={place.nonce} said={place.said} />
+      return <Open app={place.app} nonce={place.nonce} said={place.said} page={place.page} />
     default:
       return <Mine at={place.at} />
   }

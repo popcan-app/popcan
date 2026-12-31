@@ -8,7 +8,7 @@ import { Act } from "../settings/quiet"
 import { tried } from "./bits"
 import { installNow, updateNow } from "./install"
 import { stateText } from "./model"
-import { offerPath, serverAppPath } from "./paths"
+import { offerPath, openAt, serverAppPath } from "./paths"
 import { percentOf, standingOf } from "./shop-model"
 
 type Look = Pick<ButtonProps, "size" | "variant" | "className">
@@ -83,7 +83,7 @@ export function Take({
       return (
         <Goes
           {...look}
-          to={serverAppPath(offer.app, "open")}
+          to={openAt(app ?? { id: offer.app, pages: [] })}
           label={t("serverapps.action.open")}
           name={t("serverapps.shop.open", { title })}
         />

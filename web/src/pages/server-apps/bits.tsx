@@ -98,11 +98,12 @@ export const Checked = () => (
 export const Unchecked = () => <Tag tone="outline">{t("serverapps.shop.unchecked")}</Tag>
 
 /** A link to another site. */
-export const Out = ({ href, children }: { href: string; children: ReactNode }) => (
+export const Out = ({ href, label, children }: { href: string; label?: string; children: ReactNode }) => (
   <a
     href={href}
     target="_blank"
     rel="noreferrer"
+    aria-label={label && `${label}, ${t("serverapps.about.newTab")}`}
     className="inline-flex min-w-0 items-center gap-1.5 rounded-sm underline decoration-control underline-offset-4 [overflow-wrap:anywhere] hover:decoration-current focus-visible:outline-2 focus-visible:outline-ring max-md:min-h-11"
   >
     <span className="min-w-0">{children}</span>

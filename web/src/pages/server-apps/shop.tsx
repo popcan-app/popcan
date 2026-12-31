@@ -94,6 +94,9 @@ function Card({ offer, mine, agent, onChanged }: { offer: ServerAppOffer } & See
       <p dir="auto" className="-mt-1 line-clamp-2 min-h-[2lh] text-base text-pretty text-muted-foreground">
         {offer.text}
       </p>
+      {offer.parts > 0 && (
+        <p className="-mt-2 text-sm text-muted-foreground">{t("serverapps.shop.parts", { count: offer.parts })}</p>
+      )}
     </li>
   )
 }

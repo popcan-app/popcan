@@ -421,3 +421,31 @@ test("a member connects a device of their own after one more look at the passkey
   expect(server?.sent("POST", "/me/apps/films/keys")).toEqual([{ name: "Phone" }, { name: "Phone" }])
   onlyTheirs()
 })
+
+test("an app of several pages lists them, and one that is down is no link", async () => {
+  const pages = [
+    { service: "shows", title: "Series", program: "Shows", path: "/open/films?page=shows", up: true },
+    { service: "seed", title: "Torrents", path: "/open/films?page=seed", up: false },
+  ]
+  open("/my-apps", { "GET /me": () => ME, "GET /me/apps": () => [{ ...FILMS, pages }] })
+  const list = await until(() => document.querySelector("ul[aria-label='Pages of Films']"), "the pages")
+  expect([...list.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/open/films?page=shows"])
+  expect(list.textContent).toContain("Does not answer now")
+  expect(document.querySelector("main a[href='/open/films']")).toBeNull()
+})
+
+test("an unknown page leads the owner to the app, and others to the way back", async () => {
+  for (const signedIn of [true, false]) {
+    goTo("/open/films?page=old")
+    cameFrom("http://localhost/apps")
+    server = serve({
+      "POST /door/films/open": () => new Refusal(404),
+      "GET /session": () => ({ signedIn }),
+    })
+    app = mount(<Open app="films" nonce="" page="old" />)
+    if (signedIn) await until(() => window.location.pathname === "/apps/server/app/films", "the app")
+    else await until(() => byText("button", "Go to your apps"), "the way back")
+    app.unmount()
+    server.stop()
+  }
+})
