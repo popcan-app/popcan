@@ -96,6 +96,9 @@ type Faults struct {
 	Lists string
 	// Stuck keeps an SMS pending also after the second step.
 	Stuck bool
+	// SecondAsks keeps an SMS without a confirmation and asks for one in the second step, as FRITZ!OS 8.51 does. KeepsAll
+	// removes no SMS.
+	SecondAsks, KeepsAll bool
 	// PageSend answers with the page for people after the SMS was taken.
 	PageSend bool
 	// LockAfterSend blocks the sign-in and ends the sessions once the SMS was taken.
@@ -137,6 +140,7 @@ type Box struct {
 	sms       []SMS
 	sent      []SMS
 	handed    []string
+	kept      int
 	phones    []Phone
 	confirm   *confirmation
 	started   int
@@ -528,6 +532,13 @@ func (b *Box) page(r *http.Request) any {
 	if b.faults.NoGSM || name != "smsList" && name != "smsSendMsg" {
 		return map[string]any{"pid": "overview", "data": map[string]any{}}
 	}
+	if name == "smsList" && r.Form.Has("delete") {
+		if b.faults.KeepsAll {
+			return map[string]any{"pid": name, "data": map[string]any{"delete": "error"}}
+		}
+		b.sms = slices.DeleteFunc(b.sms, func(m SMS) bool { return strconv.Itoa(m.UID) == r.Form.Get("messageId") })
+		return map[string]any{"pid": name, "data": map[string]any{"delete": "ok"}}
+	}
 	if name == "smsList" {
 		if b.faults.CutList && len(b.handed) > 0 {
 			return nil
@@ -546,8 +557,19 @@ func (b *Box) page(r *http.Request) any {
 	}
 	data := map[string]any{}
 	owner := r.Form.Get("sid") + r.Form.Get("recipient") + r.Form.Get("newMessage")
+	given := b.confirm != nil && b.confirm.owner == owner && b.confirm.state == "done" && r.Form.Has("twofactor")
 	switch {
+	case r.Form.Has("second_apply") && b.faults.SecondAsks && !given:
+		methods, refused := b.begin(owner)
+		if refused != "" {
+			methods = "starterror;92"
+		}
+		data["second_apply"], data["twofactor"] = "twofactor", methods
 	case r.Form.Has("second_apply"):
+		if b.faults.SecondAsks {
+			b.confirm = nil
+			b.sent = append(b.sent, SMS{To: r.Form.Get("recipient"), Text: r.Form.Get("newMessage"), Status: "sent"})
+		}
 		data["second_apply"] = "ok"
 		b.handed = append(b.handed, r.Form.Get("new_uid"))
 		for i, m := range b.sms {
@@ -563,7 +585,14 @@ func (b *Box) page(r *http.Request) any {
 		}
 	case !r.Form.Has("apply") || len([]rune(r.Form.Get("newMessage"))) > 70:
 		data["apply"] = "valerror"
-	case b.confirm != nil && b.confirm.owner == owner && b.confirm.state == "done" && r.Form.Has("twofactor"):
+	case b.faults.SecondAsks:
+		b.kept++
+		b.sms = append(b.sms, SMS{UID: 700 + b.kept, To: r.Form.Get("recipient"), Text: r.Form.Get("newMessage"), Status: "pending"})
+		if b.faults.CutSend {
+			return nil
+		}
+		data["apply"], data["new_uid"] = "ok", 700+b.kept
+	case given:
 		b.confirm = nil
 		b.sent = append(b.sent, SMS{UID: 500 + len(b.sent), To: r.Form.Get("recipient"), Text: r.Form.Get("newMessage"), Status: "sent"})
 		if b.faults.Lists != "" {
@@ -790,4 +819,11 @@ func (b *Box) serveSOAP(w http.ResponseWriter, r *http.Request) {
 		res.WriteString("<" + k + ">" + escaped(v) + "</" + k + ">")
 	}
 	_, _ = io.WriteString(w, res.String()+`</u:`+action+`Response></s:Body></s:Envelope>`)
+}
+
+// Listed are the SMS in the list of the box.
+func (b *Box) Listed() []SMS {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return slices.Clone(b.sms)
 }

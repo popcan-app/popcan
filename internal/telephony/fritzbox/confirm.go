@@ -1,6 +1,7 @@
 package fritzbox
 
 import (
+	"cmp"
 	"context"
 	"net/url"
 	"regexp"
@@ -44,11 +45,22 @@ type Keeper interface {
 	SetTries(ctx context.Context, host string, t Tries)
 }
 
-// Ask is what the box offers for one confirmation.
+// Ask is what the box offers for one confirmation. Refused is why it began none.
 type Ask struct {
-	Dial   string
-	Button bool
-	Code   bool
+	Dial    string
+	Button  bool
+	Code    bool
+	Refused string
+}
+
+func (a Ask) refusal() error {
+	switch a.Refused {
+	case "91":
+		return fault(FaultConfirmBusy, telephony.ErrRejected)
+	case "92":
+		return fault(FaultConfirmBlocked, telephony.ErrRejected)
+	}
+	return fault(FaultBox, telephony.ErrProvider)
 }
 
 // dialled lets nothing through that could be a number of somebody.
@@ -71,6 +83,8 @@ func ParseAsk(s string) Ask {
 			}
 		case "googleauth":
 			a.Code = true
+		case "starterror":
+			a.Refused = cmp.Or(value, "unknown")
 		}
 	}
 	return a

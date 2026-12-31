@@ -6052,11 +6052,12 @@ Decided by the agent and may be revisited.
 
 - **Popcan lifts "only domestic calls" for its own telephone on a FRITZ!Box**, once, right after it made it. FRITZ!OS sets that rule for every new telephone, Popcan dials with the country, and a box without a country set seems to take that for a call abroad. Rejected: setting the country of the box, which changes how all its telephones dial. When it does not work, the telephone still takes calls and the log says why.
 - **An SMS the box only keeps gets the second step of the page also when the first had no answer**, once. Before, Popcan only waited, and the SMS stayed pending.
+- **The second step may be the one that asks for the confirmation.** FRITZ!OS 8.51 keeps the SMS after the first step and asks in the second, which Popcan took for a refusal, so the confirmation ran out and the SMS stayed pending. Popcan now answers it in whichever step it comes. An SMS that gets no confirmation is removed from the box, because the box may send what it keeps much later.
 - **An SMS counts as sent when the list of the box says so or does not name it.** One that is still pending after 30 seconds is told as one that may not have gone out.
 
 - **Over the SIM card of a box without a country the number is dialled as its digits alone.** Such a box puts a plus before whatever it is given, so `00` and the number went out as `+00` and the call failed. With a country, and on every other line, `00` stays.
 
-Checked on a FRITZ!Box 6850 LTE with FRITZ!OS 8.51 and no country set: calls in both directions with sound. Not verified: an SMS on a real box, which keeps it as pending also after the second step; a SIM card in a box with a country set.
+Checked on a FRITZ!Box 6850 LTE with FRITZ!OS 8.51 and no country set: calls in both directions with sound. Not verified: an SMS that goes out from a real box; a SIM card in a box with a country set.
 
 ## 514. A pack is updated without its server app while that is away (2026-12-31)
 

@@ -190,13 +190,7 @@ func (b *Box) confirmSession(ctx context.Context, c confirming) error {
 		return b.confirm(ctx, c, parseState(string(r.State)), v, began)
 	}
 	b.uncount(ctx, began)
-	switch r.Error {
-	case "91":
-		return fault(FaultConfirmBusy, telephony.ErrRejected)
-	case "92":
-		return fault(FaultConfirmBlocked, telephony.ErrRejected)
-	}
-	return fault(FaultBox, telephony.ErrProvider)
+	return Ask{Refused: string(r.Error)}.refusal()
 }
 
 func (b *Box) allowed(ctx context.Context, do func() error) error {

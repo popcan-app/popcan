@@ -209,7 +209,7 @@ func (b *Box) smsPage(ctx context.Context, form url.Values, once bool) (applied,
 
 // became looks into the list of the box for an SMS whose sending had no answer. unsure is the answer when the list does
 // not say it either. One the box only keeps gets the second step, without which it goes nowhere.
-func (b *Box) became(ctx context.Context, before smsList, to, text string, unsure error) (string, error) {
+func (b *Box) became(ctx context.Context, c confirming, before smsList, to, text string, unsure error) (string, error) {
 	old := map[word]bool{}
 	for _, raw := range before.Messages {
 		var r smsRow
@@ -217,21 +217,29 @@ func (b *Box) became(ctx context.Context, before smsList, to, text string, unsur
 			old[r.UID] = true
 		}
 	}
-	handed := false
-	return b.watch(ctx, func(r smsRow) bool {
+	var uid string
+	var never error
+	id, err := b.watch(ctx, func(r smsRow) bool {
 		if old[r.UID] || telephony.Normalize(string(r.Receiver)) != to || string(r.Text) != text {
 			return false
 		}
-		if r.StatusName == "pending" && !handed {
-			handed = true
-			_ = b.handOver(ctx, to, text, string(r.UID))
+		if r.StatusName == "pending" && uid == "" {
+			uid = string(r.UID)
+			if handed, err := b.handOver(ctx, c, to, text, uid); !handed {
+				never = err
+			}
 		}
 		return true
-	}, func() (string, error) { return "", unsure })
+	}, func() bool { return never != nil }, func() (string, error) { return "", unsure })
+	if never != nil {
+		return "", never
+	}
+	return id, err
 }
 
-// watch waits until the list says that the SMS went out or did not. missing answers for one that is not in it.
-func (b *Box) watch(ctx context.Context, ours func(smsRow) bool, missing func() (string, error)) (string, error) {
+// watch waits until the list says that the SMS went out or did not, or until it is given up. missing answers for one that is
+// not in it.
+func (b *Box) watch(ctx context.Context, ours func(smsRow) bool, given func() bool, missing func() (string, error)) (string, error) {
 	uid := ""
 	for end := b.o.Now().Add(looking); ; {
 		last := !b.o.Now().Before(end)
@@ -257,7 +265,7 @@ func (b *Box) watch(ctx context.Context, ours func(smsRow) bool, missing func() 
 				return id, nil
 			}
 		}
-		if last || b.o.Wait(ctx, lookStep) != nil {
+		if last || given() || b.o.Wait(ctx, lookStep) != nil {
 			break
 		}
 	}
@@ -269,15 +277,94 @@ func (b *Box) watch(ctx context.Context, ours func(smsRow) bool, missing func() 
 	return uid, fault(FaultBox, telephony.ErrUnsure)
 }
 
-// handOver is the second step of the page, which gives an SMS the box has stored to the network.
-func (b *Box) handOver(ctx context.Context, to, text, uid string) error {
-	d, _, err := b.smsPage(context.WithValue(ctx, slowKey{}, true), url.Values{"recipient": {to}, "newMessage": {text}, "second_apply": {""}, "new_uid": {uid}}, true)
+// step presses one button of the page, and again once the confirmation it asks for is given.
+func (b *Box) step(ctx context.Context, c confirming, button string, form func() url.Values) (d applied, err error) {
+	began := b.count(ctx)
+	first := form()
+	first.Set(button, "")
+	slow := context.WithValue(ctx, slowKey{}, true)
+	begin := ctx
+	if button == second {
+		begin = slow
+	}
+	d, sid, err := b.smsPage(begin, first, false)
+	if err != nil {
+		if err = maySent(err); errors.Is(err, telephony.ErrUnsure) {
+			b.fail(ctx, sidVenue{b, sid}, began)
+		} else {
+			b.uncount(ctx, began)
+		}
+		return d, err
+	}
+	if d.answer(button) != "twofactor" {
+		b.uncount(ctx, began)
+		return d, nil
+	}
+	ask := ParseAsk(string(d.Ask))
+	if ask.Refused != "" {
+		b.uncount(ctx, began)
+		return d, notSent(ask.refusal())
+	}
+	if err := b.confirm(ctx, c, ask, sidVenue{b, sid}, began); err != nil {
+		return d, notSent(err)
+	}
+	again := form()
+	again.Set(button, "")
+	again.Set("confirmed", "")
+	again.Set("twofactor", "")
+	if d, sid, err = b.smsPage(slow, again, true); err != nil {
+		return d, maySent(err)
+	}
+	if d.answer(button) == "twofactor" {
+		b.fail(ctx, sidVenue{b, sid}, time.Time{})
+	}
+	return d, nil
+}
+
+func (d applied) answer(button string) word {
+	if button == second {
+		return cmp.Or(d.Second, d.Apply)
+	}
+	return d.Apply
+}
+
+const second = "second_apply"
+
+// handOver is the second step of the page, which gives an SMS the box has stored to the network. FRITZ!OS 8.51 asks for
+// the confirmation only here. An SMS that does not get it is removed, because the box may send what it keeps much later. handed is false when it certainly was not given.
+func (b *Box) handOver(ctx context.Context, c confirming, to, text, uid string) (handed bool, err error) {
+	d, err := b.step(ctx, c, second, func() url.Values {
+		return url.Values{"recipient": {to}, "newMessage": {text}, "new_uid": {uid}}
+	})
 	switch {
-	case err != nil:
+	case errors.Is(err, telephony.ErrUnsure):
+		return true, err
+	case errors.Is(err, telephony.ErrAuth):
 		f, until := FaultOf(err)
-		return faultUntil(f, telephony.ErrUnsure, until)
-	case cmp.Or(d.Second, d.Apply) != "ok":
-		return fault(FaultRefused, telephony.ErrUnsure)
+		return true, faultUntil(f, telephony.ErrUnsure, until)
+	case err != nil:
+		if b.forget(ctx, uid) != nil {
+			f, until := FaultOf(err)
+			err = faultUntil(f, telephony.ErrUnsure, until)
+		}
+		return false, err
+	case d.answer(second) != "ok":
+		return true, fault(FaultRefused, telephony.ErrUnsure)
+	}
+	return true, nil
+}
+
+// forget removes one SMS from the list of the box.
+func (b *Box) forget(ctx context.Context, uid string) error {
+	a, _, err := b.page(ctx, url.Values{"page": {"smsList"}, "delete": {""}, "messageId": {uid}}, false)
+	if err != nil {
+		return err
+	}
+	var d struct {
+		Delete word `json:"delete"`
+	}
+	if json.Unmarshal(a.Data, &d) != nil || d.Delete != "ok" {
+		return fault(FaultBox, telephony.ErrProvider)
 	}
 	return nil
 }
@@ -309,40 +396,14 @@ func (b *Box) SendSMS(ctx context.Context, to, text string) (string, error) {
 	} else if st.Active {
 		return "", fault(FaultConfirmBusy, telephony.ErrRejected)
 	}
-	form := func() url.Values { return url.Values{"recipient": {to}, "newMessage": {text}} }
 	// A confirmation that began goes on when the asker is gone, because one that is dropped counts as failed.
 	ctx = context.WithoutCancel(ctx)
-	began := b.count(ctx)
-	first := form()
-	first.Set("apply", "")
-	d, sid, err := b.smsPage(ctx, first, false)
-	if err != nil {
-		if err = maySent(err); errors.Is(err, telephony.ErrUnsure) {
-			b.fail(ctx, sidVenue{b, sid}, began)
-		} else {
-			b.uncount(ctx, began)
-		}
+	d, err := b.step(ctx, c, "apply", func() url.Values { return url.Values{"recipient": {to}, "newMessage": {text}} })
+	switch {
+	case errors.Is(err, telephony.ErrUnsure):
+		return b.became(ctx, c, l, to, text, err)
+	case err != nil:
 		return "", err
-	}
-	if d.Apply != "twofactor" {
-		b.uncount(ctx, began)
-	} else {
-		if err := b.confirm(ctx, c, ParseAsk(string(d.Ask)), sidVenue{b, sid}, began); err != nil {
-			return "", notSent(err)
-		}
-		again := form()
-		again.Set("apply", "")
-		again.Set("confirmed", "")
-		again.Set("twofactor", "")
-		if d, sid, err = b.smsPage(context.WithValue(ctx, slowKey{}, true), again, true); err != nil {
-			if err = maySent(err); errors.Is(err, telephony.ErrUnsure) {
-				return b.became(ctx, l, to, text, err)
-			}
-			return "", err
-		}
-		if d.Apply == "twofactor" {
-			b.fail(ctx, sidVenue{b, sid}, time.Time{})
-		}
 	}
 	switch d.Apply {
 	case "ok":
@@ -355,6 +416,9 @@ func (b *Box) SendSMS(ctx context.Context, to, text string) (string, error) {
 		return "", nil
 	}
 	uid := string(d.NewUID)
-	err = b.handOver(ctx, to, text, uid)
-	return b.watch(ctx, func(r smsRow) bool { return string(r.UID) == uid }, func() (string, error) { return uid, err })
+	handed, err := b.handOver(ctx, c, to, text, uid)
+	if !handed {
+		return "", err
+	}
+	return b.watch(ctx, func(r smsRow) bool { return string(r.UID) == uid }, func() bool { return false }, func() (string, error) { return uid, err })
 }
