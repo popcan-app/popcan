@@ -111,7 +111,7 @@ export function SignInRow({ detail, reload }: { detail: ServerAppDetail; reload:
         </summary>
         <Group>
           {way && (
-            <Row label={t(way)}>
+            <Row label={t(way)} hint={is.state === "own" ? t("serverapps.arranged.ownHint") : undefined}>
               {is.state === "own" && (
                 <Act loading={busy} onClick={() => again(true)}>
                   {t("serverapps.arranged.anew")}

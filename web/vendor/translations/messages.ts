@@ -6686,6 +6686,7 @@ export type MessageKey =
   | "serverapps.arranged.needsLogin"
   | "serverapps.arranged.notJoined"
   | "serverapps.arranged.own"
+  | "serverapps.arranged.ownHint"
   | "serverapps.arranged.page"
   | "serverapps.arranged.setting.done"
   | "serverapps.arranged.setting.failed"

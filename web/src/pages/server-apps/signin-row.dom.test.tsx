@@ -53,7 +53,7 @@ test("the page of an app says how its sign-in with Popcan is", async () => {
     [{ state: "fails" }, ["Did not work. Your password still does.", "Try again"], "only you get in"],
     [{ state: "fails", members: true }, ["Until then only you get in", "Try again"], "Set up by Popcan"],
     [{ settings: [{ ...LIBRARY, state: "failed" }] }, ["Not all of it worked", "Did not work"], "Set up by Popcan"],
-    [{ settings: [{ ...LIBRARY, state: "yours" }] }, ["Set up by Popcan", "Yours was there"], "Try again"],
+    [{ settings: [{ ...LIBRARY, state: "yours" }] }, ["Set up by Popcan", "You had your own"], "Try again"],
     [{ state: "elsewhere" }, ["only you are signed in by Popcan"], "Each person has"],
     [{ notJoined: ["bob", "eve"] }, ["with the password you gave", "bob, eve"], "Try again"],
   ] as const) {
@@ -79,6 +79,7 @@ test("a failed sign-in is tried again, and one of the owner's own is set up anew
   expect(again[0]?.body).toEqual({})
   const anew = await shown(one({ state: "own" }))
   await says("You set up another sign-in")
+  await says("switch it off in the app first")
   await click(await until(() => named("Set up again"), "Set up again"))
   await until(() => anew.length === 1, "the order")
   expect(anew[0]?.body).toEqual({ anew: true })
