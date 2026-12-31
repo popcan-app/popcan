@@ -64,7 +64,9 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(b
 	defer func() { _ = tx.Rollback() }()
 	run := []string{"PRAGMA defer_foreign_keys = ON", "DELETE FROM door_sessions", "DELETE FROM main.settings WHERE value <> 'false' AND key = '" + serverapps.Setting + "'"}
 	if same {
-		run = append(run, "DELETE FROM sessions WHERE token_hash NOT IN (SELECT token_hash FROM before.sessions)")
+		run = append(run, "DELETE FROM sessions WHERE token_hash NOT IN (SELECT token_hash FROM before.sessions)",
+			"DELETE FROM push_devices WHERE id NOT IN (SELECT id FROM before.push_devices)",
+			"INSERT OR REPLACE INTO push_devices SELECT * FROM before.push_devices WHERE id IN (SELECT id FROM main.push_devices)")
 	}
 	if before {
 		more, err := asBefore(ctx, tx, sameKey(dataDir, prev))

@@ -3,6 +3,7 @@ package backup
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -127,5 +128,42 @@ func TestStoragesOnAnotherServerWaitForALook(t *testing.T) {
 	want := "notes-files sto_b/there 2 unseen, old-files sto_a/old-files 1 unseen | mov_1 over there 0, mov_2 ended  0 | PCNOW | sto_a sto_b"
 	if got := storageState(t, st); got != want {
 		t.Fatalf("%s\nwant %s", got, want)
+	}
+}
+
+func TestABrowserThatWasRemovedStaysAwayAfterARestore(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	device := func(id, endpoint string, words int) string {
+		return fmt.Sprintf(`INSERT INTO push_devices (id, endpoint, public_key, secret, user_agent, words, session, session_ends, created_at)
+			VALUES ('%s', '%s', x'04', x'01', 'Browser', %d, 's', 99, 1)`, id, endpoint, words)
+	}
+	open := func(file string, rows ...string) *store.Store {
+		t.Helper()
+		st, err := store.Open(t.Context(), file)
+		for _, s := range append(rows, "INSERT INTO owner (id, name, webauthn_id, created_at) VALUES (1, 'O', x'01', 1)") {
+			if err == nil {
+				_, err = st.DB.ExecContext(t.Context(), s)
+			}
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	if err := os.Mkdir(filepath.Join(data, dirPrevious), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := open(filepath.Join(data, dirPrevious, nameDB), device("psh_kept", "https://push.example.com/new", 0)).Close(); err != nil {
+		t.Fatal(err)
+	}
+	st := open(filepath.Join(data, nameDB), device("psh_kept", "https://push.example.com/old", 1), device("psh_removed", "https://push.example.com/lost", 1))
+	t.Cleanup(func() { _ = st.Close() })
+	if err := errors.Join(os.WriteFile(filepath.Join(data, keptApps), nil, 0o600), KeepApps(t.Context(), st, data, func(string, string) {})); err != nil {
+		t.Fatal(err)
+	}
+	all, err := st.Q.PushDevices(t.Context())
+	if err != nil || len(all) != 1 || all[0].ID != "psh_kept" || all[0].Endpoint != "https://push.example.com/new" || all[0].Words != 0 {
+		t.Fatalf("%+v %v", all, err)
 	}
 }
