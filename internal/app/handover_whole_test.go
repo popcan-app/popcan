@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -212,12 +214,22 @@ func (w *wholes) end() {
 	w.all.Wait()
 }
 
+// keptPort is below the ports a system gives away by itself, so nobody gets it while its server begins anew.
+func keptPort(t *testing.T) net.Listener {
+	t.Helper()
+	for range 200 {
+		l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", fmt.Sprintf("127.0.0.1:%d", 15000+rand.IntN(17000)))
+		if err == nil {
+			return l
+		}
+	}
+	t.Fatal("no port is free")
+	return nil
+}
+
 func (w *wholes) server() *wholeServer {
 	w.t.Helper()
-	l, err := (&net.ListenConfig{}).Listen(w.ctx, "tcp", "127.0.0.1:0")
-	if err != nil {
-		w.t.Fatal(err)
-	}
+	l := keptPort(w.t)
 	defer func() { _ = l.Close() }()
 	udp := netip.AddrPortFrom(netip.AddrFrom4([4]byte{198, 51, 100, byte(len(w.each) + 1)}), 20001)
 	s := &wholeServer{t: w.t, cfg: config.Config{DataDir: w.t.TempDir(), Listen: l.Addr().String()}, client: wholeNet(), udp: udp, phone: fake.New(nil), apps: &apptest.Fake{Fake: runtest.NewFake(time.Now), Memory: 6 << 30, Disk: 50 << 30}}
