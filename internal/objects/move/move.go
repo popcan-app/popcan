@@ -37,10 +37,8 @@ type Options struct {
 	Room func() int64
 	// InBackups says that a place of the backups uses this bucket.
 	InBackups func(address, bucket string) bool
-	// Switched hears of a bucket that is on its new side, so that a backup of Popcan is made.
-	Switched func(ctx context.Context, bucket string)
-	Now      func() time.Time
-	Log      *slog.Logger
+	Now       func() time.Time
+	Log       *slog.Logger
 }
 
 // times are the waits of a move. Tests have shorter ones.

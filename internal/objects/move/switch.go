@@ -258,9 +258,6 @@ func (j *job) commit(ctx context.Context, c *copier, held objects.Held, b object
 		return false, j.callOff(ctx, c, true, err)
 	}
 	j.dropped = false
-	if j.m.o.Switched != nil {
-		j.m.o.Switched(ctx, j.bucket)
-	}
 	return true, nil
 }
 

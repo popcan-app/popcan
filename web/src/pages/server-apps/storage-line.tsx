@@ -78,7 +78,8 @@ export function StorageLines({ buckets }: { buckets: readonly ServerAppBucket[] 
 const namesOf = (buckets: readonly ServerAppBucket[]) => [...new Set(buckets.map((b) => b.storageName))].join(", ")
 
 /** An app that is put away leaves its files where they are. */
-export const StorageStays = ({ buckets = [] }: { buckets?: readonly ServerAppBucket[] }) =>
+export const StorageStays = ({ buckets }: { buckets?: readonly ServerAppBucket[] }) =>
+  buckets !== undefined &&
   buckets.length > 0 && <Quiet>{t("storage.removal.putAway", { name: namesOf(buckets) })}</Quiet>
 
 /** What becomes of its files when an app that was put away is deleted for good. */
