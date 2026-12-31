@@ -560,6 +560,7 @@ func (m *Mover) shown(r db.StorageMove) objects.BucketMove {
 		}
 	case objects.MoveOver:
 		out.Uses, out.NoBackup = sideTo, d.NoBackup && r.Back == 0
+		out.Lossy = d.Lossy && r.Back == 1
 	case objects.MoveCopy, objects.MoveCompare, objects.MoveWait, objects.MoveSwitch:
 		if j := m.find(r.ID); j != nil {
 			j.show(&out)

@@ -6230,6 +6230,10 @@
             ],
             "type": "string"
           },
+          "lossy": {
+            "description": "It went back without the side that did not answer, so the newest files are only among the old ones",
+            "type": "boolean"
+          },
           "noBackup": {
             "description": "The files were in a backup and no longer are",
             "type": "boolean"
@@ -36097,6 +36101,10 @@
           },
           "kept": {
             "description": "The owner chose to keep them",
+            "type": "boolean"
+          },
+          "lossy": {
+            "description": "The bucket went back without them, so its newest files are only here",
             "type": "boolean"
           },
           "move": {

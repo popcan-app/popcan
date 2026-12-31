@@ -45,7 +45,7 @@ func TestAMoveThereAndBackWhileTheAppWrites(t *testing.T) {
 	_, err = r.mover.Back(t.Context(), files, false)
 	r.must(err)
 	m = r.until(objects.MoveOver)
-	if at := r.side(); at.Storage != home || at.Bucket != files || !m.Back || m.Uses != "to" || m.From.Storage != cloud || !m.OldFiles || m.NoBackup {
+	if at := r.side(); at.Storage != home || at.Bucket != files || !m.Back || m.Lossy || m.Uses != "to" || m.From.Storage != cloud || !m.OldFiles || m.NoBackup {
 		t.Fatalf("%+v %+v", at, m)
 	}
 	time.Sleep(100 * time.Millisecond)

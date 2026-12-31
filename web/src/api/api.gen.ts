@@ -1704,6 +1704,8 @@ export type BucketMove = {
   left: number
   /** Where the look is */
   look?: "test" | "count" | "names" | "speed"
+  /** It went back without the side that did not answer, so the newest files are only among the old ones */
+  lossy?: boolean
   /** The files were in a backup and no longer are */
   noBackup: boolean
   /** The files of the other side are still there */
@@ -10004,6 +10006,8 @@ export type StorageOldFiles = {
   files: number
   /** The owner chose to keep them */
   kept: boolean
+  /** The bucket went back without them, so its newest files are only here */
+  lossy?: boolean
   move: string
   since: number
   storage: string

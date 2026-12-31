@@ -81,6 +81,7 @@ type StorageOldFiles struct {
 	Since       int64  `json:"since"`
 	Until       int64  `json:"until" doc:"Until when the move can go back; 0 once it cannot"`
 	Kept        bool   `json:"kept" doc:"The owner chose to keep them"`
+	Lossy       bool   `json:"lossy,omitempty" doc:"The bucket went back without them, so its newest files are only here"`
 }
 
 // StorageRoom is the bucket whose move makes enough room.
@@ -385,6 +386,7 @@ type BucketMove struct {
 	NoBackup   bool            `json:"noBackup" doc:"The files were in a backup and no longer are"`
 	OldFiles   bool            `json:"oldFiles" doc:"The files of the other side are still there"`
 	OldRemoves bool            `json:"oldRemoves" doc:"They are being deleted"`
+	Lossy      bool            `json:"lossy,omitempty" doc:"It went back without the side that did not answer, so the newest files are only among the old ones"`
 }
 
 // BucketMoveBack is what going back means, before the question.

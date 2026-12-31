@@ -113,6 +113,9 @@ func (d *Desk) old(ctx context.Context) ([]objects.StorageOldFiles, error) {
 			continue
 		}
 		f := objects.StorageOldFiles{Move: r.ID, Bucket: r.Bucket, Storage: r.FromStorage, Since: r.SwitchedAt, Kept: r.Old == "kept"}
+		var said struct{ Lossy bool }
+		_ = json.Unmarshal([]byte(r.Data), &said)
+		f.Lossy = said.Lossy && r.Back == 1 && r.Step == string(objects.MoveOver)
 		if s, ok := d.Storage(r.FromStorage); ok {
 			f.StorageName = s.Name
 		}

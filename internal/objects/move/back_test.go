@@ -120,6 +120,11 @@ func TestTheNewSideIsDead(t *testing.T) {
 	_, err = r.mover.Back(t.Context(), files, true)
 	r.must(err)
 	m := r.until(objects.MoveOver)
+	page, err := r.desk.Page(t.Context())
+	r.must(err)
+	if !m.Lossy || len(page.Old) != 1 || !page.Old[0].Lossy {
+		t.Fatalf("nothing says what lies only there: %+v %+v", m, page.Old)
+	}
 	r.holds(before)
 	r.put("goes on", "here")
 	s.Fault(func(f *objectstest.Faults) { f.Silent = false })
