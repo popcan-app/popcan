@@ -435,6 +435,10 @@ func TestAnAppOfTheLostServerComesBackInItsTurn(t *testing.T) {
 	pass("it did not work", true, "failed", "disk", 4)
 	job("done", "")
 	pass("it worked", true, "back", "", 4)
+	if _, err := a.Store.DB.ExecContext(ctx, "INSERT INTO server_jobs (id, thing, kind, step, status, code, data, actor, started_at) VALUES ('sjob_2', 'app:notes', 'arrange', 'signin', 'failed', 'other', '{}', 'owner', 2)"); err != nil {
+		t.Fatal(err)
+	}
+	pass("it worked, but not its sign-in", true, "back", "", 4)
 	if len(o.arriving) != 0 {
 		t.Error("the clock would bring it again", o.arriving)
 	}
