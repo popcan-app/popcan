@@ -285,7 +285,7 @@ func packWith(t *testing.T, blocks string) []shelf.Packed {
 	}
 	change("packs/demo/files/server/demo/compose.yaml", func(text string) string {
 		head, _, _ := strings.Cut(text, "  secrets:\n")
-		return strings.Replace(head, "    environment:\n      ADMIN_USER: owner\n      ADMIN_PASSWORD: ${ADMIN_PASSWORD}\n", "", 1) + "  first: signup" + blocks
+		return strings.Replace(head, "    environment:\n      ADMIN_USER: owner\n      ADMIN_PASSWORD: ${ADMIN_PASSWORD}\n", "", 1) + "  first: signup\nx-popcan-pack:\n  setup:" + strings.ReplaceAll(blocks, "\n", "\n  ") + "\n"
 	})
 	change("packs/demo/test.json", func(text string) string {
 		return strings.Replace(text, "{", `{"first":[{"method":"POST","path":"/signup","form":{"user":"{login}","password":"{password}"},"status":201}],`, 1)
