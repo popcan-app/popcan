@@ -102,6 +102,11 @@ func (m *Manager) proved(ctx context.Context, app string, more []ServerAppProved
 			add(ListLeft, ProvedSignIn)
 		}
 	}
+	one, err := m.arranger.state(ctx, app)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, provedArranged(one)...)
 	out = append(out, more...)
 	made, tried := is[FactCopy], is[FactTrial]
 	switch {
@@ -116,6 +121,28 @@ func (m *Manager) proved(ctx context.Context, app string, more []ServerAppProved
 		add(ListLeft, ProvedNoTrial)
 	}
 	return out, nil
+}
+
+// provedArranged is what is known of the sign-in with Popcan and the first settings. What is not over yet is left out.
+func provedArranged(is *ServerAppOneSignIn) []ServerAppProved {
+	out := []ServerAppProved{}
+	if is == nil {
+		return out
+	}
+	switch is.State {
+	case OneSignInOn:
+		out = append(out, ServerAppProved{ListWorks, ProvedOneSignIn})
+	case OneSignInFails:
+		out = append(out, ServerAppProved{ListFails, ProvedOneSignIn})
+	}
+	made := func(s ServerAppSetting) bool { return s.State == SettingDone || s.State == SettingYours }
+	switch {
+	case slices.ContainsFunc(is.Settings, func(s ServerAppSetting) bool { return s.State == SettingFailed }):
+		out = append(out, ServerAppProved{ListFails, ProvedSettings})
+	case len(is.Settings) > 0 && !slices.ContainsFunc(is.Settings, func(s ServerAppSetting) bool { return !made(s) }):
+		out = append(out, ServerAppProved{ListWorks, ProvedSettings})
+	}
+	return out
 }
 
 // stillEnters signs the owner in once more, since a recipe that worked elsewhere proves nothing here.

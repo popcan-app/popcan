@@ -69,6 +69,9 @@ func (m *Manager) secretsGiven(ctx context.Context, app string) ([]string, error
 		if k == nil || k == r.newest && k.ApprovedAt == 0 {
 			continue
 		}
+		if _, asks := m.oneSignIn(k.plan, row.Machine); asks != nil {
+			out = append(out, asks[givenSecret])
+		}
 		v, err := m.given(ctx, k.plan, nil)
 		if errors.Is(err, ErrNotBuilt) {
 			continue

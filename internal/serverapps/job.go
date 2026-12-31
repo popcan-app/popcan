@@ -97,6 +97,8 @@ type jobData struct {
 	// Shared is a copy or a restore of the shared folders of Machine.
 	Shared *sharedData `json:"shared,omitempty"`
 	Away   *awayData   `json:"away,omitempty"`
+	// Arrange is what an Arrange was ordered for.
+	Arrange *arrangeData `json:"arrange,omitempty"`
 }
 
 func (d jobData) encode() string {
@@ -191,10 +193,21 @@ func (m *Manager) begin(ctx context.Context, wg *sync.WaitGroup) {
 		}
 		m.working[j.ID] = true
 		m.mu.Unlock()
+		// It may have ended since the list was read, and then it is not done twice.
+		if now, err := m.o.Store.Q.ServerJobGet(ctx, j.ID); err != nil || now.Status != string(JobRunning) {
+			m.mu.Lock()
+			delete(m.working, j.ID)
+			m.mu.Unlock()
+			continue
+		}
 		w := &work{m: m, id: j.ID, app: app, kind: JobKind(j.Kind), step: Step(j.Step), d: decodeJob(j.Data)}
 		wg.Go(func() {
-			if err := w.run(ctx); err != nil && !errors.Is(err, errOff) {
+			err := w.run(ctx)
+			if err != nil && !errors.Is(err, errOff) {
 				m.warn(ctx, "a job of a server app rests and will be tried again", w.app, err)
+			}
+			if err == nil {
+				m.arrangeEnded(ctx, w)
 			}
 			m.mu.Lock()
 			delete(m.working, w.id)
@@ -204,6 +217,9 @@ func (m *Manager) begin(ctx context.Context, wg *sync.WaitGroup) {
 			m.clean()
 			if w.d.Moved && ctx.Err() == nil {
 				m.followAddresses(ctx, true)
+			}
+			if err == nil {
+				m.followArrangements(ctx)
 			}
 			m.try(ctx, w)
 			m.trialOver(w.id)
@@ -410,6 +426,11 @@ func (w *work) perform(ctx context.Context) error {
 			return err
 		}
 	}
+	if w.step == StepSweep {
+		if err := w.forgetsNewer(ctx); err != nil {
+			return err
+		}
+	}
 	if p, ok := partOf(w.kind); ok {
 		return p.perform(ctx, w)
 	}
@@ -590,8 +611,11 @@ func (w *work) slot(ctx context.Context, p spec.Plan) (run.Slot, error) {
 		return run.Slot{}, err
 	}
 	if p.Web != nil {
-		s.Address = w.m.o.Opens(ctx, w.app, *p.Web)
+		if s.Address, err = w.m.opensAt(ctx, w.app, *p.Web); err != nil {
+			return run.Slot{}, err
+		}
 	}
+	w.m.withSignIn(&s, w.d.Machine)
 	if s.Address == "" && p.HoldsAddress() {
 		return run.Slot{}, errAddress
 	}

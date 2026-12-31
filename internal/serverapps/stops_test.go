@@ -49,8 +49,8 @@ var scenes = []scene{
 
 // notBuilt are the kinds whose steps are still empty, from the files of their tests.
 var (
-	notBuilt  = slices.Concat(slices.Collect(maps.Keys(copiesNotBuilt)), slices.Collect(maps.Keys(updatesNotBuilt)), movesNotBuilt, arrangesNotBuilt)
-	allScenes = slices.Concat(scenes, copyScenes, updateScenes, moveScenes, awayScenes)
+	notBuilt  = slices.Concat(slices.Collect(maps.Keys(copiesNotBuilt)), slices.Collect(maps.Keys(updatesNotBuilt)), movesNotBuilt)
+	allScenes = slices.Concat(scenes, copyScenes, updateScenes, moveScenes, awayScenes, arrangeScenes)
 )
 
 // cut begins a job, stops the server at one moment for good and starts it anew.

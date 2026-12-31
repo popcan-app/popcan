@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/objects"
+	"github.com/popcan-app/popcan/internal/oidc"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -267,6 +268,10 @@ type rig struct {
 	waits   bool
 	emptied []string
 
+	// arranger is that of every manager, nil for the one it comes with. asked is what it gives apps for the sign-in.
+	arranger *serverapps.FakeArranger
+	asked    oidc.Service
+
 	m    *serverapps.Manager
 	stop func()
 }
@@ -340,7 +345,7 @@ func (r *rig) server() {
 	r.m = serverapps.New(serverapps.Options{
 		Machines: func(context.Context) ([]machines.AppMachine, error) { return r.list, nil }, Ready: r.readies,
 		Store: r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files, Copier: r.keeper(), Carry: r.line, Chats: r.chats,
-		Storage: r.storage, Offers: r.offers, Buckets: r.buckets, Keeper: r.stored,
+		OneSignIn: r.asked, Storage: r.storage, Offers: r.offers, Buckets: r.buckets, Keeper: r.stored,
 		On: func(context.Context) bool {
 			r.mu.Lock()
 			defer r.mu.Unlock()
@@ -395,6 +400,9 @@ func (r *rig) server() {
 			return nil
 		},
 	})
+	if r.arranger != nil {
+		r.m.ArrangedBy(r.arranger)
+	}
 	r.m.Wait(func(ctx context.Context, d time.Duration) error {
 		r.advance(d)
 		return ctx.Err()

@@ -78,6 +78,8 @@ type moveData struct {
 	LastBy int64 `json:"lastBy,omitempty"`
 	// Back is the placement the giving side got when the job went back.
 	Back int64 `json:"back,omitempty"`
+	// Left is when the side a Reclaim goes back to was left.
+	Left int64 `json:"left,omitempty"`
 }
 
 func (m *Manager) Targets(ctx context.Context, app string) ([]ServerAppTarget, error) {
@@ -100,6 +102,11 @@ func (m *Manager) Targets(ctx context.Context, app string) ([]ServerAppTarget, e
 		if t.ServerAppPlace, err = m.placeOf(ctx, p, x); err != nil {
 			return nil, err
 		}
+		here, err := m.stays(ctx, app, r.Machine, key(x))
+		if err != nil {
+			return nil, err
+		}
+		t.Problems = append(t.Problems, here...)
 		if t.Here {
 			t.Problems = []machines.Problem{}
 		} else if err := m.tight(ctx, app, takes, &t.ServerAppPlace, key(x)); err != nil {
@@ -192,6 +199,11 @@ func (m *Manager) target(ctx context.Context, app, id string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		here, err := m.stays(ctx, app, r.Machine, key(x))
+		if err != nil {
+			return "", err
+		}
+		at.Problems = append(at.Problems, here...)
 		m.mu.Lock()
 		takes := m.sizes[app]
 		m.mu.Unlock()
@@ -227,6 +239,9 @@ func (m *Manager) backOf(ctx context.Context, app string) (*ServerAppBack, error
 		if out.Loses, err = lost(ctx, m.o.Store.Q, row.Machine); err != nil {
 			return nil, err
 		}
+		if here, err := m.stays(ctx, app, row.Machine, r.Machine); err != nil || len(here) > 0 && !out.Loses {
+			return nil, err
+		}
 	}
 	return out, nil
 }
@@ -260,6 +275,9 @@ func (m *Manager) moveBack(ctx context.Context, app string, r db.WaysBack, by By
 	if err != nil {
 		return ServerJob{}, err
 	}
+	if here, err := m.stays(ctx, app, row.Machine, r.Machine); err != nil || len(here) > 0 && !gone {
+		return ServerJob{}, firstOf(err, ErrFit)
+	}
 	kind, states := Move, []State{Running, Starting, Failing, Stopped}
 	if gone {
 		kind, states = Reclaim, append(states, Removed)
@@ -270,7 +288,7 @@ func (m *Manager) moveBack(ctx context.Context, app string, r db.WaysBack, by By
 		}
 		n, err := q.ServerAppPlacementNext(ctx, app)
 		d.Way = r.Job
-		d.Move = &moveData{From: carry.Slot{Machine: now.Machine, Placement: now.Placement}, To: carry.Slot{Machine: r.Machine, Placement: n}, Based: true}
+		d.Move = &moveData{From: carry.Slot{Machine: now.Machine, Placement: now.Placement}, To: carry.Slot{Machine: r.Machine, Placement: n}, Based: true, Left: r.LeftAt}
 		if gone && r.Plan != "" {
 			d.Plan = r.Plan
 		}

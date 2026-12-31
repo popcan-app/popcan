@@ -145,7 +145,11 @@ func (m *Manager) SignIn(ctx context.Context, app, session string) (ServerAppSig
 	m.mu.Lock()
 	last := m.openings[opening{app, session}]
 	m.mu.Unlock()
-	out := ServerAppSignIn{Always: r.EnterAlways == 1, Last: last.how, At: last.at}
+	on, err := m.oneSignInOn(ctx, app)
+	if err != nil {
+		return ServerAppSignIn{}, err
+	}
+	out := ServerAppSignIn{Always: on || r.EnterAlways == 1, Last: last.how, At: last.at}
 	out.Takes = t.Enter != nil || m.fileOfPack(ctx, app, r.runs.Tree) == nil
 	if !out.Takes || t.Enter != nil && m.o.Dial == nil {
 		out.Frame = t.Enter != nil && t.Enter.Frame
@@ -204,6 +208,7 @@ func (m *Manager) ChangeSignIn(ctx context.Context, app, session string, in Serv
 			return ServerAppSignIn{}, err
 		}
 		m.forgetOpenings(app)
+		m.accountKnown(ctx, app)
 	}
 	if in.Always != nil {
 		always := int64(0)

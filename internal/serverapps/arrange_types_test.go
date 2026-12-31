@@ -8,9 +8,6 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps"
 )
 
-// arrangesNotBuilt goes once there is an arranger.
-var arrangesNotBuilt = []serverapps.JobKind{serverapps.Arrange}
-
 func TestNothingIsArrangedYet(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

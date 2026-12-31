@@ -189,6 +189,38 @@ func (m *Manager) signIn(ctx context.Context, app string, v Visit) (Entry, error
 	if err != nil {
 		return Entry{}, err
 	}
+	on, err := m.oneSignInOn(ctx, app)
+	if err != nil {
+		return Entry{}, err
+	}
+	if !on {
+		return m.entersByRecipe(ctx, app, r, t, v)
+	}
+	within, done := context.WithTimeout(ctx, enterFor/2)
+	defer done()
+	out, failed := m.arranger.open(within, app, v)
+	if failed == nil || ctx.Err() != nil {
+		return out, failed
+	}
+	v.Once = true
+	out, err = m.entersByRecipe(ctx, app, r, t, v)
+	if errors.Is(failed, ErrNoSignIn) {
+		return out, err
+	}
+	m.warn(ctx, "the sign-in with Popcan did not work, so the password was used where there is one", app, failed)
+	if errors.Is(err, ErrNoSignIn) {
+		err = failed
+	}
+	return out, err
+}
+
+// oneSignInOn says that everybody is signed in to an app without a question.
+func (m *Manager) oneSignInOn(ctx context.Context, app string) (bool, error) {
+	is, err := m.arranger.state(ctx, app)
+	return is != nil && is.State == OneSignInOn, err
+}
+
+func (m *Manager) entersByRecipe(ctx context.Context, app string, r record, t shelf.Test, v Visit) (Entry, error) {
 	e := t.Enter
 	if e == nil {
 		return Entry{}, ErrNoSignIn
@@ -199,7 +231,9 @@ func (m *Manager) signIn(ctx context.Context, app string, v Visit) (Entry, error
 	p := r.runs.plan
 	login, password, err := m.login(ctx, app, p, v.Person)
 	if errors.Is(err, ErrNoSignIn) {
-		login, password, err = m.claim(ctx, app, r, t, v)
+		if login, password, err = m.claim(ctx, app, r, t, v); err == nil {
+			m.accountKnown(ctx, app)
+		}
 	}
 	if err != nil {
 		return Entry{}, err

@@ -227,6 +227,8 @@ type Manager struct {
 	left leftSides
 
 	arranger arranger
+	// arranged are the tries of the arrangements that are due, by app. Manager.mu guards it.
+	arranged map[string]*arrangeTry
 }
 
 // size is what an app takes on the disk of its machine, as measured last.
@@ -278,6 +280,13 @@ func New(o Options) *Manager {
 	if o.Tell == nil {
 		o.Tell = func(context.Context, Notice) {}
 	}
+	tell := o.Tell
+	o.Tell = func(ctx context.Context, n Notice) {
+		// An arrangement is tried again by itself, and NoticeSignIn tells of one that does not work for good.
+		if n.Kind != NoticeJob || n.Job != Arrange {
+			tell(ctx, n)
+		}
+	}
 	if o.Decided == nil {
 		o.Decided = func(context.Context, string) {}
 	}
@@ -302,7 +311,7 @@ func New(o Options) *Manager {
 		engines: map[string]*refusal{}, moves: addresses{seen: map[string]string{}, tried: map[string]string{}}, packed: map[packKey]*fromPack{},
 		tries: map[string][]time.Time{}, reads: map[string][]time.Time{}, setups: make(chan struct{}, 1), trialled: map[string]bool{}, following: map[string]bool{},
 		left:     leftSides{wake: make(chan struct{}, 1), tried: map[string]time.Time{}},
-		arranger: unarranged{},
+		arranger: unarranged{}, arranged: map[string]*arrangeTry{},
 	}
 }
 
@@ -328,6 +337,7 @@ func (m *Manager) Run(ctx context.Context) {
 				next = lookSoon
 			}
 			m.followAddresses(ctx, false)
+			m.followArrangements(ctx)
 			t := time.NewTimer(next)
 			select {
 			case <-ctx.Done():
@@ -567,7 +577,7 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 	if out.Newer, err = m.newer(ctx, r); err != nil {
 		return out, err
 	}
-	last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+r.ID))
+	last, err := m.lastJob(ctx, r.ID)
 	if err != nil {
 		return out, err
 	}
@@ -581,6 +591,21 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 		}
 	}
 	return out, nil
+}
+
+// lastJob is what the owner sees of the jobs of an app. An arrangement that went well is no news.
+func (m *Manager) lastJob(ctx context.Context, app string) (*db.ServerJob, error) {
+	last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+app))
+	if err != nil || last == nil || last.Kind != string(Arrange) || last.Status != string(JobDone) {
+		return last, err
+	}
+	all, err := m.o.Store.Q.ServerJobsOf(ctx, thingPrefix+app)
+	for _, j := range all {
+		if j.Kind != string(Arrange) {
+			return &j, err
+		}
+	}
+	return nil, err
 }
 
 func (m *Manager) List(ctx context.Context) ([]ServerApp, error) {

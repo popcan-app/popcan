@@ -64,9 +64,40 @@ func partOf(kind JobKind) (part, bool) {
 	case PutAway:
 		return putAwayPart(), true
 	case Arrange:
-		return unarranged{}.part(), true
+		return arrangePart(), true
 	}
 	return part{}, false
+}
+
+// arrangePart leaves the work to the arranger, which only a job knows. Such a job is never heavy and goes on to its end.
+func arrangePart() part {
+	return part{
+		perform: func(ctx context.Context, w *work) error {
+			err := w.m.arranger.part().perform(ctx, w)
+			if steps := Steps[Arrange]; err != nil || w.step != steps[len(steps)-1] {
+				return err
+			}
+			return w.arrangedNow(ctx)
+		},
+		failed: func(w *work, err error) (bool, *outcome) {
+			if f := w.m.arranger.part().failed; f != nil {
+				return f(w, err)
+			}
+			return false, nil
+		},
+		undo: func(ctx context.Context, w *work) (*outcome, error) {
+			if f := w.m.arranger.part().undo; f != nil {
+				return f(ctx, w)
+			}
+			return nil, ErrNotBuilt
+		},
+		after: func(w *work) *outcome {
+			if f := w.m.arranger.part().after; f != nil {
+				return f(w)
+			}
+			return nil
+		},
+	}
 }
 
 // orderPart writes a job of a part down. What runs is not told to stop or start: the steps do that.
