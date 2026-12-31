@@ -418,7 +418,7 @@ func (s *Service) here(ctx context.Context, x *seen, choices map[string]string) 
 
 // away says that the server app of an installed pack is not here any more, while its code is.
 func (s *Service) away(ctx context.Context, id string, base map[string]string) (bool, error) {
-	if s.o.Server == nil || len(code(base)) == len(base) {
+	if n := len(code(base)); s.o.Server == nil || n == 0 || n == len(base) {
 		return false, nil
 	}
 	has, err := s.o.Server.Has(ctx, id)
@@ -429,7 +429,7 @@ func (s *Service) backLoses(ctx context.Context, b *before) ([]string, error) {
 	if b.Landed == nil {
 		return nil, nil
 	}
-	have, err := s.mine(ctx, folders(b.Landed))
+	have, err := s.mine(ctx, folders(b.Landed, b.mine))
 	if err != nil {
 		return nil, err
 	}

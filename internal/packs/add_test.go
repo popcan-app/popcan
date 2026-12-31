@@ -1029,3 +1029,16 @@ func TestTheWayBackBringsWhatStoodThereAtTheLastYes(t *testing.T) {
 	w.has(theDir+"parse.ts", "mine")
 	w.has(theDir+"index.ts", "i1")
 }
+
+func TestTheWayBackNamesAFileInASkillTheUpdateDropped(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	at := "widgets/tool-now/index.tsx"
+	w.added(map[string]string{theDir + "index.ts": "i1", at: "w1"})
+	w.offers(2, map[string]string{theDir + "index.ts": "i2"})
+	w.updates()
+	w.edits(at, "mine")
+	if v := w.get(); !slices.Equal(v.BackLoses, []string{at}) {
+		t.Fatalf("%v", v.BackLoses)
+	}
+}
