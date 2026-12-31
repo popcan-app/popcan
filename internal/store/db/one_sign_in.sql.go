@@ -283,6 +283,40 @@ func (q *Queries) ServerAppSignInOpen(ctx context.Context, arg ServerAppSignInOp
 	return result.RowsAffected()
 }
 
+const serverAppSignInPutBack = `-- name: ServerAppSignInPutBack :exec
+INSERT INTO server_app_sign_ins (app, state, code, step, begun_at, on_at, address, seen, form, at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+`
+
+type ServerAppSignInPutBackParams struct {
+	App     string
+	State   string
+	Code    string
+	Step    string
+	BegunAt int64
+	OnAt    int64
+	Address string
+	Seen    string
+	Form    string
+	At      int64
+}
+
+func (q *Queries) ServerAppSignInPutBack(ctx context.Context, arg ServerAppSignInPutBackParams) error {
+	_, err := q.db.ExecContext(ctx, serverAppSignInPutBack,
+		arg.App,
+		arg.State,
+		arg.Code,
+		arg.Step,
+		arg.BegunAt,
+		arg.OnAt,
+		arg.Address,
+		arg.Seen,
+		arg.Form,
+		arg.At,
+	)
+	return err
+}
+
 const serverAppSignInRestored = `-- name: ServerAppSignInRestored :execrows
 UPDATE server_app_sign_ins SET open = 0, done = '', tries = 0, state = CASE WHEN state = 'own' AND at > ?1 THEN '' ELSE state END,
   begun_at = CASE WHEN begun_at > ?1 THEN 0 ELSE begun_at END,

@@ -262,8 +262,8 @@ func (w *work) fold(ctx context.Context) error {
 
 // keptOf reads all rows of an app but its secrets.
 func keptOf(ctx context.Context, q *db.Queries, app string, p spec.Plan, now int64) (awayKept, error) {
-	k := awayKept{People: []string{}, Logins: map[string]string{}, Places: p.Copies.Places}
-	var errs [7]error
+	k := awayKept{People: []string{}, Logins: map[string]string{}, Joined: map[string]int64{}, Places: p.Copies.Places}
+	var errs [9]error
 	k.App, errs[0] = found(q.ServerAppGet(ctx, app))
 	var all []db.ServerAppPlan
 	all, errs[1] = q.ServerAppPlansAll(ctx, app)
@@ -280,9 +280,11 @@ func keptOf(ctx context.Context, q *db.Queries, app string, p spec.Plan, now int
 	}
 	k.Cookies, errs[5] = q.DoorCookies(ctx, app)
 	k.Paths, errs[6] = q.DoorPaths(ctx, app)
+	k.SignIn, errs[7] = some(q.ServerAppSignInGet(ctx, app))
+	k.Settings, errs[8] = q.ServerAppSettingsOf(ctx, app)
 	logins, err := q.PersonLoginsOfApp(ctx, app)
 	for _, l := range logins {
-		k.Logins[l.Person] = l.Login
+		k.Logins[l.Person], k.Joined[l.Person] = l.Login, l.GoodAt
 	}
 	return k, errors.Join(errors.Join(errs[:]...), err)
 }
@@ -431,6 +433,9 @@ func (m *Manager) unfold(ctx context.Context, q *db.Queries, a db.ServerAppsAway
 			err = q.ServerAppSecretPut(ctx, db.ServerAppSecretPutParams{App: a.App, Name: x.Name, Secret: x.Secret})
 		} else {
 			err = q.PersonLoginPut(ctx, db.PersonLoginPutParams{Person: x.Person, App: a.App, Login: k.Logins[x.Person], Secret: x.Secret})
+			if err == nil {
+				_, err = q.PersonLoginJoined(ctx, db.PersonLoginJoinedParams{Now: k.Joined[x.Person], Person: x.Person, App: a.App, Login: k.Logins[x.Person]})
+			}
 		}
 		if err != nil {
 			return err
@@ -438,6 +443,18 @@ func (m *Manager) unfold(ctx context.Context, q *db.Queries, a db.ServerAppsAway
 	}
 	if k.Recipe != nil {
 		if err := q.ServerAppRecipePut(ctx, db.ServerAppRecipePutParams(*k.Recipe)); err != nil {
+			return err
+		}
+	}
+	if s := k.SignIn; s != nil {
+		if err := q.ServerAppSignInPutBack(ctx, db.ServerAppSignInPutBackParams{
+			App: a.App, State: s.State, Code: s.Code, Step: s.Step, BegunAt: s.BegunAt, OnAt: s.OnAt, Address: s.Address, Seen: s.Seen, Form: s.Form, At: s.At,
+		}); err != nil {
+			return err
+		}
+	}
+	for _, s := range k.Settings {
+		if err := q.ServerAppSettingPut(ctx, db.ServerAppSettingPutParams{App: a.App, Name: s.Name, State: s.State, Now: s.At}); err != nil {
 			return err
 		}
 	}

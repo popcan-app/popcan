@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -52,6 +53,47 @@ func TestACopyFromBeforeTheSwitchIsAskedAgain(t *testing.T) {
 		a.arrange(false)
 		a.is(x.want, "")
 		a.isOpen(x.on)
+	}
+}
+
+func TestWhatTheOwnerChoseComesBackWithTheApp(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.unfollowed = true
+	r.server()
+	r.serve()
+	awayScenes[0].set(r)
+	ctx, q, now := t.Context(), r.st.Q, int64(1)
+	if err := q.ServerAppSignInShut(ctx, db.ServerAppSignInShutParams{App: app, Now: now, Form: "/login"}); err != nil {
+		t.Fatal(err)
+	}
+	did[int64](t)(q.ServerAppSignInOpen(ctx, db.ServerAppSignInOpenParams{App: app, Address: demoAt, Now: now}))
+	if err := q.ServerAppSignInState(ctx, db.ServerAppSignInStateParams{App: app, State: string(serverapps.OneSignInOwn), Now: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.ServerAppSettingPut(ctx, db.ServerAppSettingPutParams{App: app, Name: "books", State: string(serverapps.SettingDone), Now: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.PersonCreate(ctx, db.PersonCreateParams{ID: "p1", Name: "Ann", WebauthnID: []byte("w")}); err != nil {
+		t.Fatal(err)
+	}
+	login := did[string](t)(r.stash.Put(ctx, "", secrets.Secret{Kind: secrets.KindPassword, Name: "Ann", Value: "hers", Private: true}))
+	if err := q.PersonLoginPut(ctx, db.PersonLoginPutParams{Person: "p1", App: app, Login: "ann", Secret: login}); err != nil {
+		t.Fatal(err)
+	}
+	did[int64](t)(q.PersonLoginJoined(ctx, db.PersonLoginJoinedParams{Person: "p1", App: app, Login: "ann", Now: now}))
+	r.advance(time.Minute)
+	if j := r.ended(putAway(r).ID); j.Status != serverapps.JobDone {
+		t.Fatalf("%+v", j)
+	}
+	r.isGone()
+	if j := r.ended(bringAway(r).ID); j.Status != serverapps.JobDone {
+		t.Fatalf("%+v", j)
+	}
+	row, sets := r.signInRow(app), did[[]db.ServerAppSetting](t)(q.ServerAppSettingsOf(ctx, app))
+	p := did[db.PeopleLogin](t)(q.PersonLoginGet(ctx, db.PersonLoginGetParams{Person: "p1", App: app}))
+	if row.State != string(serverapps.OneSignInOwn) || row.OnAt != now || row.Open != 0 || row.Form != "/login" || len(sets) != 1 || sets[0].State != string(serverapps.SettingDone) || p.GoodAt != now {
+		t.Errorf("%+v %+v %+v", row, sets, p)
 	}
 }
 

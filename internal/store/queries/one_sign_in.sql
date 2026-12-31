@@ -22,6 +22,10 @@ SELECT * FROM server_app_sign_ins WHERE app = ?;
 -- name: ServerAppSignIns :many
 SELECT * FROM server_app_sign_ins ORDER BY app;
 
+-- name: ServerAppSignInPutBack :exec
+INSERT INTO server_app_sign_ins (app, state, code, step, begun_at, on_at, address, seen, form, at)
+VALUES (sqlc.arg(app), sqlc.arg(state), sqlc.arg(code), sqlc.arg(step), sqlc.arg(begun_at), sqlc.arg(on_at), sqlc.arg(address), sqlc.arg(seen), sqlc.arg(form), sqlc.arg(at));
+
 -- name: ServerAppSignInState :exec
 INSERT INTO server_app_sign_ins (app, state, code, step, at) VALUES (sqlc.arg(app), sqlc.arg(state), sqlc.arg(code), sqlc.arg(step), sqlc.arg(now))
 ON CONFLICT (app) DO UPDATE SET state = excluded.state, code = excluded.code, step = excluded.step, at = excluded.at;

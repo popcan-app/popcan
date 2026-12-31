@@ -126,6 +126,10 @@ type awayKept struct {
 	Paths   []db.DoorPathsRow
 	// Logins are the names the people sign in with. Their passwords are among the secrets.
 	Logins map[string]string
+	// Joined is since when each of them is, SignIn and Settings what became of the arrangement.
+	Joined   map[string]int64
+	SignIn   *db.ServerAppSignIn
+	Settings []db.ServerAppSetting
 	// Copies is the plan of its copies, Places those they went to when they were not those of Popcan.
 	Copies string
 	Places []string
