@@ -35,6 +35,7 @@ type fakeStash struct {
 	want      vault.AutofillWant
 	by        []vault.StashActor
 	ended     chan bool
+	saved     []vault.AutofillTyped
 }
 
 func (s *fakeStash) AutofillRecords(context.Context) ([]vault.AutofillRecord, error) {
@@ -65,6 +66,31 @@ func (s *fakeStash) AutofillDone(_ context.Context, notes []int64, filled bool) 
 		s.ended <- filled
 	}
 	return nil
+}
+
+func (s *fakeStash) AutofillHolds(_ context.Context, ids []string, password string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, id := range ids {
+		if s.secrets[id].Password == password {
+			return id
+		}
+	}
+	return ""
+}
+
+func (s *fakeStash) AutofillSave(_ context.Context, in vault.AutofillTyped, by vault.StashActor) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.saved = append(s.saved, in)
+	s.by = []vault.StashActor{by}
+	return "new", nil
+}
+
+func (s *fakeStash) kept() []vault.AutofillTyped {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]vault.AutofillTyped(nil), s.saved...)
 }
 
 func (s *fakeStash) binds() []bindCall {
@@ -106,7 +132,12 @@ func start(t *testing.T, stash *fakeStash) *harness {
 
 func startWith(t *testing.T, stash *fakeStash, o autofill.Options) *harness {
 	t.Helper()
-	srv := deviceapitest.New(deviceapitest.State{Features: []string{"autofill"}})
+	return startOn(t, stash, o, []string{"autofill"})
+}
+
+func startOn(t *testing.T, stash *fakeStash, o autofill.Options, features []string) *harness {
+	t.Helper()
+	srv := deviceapitest.New(deviceapitest.State{Features: features})
 	h := &harness{
 		srv: srv, stash: stash, clk: &clock{t: time.Unix(1700000000, 0)}, logs: &bytes.Buffer{},
 		offers: make(chan deviceapi.AutofillOffer, 8), resp: make(chan deviceapi.AutofillResponse, 8),

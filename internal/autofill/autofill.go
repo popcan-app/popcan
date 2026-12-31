@@ -8,6 +8,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +48,8 @@ type Stash interface {
 	AutofillReveal(ctx context.Context, entryID string, want vault.AutofillWant, at vault.Place, by []vault.StashActor) (vault.AutofillSecret, error)
 	AutofillBindCert(ctx context.Context, entryID, target, cert string) error
 	AutofillDone(ctx context.Context, notes []int64, filled bool) error
+	AutofillHolds(ctx context.Context, ids []string, password string) string
+	AutofillSave(ctx context.Context, in vault.AutofillTyped, by vault.StashActor) (string, error)
 }
 
 // Machine is the rule for a phone on a machine that gets no more trust than it needs. On the machine Popcan runs on it says
@@ -83,6 +86,13 @@ type Options struct {
 	Machine Machine
 	// Unfilled tells the owner that a login they picked was not filled in. It is called at most once an hour for a login and app.
 	Unfilled func(ctx context.Context, label, reason string)
+	// Asks puts a question to the owner in the panel. Without it only a login that needs no question is saved.
+	Asks Asks
+	// AppName and Profile name an app and an Android profile.
+	AppName func(ctx context.Context, target string) string
+	Profile func(ctx context.Context, user int) string
+	// Window is how long one login may take to be saved.
+	Window time.Duration
 }
 
 // pending holds the result of one query, keyed by requestId: the entries offered and, for each, the app binding to
@@ -124,6 +134,12 @@ type Engine struct {
 	recent  []string
 	given   map[string]given
 	told    map[string]time.Time
+
+	asks    Asks
+	appName func(ctx context.Context, target string) string
+	profile func(ctx context.Context, user int) string
+	window  time.Duration
+	saving  map[string]context.CancelFunc
 }
 
 func New(o Options) *Engine {
@@ -151,7 +167,16 @@ func New(o Options) *Engine {
 	if o.Unfilled == nil {
 		o.Unfilled = func(context.Context, string, string) {}
 	}
-	return &Engine{tell: o.Unfilled, given: map[string]given{}, told: map[string]time.Time{}, at: o.Machine, who: o.Driving, hide: o.Hide, st: o.Stash, fl: o.Fleet, log: o.Log, now: o.Now, ttl: o.TTL, resub: o.Resub, pend: map[string]*pending{}}
+	if o.AppName == nil {
+		o.AppName = func(_ context.Context, target string) string { return target }
+	}
+	if o.Profile == nil {
+		o.Profile = func(_ context.Context, user int) string { return "the Android profile " + strconv.Itoa(user) }
+	}
+	if o.Window <= 0 {
+		o.Window = saveWindow
+	}
+	return &Engine{asks: o.Asks, appName: o.AppName, profile: o.Profile, window: o.Window, saving: map[string]context.CancelFunc{}, tell: o.Unfilled, given: map[string]given{}, told: map[string]time.Time{}, at: o.Machine, who: o.Driving, hide: o.Hide, st: o.Stash, fl: o.Fleet, log: o.Log, now: o.Now, ttl: o.TTL, resub: o.Resub, pend: map[string]*pending{}}
 }
 
 func (e *Engine) Run(ctx context.Context) {
@@ -222,8 +247,13 @@ func (e *Engine) dispatch(ctx context.Context, ev deviceapi.Event) {
 		if d, err := deviceapi.DecodeAutofillDone(ev.Data); err == nil {
 			e.handleDone(ctx, d)
 		}
+	case deviceapi.EventAutofillSave:
+		if s, err := deviceapi.DecodeAutofillSave(ev.Data); err == nil {
+			e.beginSave(ctx, s)
+		}
 	case deviceapi.EventAutofillCancel:
 		if r, err := deviceapi.DecodeRequestRef(ev.Data); err == nil {
+			e.cancelSave(r.RequestID)
 			e.drop(r.RequestID)
 		}
 	}
@@ -239,13 +269,15 @@ func (e *Engine) handleQuery(ctx context.Context, q deviceapi.AutofillQuery) {
 		e.forget(q.RequestID)
 		return
 	}
-	cands := match(parseQuery(q.Package, q.User, q.Signers, q.WebDomain), recs)
+	who := parseQuery(q.Package, q.User, q.Signers, q.WebDomain)
+	cands := match(who, recs)
 	by := e.who(ctx, q.Package, q.User)
 	p := &pending{expires: e.now().Add(e.ttl), entries: make(map[string]candidate, len(cands)), pkg: q.Package, user: q.User, by: by, want: wanted(q.Fields)}
-	if _, ok := e.at.Open(ctx); !ok {
+	_, there := e.at.Open(ctx)
+	if !there {
 		cands = nil
 	}
-	offer := deviceapi.AutofillOffer{RequestID: q.RequestID, Entries: []deviceapi.AutofillEntry{}}
+	offer := deviceapi.AutofillOffer{RequestID: q.RequestID, Entries: []deviceapi.AutofillEntry{}, Save: there && len(by) == 0 && who.keeps(q.WebDomain)}
 	for _, c := range cands {
 		if len(offer.Entries) == maxOffer {
 			break

@@ -157,3 +157,65 @@ func TestDecodeAutofillDone(t *testing.T) {
 		}
 	}
 }
+
+func TestAutofillSaveIsOnlyForAPhoneThatKnowsIt(t *testing.T) {
+	for name, features := range map[string][]string{"older": {"autofill"}, "newer": {"autofill", "autofillSave"}} {
+		t.Run(name, func(t *testing.T) {
+			srv := deviceapitest.New(deviceapitest.State{Features: features})
+			var raw string
+			srv.Handle("autofill.offer", func(c *deviceapitest.Call) (any, error) {
+				raw = string(c.Params)
+				return map[string]any{}, nil
+			})
+			c, err := deviceapi.New(t.Context(), srv.Pipe(), deviceapi.Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			if err := c.AutofillOffer(t.Context(), deviceapi.AutofillOffer{RequestID: "r1", Save: true}); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(raw, "save") != (name == "newer") {
+				t.Fatal(raw)
+			}
+		})
+	}
+}
+
+func TestAutofillTake(t *testing.T) {
+	srv := deviceapitest.New(deviceapitest.Default())
+	var give deviceapi.AutofillTyped
+	srv.Handle("autofill.take", func(*deviceapitest.Call) (any, error) { return give, nil })
+	c, err := deviceapi.New(t.Context(), srv.Pipe(), deviceapi.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	for name, x := range map[string]struct {
+		give deviceapi.AutofillTyped
+		ok   bool
+	}{
+		"a login":           {deviceapi.AutofillTyped{Username: "ada", Password: "pw"}, true},
+		"no name":           {deviceapi.AutofillTyped{Password: "pw"}, true},
+		"no password":       {deviceapi.AutofillTyped{Username: "ada"}, false},
+		"too long to keep":  {deviceapi.AutofillTyped{Password: strings.Repeat("x", 9<<10)}, false},
+		"a name too long":   {deviceapi.AutofillTyped{Username: strings.Repeat("x", 2000), Password: "pw"}, false},
+		"a NUL in the name": {deviceapi.AutofillTyped{Username: "a\x00", Password: "pw"}, false},
+	} {
+		give = x.give
+		got, err := c.AutofillTake(t.Context(), "r1")
+		if (err == nil) != x.ok || x.ok && got != x.give {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func FuzzDecodeAutofillSave(f *testing.F) {
+	f.Add([]byte(`{"requestId":"s1","package":"com.example","signers":["C1"],"user":10,"webDomain":"https://example.com"}`))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		s, err := deviceapi.DecodeAutofillSave(b)
+		if err == nil && (s.RequestID == "" || len(s.Package) > 255 || s.User < 0) {
+			t.Fatalf("%+v", s)
+		}
+	})
+}

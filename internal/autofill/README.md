@@ -5,8 +5,8 @@ reports a focused fillable field; this engine matches the Stash entries bound to
 labels, and when the user picks one it answers with the secret to fill. Without this engine the device's
 `autofill.query` and `autofill.get` requests go unanswered and time out after 120 s.
 
-Scope: this is step 7c, matching and the app-cert binding only. Saving a new login (D-6) and the
-agent-fill path (D-7) are not here.
+It also keeps in Stash what the owner types on the phone (DECISIONS 523) and gives passwords to Android's Credential Manager
+(DECISIONS 524), which asks with the same events. An agent that fills a login itself is `internal/signin`.
 
 ## What it does
 
@@ -36,6 +36,22 @@ steer a match.
   schemeless one yields no host and so no site match. A record matches when a stored site equals the host or shares its
   registrable domain (Public Suffix List, `golang.org/x/net/publicsuffix`).
 - A record with only a web binding is unbound for an app-only (no-`webDomain`) caller and is never offered.
+
+## Saving a typed login
+
+- `autofill.offer` has `save` when the login could be bound: an https site of the phone's own browser, or an app that is not
+  that browser and has certificates. Not while anybody but the owner has a hand on the app, and not on a machine without
+  logins. Without `save` the phone never asks.
+- `autofill.save` names the place and holds no value. The checks run first; then `AutofillTake` gets the login, once, and the
+  password is hidden from agents (`Options.Hide`) before anything else happens to it.
+- The login goes where filling would find it, by the same `match`. One with the same user name or mail address gets the new
+  password, otherwise a new login is made for this one app with its certificate, or for this one site. A password that is
+  known there already changes nothing. A login that a client made, or whose password is a reference, is never changed.
+- The tap in Android's sheet is the yes. The owner is asked in the panel (`Options.Asks`) when that is not enough: no user
+  name was typed though logins are known there, two logins have that name, an agent is at the app by now, or the phone is on
+  another machine, which could claim the tap. No answer in time saves nothing.
+- The answer to the phone is `autofill.respond`: nothing when it is kept, `declined` when the owner did not want it,
+  `not_allowed` for everything else. At most `maxSaves` run at once, and a `requestId` counts once.
 
 ## While an agent uses the phone
 

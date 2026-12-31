@@ -3,6 +3,7 @@ package deviceapi
 import (
 	"context"
 	"encoding/json"
+	"strings"
 )
 
 const (
@@ -10,6 +11,10 @@ const (
 	EventAutofillGet    = "autofill.get"
 	EventAutofillCancel = "autofill.cancel"
 	EventAutofillDone   = "autofill.done"
+	EventAutofillSave   = "autofill.save"
+
+	// FeatureAutofillSave is the phone that hands over what was typed on it.
+	FeatureAutofillSave = "autofillSave"
 )
 
 const (
@@ -20,6 +25,9 @@ const (
 	maxAutofillSigns  = 16
 	maxAutofillText   = 2048
 	maxAutofillOffer  = 32
+	maxAutofillName   = 300
+	// The phone keeps at most 2048 characters, each up to 4 bytes here.
+	maxAutofillPassword = 8 << 10
 )
 
 // AutofillField is one fillable field the device reports. Its hint, type and value are untrusted display data and never
@@ -64,6 +72,22 @@ type AutofillDone struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
+// AutofillSave is the autofill.save event: the person at the phone wants to keep a login they typed. It names the caller as
+// AutofillQuery does and holds neither the name nor the password; AutofillTake gets them.
+type AutofillSave struct {
+	RequestID string   `json:"requestId"`
+	Package   string   `json:"package"`
+	Signers   []string `json:"signers"`
+	User      int      `json:"user,omitempty"`
+	WebDomain string   `json:"webDomain,omitempty"`
+}
+
+// AutofillTyped is a login typed on the phone.
+type AutofillTyped struct {
+	Username string `json:"username,omitempty"`
+	Password string `json:"password"`
+}
+
 // AutofillEntry is one offered dataset. It carries an id, a label and an optional username, never a secret value.
 type AutofillEntry struct {
 	ID       string `json:"id"`
@@ -75,9 +99,11 @@ type AutofillEntry struct {
 type AutofillOffer struct {
 	RequestID string          `json:"requestId"`
 	Entries   []AutofillEntry `json:"entries"`
+	// Save lets the phone ask whether to keep what is typed there. A phone without FeatureAutofillSave does not get it.
+	Save bool `json:"save,omitempty"`
 }
 
-// AutofillResponse answers autofill.get with the secret to fill, or refuses with Error.
+// AutofillResponse answers autofill.get with the secret to fill and autofill.save with nothing, or refuses with Error.
 type AutofillResponse struct {
 	RequestID string `json:"requestId"`
 	Username  string `json:"username,omitempty"`
@@ -91,6 +117,7 @@ func (c *Client) AutofillOffer(ctx context.Context, o AutofillOffer) error {
 		o.Entries = []AutofillEntry{}
 	}
 	o.Entries = capSlice(o.Entries, maxAutofillOffer)
+	o.Save = o.Save && c.Hello().Has(FeatureAutofillSave)
 	return c.Call(ctx, "autofill.offer", o, nil)
 }
 
@@ -100,6 +127,28 @@ func (c *Client) AutofillRespond(ctx context.Context, r AutofillResponse) (bool,
 	}
 	err := c.Call(ctx, "autofill.respond", r, &out)
 	return out.Answered, err
+}
+
+// AutofillTake gets the login of an autofill.save. The phone gives it once. One that is empty or too long to keep whole is
+// ErrProtocol: a password is never cut.
+func (c *Client) AutofillTake(ctx context.Context, requestID string) (AutofillTyped, error) {
+	var out AutofillTyped
+	if err := c.Call(ctx, "autofill.take", RequestRef{RequestID: requestID}, &out); err != nil {
+		return AutofillTyped{}, err
+	}
+	if out.Password == "" || len(out.Password) > maxAutofillPassword || len(out.Username) > maxAutofillName*4 || strings.ContainsRune(out.Password+out.Username, 0) {
+		return AutofillTyped{}, ErrProtocol
+	}
+	return out, nil
+}
+
+// DecodeAutofillSave reads an autofill.save event with the caps of DecodeAutofillQuery.
+func DecodeAutofillSave(data []byte) (AutofillSave, error) {
+	q, err := DecodeAutofillQuery(data)
+	if err != nil {
+		return AutofillSave{}, err
+	}
+	return AutofillSave{RequestID: q.RequestID, Package: q.Package, Signers: q.Signers, User: q.User, WebDomain: q.WebDomain}, nil
 }
 
 // DecodeAutofillQuery reads an autofill.query event, capping every string and list and trusting no length it reads.

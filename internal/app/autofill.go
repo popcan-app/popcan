@@ -175,6 +175,13 @@ func (a *App) tellUnfilled(ctx context.Context, label, reason string) {
 	}
 }
 
+func (a *App) autofillAsks() autofill.Asks {
+	if a.Surfaces.Asks == nil {
+		return nil
+	}
+	return a.Surfaces.Asks
+}
+
 func (a *App) wireAutofill(ctx context.Context) {
 	if a.Fleet == nil || a.Surfaces.Stash == nil {
 		return
@@ -187,6 +194,7 @@ func (a *App) wireAutofill(ctx context.Context) {
 	}
 	e := autofill.New(autofill.Options{
 		Stash: a.Surfaces.Stash, Fleet: a.Fleet, Log: a.Log, Driving: a.driving, Machine: a.machines.service, Unfilled: a.tellUnfilled,
+		AppName: a.appName, Profile: a.profileName, Asks: a.autofillAsks(),
 		Hide: func(sec vault.AutofillSecret) { hideFilled(mask, time.Now(), sec) },
 	})
 	a.background(ctx, e.Run)

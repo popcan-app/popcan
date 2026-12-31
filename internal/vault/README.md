@@ -86,6 +86,11 @@ use once the phone filled it in, or says that it did not; an entry that is not o
 of them (`Open`), or not for use in that app and profile any more, is `ErrClosed`. It never returns anything but the value to fill. `AutofillFilled` hands the
 passwords sent lately to the mask after a restart. The matching itself lives in `internal/autofill`.
 
+`AutofillSave` (`autofill_save.go`) keeps a login the owner typed on the phone (DECISIONS 523): a new one with access `ask`, bound to
+one app with its certificate or to one site, or the new password of one that is there, whose name, access and bindings stay and whose
+earlier password goes to the earlier values. `AutofillHolds` says which of some logins has a password already, without giving any out.
+A password that looks like a reference is kept as it is typed.
+
 ## Sign-ins
 
 `signin.go` serves `internal/signin` (DECISIONS 138). `Bound` lists the entries bound to exactly one app or site without values, `SaveSignIn` stores an answered request in the transaction that closes it, and `Part` opens one value for the server to type: only `internal/signin` may call it. Answers that came through a client never change an entry with another password, and what the owner typed never goes into an entry a client made: it gets an entry of its own. A typed value beginning with `env:` or `file:` is stored as it is, never as a reference. `Typed` notes the use in the history. `SealFor` and `OpenFor` seal bytes kept outside Stash under its key, bound to an id.

@@ -6127,6 +6127,29 @@ Decided by the agent and may be revisited.
 - **The worker serves no pages and keeps no files.** A panel from a cache of its own would outlive an update.
 - **Only the owner's pages name the manifest.** An invited person who puts their page on the home screen gets that page and not the panel.
 
+## 523. Logins typed on the phone are saved in Stash (2026-12-31, amends 166)
+
+Decided by the agent and may be revisited.
+
+- **Android asks, and its yes counts.** The phone shows Android's own sheet "Save password?" after a sign-in. The owner is not asked a second time, except in the panel where the sheet is not enough: no user name was typed though logins are known there, two logins have that name, an agent is at the app by now, or the phone is on another machine. That machine could claim a tap nobody made.
+- **While an agent uses the app the phone does not ask at all.** An agent could tap "Save" itself. It has its own way to keep a login.
+- **A login is bound where filling looks for it:** to the app with its certificate, or to the https site when Popcan's own browser shows it. What another app says about a site is not used. Other browsers on the phone are left out: a login bound to such an app would be offered on every site in it. Apps of Android itself are left out too, so the password of a Wi-Fi network is not taken for a login.
+- **The event has no value.** The server fetches the login with one call that works once, after it checked the place. An event reaches every listener, a reply only the caller.
+- **The same user name means a changed password.** The earlier one stays among the earlier values, so a wrong tap can be taken back. A login a connected client made is not changed, as with sign-ins in chats.
+- **A new login asks before others use it**, like every new login.
+- **Not saved:** one-time codes, card numbers, a PIN or a short number without a user name, and a password longer than 2048 characters, which would have to be cut.
+- **Both sides may be older.** A server that does not know this never sends `save`, so the phone does not ask. A phone that does not know it never gets `save`.
+- **A login for a site that is typed in the browser of another profile is for all profiles**, as with passkeys. Binding it to the browser of that profile would offer it on every site there.
+
+## 524. Passwords in Android's Credential Manager follow the rules of autofill (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **The same events and the same checks.** An app that asks Credential Manager gets the logins autofill would offer, and what it hands over is saved as in 523. The server does not know the difference, so an older one gives passwords too and only cannot save.
+- **No question in the panel for a password**, unlike for a passkey: the tap in Android's sheet is the yes, as for autofill (166).
+- **The phone waits 2 seconds for the server.** Android drops a provider that needs more than 3, and with it the passkeys in the same sheet.
+- **An app that names a site is served only when it is Popcan's own browser.**
+
 ## 528. One kind of key for devices and programs (2026-12-31)
 
 Decided by the agent and may be revisited.

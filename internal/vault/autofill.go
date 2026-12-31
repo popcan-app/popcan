@@ -38,6 +38,10 @@ type AutofillRecord struct {
 	Apps      []AutofillAppBinding
 	Access    Access
 	NoClients bool
+	// Email is the mail address of a login that also has a user name.
+	Email string
+	// Takes says that a password typed on the phone may go into it: not into one a client made, nor over a reference.
+	Takes bool
 	// Unplaced is a login that lost its last app: it is used nowhere until the owner chooses one.
 	Unplaced bool
 }
@@ -88,7 +92,7 @@ func (s *Service) AutofillRecords(ctx context.Context) ([]AutofillRecord, error)
 	}
 	out := make([]AutofillRecord, 0, len(rows))
 	for _, r := range rows {
-		rec := AutofillRecord{ID: r.ID, Label: r.Name, Username: cmp.Or(r.Username, r.Email), Access: Access(r.Access), NoClients: r.NoClients == 1, Unplaced: r.Unplaced == 1, Sites: []string{}, Apps: []AutofillAppBinding{}}
+		rec := AutofillRecord{ID: r.ID, Label: r.Name, Username: cmp.Or(r.Username, r.Email), Email: r.Email, Takes: r.Ref == "" && r.ByKind != byClient, Access: Access(r.Access), NoClients: r.NoClients == 1, Unplaced: r.Unplaced == 1, Sites: []string{}, Apps: []AutofillAppBinding{}}
 		var sites []string
 		_ = json.Unmarshal([]byte(r.Sites), &sites)
 		rec.Sites = sites

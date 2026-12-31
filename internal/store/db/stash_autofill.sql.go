@@ -48,7 +48,7 @@ func (q *Queries) StashAppCerts(ctx context.Context, ids []string) ([]StashAppCe
 }
 
 const stashAutofillList = `-- name: StashAutofillList :many
-SELECT id, name, username, email, sites, apps, unplaced, access, no_clients, has_password, has_code FROM stash_entries
+SELECT id, name, username, email, sites, apps, unplaced, access, no_clients, has_password, has_code, ref, by_kind FROM stash_entries
 WHERE kind = 'login' AND own = 0 AND deleted_at = 0 AND joined_into = ''
   AND (has_password = 1 OR has_code = 1 OR passkeys = 0)
 ORDER BY updated_at DESC, id
@@ -67,6 +67,8 @@ type StashAutofillListRow struct {
 	NoClients   int64
 	HasPassword int64
 	HasCode     int64
+	Ref         string
+	ByKind      string
 }
 
 func (q *Queries) StashAutofillList(ctx context.Context, limit int64) ([]StashAutofillListRow, error) {
@@ -90,6 +92,8 @@ func (q *Queries) StashAutofillList(ctx context.Context, limit int64) ([]StashAu
 			&i.NoClients,
 			&i.HasPassword,
 			&i.HasCode,
+			&i.Ref,
+			&i.ByKind,
 		); err != nil {
 			return nil, err
 		}
