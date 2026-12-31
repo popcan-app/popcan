@@ -6329,7 +6329,7 @@ Decided by the agent and may be revisited.
 - **Services that come or go with a part make a `Change`, no `Update`.** An update copies the data first and needs that much room, so an app with much data could not even switch something off. Another image of a service that stays is an update as before.
 - **An agent may prepare it and never does it.** Taking a service away needs no yes elsewhere, so the plan says by itself that it needs the owner.
 - **The defaults of the file are written once**, into the first draft of an app that is not installed. Afterwards no line means off, so a later version starts nothing by itself.
-- **A part that comes with an update stays off**, unless one of its programs runs now: then it is on, so that nothing stops. A version that needs a choice waits with the misfit `parts`.
+- **A part that comes with an update stays off**, unless one of its programs runs now: then it is on, so that nothing stops. A version that needs a choice waits with the misfit `parts`. One without a part that is on now does not come at night.
 - **Where the owner's changes do not go with a version, the lines of parts stay** and only the rest is left out. The mark "checked" allows those lines for the same reason.
 - **Going back takes the switches of then along**, since data can only be read by the programs it was made with. A copy and the way back say before which those are.
 

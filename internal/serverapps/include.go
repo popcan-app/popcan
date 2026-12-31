@@ -44,29 +44,23 @@ func switchesTo(now, then spec.Plan) []ServerAppSwitch {
 	return out
 }
 
-// switchesOf compares what runs with a plan of the app, by its hash or else by its files.
-func (m *Manager) switchesOf(ctx context.Context, r record, hash, tree string) []ServerAppSwitch {
-	if r.runs == nil || State(r.State) == Removed || r.Plan == hash {
+// switchesOf compares what runs with the plan a copy goes back with. It says nothing where the plan of now would stay.
+func (m *Manager) switchesOf(ctx context.Context, r record, c ServerAppCopy) []ServerAppSwitch {
+	if r.runs == nil || State(r.State) == Removed || r.Plan == c.Plan {
 		return nil
 	}
-	row, err := some(m.o.Store.Q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: r.ID, Hash: hash}))
+	row, err := some(m.o.Store.Q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: r.ID, Hash: c.Plan}))
 	if err != nil {
 		return nil
 	}
 	if k := opened(row); k != nil {
 		return switchesTo(r.runs.plan, k.plan)
 	}
-	if tree == "" {
-		return nil
-	}
-	f, err := m.o.Files.Get(ctx, r.ID, tree)
+	p, err := spec.Decode([]byte(m.remade(ctx, r.ID, c)))
 	if err != nil {
 		return nil
 	}
-	if p, lines := m.parse(ctx, r.ID, f); p.App == r.ID && !spec.Blocked(lines) {
-		return switchesTo(r.runs.plan, p)
-	}
-	return nil
+	return switchesTo(r.runs.plan, p)
 }
 
 // ServerAppPage is one of several pages of an app.
@@ -164,8 +158,8 @@ func wished(f ServerAppFiles, isNew bool) (ServerAppFiles, error) {
 // Carried are the lines of an override for a newer file of the pack, next. A part that has no line and holds a program that
 // runs is on, so that nothing stops; another one stays without a line, and lines of parts that are gone go. An app that does
 // not run gets what is on at first.
-func Carried(next ServerAppFiles, runs spec.Plan) string {
-	if len(runs.Services) == 0 {
+func Carried(next ServerAppFiles, runs *spec.Plan) string {
+	if runs == nil {
 		f, _ := wished(ServerAppFiles{Compose: next.Compose, Override: next.Override}, true)
 		return f.Override
 	}

@@ -677,7 +677,7 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 		return ServerAppDetail{}, err
 	}
 	if out.Back != nil {
-		out.Back.Switches = m.switchesOf(ctx, r, out.Back.plan, "")
+		out.Back.Switches = m.switchesOf(ctx, r, ServerAppCopy{Plan: out.Back.plan})
 	}
 	if p.Admin != nil {
 		out.Login = p.Admin.Login

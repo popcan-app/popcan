@@ -125,23 +125,24 @@ func (m *Manager) packState(ctx context.Context, p PackApp, runs bool) string {
 
 // fileOfPack is nil for a version of an app's file that did not come with a pack. It says nothing about what is newer.
 func (m *Manager) fileOfPack(ctx context.Context, app, tree string) *fromPack {
-	return m.readPacked(ctx, app, tree, false)
+	return m.readPacked(ctx, app, tree, nil)
 }
 
 func (m *Manager) runsFromPack(ctx context.Context, r record) *fromPack {
 	if r.runs == nil {
 		return nil
 	}
-	return m.readPacked(ctx, r.ID, r.runs.Tree, true)
+	return m.readPacked(ctx, r.ID, r.runs.Tree, &r.runs.plan)
 }
 
-// readPacked reads each tree once for each state of its pack, since a tree never changes.
-func (m *Manager) readPacked(ctx context.Context, app, tree string, runs bool) *fromPack {
+// readPacked reads each tree once for each state of its pack, since a tree never changes. runs is the plan of an app that is
+// installed, for what is newer.
+func (m *Manager) readPacked(ctx context.Context, app, tree string, runs *spec.Plan) *fromPack {
 	p, ok := m.packOf(ctx, app)
 	if !ok || tree == "" {
 		return nil
 	}
-	k := packKey{app, tree, m.o.Zone(ctx), m.packState(ctx, p, runs)}
+	k := packKey{app, tree, m.o.Zone(ctx), m.packState(ctx, p, runs != nil)}
 	m.mu.Lock()
 	from, ok := m.packed[k]
 	m.mu.Unlock()
@@ -159,8 +160,8 @@ func (m *Manager) readPacked(ctx context.Context, app, tree string, runs bool) *
 	}
 	if mark, edited := m.mark(ctx, p, f); mark != "" {
 		from = &fromPack{pack: p, checked: p.says(mark), edited: edited}
-		if base, has := m.o.Packs.Base(ctx, app); runs && !p.App.Broken && !p.files().is(f) && (!has || p.files().sum() != base.sum()) {
-			m.nextOfPack(ctx, from, f)
+		if base, has := m.o.Packs.Base(ctx, app); runs != nil && !p.App.Broken && !p.files().is(f) && (!has || p.files().sum() != base.sum()) {
+			m.nextOfPack(ctx, from, f, runs)
 		}
 	}
 	m.mu.Lock()
@@ -172,7 +173,7 @@ func (m *Manager) readPacked(ctx context.Context, app, tree string, runs bool) *
 	return from
 }
 
-func (m *Manager) nextOfPack(ctx context.Context, from *fromPack, f ServerAppFiles) {
+func (m *Manager) nextOfPack(ctx context.Context, from *fromPack, f ServerAppFiles, runs *spec.Plan) {
 	merged, ok := m.o.Packs.Merged(ctx, from.pack.App.Name)
 	if !ok {
 		from.misfit = MisfitFile
@@ -181,7 +182,6 @@ func (m *Manager) nextOfPack(ctx context.Context, from *fromPack, f ServerAppFil
 	if merged.is(f) {
 		return
 	}
-	runs, _ := m.parse(ctx, from.pack.App.Name, f)
 	f.Compose, f.Own = merged.Compose, OwnOf(merged.Own, f.Own)
 	f.Override = Carried(f, runs)
 	next, why := m.readNext(ctx, from.pack.App.Name, f)

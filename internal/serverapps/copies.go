@@ -192,7 +192,7 @@ func (m *Manager) Copies(ctx context.Context, app string) (ServerAppCopies, erro
 		plans := map[string][]ServerAppSwitch{}
 		for i, c := range out.Copies {
 			if _, ok := plans[c.Plan]; !ok {
-				plans[c.Plan] = m.switchesOf(ctx, r, c.Plan, c.Tree)
+				plans[c.Plan] = m.switchesOf(ctx, r, c)
 			}
 			out.Copies[i].Switches = plans[c.Plan]
 		}

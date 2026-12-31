@@ -90,6 +90,12 @@ func TestACopyAndTheWayBackSayWhatTheySwitch(t *testing.T) {
 		t.Fatal(err)
 	}
 	same(t, r.copies()[0].Switches, then)
+	was := r.copies()[0]
+	// Its data comes back, but the plan of now stays.
+	did[serverapps.ServerAppCopy](t)(r.copier.Save(t.Context(), r.box, serverapps.CopyOrder{App: app, Placement: r.row().Placement, Plan: strings.Repeat("0", 64), Tree: was.Tree, ID: "bk_other"}, nil))
+	if c := r.copies()[0]; c.ID != "bk_other" || c.Switches != nil {
+		t.Errorf("%+v", c)
+	}
 
 	f := r.get().Files
 	f.Compose = strings.Replace(f.Compose, "example.org/notes:1"+sum("1"), "example.org/notes:2"+sum("2"), 1)

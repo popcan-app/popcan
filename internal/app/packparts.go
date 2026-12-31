@@ -289,9 +289,10 @@ func (s packServer) Look(ctx context.Context, app string, from serverapps.PackFi
 	if err != nil {
 		return packs.ServerLook{}, err
 	}
-	runs := spec.Plan{}
+	var runs *spec.Plan
 	if f.Compose != "" {
-		runs, _ = s.read(ctx, app, f)
+		p, _ := s.read(ctx, app, f)
+		runs = &p
 	}
 	f.Compose, f.Own = from.Compose, serverapps.OwnOf(from.Own, f.Own)
 	read := func(override string) (spec.Plan, string) {
@@ -475,6 +476,7 @@ func (s packServer) Back(ctx context.Context, app string) error {
 	}
 	old := withFiles(f, from)
 	now, _ := s.read(ctx, app, f)
+	old.Override = serverapps.Carried(old, &now)
 	then, _ := s.read(ctx, app, old)
 	if !serverapps.OtherImages(now, then) {
 		return s.put(ctx, m, app, old)

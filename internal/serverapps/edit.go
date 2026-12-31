@@ -156,12 +156,17 @@ func (m *Manager) edited(ctx context.Context, app string, in ServerAppEdit, by B
 	} else if in.Files == nil {
 		return f, "", ErrInvalid
 	}
+	if in.Files != nil {
+		// A compose file of a pack brings what lies beside it there.
+		f = *in.Files
+		f.Own = nil
+		if f, err = m.withOwn(ctx, app, f); err != nil {
+			return f, "", err
+		}
+	}
 	own := maps.Clone(f.Own)
 	if own == nil {
 		own = map[string]OwnFile{}
-	}
-	if in.Files != nil {
-		f = *in.Files
 	}
 	for _, c := range in.Changes {
 		if err := m.change(app, own, c, by); err != nil {

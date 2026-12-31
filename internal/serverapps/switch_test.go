@@ -9,6 +9,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 func sum(digit string) string { return "@sha256:" + strings.Repeat(digit, 64) }
@@ -146,6 +147,13 @@ func TestOnlyTheOwnerSwitches(t *testing.T) {
 		a := did[serverapps.ServerAppApplied](t)(r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: c.Plan.Hash}, agent))
 		if !a.Asks || a.Job != nil {
 			t.Errorf("%v: %+v", parts, a)
+		}
+	}
+	// Taking the part out of the file switches it off as well.
+	for _, without := range []string{tree("1", map[string]string{"words": "words"}, map[string]string{"words": ""}), tree("1", nil, nil)} {
+		c := r.keeps(serverapps.ServerAppFiles{Compose: without}, agent)
+		if a := did[serverapps.ServerAppApplied](t)(r.m.Apply(t.Context(), app, serverapps.ServerAppApply{Plan: c.Plan.Hash}, agent)); !a.Asks || a.Job != nil || !c.Plan.NeedsMe {
+			t.Errorf("%+v", a)
 		}
 	}
 	same(t, r.running(), []string{"faces", "web"})
@@ -295,7 +303,9 @@ func TestAVersionThatNeedsAChoiceWaitsForIt(t *testing.T) {
 	want(t, err, serverapps.ErrParts)
 	_, err = r.m.AskUpdate(t.Context(), app, v.Plan.Hash, agent)
 	want(t, err, serverapps.ErrParts)
-	r = withPack(t, checkedApp(one, nil), serverapps.ServerAppFiles{Compose: one, Override: choice(map[string]bool{"faces": true, "words": false})}, checkedApp(two, nil, one))
+	if d := r.get(); d.Draft != nil || d.Files.Compose != one {
+		t.Errorf("what cannot run lies there as a draft: %+v", d.Draft)
+	}
 	up.Parts = map[string]bool{"faces": true}
 	_, err = r.m.Update(t.Context(), app, up, owner)
 	want(t, err, serverapps.ErrParts)
@@ -340,6 +350,19 @@ func TestAPackBringsItsOwnFiles(t *testing.T) {
 	r.done(r.m.GoBack(t.Context(), app, owner))
 	if text(r) != "one" {
 		t.Errorf("after going back: %s", text(r))
+	}
+
+	fresh := newRig(t)
+	fresh.packs = checkedApp(one, withFile("one"))
+	fresh.server()
+	for _, by := range []serverapps.By{owner, agent} {
+		f, base, err := fresh.m.SetupFiles(t.Context(), app)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c := did[serverapps.ServerAppCheck](t)(fresh.m.Edit(t.Context(), app, serverapps.ServerAppEdit{Base: base, Files: &f}, by)); c.Plan == nil || text(fresh) != "one" {
+			t.Errorf("a setup lost the files of the pack: %+v", c.Lines)
+		}
 	}
 
 	edit := func(r *rig, says string) {
@@ -406,4 +429,25 @@ func TestAPackWithMoreThanItsAppIsAddedAsAWhole(t *testing.T) {
 	}
 	beside = true
 	r.installed(strings.Replace(one, "256M", "300M", 1))
+}
+
+func TestAnInstalledAppGetsNoDefaultsWithANewVersion(t *testing.T) {
+	t.Parallel()
+	next := serverapps.ServerAppFiles{Compose: twoParts}
+	if got := serverapps.Carried(next, &spec.Plan{}); got != "" {
+		t.Errorf("a part was switched on by itself: %s", got)
+	}
+	same(t, compose.Choices([]byte(serverapps.Carried(next, nil))), map[string]bool{"faces": true, "words": false})
+}
+
+func TestAVersionWithoutAPartThatIsOnWaitsForTheOwner(t *testing.T) {
+	t.Parallel()
+	one, two := tree("1", map[string]string{"faces": "faces"}, map[string]string{"faces": ""}), tree("2", nil, nil)
+	for use, came := range map[bool]bool{true: false, false: true} {
+		r := withPack(t, checkedApp(one, nil), serverapps.ServerAppFiles{Compose: one, Override: choice(map[string]bool{"faces": use})}, checkedApp(two, nil, one))
+		r.atNight()
+		if got := r.get().Files.Compose == two; got != came {
+			t.Errorf("on: %t, came at night: %t", use, got)
+		}
+	}
 }

@@ -32,21 +32,37 @@ func TestAServerAppOfAPackIsUpdatedAndGoesBack(t *testing.T) {
 	t.Parallel()
 	t.Run("another value", func(t *testing.T) {
 		t.Parallel()
-		updatesAndGoesBack(t, "    environment:\n", "    environment:\n      MORE: \"1\"\n")
+		updatesAndGoesBack(t, "", "    environment:\n", "    environment:\n      MORE: \"1\"\n")
 	})
 	t.Run("another image", func(t *testing.T) {
 		t.Parallel()
-		updatesAndGoesBack(t, "mealie:v3.33.0@sha256:43e3", "mealie:v3.34.0@sha256:53e3")
+		updatesAndGoesBack(t, "", "mealie:v3.33.0@sha256:43e3", "mealie:v3.34.0@sha256:53e3")
+	})
+	t.Run("another name of a part", func(t *testing.T) {
+		t.Parallel()
+		s := updatesAndGoesBack(t, "faces", "faces", "people")
+		d, err := s.a.setupsOf().Get(t.Context(), mealApp)
+		if err != nil || len(d.Services) != 2 || len(d.Include) != 1 || !d.Include[0].Use || d.Include[0].ID != "faces" {
+			t.Errorf("going back switched something off: %v %+v", err, d.Include)
+		}
 	})
 }
 
-func updatesAndGoesBack(t *testing.T, old, next string) {
+// updatesAndGoesBack goes to a version where next stands in place of old, and back. part is one the pack has from the start.
+func updatesAndGoesBack(t *testing.T, part, old, next string) *setupEnv {
 	t.Helper()
 	s, _ := newOwnEnv(t, usual(nil))
 	ctx := api.WithPrincipal(t.Context(), auth.Principal{Kind: "owner"})
 	v1, err := s.a.packSources.Pack(ctx, sources.Community, mealApp)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if part != "" {
+		text := strings.Replace(string(v1.Files[packfile.ComposeFile]), "x-popcan:\n", "  more:\n    image: ghcr.io/mealie-recipes/more:v1@sha256:"+strings.Repeat("5", 64)+
+			"\n    profiles: ["+part+"]\nx-popcan:\n  parts:\n    "+part+": {name: More, text: Does more., default: true}\n", 1)
+		v1.Files = maps.Clone(v1.Files)
+		v1.Files[packfile.ComposeFile] = []byte(text)
+		v1.Digest = packfile.Digest(v1.Files)
 	}
 	from := &shopSource{oneSource{pack: v1}}
 	o := s.a.packOptions(from)
@@ -89,7 +105,7 @@ func updatesAndGoesBack(t *testing.T, old, next string) {
 	const at = packfile.ComposeFile
 	files := map[string][]byte{}
 	maps.Copy(files, v1.Files)
-	files[at] = []byte(strings.Replace(string(v1.Files[at]), old, next, 1))
+	files[at] = []byte(strings.ReplaceAll(string(v1.Files[at]), old, next))
 	if string(files[at]) == string(v1.Files[at]) {
 		t.Fatal("nothing changed")
 	}
@@ -110,4 +126,5 @@ func updatesAndGoesBack(t *testing.T, old, next string) {
 	if heard := s.agent.all(); len(heard) != 0 {
 		t.Errorf("a model was called: %q", heard)
 	}
+	return s
 }

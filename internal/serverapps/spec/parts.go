@@ -97,16 +97,9 @@ func (p Plan) SwitchedOff(service string) bool {
 	return slices.ContainsFunc(p.Parts, func(x AppPart) bool { return !x.Use && slices.Contains(x.Services, service) })
 }
 
-// Switches says that a plan turns something on or off that the owner can switch. A part that is new in it does so only when
-// it starts a program that did not run.
-func Switches(old, new Plan) bool {
-	return slices.ContainsFunc(new.Parts, func(x AppPart) bool {
-		if was, had := old.Part(x.ID); had {
-			return was.Use != x.Use
-		}
-		return x.Use != slices.ContainsFunc(x.Services, func(name string) bool { _, ran := old.Service(name); return ran })
-	})
-}
+// Switches says that a plan turns something on or off that the owner can switch, also by leaving the whole part out. A part
+// that is new in it does so only when it starts a program that did not run.
+func Switches(old, new Plan) bool { return len(Switched(old, new)) > 0 }
 
 // Switched are the parts that would be other than now when an app goes to then, as they are there.
 func Switched(now, then Plan) []AppPart {

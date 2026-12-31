@@ -133,6 +133,10 @@ func (m *Manager) draftNewer(ctx context.Context, r record, hash string, by By) 
 		if from.next == nil || from.next.hash != hash {
 			return ErrChanged
 		}
+		// Kept as a draft it would hold up every later update.
+		if len(spec.PartsLacking(from.next.plan)) > 0 {
+			return ErrParts
+		}
 		b, err := spec.Encode(from.next.plan)
 		if err != nil {
 			return ErrInvalid
