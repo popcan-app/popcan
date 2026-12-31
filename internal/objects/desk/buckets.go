@@ -48,7 +48,7 @@ func (d *Desk) Buckets(ctx context.Context) ([]objects.Bucket, error) {
 	d.mu.Unlock()
 	out := []objects.Bucket{}
 	for _, n := range names {
-		if b, ok := d.Bucket(n); ok {
+		if b, err := d.look(n); !errors.Is(err, objects.ErrNotFound) {
 			out = append(out, b)
 		}
 	}
@@ -112,6 +112,14 @@ func (d *Desk) make(ctx context.Context, in objects.Bucket, ask string) (objects
 
 // begin writes down that a bucket is made, before it is.
 func (d *Desk) begin(ctx context.Context, s objects.Storage, in objects.Bucket, ask string) (db.StorageBucket, error) {
+	done, err := d.turns.take(ctx, "begin")
+	if err != nil {
+		return db.StorageBucket{}, err
+	}
+	defer done()
+	if d.kept(in.Name) {
+		return db.StorageBucket{}, objects.ErrExists
+	}
 	real := in.At.Bucket
 	switch {
 	case s.Only != "" && real != "" && real != s.Only:
@@ -127,7 +135,7 @@ func (d *Desk) begin(ctx context.Context, s objects.Storage, in objects.Bucket, 
 	if s.Only == "" && s.Can.MakeBuckets != objects.Yes {
 		return db.StorageBucket{}, objects.ErrUnsupported
 	}
-	if used, err := d.used(ctx, s.ID, real); err != nil {
+	if used, err := d.used(ctx, s, real, nil); err != nil {
 		return db.StorageBucket{}, err
 	} else if used {
 		if s.Only != "" || in.At.Bucket != "" {
@@ -146,13 +154,25 @@ func (d *Desk) begin(ctx context.Context, s objects.Storage, in objects.Bucket, 
 	if s.Kind == objects.Own {
 		backup = 1
 	}
-	err := d.o.Store.Q.StorageBucketAdd(ctx, db.StorageBucketAddParams{
+	err = d.o.Store.Q.StorageBucketAdd(ctx, db.StorageBucketAddParams{
 		Name: in.Name, App: in.App, AppTitle: title, Slot: in.Slot, Ask: textcap.Line(ask, 200), Storage: s.ID, Bucket: real, Backup: backup, CreatedAt: d.o.Now().Unix(),
 	})
 	if err := d.changed(ctx, in.Name, err); err != nil {
 		return db.StorageBucket{}, err
 	}
 	return d.o.Store.Q.StorageBucketGet(ctx, in.Name)
+}
+
+// kept says that the backups of a bucket would lie among those of another.
+func (d *Desk) kept(name string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for n := range d.buckets {
+		if n != name && spec.BucketOf(n) == spec.BucketOf(name) {
+			return true
+		}
+	}
+	return false
 }
 
 // changed puts a change of a bucket on the disk and into memory.
@@ -166,27 +186,64 @@ func (d *Desk) changed(ctx context.Context, name string, err error) error {
 	return d.reread(context.WithoutCancel(ctx), name)
 }
 
-// used says that a real bucket is a side of a bucket, of a move that is not over, or of one that still deletes in it.
-func (d *Desk) used(ctx context.Context, storage, real string) (bool, error) {
+// sharing are the storages with the same buckets as this one. It wants mu held.
+func (d *Desk) sharing(s objects.Storage) []string {
+	out := []string{}
+	for id, p := range d.places {
+		if objects.SamePlace(s, objects.Storage{ID: id, Kind: objects.Kind(p.Kind), Address: p.Address}) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// taken are the real buckets of these storages that are a side of a bucket, of a move that is not over, or of one that still
+// deletes in it. The moves skip names do not count.
+func (d *Desk) taken(ctx context.Context, at []string, skip func(m db.StorageMove) bool) (map[string]bool, error) {
 	moves, err := d.o.Store.Q.StorageMoves(ctx)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	left, err := d.o.Store.Q.StorageMovesLeft(ctx)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	moves = append(moves, left...)
+	out := map[string]bool{}
+	for _, m := range append(moves, left...) {
+		if skip != nil && skip(m) {
+			continue
+		}
+		if slices.Contains(at, m.FromStorage) {
+			out[m.FromBucket] = true
+		}
+		if slices.Contains(at, m.ToStorage) {
+			out[m.ToBucket] = true
+		}
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for _, b := range d.buckets {
-		if b.Storage == storage && b.Bucket == real {
-			return true, nil
+		if slices.Contains(at, b.Storage) {
+			out[b.Bucket] = true
 		}
 	}
-	return slices.ContainsFunc(moves, func(m db.StorageMove) bool {
-		return m.FromStorage == storage && m.FromBucket == real || m.ToStorage == storage && m.ToBucket == real
-	}), nil
+	return out, nil
+}
+
+func (d *Desk) used(ctx context.Context, s objects.Storage, real string, skip func(m db.StorageMove) bool) (bool, error) {
+	d.mu.Lock()
+	at := d.sharing(s)
+	d.mu.Unlock()
+	all, err := d.taken(ctx, at, skip)
+	return all[real], err
+}
+
+// others are the real buckets an app has at the place of a storage through another one.
+func (d *Desk) others(ctx context.Context, s objects.Storage) (map[string]bool, error) {
+	d.mu.Lock()
+	at := slices.DeleteFunc(d.sharing(s), func(id string) bool { return id == s.ID })
+	d.mu.Unlock()
+	return d.taken(ctx, at, nil)
 }
 
 // HasBucket says that apps keep files in a bucket at this address, or may. No backup may go there.
@@ -196,23 +253,15 @@ func (d *Desk) HasBucket(address, name string) bool {
 	if d.ready(ctx) != nil {
 		return true
 	}
-	at := []string{}
+	s := objects.Storage{Kind: objects.Outside, Address: address}
 	d.mu.Lock()
-	for id, p := range d.places {
-		if p.Kind != string(objects.Outside) || p.Address != address {
-			continue
-		}
-		if p.OnlyBucket == name {
-			d.mu.Unlock()
-			return true
-		}
-		at = append(at, id)
-	}
+	only := slices.ContainsFunc(d.sharing(s), func(id string) bool { return d.places[id].OnlyBucket == name })
 	d.mu.Unlock()
-	return slices.ContainsFunc(at, func(id string) bool {
-		is, err := d.used(ctx, id, name)
-		return is || err != nil
-	})
+	if only {
+		return true
+	}
+	is, err := d.used(ctx, s, name, nil)
+	return is || err != nil
 }
 
 func isEmpty(ctx context.Context, c objects.Client, name string) (bool, error) {
@@ -309,6 +358,7 @@ func (d *Desk) flushDisk(ctx context.Context, id string) error {
 }
 
 // Remove forgets a bucket, with files after everything in it is deleted. Its key has to go first, or an app writes on.
+// One that is still being made has no file of an app, so what is in it stays.
 func (d *Desk) Remove(ctx context.Context, name string, files bool) error {
 	if err := d.ready(ctx); err != nil {
 		return err
@@ -318,16 +368,20 @@ func (d *Desk) Remove(ctx context.Context, name string, files bool) error {
 		return err
 	}
 	defer done()
-	b, ok := d.Bucket(name)
-	if !ok {
-		return objects.ErrNotFound
+	b, err := d.look(name)
+	if err != nil {
+		return err
 	}
 	if b.Moving {
 		return objects.ErrInUse
 	}
 	s, ok := d.Storage(b.At.Storage)
 	if files && ok && b.Closed != objects.ClosedGone {
-		if err := d.empty(ctx, s, b.At.Bucket); err != nil {
+		clear := d.empty
+		if b.Closed == objects.ClosedMaking {
+			clear = d.unbegin
+		}
+		if err := clear(ctx, s, b.At.Bucket); err != nil {
 			return err
 		}
 	}
@@ -339,6 +393,24 @@ func (d *Desk) Remove(ctx context.Context, name string, files bool) error {
 		d.o.Gone(ctx, name)
 	}
 	return nil
+}
+
+// unbegin takes away a bucket that was being made, unless there is something in it or it is not ours.
+func (d *Desk) unbegin(ctx context.Context, s objects.Storage, real string) error {
+	if s.Only != "" || s.Can.MakeBuckets != objects.Yes {
+		return nil
+	}
+	c, err := d.Client(ctx, s.ID)
+	if err != nil {
+		return err
+	}
+	err = c.RemoveBucket(ctx, real)
+	for _, stays := range []error{objects.ErrNotFound, objects.ErrInUse, objects.ErrDenied} {
+		if errors.Is(err, stays) {
+			return nil
+		}
+	}
+	return err
 }
 
 // empty deletes every file of a bucket and, where Popcan makes buckets, the bucket.
@@ -488,8 +560,8 @@ func (d *Desk) Take(ctx context.Context, id string) error {
 	return d.o.Secrets.Delete(ctx, k.Secret)
 }
 
-// Switch answers without an error only when the new side is on the disk. After an error the bucket takes no write until
-// the database can be read and flushed, and then lies where that says.
+// Switch answers without an error only when the new side is on the disk. When that failed nobody finds the bucket until the
+// database can be read and flushed, and then it lies where that says. The caller holds the writes meanwhile.
 func (d *Desk) Switch(ctx context.Context, name string, from, to objects.Side, also func(tx *sql.Tx) error) error {
 	if err := d.ready(ctx); err != nil {
 		return err
@@ -521,20 +593,14 @@ func (d *Desk) Switch(ctx context.Context, name string, from, to objects.Side, a
 	if err != nil {
 		return errors.Join(err, tx.Rollback())
 	}
-	d.doubt(name)
 	err = tx.Commit()
-	if err = errors.Join(err, d.o.Store.Flush()); err != nil {
-		return err
+	if err = errors.Join(err, d.o.Store.Flush()); err == nil {
+		err = d.reread(context.WithoutCancel(ctx), name)
 	}
-	if err := d.reread(context.WithoutCancel(ctx), name); err != nil {
-		return err
+	if err != nil {
+		d.doubt(name)
 	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if b := d.buckets[name]; b != nil {
-		b.unsure = false
-	}
-	return nil
+	return err
 }
 
 // Reread shows a bucket as its row and its move say now. The mover calls it when a move begins or ends.
@@ -738,7 +804,10 @@ func (f forApps) End(ctx context.Context, app string, outside bool) error {
 		if err := d.stopMove(ctx, b.Name); err != nil {
 			return err
 		}
-		is, _ := d.Bucket(b.Name)
+		is, err := d.look(b.Name)
+		if err != nil && !errors.Is(err, objects.ErrNotFound) {
+			return err
+		}
 		if s, _ := d.Storage(is.At.Storage); !outside && s.Kind == objects.Outside {
 			left = append(left, b.Name)
 		} else {
@@ -764,9 +833,12 @@ func (f forApps) End(ctx context.Context, app string, outside bool) error {
 // stopMove ends a move of a bucket whose app goes, and a plan of one, which has a bucket at the other side already. After
 // the switch only the way back ends, and the old files stay in the list until the owner says what becomes of them.
 func (d *Desk) stopMove(ctx context.Context, name string) error {
-	b, ok := d.Bucket(name)
-	if !ok {
+	b, err := d.look(name)
+	if errors.Is(err, objects.ErrNotFound) {
 		return nil
+	}
+	if err != nil {
+		return err
 	}
 	var moves objects.MoveService
 	if d.o.Moves != nil {

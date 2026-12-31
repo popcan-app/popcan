@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"slices"
@@ -100,7 +101,7 @@ func (d *Desk) moveOf(ctx context.Context, bucket string) *objects.BucketMove {
 	return &m
 }
 
-// old are the files moves left, also of a bucket that is gone.
+// old are the files moves left, also of a bucket that is gone. While nobody said which side of a bucket holds, none is old.
 func (d *Desk) old(ctx context.Context) ([]objects.StorageOldFiles, error) {
 	rows, err := d.o.Store.Q.StorageMoves(ctx)
 	if err != nil {
@@ -108,7 +109,7 @@ func (d *Desk) old(ctx context.Context) ([]objects.StorageOldFiles, error) {
 	}
 	out := []objects.StorageOldFiles{}
 	for _, r := range rows {
-		if r.Old == "" {
+		if r.Old == "" || d.waits(r.Bucket) {
 			continue
 		}
 		f := objects.StorageOldFiles{Move: r.ID, Bucket: r.Bucket, Storage: r.FromStorage, Since: r.SwitchedAt, Kept: r.Old == "kept"}
@@ -124,6 +125,13 @@ func (d *Desk) old(ctx context.Context) ([]objects.StorageOldFiles, error) {
 		out = append(out, f)
 	}
 	return out, nil
+}
+
+func (d *Desk) waits(bucket string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	b := d.buckets[bucket]
+	return b != nil && (b.Closed == objects.ClosedUnseen || b.Closed == objects.ClosedMoved)
 }
 
 func (d *Desk) cards(ctx context.Context, old []objects.StorageOldFiles) []objects.StorageCard {
@@ -267,8 +275,11 @@ func (d *Desk) offers(b db.StorageBucket, buckets int, warning objects.Warning) 
 			o.Warning = objects.NoBackup
 		}
 		taken := false
-		for _, x := range d.buckets {
-			taken = taken || s.Only != "" && x.Storage == s.ID
+		if s.Only != "" {
+			at := d.sharing(s)
+			for _, x := range d.buckets {
+				taken = taken || x.Bucket == s.Only && slices.Contains(at, x.Storage)
+			}
 		}
 		switch state := p.shownState(); {
 		case state == objects.Away || state == objects.Refused:
@@ -318,7 +329,7 @@ func (d *Desk) card(ctx context.Context, r db.StorageBucket) objects.BucketCard 
 	}
 	_, c.Warning = d.backed(ctx, r)
 	c.Move = d.moveOf(ctx, r.Name)
-	b, _ := d.Bucket(r.Name)
+	b, _ := d.look(r.Name)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	state := objects.Away
@@ -374,9 +385,9 @@ func (d *Desk) ChangeBucket(ctx context.Context, name string, in objects.BucketC
 	if err := d.ready(ctx); err != nil {
 		return objects.BucketDetail{}, err
 	}
-	b, ok := d.Bucket(name)
-	if !ok {
-		return objects.BucketDetail{}, objects.ErrNotFound
+	b, err := d.look(name)
+	if err != nil {
+		return objects.BucketDetail{}, err
 	}
 	if in.Backup != nil {
 		s, _ := d.Storage(b.At.Storage)
@@ -426,11 +437,11 @@ func (d *Desk) choose(ctx context.Context, b objects.Bucket, side string) error 
 			}
 		}
 	case "new":
-		to, err := d.went(ctx, c, b.At.Bucket, p.Objects)
+		to, err := d.went(ctx, c, b, p.Objects)
 		if err != nil {
 			return err
 		}
-		if err := d.Switch(ctx, b.Name, b.At, to, nil); err != nil {
+		if err := d.Switch(ctx, b.Name, b.At, to, func(tx *sql.Tx) error { return d.live(ctx, tx, b.Name, to) }); err != nil {
 			return err
 		}
 	default:
@@ -441,13 +452,13 @@ func (d *Desk) choose(ctx context.Context, b objects.Bucket, side string) error 
 }
 
 // went reads where the last move led. The storage has to be known here and the bucket there.
-func (d *Desk) went(ctx context.Context, c objects.Client, bucket string, marks []objects.Object) (objects.Side, error) {
+func (d *Desk) went(ctx context.Context, c objects.Client, b objects.Bucket, marks []objects.Object) (objects.Side, error) {
 	none := objects.Side{}
 	if len(marks) == 0 {
 		return none, objects.ErrNotFound
 	}
 	last := slices.MaxFunc(marks, func(a, b objects.Object) int { return a.Changed.Compare(b.Changed) })
-	f, _, err := c.Get(ctx, bucket, last.Key, objects.Range{})
+	f, _, err := c.Get(ctx, b.At.Bucket, last.Key, objects.Range{})
 	if err != nil {
 		return none, err
 	}
@@ -460,7 +471,12 @@ func (d *Desk) went(ctx context.Context, c objects.Client, bucket string, marks 
 	if json.Unmarshal(raw, &to) != nil || !outsideForm.MatchString(to.Bucket) {
 		return none, objects.ErrNotFound
 	}
-	if used, err := d.used(ctx, to.Storage, to.Bucket); err != nil || used {
+	s, ok := d.Storage(to.Storage)
+	if !ok {
+		return none, objects.ErrNotFound
+	}
+	used, err := d.used(ctx, s, to.Bucket, func(m db.StorageMove) bool { return left(m, b.Name) })
+	if err != nil || used {
 		return none, cmp.Or(err, objects.ErrInUse)
 	}
 	at, err := d.Client(ctx, to.Storage)
@@ -475,6 +491,32 @@ func (d *Desk) went(ctx context.Context, c objects.Client, bucket string, marks 
 		return none, objects.ErrChanged
 	}
 	return objects.Side{Storage: to.Storage, Bucket: to.Bucket}, nil
+}
+
+// left says that a move of this bucket is over and its old files are not being deleted.
+func left(m db.StorageMove, bucket string) bool {
+	return m.Bucket == bucket && m.Step == string(objects.MoveOver) && m.Old != "removing"
+}
+
+// live ends the moves whose old files are at the side that holds from now on.
+func (d *Desk) live(ctx context.Context, tx *sql.Tx, bucket string, at objects.Side) error {
+	q := d.o.Store.Q.WithTx(tx)
+	all, err := q.StorageMoves(ctx)
+	if err != nil {
+		return err
+	}
+	for _, m := range all {
+		if m.Bucket != bucket || m.FromStorage != at.Storage || m.FromBucket != at.Bucket {
+			continue
+		}
+		if !left(m, bucket) {
+			return objects.ErrInUse
+		}
+		if _, err := q.StorageMoveEnd(ctx, db.StorageMoveEndParams{Now: d.o.Now().Unix(), ID: m.ID}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // RemoveBucket deletes a bucket no app uses, with its files.

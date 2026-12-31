@@ -79,9 +79,9 @@ func (d *Desk) Reopen(ctx context.Context, name string) error {
 		return err
 	}
 	defer done()
-	b, ok := d.Bucket(name)
-	if !ok {
-		return objects.ErrNotFound
+	b, err := d.look(name)
+	if err != nil {
+		return err
 	}
 	if err := d.flushDisk(ctx, b.At.Storage); err != nil {
 		return err

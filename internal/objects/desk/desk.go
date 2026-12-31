@@ -324,7 +324,17 @@ func (k *key) whole() objects.Key {
 	return objects.Key{ID: k.ID, Secret: k.secret, Kind: objects.KeyKind(k.Kind), App: k.App, Rights: slices.Clone(k.rights), Ends: k.EndsAt}
 }
 
+// Bucket knows no bucket while nobody can tell whether its last switch is on the disk.
 func (d *Desk) Bucket(name string) (objects.Bucket, bool) {
+	b, err := d.look(name)
+	if err != nil {
+		return objects.Bucket{}, false
+	}
+	return b, true
+}
+
+// look is ErrClosed beside a bucket as it was before a switch nobody knows the end of.
+func (d *Desk) look(name string) (objects.Bucket, error) {
 	d.mu.Lock()
 	b := d.buckets[name]
 	ask := b != nil && !b.asking && (b.moving || b.unsure && d.o.Now().Sub(b.settled).Abs() >= settleWait)
@@ -338,9 +348,12 @@ func (d *Desk) Bucket(name string) (objects.Bucket, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if b = d.buckets[name]; b == nil {
-		return objects.Bucket{}, false
+		return objects.Bucket{}, objects.ErrNotFound
 	}
-	return d.whole(b), true
+	if b.unsure {
+		return d.whole(b), objects.ErrClosed
+	}
+	return d.whole(b), nil
 }
 
 // whole wants mu held.
@@ -385,7 +398,7 @@ func (d *Desk) settle(name string) {
 		return
 	}
 	b.asking, b.settled = false, d.o.Now()
-	if err == nil {
+	if err == nil && unsure {
 		b.unsure = false
 	}
 }

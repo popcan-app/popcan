@@ -210,13 +210,21 @@ func (d *Desk) outsideTry(ctx context.Context, t *trial) {
 	if err == nil && s.Only != "" {
 		if empty, look := isEmpty(ctx, c, s.Only); look != nil {
 			code, err = "other", look
-		} else if !empty && !d.ours(s.ID, s.Only) {
+		} else if others, look := d.others(ctx, s); look != nil {
+			code, err = "other", look
+		} else if others[s.Only] || !empty && !d.ours(s.ID, s.Only) {
 			code = "not-empty"
 		}
 	}
 	if err == nil && s.Only == "" && can.MakeBuckets != objects.Yes {
 		all, _ := c.Buckets(ctx)
-		all = slices.DeleteFunc(all, func(n string) bool { return d.o.InBackups != nil && d.o.InBackups(s.Address, n) })
+		d.mu.Lock()
+		at := d.sharing(s)
+		d.mu.Unlock()
+		taken, look := d.taken(ctx, at, nil)
+		all = slices.DeleteFunc(all, func(n string) bool {
+			return look != nil || taken[n] || d.o.InBackups != nil && d.o.InBackups(s.Address, n)
+		})
 		empty := try.Empty(ctx, c, all)
 		d.mu.Lock()
 		t.Buckets = empty
@@ -391,8 +399,8 @@ func (d *Desk) Add(ctx context.Context, in objects.StorageAdd) (objects.StorageC
 			return objects.StorageCard{}, err
 		}
 		s.Name, can, state, image = name, string(raw), "ready", ""
-		if s.Only != "" && d.o.InBackups != nil && d.o.InBackups(s.Address, s.Only) {
-			return objects.StorageCard{}, objects.ErrInUse
+		if err := d.unused(ctx, s); err != nil {
+			return objects.StorageCard{}, err
 		}
 	} else if in.Machine != "" || in.Disk != "" {
 		return objects.StorageCard{}, objects.ErrUnsupported
@@ -433,6 +441,21 @@ func (d *Desk) Add(ctx context.Context, in objects.StorageAdd) (objects.StorageC
 	return d.Card(ctx, s.ID)
 }
 
+// unused refuses the one bucket of a storage that an app has through another one, or the backups.
+func (d *Desk) unused(ctx context.Context, s objects.Storage) error {
+	if s.Only == "" {
+		return nil
+	}
+	if d.o.InBackups != nil && d.o.InBackups(s.Address, s.Only) {
+		return objects.ErrInUse
+	}
+	others, err := d.others(ctx, s)
+	if err == nil && others[s.Only] {
+		err = objects.ErrInUse
+	}
+	return err
+}
+
 // fits refuses a second storage of one name or one place.
 func (d *Desk) fits(s objects.Storage) error {
 	d.mu.Lock()
@@ -441,11 +464,22 @@ func (d *Desk) fits(s objects.Storage) error {
 		return objects.ErrInvalid
 	}
 	for _, p := range d.places {
-		if strings.EqualFold(p.Name, s.Name) || s.Kind == objects.Outside && p.Address == s.Address && p.AccessKey == s.AccessKey && p.OnlyBucket == s.Only {
+		if strings.EqualFold(p.Name, s.Name) {
 			return objects.ErrExists
 		}
 	}
+	if d.twice(s) {
+		return objects.ErrExists
+	}
 	return nil
+}
+
+// twice says that another storage opens the same one bucket, or all of them with the same key. It wants mu held.
+func (d *Desk) twice(s objects.Storage) bool {
+	return s.Kind == objects.Outside && slices.ContainsFunc(d.sharing(s), func(id string) bool {
+		p := d.places[id]
+		return id != s.ID && p.OnlyBucket == s.Only && (s.Only != "" || p.AccessKey == s.AccessKey)
+	})
 }
 
 func usual(ctx context.Context, q *db.Queries, id string) error {
@@ -554,10 +588,16 @@ func (d *Desk) rekey(ctx context.Context, was objects.Storage, id string) (objec
 			reals = append(reals, b.Bucket)
 		}
 	}
-	at := d.places[was.ID].Secret
+	at, twice := d.places[was.ID].Secret, s.Address != was.Address && d.twice(s)
 	d.mu.Unlock()
 	if s.Only != was.Only || len(reals) > 0 && s.Address != was.Address {
 		return none, objects.ErrInUse
+	}
+	if twice {
+		return none, objects.ErrExists
+	}
+	if err := d.unused(ctx, s); err != nil {
+		return none, err
 	}
 	c := d.made(s)
 	for _, real := range reals {

@@ -325,12 +325,12 @@ func TestASwitchIsOnTheDiskOrTheBucketTakesNoWrite(t *testing.T) {
 	if err == nil {
 		t.Fatal("a switch that is not on the disk was a yes")
 	}
-	if is, _ := r.Bucket(b.Name); !is.Full {
-		t.Fatal("it takes writes while nobody knows where it is")
+	if is, ok := r.Bucket(b.Name); ok {
+		t.Fatal(is, "it takes writes while nobody knows where it is")
 	}
 	r.later(2 * settleWait)
-	if is, _ := r.Bucket(b.Name); !is.Full {
-		t.Fatal("it takes writes before the disk has it")
+	if is, ok := r.Bucket(b.Name); ok {
+		t.Fatal(is, "it takes writes before the disk has it")
 	}
 	r.must(os.Chmod(filepath.Clean(path)+"-wal", 0o600))
 	r.later(2 * settleWait)
