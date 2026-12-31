@@ -198,6 +198,7 @@ type seen struct {
 	offer   offer
 	card    *card
 	job     *job
+	away    bool
 }
 
 // look is everything known of one pack. Its card is of the version that waits, else of what is here.
@@ -363,6 +364,10 @@ func (s *Service) here(ctx context.Context, x *seen, choices map[string]string) 
 		return err
 	}
 	o := offer{id: r.ID, was: takesOf(base), takes: takesOf(base), sides: sides{base: filesOf(base), next: filesOf(base)}}
+	away, err := s.away(ctx, r.ID, o.sides.base)
+	if err != nil {
+		return err
+	}
 	files := base
 	if p := x.offered; p != nil && p.Version > h.Version {
 		if s.withdrawal(ctx, v.Source, p.ID, p.Version) == nil {
@@ -379,12 +384,19 @@ func (s *Service) here(ctx context.Context, x *seen, choices map[string]string) 
 	if o.sides.mine, err = s.mine(ctx, folders(o.sides.base, o.sides.next)); err != nil {
 		return err
 	}
+	if away {
+		x.away = true
+		o.sides = sides{base: code(o.sides.base), mine: code(o.sides.mine), next: code(o.sides.next)}
+	}
 	if slices.Contains(slices.Collect(maps.Values(choices)), joined) {
 		if o.texts, err = s.joinedTexts(ctx, r.ID, v.Digest, o.sides); err != nil {
 			return err
 		}
 	}
 	x.offer = o
+	if away && v.Waiting != 0 {
+		v.Notes = append(v.Notes, Note{Code: "away", What: r.ID})
+	}
 	if x.card, err = s.card(ctx, o); err != nil {
 		return err
 	}
@@ -393,12 +405,42 @@ func (s *Service) here(ctx context.Context, x *seen, choices map[string]string) 
 		return err
 	} else if b != nil {
 		v.Back = int(b.Row.Version)
+		if v.BackLoses, err = s.backLoses(ctx, b); err != nil {
+			return err
+		}
 	}
 	x.show()
 	if v.Waiting == 0 {
 		v.CardHash = ""
 	}
 	return nil
+}
+
+// away says that the server app of an installed pack is not here any more, while its code is.
+func (s *Service) away(ctx context.Context, id string, base map[string]string) (bool, error) {
+	if s.o.Server == nil || len(code(base)) == len(base) {
+		return false, nil
+	}
+	has, err := s.o.Server.Has(ctx, id)
+	return !has, err
+}
+
+func (s *Service) backLoses(ctx context.Context, b *before) ([]string, error) {
+	if b.Landed == nil {
+		return nil, nil
+	}
+	have, err := s.mine(ctx, folders(b.Landed))
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, p := range slices.Sorted(maps.Keys(have)) {
+		was, stays := b.mine[p]
+		if sum(have[p]) != b.Landed[p] && (!stays || was != have[p]) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) joinedTexts(ctx context.Context, id, next string, x sides) (map[string]string, error) {

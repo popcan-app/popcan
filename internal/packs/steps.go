@@ -51,7 +51,7 @@ func (j *job) needless(step string) bool {
 	case stepLand:
 		return len(code(j.land)) == 0 && len(j.Delete) == 0
 	case stepServer:
-		return h.Server == nil
+		return h.Server == nil || j.Away
 	case stepSignin:
 		return h.Setup == nil || h.Setup.Ready == ""
 	case stepFirst:
@@ -243,6 +243,12 @@ func (s *Service) half(ctx context.Context, r *db.Pack, j *job, next string) err
 	if err != nil {
 		return err
 	}
+	var was *before
+	if j.Do == doUpdate {
+		if was, err = s.earlier(ctx, r.ID); err != nil {
+			return err
+		}
+	}
 	j.Settled = true
 	anyway := int64(0)
 	if j.Do == doAdd {
@@ -251,6 +257,16 @@ func (s *Service) half(ctx context.Context, r *db.Pack, j *job, next string) err
 	return s.o.Store.Tx(ctx, func(q *db.Queries) error {
 		if j.Do == doBack {
 			if err := q.PackWorkDelete(ctx, db.PackWorkDeleteParams{Pack: r.ID, Kind: kindBefore}); err != nil {
+				return err
+			}
+		}
+		if was != nil {
+			was.Landed = sums(j.land)
+			about, err := json.Marshal(was)
+			if err != nil {
+				return err
+			}
+			if _, err := q.PackWorkAboutSet(ctx, db.PackWorkAboutSetParams{About: string(about), Pack: r.ID, Kind: kindBefore}); err != nil {
 				return err
 			}
 		}
@@ -456,13 +472,13 @@ func (s *Service) keepBefore(ctx context.Context, r *db.Pack) error {
 	if err != nil {
 		return err
 	}
-	return s.keepAs(ctx, r, base, mine)
+	return s.keepAs(ctx, r, base, mine, nil)
 }
 
-func (s *Service) keepAs(ctx context.Context, r *db.Pack, base, mine map[string]string) error {
+func (s *Service) keepAs(ctx context.Context, r *db.Pack, base, mine, landed map[string]string) error {
 	was := *r
 	was.State, was.Step, was.Code = string(Added), "", ""
-	return keep(ctx, s.o.Store.Q, r.ID, kindBefore, before{Row: was}, base, mine)
+	return keep(ctx, s.o.Store.Q, r.ID, kindBefore, before{Row: was, Landed: landed}, base, mine)
 }
 
 func (s *Service) doLand(ctx context.Context, r *db.Pack, j *job) error {

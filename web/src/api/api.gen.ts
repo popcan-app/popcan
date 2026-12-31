@@ -6149,7 +6149,7 @@ export type PackJoined = {
 }
 
 export type PackNote = {
-  code: "tried-newer" | "language" | "authors" | "image" | "override" | "last-step" | "own-broken"
+  code: "tried-newer" | "language" | "authors" | "image" | "override" | "last-step" | "own-broken" | "away"
   was?: string
   what?: string
 }
@@ -6345,6 +6345,8 @@ export type PackView = {
   appHere?: string
   /** The version Go back brings */
   back?: number
+  /** Files the owner changed after the last update. Go back brings their earlier state */
+  backLoses?: string[]
   can: Can
   /** Over the digest, can, wishes, changes and choices: what the owner says yes to */
   cardHash: string

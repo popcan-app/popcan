@@ -295,8 +295,11 @@ func foreign(source string) int {
 func (s *Service) lower(ctx context.Context, r *db.Pack, version int) error {
 	if version == 0 {
 		base, err := s.base(ctx, r.ID)
-		if err != nil || len(code(filesOf(base))) > 0 {
+		if err != nil {
 			return err
+		}
+		if len(code(filesOf(base))) > 0 {
+			return s.left(ctx, r, base)
 		}
 		if len(base) > 0 {
 			if err := keep(ctx, s.o.Store.Q, r.ID, kindGone, before{Row: *r}, base, nil); err != nil {
@@ -338,6 +341,14 @@ func (s *Service) lower(ctx context.Context, r *db.Pack, version int) error {
 	})
 }
 
+// left keeps what a server app was of when it left a pack whose code stays, until it is back.
+func (s *Service) left(ctx context.Context, r *db.Pack, base map[string]string) error {
+	if _, _, ok, err := s.record(ctx, r.ID, kindGone, &before{}); ok || err != nil {
+		return err
+	}
+	return keep(ctx, s.o.Store.Q, r.ID, kindGone, before{Row: *r}, base, nil)
+}
+
 // Updated notes the version a job of the app went to. One that a yes began is noted with the rest of that yes.
 func (s *Service) Updated(ctx context.Context, app string, version int) error {
 	r, err := s.row(ctx, app)
@@ -347,8 +358,24 @@ func (s *Service) Updated(ctx context.Context, app string, version int) error {
 	if r == nil {
 		return s.adopt(ctx, app, version)
 	}
-	if j, err := s.work(ctx, app); err != nil || j != nil || int(r.Version) == version {
+	if j, err := s.work(ctx, app); err != nil || j != nil {
 		return err
+	}
+	if int(r.Version) == version {
+		return s.o.Store.Q.PackWorkDelete(ctx, db.PackWorkDeleteParams{Pack: app, Kind: kindGone})
+	}
+	if version > 0 && version < int(r.Version) {
+		// Its code was updated while it was away. The changed code counts as the owner's until the app is updated too.
+		have, err := s.mine(ctx, []string{path.Join(workspace.Server, app)})
+		if err != nil {
+			return err
+		}
+		if back, err := s.returned(ctx, app, version, have); back || err != nil {
+			if back {
+				s.withdrawn(ctx, app)
+			}
+			return err
+		}
 	}
 	if version < int(r.Version) {
 		return s.lower(ctx, r, version)
@@ -379,7 +406,11 @@ func (s *Service) Updated(ctx context.Context, app string, version int) error {
 		}
 	}
 	if b == nil || b.Row.Version != r.Version || b.Row.Digest != r.Digest {
-		if err := s.keepAs(ctx, r, base, was); err != nil {
+		now, err := s.mine(ctx, folders(filesOf(base), installed(p)))
+		if err != nil {
+			return err
+		}
+		if err := s.keepAs(ctx, r, base, was, sums(now)); err != nil {
 			return err
 		}
 	}

@@ -52,6 +52,8 @@ type job struct {
 	Served  bool `json:"served,omitempty"`
 	Landed  bool `json:"landed,omitempty"`
 	Settled bool `json:"settled,omitempty"`
+	// Away says that the server app was put away or removed, so only the code of the pack is updated.
+	Away bool `json:"away,omitempty"`
 
 	pack map[string]string
 	land map[string]string
@@ -59,7 +61,10 @@ type job struct {
 
 // before is what an update replaced.
 type before struct {
-	Row  db.Pack `json:"row"`
+	Row db.Pack `json:"row"`
+	// Landed are the sums of the files the update left, by path.
+	Landed map[string]string `json:"landed,omitempty"`
+
 	pack map[string]string
 	mine map[string]string
 }

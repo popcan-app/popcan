@@ -50,7 +50,7 @@ type Change struct {
 
 // Note is a line of the card that asks nothing.
 type Note struct {
-	Code string `json:"code" enum:"tried-newer,language,authors,image,override,last-step,own-broken"`
+	Code string `json:"code" enum:"tried-newer,language,authors,image,override,last-step,own-broken,away"`
 	What string `json:"what,omitempty"`
 	Was  string `json:"was,omitempty"`
 }
@@ -74,6 +74,7 @@ type View struct {
 	Notes     []Note                `json:"notes,omitempty"`
 	Problems  []packfile.Problem    `json:"problems,omitempty" doc:"Why a pack is not offered"`
 	Back      int                   `json:"back,omitempty" doc:"The version Go back brings"`
+	BackLoses []string              `json:"backLoses,omitempty" doc:"Files the owner changed after the last update. Go back brings their earlier state"`
 	Gone      bool                  `json:"gone,omitempty" doc:"Its source does not offer it any more"`
 }
 

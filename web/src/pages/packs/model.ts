@@ -173,6 +173,8 @@ export function noteText(n: PackNote): string {
       return t("packs.note.image", { what, was })
     case "override":
       return t("packs.note.override")
+    case "away":
+      return t("packs.note.away")
     case "last-step":
       return t("packs.note.lastStep")
     default:

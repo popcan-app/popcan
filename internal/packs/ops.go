@@ -172,7 +172,7 @@ func (s *Service) begin(ctx context.Context, x *seen, y Yes, do string) (View, e
 	j := &job{
 		Do: do, Source: x.view.Source, SourceName: x.view.SourceName, Header: p.Header, Digest: p.Digest, CanHash: x.card.can.Hash,
 		Delete: x.card.gone(code(x.offer.sides.mine)), Settings: y.Settings, Fresh: x.offer.fresh && x.view.OwnSkill, pack: texts(p.Files), land: x.card.files,
-		Mine: sums(x.offer.sides.mine),
+		Mine: sums(x.offer.sides.mine), Away: x.away,
 	}
 	for _, l := range x.card.can.Lines {
 		if l.Kind == "slot" && !slices.Contains(j.Slots, l.What) {
@@ -319,7 +319,10 @@ func (s *Service) Back(ctx context.Context, source, pack string) (View, error) {
 	next := &job{
 		Do: doBack, Source: b.Row.Source, SourceName: b.Row.SourceName, Header: headerOf(b.Row), Digest: b.Row.Digest, Commit: b.Row.CommitHash, CanHash: hash,
 		Delete: merged{files: b.mine}.gone(code(have)), pack: b.pack, land: b.mine,
-		Served: j != nil && !j.Settled && !j.Served, Landed: false,
+		Served: j != nil && !j.Settled && !j.Served, Landed: j != nil && !j.Settled && !j.Landed,
+	}
+	if next.Away, err = s.away(ctx, pack, filesOf(b.pack)); err != nil {
+		return View{}, err
 	}
 	err = s.o.Store.Tx(ctx, func(q *db.Queries) error {
 		if _, err := q.PackStepSet(ctx, db.PackStepSetParams{State: string(Adding), Step: stepServer, UpdatedAt: s.o.Now().Unix(), ID: pack}); err != nil {

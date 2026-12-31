@@ -5667,6 +5667,7 @@ export type MessageKey =
   | "packs.add"
   | "packs.addAnyway"
   | "packs.back.do"
+  | "packs.back.loses"
   | "packs.back.text"
   | "packs.back.title"
   | "packs.can.all"
@@ -5806,6 +5807,7 @@ export type MessageKey =
   | "packs.mark.version"
   | "packs.news.title"
   | "packs.note.authors"
+  | "packs.note.away"
   | "packs.note.image"
   | "packs.note.lastStep"
   | "packs.note.override"
@@ -14539,6 +14541,7 @@ export interface MessageArgs {
   "overview.server.uptimeDays": { days: number }
   "overview.widget.label": { maker: string | number; title: string | number }
   "packs.about.fromLine": { licence: string | number; what: string | number }
+  "packs.back.loses": { count: number; names: string | number }
   "packs.back.title": { version: string | number }
   "packs.can.all": { count: string | number }
   "packs.can.app": { what: string | number }

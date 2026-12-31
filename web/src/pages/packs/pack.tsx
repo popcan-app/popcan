@@ -385,7 +385,16 @@ function Body({
         open={asking === "back"}
         onClose={close}
         title={t("packs.back.title", { version: v.back ?? 0 })}
-        description={t("packs.back.text")}
+        description={
+          <>
+            {t("packs.back.text")}
+            {v.backLoses && v.backLoses.length > 0 && (
+              <span className="mt-2 block font-medium text-foreground [overflow-wrap:anywhere]">
+                {t("packs.back.loses", { count: v.backLoses.length, names: v.backLoses.map(fileName).join(", ") })}
+              </span>
+            )}
+          </>
+        }
         confirm={t("packs.back.do")}
         onConfirm={() => run("back", () => packsBack(at))}
       />

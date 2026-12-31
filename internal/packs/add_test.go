@@ -781,6 +781,135 @@ func TestTheListOfServerAppsAsksNoPhone(t *testing.T) {
 	}
 }
 
+func TestTheWayBackNamesWhatWasChangedSince(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(two("i1", "p1"))
+	w.edits(theDir+"parse.ts", "mine before")
+	w.offers(2, two("i2", "p1"))
+	if v := w.updates(); v.Back != 1 || len(v.BackLoses) != 0 {
+		t.Fatalf("%+v", v)
+	}
+	w.edits(theDir+"index.ts", "mine since")
+	w.edits(theDir+"more.ts", "mine too")
+	if v := w.get(); !slices.Equal(v.BackLoses, []string{theDir + "index.ts", theDir + "more.ts"}) {
+		t.Fatalf("%v", v.BackLoses)
+	}
+	w.edits(theDir+"index.ts", "i1")
+	w.drops(theDir + "more.ts")
+	if v := w.get(); len(v.BackLoses) != 0 {
+		t.Fatalf("%v", v.BackLoses)
+	}
+}
+
+func TestTheWayBackOfAServerAppNamesWhatWasChangedSince(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(map[string]string{composeFile: composed("a:1")}, served)
+	w.offers(2, map[string]string{composeFile: composed("a:2")}, served)
+	w.edits(composeFile, composed("a:2"))
+	if err := w.Updated(t.Context(), thePack, 2); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.get(); v.Back != 1 || len(v.BackLoses) != 0 {
+		t.Fatalf("%+v", v)
+	}
+	w.edits(composeFile, composed("a:2")+"# mine")
+	if v := w.get(); !slices.Equal(v.BackLoses, []string{composeFile}) {
+		t.Fatalf("%v", v.BackLoses)
+	}
+}
+
+func TestStayingLeavesCodeAloneThatNeverLanded(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(map[string]string{composeFile: composed("a:1"), theDir + "index.ts": "i1"}, served)
+	w.offers(2, map[string]string{composeFile: composed("a:2"), theDir + "index.ts": "i2"}, served)
+	w.noLand = errors.New("no")
+	if _, err := w.Update(ownerCtx(t), theSource, thePack, yes(w.get())); err != nil {
+		t.Fatal(err)
+	}
+	w.ends()
+	w.noLand = nil
+	w.edits(theDir+"index.ts", "mine")
+	if _, err := w.Back(ownerCtx(t), theSource, thePack); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.rests(); v.State != Added || v.Installed != 1 {
+		t.Fatalf("%+v", v)
+	}
+	w.has(theDir+"index.ts", "mine")
+	w.has(composeFile, composed("a:1"))
+}
+
+func TestTheCodeOfAPackIsUpdatedWhileItsServerAppIsAway(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	files := func(n string) map[string]string {
+		return map[string]string{composeFile: composed("a:" + n), theDir + "index.ts": "i" + n}
+	}
+	w.added(files("1"), served)
+	leaves := func() {
+		t.Helper()
+		w.drops(composeFile)
+		locked(w, func() any { delete(w.server, thePack); return nil })
+		if err := w.Updated(t.Context(), thePack, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	leaves()
+	if v := w.get(); v.State != Added || len(v.Changes) != 0 {
+		t.Fatalf("%+v", v)
+	}
+	for _, n := range []string{"2", "3"} {
+		version := int(n[0] - '0')
+		w.offers(version, files(n), served)
+		if v := w.get(); noted(v, "away") == nil || len(v.Wishes) != 0 {
+			t.Fatalf("%+v", v)
+		}
+		if v := w.updates(); v.Installed != version {
+			t.Fatalf("%+v", v)
+		}
+		w.has(theDir+"index.ts", "i"+n)
+		w.has(composeFile, "")
+		if err := w.Updated(t.Context(), thePack, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.edits(composeFile, composed("a:1"))
+	locked(w, func() any { w.server[thePack] = composed("a:1"); return nil })
+	if err := w.Updated(t.Context(), thePack, 1); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.get(); v.Installed != 1 || v.Waiting != 3 || slices.ContainsFunc(v.Changes, func(c Change) bool { return c.Conflict }) {
+		t.Fatalf("%+v", v)
+	}
+	w.noServer = errors.New("stop here")
+	if _, err := w.Update(ownerCtx(t), theSource, thePack, yes(w.get())); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.rests(); states(v)[stepServer] != "failed" || !slices.Equal(w.jobs, []string{"install", "update"}) {
+		t.Fatalf("%+v %v", v, w.jobs)
+	}
+}
+
+func TestTheCodeGoesBackWhileTheServerAppIsAway(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(map[string]string{composeFile: composed("a:1"), theDir + "index.ts": "i1"}, served)
+	w.drops(composeFile)
+	delete(w.server, thePack)
+	w.offers(2, map[string]string{composeFile: composed("a:2"), theDir + "index.ts": "i2"}, served)
+	w.updates()
+	if _, err := w.Back(ownerCtx(t), theSource, thePack); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.rests(); v.State != Added || v.Installed != 1 || !slices.Equal(w.jobs, []string{"install"}) {
+		t.Fatalf("%+v %v", v, w.jobs)
+	}
+	w.has(theDir+"index.ts", "i1")
+}
+
 func TestAStopWhileAPackLandsIsNoticed(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)

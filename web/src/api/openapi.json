@@ -22601,7 +22601,8 @@
               "image",
               "override",
               "last-step",
-              "own-broken"
+              "own-broken",
+              "away"
             ],
             "type": "string"
           },
@@ -23340,6 +23341,13 @@
             "description": "The version Go back brings",
             "format": "int64",
             "type": "integer"
+          },
+          "backLoses": {
+            "description": "Files the owner changed after the last update. Go back brings their earlier state",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "can": {
             "$ref": "#/components/schemas/Can"

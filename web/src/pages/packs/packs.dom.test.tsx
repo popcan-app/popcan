@@ -348,6 +348,13 @@ test("a pack goes back, is kept as an own one, and is taken away with what it st
   expect(sent.at(-1)).toMatchObject({ method: "DELETE", path: PACK })
 })
 
+test("the way back names the files that were changed since the update", async () => {
+  await open(AT, { [PACK]: { ...installed, backLoses: ["workflows/tool/index.ts", "workflows/tool/parse.ts"] } })
+  await says("You changed one file")
+  await menu("Go back")
+  await says("You changed 2 files since. Those changes are lost: index.ts, parse.ts")
+})
+
 test("a pack is kept as an own one", async () => {
   const sent = await open(AT, { [PACK]: installed, [`POST ${PACK}/keep`]: view() })
   await says("You changed one file")
