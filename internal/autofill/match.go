@@ -142,3 +142,13 @@ func siteMatch(q query, r vault.AutofillRecord) bool {
 	}
 	return false
 }
+
+// at says whether the login is for this very host. With near, a host above or below it counts as well, but not one beside it:
+// two services of one company may know the same name with different passwords.
+func (q query) at(r vault.AutofillRecord, near bool) bool {
+	host := strings.TrimPrefix(q.host, "www.")
+	return host != "" && slices.ContainsFunc(r.Sites, func(s string) bool {
+		h := strings.TrimPrefix(normalizeHost(s), "www.")
+		return h == host || near && h != "" && (strings.HasSuffix(h, "."+host) || strings.HasSuffix(host, "."+h))
+	})
+}

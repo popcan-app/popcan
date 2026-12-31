@@ -111,10 +111,15 @@ func (e *Engine) save(ctx context.Context, s deviceapi.AutofillSave) string {
 	for _, c := range known {
 		ids = append(ids, c.rec.ID)
 	}
-	if e.st.AutofillHolds(ctx, ids, typed.Password) != "" {
+	// Only the owner's own tap learns at once that a password is known: anybody else could try passwords until one is.
+	sure := machine == "" && len(e.who(ctx, q.pkg, q.user)) == 0
+	if sure && e.st.AutofillHolds(ctx, ids, typed.Password) != "" {
 		return ""
 	}
 	known = slices.DeleteFunc(known, func(c candidate) bool { return !c.rec.Takes })
+	if here := slices.DeleteFunc(slices.Clone(known), func(c candidate) bool { return !q.at(c.rec, false) }); name != "" && len(here) == 1 {
+		known = here
+	}
 	in := vault.AutofillTyped{Username: name, Password: typed.Password, At: deviceapi.FormatAppTarget(q.pkg, q.user)}
 	if q.host != "" {
 		in.Site, in.Name = q.host, strings.TrimPrefix(q.host, "www.")
@@ -126,10 +131,13 @@ func (e *Engine) save(ctx context.Context, s deviceapi.AutofillSave) string {
 		}
 	}
 	var into candidate
-	switch sure := len(known) == 0 || len(known) == 1 && name != ""; {
-	case !sure || machine != "" || len(e.who(ctx, q.pkg, q.user)) > 0:
+	switch {
+	case !sure || len(known) > 1 || len(known) == 1 && (name == "" || q.host != "" && !q.at(known[0].rec, true)):
 		if into, ok = e.whereTo(ctx, s.RequestID, q, name, machine, known); !ok {
 			return errDeclined
+		}
+		if into.rec.ID != "" && e.st.AutofillHolds(ctx, []string{into.rec.ID}, typed.Password) != "" {
+			return ""
 		}
 	case len(known) == 1:
 		into = known[0]
@@ -149,6 +157,9 @@ func (e *Engine) whereTo(ctx context.Context, requestID string, q query, name, m
 	}
 	const title = "Save a login"
 	place := "the app " + q.pkg
+	if app := textcap.Line(e.appName(ctx, deviceapi.FormatAppTarget(q.pkg, q.user)), 80); app != "" && !strings.HasPrefix(app, q.pkg) {
+		place = "the app " + textcap.Quote(app, 80) + " (" + q.pkg + ")"
+	}
 	if q.host != "" {
 		place = textcap.Line(q.host, 255)
 	}

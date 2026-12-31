@@ -6131,11 +6131,12 @@ Decided by the agent and may be revisited.
 
 Decided by the agent and may be revisited.
 
-- **Android asks, and its yes counts.** The phone shows Android's own sheet "Save password?" after a sign-in. The owner is not asked a second time, except in the panel where the sheet is not enough: no user name was typed though logins are known there, two logins have that name, an agent is at the app by now, or the phone is on another machine. That machine could claim a tap nobody made.
+- **Android asks, and its yes counts.** The phone shows Android's own sheet "Save password?" after a sign-in. The owner is not asked a second time, except in the panel where the sheet is not enough: no user name was typed though logins are known there, two logins have that name, the login with that name is for another service of the same company (`wiki.` and `mail.`), an agent is at the app by now, or the phone is on another machine. That machine could claim a tap nobody made. For an agent and such a machine the question comes also when the password is known already: no question would tell them that a guess was right.
 - **While an agent uses the app the phone does not ask at all.** An agent could tap "Save" itself. It has its own way to keep a login.
 - **A login is bound where filling looks for it:** to the app with its certificate, or to the https site when Popcan's own browser shows it. What another app says about a site is not used. Other browsers on the phone are left out: a login bound to such an app would be offered on every site in it. Apps of Android itself are left out too, so the password of a Wi-Fi network is not taken for a login.
 - **The event has no value.** The server fetches the login with one call that works once, after it checked the place. An event reaches every listener, a reply only the caller.
 - **The same user name means a changed password.** The earlier one stays among the earlier values, so a wrong tap can be taken back. A login a connected client made is not changed, as with sign-ins in chats.
+- **The history of the login says where it was typed.** By that line the password is hidden from agents again after a restart, as one that autofill gave out.
 - **A new login asks before others use it**, like every new login.
 - **Not saved:** one-time codes, card numbers, a PIN or a short number without a user name, and a password longer than 2048 characters, which would have to be cut.
 - **Both sides may be older.** A server that does not know this never sends `save`, so the phone does not ask. A phone that does not know it never gets `save`.

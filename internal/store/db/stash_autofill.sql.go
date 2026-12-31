@@ -126,13 +126,14 @@ func (q *Queries) StashBindAppCert(ctx context.Context, arg StashBindAppCertPara
 
 const stashFilledSince = `-- name: StashFilledSince :many
 SELECT h.entry_id, CAST(MAX(h.at) AS INTEGER) AS at FROM stash_history h JOIN stash_entries e ON e.id = h.entry_id
-WHERE e.kind = 'login' AND (h.change = 'give' OR h.summary = ?1) AND h.used LIKE '%password%' AND h.at >= ?2
+WHERE e.kind = 'login' AND (h.change = 'give' OR h.summary = ?1 OR h.summary = ?2) AND h.used LIKE '%password%' AND h.at >= ?3
 GROUP BY h.entry_id
 `
 
 type StashFilledSinceParams struct {
-	Summary string
-	Since   int64
+	Filled string
+	Typed  string
+	Since  int64
 }
 
 type StashFilledSinceRow struct {
@@ -141,7 +142,7 @@ type StashFilledSinceRow struct {
 }
 
 func (q *Queries) StashFilledSince(ctx context.Context, arg StashFilledSinceParams) ([]StashFilledSinceRow, error) {
-	rows, err := q.db.QueryContext(ctx, stashFilledSince, arg.Summary, arg.Since)
+	rows, err := q.db.QueryContext(ctx, stashFilledSince, arg.Filled, arg.Typed, arg.Since)
 	if err != nil {
 		return nil, err
 	}

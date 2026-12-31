@@ -43,7 +43,11 @@ func (s *Service) AutofillSave(ctx context.Context, in AutofillTyped, by StashAc
 	if in.Password == "" || (in.App == "") == (in.Site == "") || in.App != "" && in.Cert == "" {
 		return "", ErrInvalid
 	}
-	id := in.Into
+	id, at := in.Into, Place{App: in.At}
+	if in.Site != "" {
+		at = Place{Site: in.Site}
+	}
+	typed := mark{change: "read", summary: typedSummary, used: PartPassword, place: at}
 	err := s.st.Tx(ctx, func(q *db.Queries) error {
 		if id != "" {
 			r, err := s.getIn(ctx, q, id)
@@ -56,8 +60,8 @@ func (s *Service) AutofillSave(ctx context.Context, in AutofillTyped, by StashAc
 			if err := s.updateSignIn(ctx, q, r, SignIn{Password: in.Password}, by); err != nil {
 				return err
 			}
-			if in.BindTarget == "" || in.Cert == "" {
-				return nil
+			if err := s.noted(ctx, q, id, by, typed); err != nil || in.BindTarget == "" || in.Cert == "" {
+				return err
 			}
 			return q.StashBindAppCert(ctx, db.StashBindAppCertParams{EntryID: id, Target: in.BindTarget, Cert: in.Cert})
 		}
@@ -71,7 +75,10 @@ func (s *Service) AutofillSave(ctx context.Context, in AutofillTyped, by StashAc
 			create.Sites = []string{in.Site}
 		}
 		var err error
-		if id, err = s.create(ctx, q, create, by); err != nil || in.App == "" {
+		if id, err = s.create(ctx, q, create, by); err != nil {
+			return err
+		}
+		if err := s.noted(ctx, q, id, by, typed); err != nil || in.App == "" {
 			return err
 		}
 		return q.StashBindAppCert(ctx, db.StashBindAppCertParams{EntryID: id, Target: in.App, Cert: in.Cert})

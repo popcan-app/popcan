@@ -3,16 +3,21 @@ package autofill_test
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/autofill"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
+	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/storetest"
 	"github.com/popcan-app/popcan/internal/vault"
 )
 
@@ -136,6 +141,7 @@ func TestATypedLoginIsSaved(t *testing.T) {
 		"new at a site":        {pkg: browser, site: "https://www.example.com", want: vault.AutofillTyped{Name: "example.com", Site: "www.example.com", At: browser}},
 		"a changed password":   {recs: []vault.AutofillRecord{taking(other), taking(appRec("e1", "com.example", "C1", "", "Ada"))}, pkg: "com.example", want: vault.AutofillTyped{Into: "e1", Name: "com.example", App: "com.example", Cert: "C1", At: "com.example"}},
 		"by the mail address":  {recs: []vault.AutofillRecord{{ID: "e1", Username: "x", Email: "ada", Sites: []string{"example.com"}, Takes: true}}, pkg: browser, site: "https://login.example.com", want: vault.AutofillTyped{Into: "e1", Name: "login.example.com", Site: "login.example.com", At: browser}},
+		"the very host first":  {recs: []vault.AutofillRecord{{ID: "e2", Username: "ada", Sites: []string{"wiki.example.com"}, Takes: true}, {ID: "e1", Username: "ada", Sites: []string{"https://www.mail.example.com/in"}, Takes: true}}, pkg: browser, site: "https://mail.example.com", want: vault.AutofillTyped{Into: "e1", Name: "mail.example.com", Site: "mail.example.com", At: browser}},
 		"an app seen first":    {recs: []vault.AutofillRecord{taking(appRec("e1", "com.example", "", "", "ada"))}, pkg: "com.example", want: vault.AutofillTyped{Into: "e1", Name: "com.example", App: "com.example", Cert: "C1", BindTarget: "com.example", At: "com.example"}},
 		"another certificate":  {recs: []vault.AutofillRecord{taking(appRec("e1", "com.example", "C2", "", "ada"))}, pkg: "com.example", want: vault.AutofillTyped{Name: "com.example", App: "com.example", Cert: "C1", At: "com.example"}},
 		"a client's own login": {recs: []vault.AutofillRecord{appRec("e1", "com.example", "C1", "", "ada")}, pkg: "com.example", want: vault.AutofillTyped{Name: "com.example", App: "com.example", Cert: "C1", At: "com.example"}},
@@ -208,6 +214,9 @@ func TestTheOwnerIsAskedWhenTheSheetIsNotEnough(t *testing.T) {
 		return []vault.StashActor{{Kind: "agent", Name: "a"}}
 	}
 	nameless := deviceapi.AutofillTyped{Password: "fresh-1"}
+	at := func(id string, sites ...string) vault.AutofillRecord {
+		return vault.AutofillRecord{ID: id, Label: id, Username: "ada", Sites: sites, Apps: []vault.AutofillAppBinding{}, Takes: true}
+	}
 	for name, c := range map[string]struct {
 		recs    []vault.AutofillRecord
 		o       autofill.Options
@@ -216,20 +225,34 @@ func TestTheOwnerIsAskedWhenTheSheetIsNotEnough(t *testing.T) {
 		options []string
 		into    string
 		saved   bool
+		site    string
+		same    bool
 	}{
-		"no name, one login":       {recs: []vault.AutofillRecord{ada}, typed: nameless, answer: "Shop · ada", options: []string{"Shop · ada", "New login", "Do not save it"}, into: "Shop", saved: true},
-		"no name, two logins":      {recs: []vault.AutofillRecord{ada, bob}, typed: nameless, answer: "Work · bob", options: []string{"Shop · ada", "Work · bob", "New login", "Do not save it"}, into: "Work", saved: true},
-		"two of one name":          {recs: []vault.AutofillRecord{ada, ada}, typed: typedLogin(), answer: "New login", options: []string{"Shop · ada", "Shop · ada (2)", "New login", "Do not save it"}, saved: true},
-		"an agent at work there":   {o: autofill.Options{Driving: agent}, typed: typedLogin(), answer: "New login", options: []string{"New login", "Do not save it"}, saved: true},
-		"a phone on a far machine": {recs: []vault.AutofillRecord{ada}, o: autofill.Options{Machine: farMachine{}}, typed: typedLogin(), answer: "Do not save it", options: []string{"Shop · ada", "New login", "Do not save it"}},
-		"no answer":                {o: autofill.Options{Driving: agent}, typed: typedLogin(), options: []string{"New login", "Do not save it"}},
-		"another answer":           {o: autofill.Options{Driving: agent}, typed: typedLogin(), answer: "yes", options: []string{"New login", "Do not save it"}},
+		"a service beside it":       {recs: []vault.AutofillRecord{at("Wiki", "wiki.example.com")}, site: "https://mail.example.com", typed: typedLogin(), answer: "New login", options: []string{"Wiki · ada", "New login", "Do not save it"}, saved: true},
+		"two hosts above and below": {recs: []vault.AutofillRecord{at("Top", "example.com"), at("Deep", "a.mail.example.com")}, site: "https://mail.example.com", typed: typedLogin(), answer: "Top · ada", options: []string{"Top · ada", "Deep · ada", "New login", "Do not save it"}, into: "Top", saved: true},
+		"a known password, far":     {recs: []vault.AutofillRecord{ada}, o: autofill.Options{Machine: farMachine{}}, typed: typedLogin(), same: true, options: []string{"Shop · ada", "New login", "Do not save it"}},
+		"a known password, agent":   {recs: []vault.AutofillRecord{ada}, o: autofill.Options{Driving: agent}, typed: typedLogin(), same: true, options: []string{"Shop · ada", "New login", "Do not save it"}},
+		"no name, one login":        {recs: []vault.AutofillRecord{ada}, typed: nameless, answer: "Shop · ada", options: []string{"Shop · ada", "New login", "Do not save it"}, into: "Shop", saved: true},
+		"no name, two logins":       {recs: []vault.AutofillRecord{ada, bob}, typed: nameless, answer: "Work · bob", options: []string{"Shop · ada", "Work · bob", "New login", "Do not save it"}, into: "Work", saved: true},
+		"two of one name":           {recs: []vault.AutofillRecord{ada, ada}, typed: typedLogin(), answer: "New login", options: []string{"Shop · ada", "Shop · ada (2)", "New login", "Do not save it"}, saved: true},
+		"an agent at work there":    {o: autofill.Options{Driving: agent}, typed: typedLogin(), answer: "New login", options: []string{"New login", "Do not save it"}, saved: true},
+		"a phone on a far machine":  {recs: []vault.AutofillRecord{ada}, o: autofill.Options{Machine: farMachine{}}, typed: typedLogin(), answer: "Do not save it", options: []string{"Shop · ada", "New login", "Do not save it"}},
+		"no answer":                 {o: autofill.Options{Driving: agent}, typed: typedLogin(), options: []string{"New login", "Do not save it"}},
+		"another answer":            {o: autofill.Options{Driving: agent}, typed: typedLogin(), answer: "yes", options: []string{"New login", "Do not save it"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, q := &fakeStash{recs: c.recs}, &fakeAsks{answer: c.answer}
 			c.o.Asks = q
+			c.o.AppName = func(context.Context, string) string { return "Trial" }
+			if c.same {
+				st.secrets = map[string]vault.AutofillSecret{"Shop": {Password: "fresh-1"}}
+			}
 			h, _ := startSaving(t, st, c.o, c.typed)
-			h.save("s1", "com.example", []string{"C1"}, "", 0)
+			pkg, place := "com.example", "the app “Trial” (com.example)"
+			if c.site != "" {
+				pkg, place = browser, "mail.example.com"
+			}
+			h.save("s1", pkg, []string{"C1"}, c.site, 0)
 			r := h.waitResp(t)
 			got := st.kept()
 			if (r.Error == "") != c.saved || !c.saved && r.Error != "declined" || (len(got) == 1) != c.saved || c.saved && got[0].Into != c.into {
@@ -238,6 +261,9 @@ func TestTheOwnerIsAskedWhenTheSheetIsNotEnough(t *testing.T) {
 			asked := q.seen()
 			if len(asked) != 1 || !slices.Equal(asked[0].Options, c.options) || !asked[0].Once || !q.from.OnlyOwner {
 				t.Fatalf("asked %+v", asked)
+			}
+			if !strings.Contains(asked[0].Body, place) {
+				t.Fatalf("the question does not name the place: %s", asked[0].Body)
 			}
 			if b, _ := json.Marshal(asked); strings.Contains(string(b), "fresh-1") {
 				t.Fatal("the question shows the password")
@@ -252,5 +278,35 @@ func TestWithoutAPanelAnUnclearLoginIsNotSaved(t *testing.T) {
 	h.save("s1", "com.example", []string{"C1"}, "", 0)
 	if r := h.waitResp(t); r.Error != "declined" || len(st.kept()) != 0 {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestTheRealQuestionIsAnswered(t *testing.T) {
+	st, err := store.Open(t.Context(), storetest.File(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	log := slog.New(slog.DiscardHandler)
+	in := inbox.New(st.Q, time.Now, log)
+	q := asks.New(asks.Deps{Q: st.Q, Inbox: in, Now: time.Now, Log: log, Policy: func(context.Context) agentpolicy.Policy { return agentpolicy.Policy{} }, Audit: func(context.Context, string, string, string) {}})
+	in.OnResolved(asks.Asker, inbox.CallbackFunc(q.Resolved))
+	stash := &fakeStash{recs: []vault.AutofillRecord{taking(appRec("e1", "com.example", "C1", "", "ada"))}}
+	h, _ := startSaving(t, stash, autofill.Options{Asks: q, Machine: farMachine{}}, typedLogin())
+	h.save("s1", "com.example", []string{"C1"}, "", 0)
+	var items []inbox.InboxItem
+	for end := time.Now().Add(5 * time.Second); len(items) == 0 && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if items, _, err = in.List(t.Context(), inbox.FilterNeeds, "", 10); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(items) != 1 || len(items[0].Options) != 3 || strings.Contains(items[0].Title+items[0].Body, "fresh-1") {
+		t.Fatalf("the owner sees %+v", items)
+	}
+	if err := in.Answer(t.Context(), items[0].ID, items[0].Nonce, items[0].Options[0]); err != nil {
+		t.Fatal(err)
+	}
+	if r := h.waitResp(t); r.Error != "" || len(stash.kept()) != 1 || stash.kept()[0].Into != "e1" {
+		t.Fatalf("%+v %+v", r, stash.kept())
 	}
 }

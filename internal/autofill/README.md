@@ -46,10 +46,12 @@ steer a match.
   password is hidden from agents (`Options.Hide`) before anything else happens to it.
 - The login goes where filling would find it, by the same `match`. One with the same user name or mail address gets the new
   password, otherwise a new login is made for this one app with its certificate, or for this one site. A password that is
-  known there already changes nothing. A login that a client made, or whose password is a reference, is never changed.
+  known there already changes nothing. The login of the very host goes before one of a host above or below it. A login that a client made, or whose password is a reference, is never changed.
 - The tap in Android's sheet is the yes. The owner is asked in the panel (`Options.Asks`) when that is not enough: no user
-  name was typed though logins are known there, two logins have that name, an agent is at the app by now, or the phone is on
-  another machine, which could claim the tap. No answer in time saves nothing.
+  name was typed though logins are known there, two logins have that name, the one with that name is for a host beside this
+  one, an agent is at the app by now, or the phone is on another machine, which could claim the tap. The last two are asked
+  about a known password as well, so that nobody learns from the answer that a guess was right. No answer in time saves
+  nothing.
 - The answer to the phone is `autofill.respond`: nothing when it is kept, `declined` when the owner did not want it,
   `not_allowed` for everything else. At most `maxSaves` run at once, and a `requestId` counts once.
 

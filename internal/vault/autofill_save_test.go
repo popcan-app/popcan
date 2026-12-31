@@ -2,7 +2,9 @@ package vault_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/vault"
 )
@@ -38,6 +40,13 @@ func TestSaveATypedLogin(t *testing.T) {
 	}
 	if recs, _ = s.AutofillRecords(ctx); recs[0].Apps[0].Cert != "C1" {
 		t.Fatal("a known certificate was replaced")
+	}
+	if h := e.History; len(h) == 0 || h[0].Change != "read" || h[0].App != "com.shop@10" || !slices.Equal(h[0].Used, []string{vault.PartPassword}) {
+		t.Fatalf("the history does not say where it was typed: %+v", h)
+	}
+	var hidden []string
+	if err := s.AutofillFilled(ctx, time.Unix(1700000000, 0).Add(-time.Hour), func(v string, _ time.Time) { hidden = append(hidden, v) }); err != nil || !slices.Equal(hidden, []string{"fresh-1"}) {
+		t.Fatalf("a restart does not hide the saved password again: %d %v", len(hidden), err)
 	}
 	if old, err := s.Earlier(ctx, id); err != nil || len(old) != 1 {
 		t.Fatalf("the earlier password is not kept: %d %v", len(old), err)

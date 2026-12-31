@@ -15,6 +15,7 @@ const (
 	maxAutofillRecords = 2000
 	filledSummary      = "Filled by autofill"
 	givenSummary       = "Sent to the phone by autofill"
+	typedSummary       = "Typed on the phone and saved"
 	unfilledSummary    = "Not filled in by autofill"
 )
 
@@ -179,9 +180,9 @@ func (s *Service) AutofillDone(ctx context.Context, notes []int64, filled bool) 
 	return s.st.Q.StashGiveEnd(ctx, p)
 }
 
-// AutofillFilled hands every password sent to the phone since then, with the last time, to f.
+// AutofillFilled hands every password sent to the phone or typed there and saved since then, with the last time, to f.
 func (s *Service) AutofillFilled(ctx context.Context, since time.Time, f func(password string, at time.Time)) error {
-	rows, err := s.st.Q.StashFilledSince(ctx, db.StashFilledSinceParams{Summary: filledSummary, Since: since.Unix()})
+	rows, err := s.st.Q.StashFilledSince(ctx, db.StashFilledSinceParams{Filled: filledSummary, Typed: typedSummary, Since: since.Unix()})
 	if err != nil {
 		return err
 	}
