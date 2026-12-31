@@ -748,3 +748,26 @@ func TestAStoppedSetupDoesNotWaitForAPress(t *testing.T) {
 		t.Fatal("it waits on", b.Clock().Sub(from))
 	}
 }
+
+func TestTheListIsAskedAlsoWhenTheSecondStepHadNoAnswer(t *testing.T) {
+	b, _, p := start(t)
+	send := func(f fritzboxtest.Faults) error {
+		b.Set(func(x *fritzboxtest.Faults) { *x = f })
+		_, err := p.Send(t.Context(), b.Cred(), fritzboxtest.Number, "+37060000001", "hi")
+		return err
+	}
+	if err := send(fritzboxtest.Faults{Lists: "pending", CutSecond: true}); err != nil {
+		t.Fatal(err)
+	}
+	want(t, send(fritzboxtest.Faults{Lists: "pending", CutSecond: true, Stuck: true}), fritzbox.FaultBox, telephony.ErrUnsure)
+	if n := len(b.Handed()); n != 2 {
+		t.Fatal("second step", n)
+	}
+}
+
+func TestAListThatCannotBeReadDoesNotSaySent(t *testing.T) {
+	b, _, p := start(t)
+	b.Set(func(f *fritzboxtest.Faults) { f.Lists, f.Stuck, f.CutList = "pending", true, true })
+	_, err := p.Send(t.Context(), b.Cred(), fritzboxtest.Number, "+37060000001", "hi")
+	want(t, err, fritzbox.FaultBox, telephony.ErrUnsure)
+}

@@ -234,6 +234,7 @@ func (b *Box) became(ctx context.Context, before smsList, to, text string, unsur
 func (b *Box) watch(ctx context.Context, ours func(smsRow) bool, missing func() (string, error)) (string, error) {
 	uid := ""
 	for end := b.o.Now().Add(looking); ; {
+		last := !b.o.Now().Before(end)
 		l, err := b.smsList(ctx)
 		if errors.Is(err, telephony.ErrAuth) {
 			break
@@ -256,12 +257,14 @@ func (b *Box) watch(ctx context.Context, ours func(smsRow) bool, missing func() 
 				return id, nil
 			}
 		}
-		if !b.o.Now().Before(end) || b.o.Wait(ctx, lookStep) != nil {
+		if last || b.o.Wait(ctx, lookStep) != nil {
 			break
 		}
 	}
 	if uid == "" {
-		return missing()
+		if id, err := missing(); err != nil {
+			return id, err
+		}
 	}
 	return uid, fault(FaultBox, telephony.ErrUnsure)
 }
@@ -352,8 +355,6 @@ func (b *Box) SendSMS(ctx context.Context, to, text string) (string, error) {
 		return "", nil
 	}
 	uid := string(d.NewUID)
-	if err := b.handOver(ctx, to, text, uid); err != nil {
-		return uid, err
-	}
-	return b.watch(ctx, func(r smsRow) bool { return string(r.UID) == uid }, func() (string, error) { return uid, nil })
+	err = b.handOver(ctx, to, text, uid)
+	return b.watch(ctx, func(r smsRow) bool { return string(r.UID) == uid }, func() (string, error) { return uid, err })
 }
