@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 func TestALoginTypedInTheMiddleOfARenewalSwitchesNothingOff(t *testing.T) {
@@ -52,4 +53,21 @@ func TestACopyFromBeforeTheSwitchIsAskedAgain(t *testing.T) {
 		a.is(x.want, "")
 		a.isOpen(x.on)
 	}
+}
+
+func TestASettingThatWaitsForTheAddressIsMadeOnceThereIsOne(t *testing.T) {
+	t.Parallel()
+	a := arrangesWith(t, "\n  settings:"+linked, func(r *rig) { r.address = "" })
+	row := func() db.ServerAppSignIn {
+		got, _ := a.st.Q.ServerAppSignInGet(t.Context(), "demo")
+		return got
+	}
+	a.until("the first arrangement", func() bool { return row().Done != "" && !a.m.Works() })
+	a.is("", "", wanted)
+	if err := a.m.Seen(t.Context(), "demo", demoAt); err != nil {
+		t.Fatal(err)
+	}
+	a.m.FollowArrangements(t.Context())
+	a.until("the setting", func() bool { return a.l.times("PUT /link") == 1 && !a.m.Works() })
+	a.is("", "", done)
 }

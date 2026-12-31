@@ -59,8 +59,11 @@ func (m *Manager) opensAt(ctx context.Context, app string, web spec.Web) (string
 
 // arrangeKey changes with everything an arrangement depends on.
 func arrangeKey(r record, address string) string {
-	if !r.runs.plan.FollowsAddress() {
-		address = ""
+	if p := r.runs.plan; !p.FollowsAddress() {
+		known := address != "" && slices.ContainsFunc(p.Settings, namesAddress)
+		if address = ""; known {
+			address = "known"
+		}
 	}
 	sum := sha256.Sum256(fmt.Appendf(nil, "%s\n%s\n%d\n%s", r.Plan, r.Machine, r.Placement, address))
 	return hex.EncodeToString(sum[:])
