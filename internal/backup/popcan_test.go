@@ -492,7 +492,7 @@ func TestDamageElsewhereIsHealedByACopy(t *testing.T) {
 func TestWhatCannotBeHealedIsMarkedAndToldOnce(t *testing.T) {
 	t.Parallel()
 	r := rigged(t)
-	put(t, filepath.Join(r.data, dirSkills, "shop", "big.txt"), strings.Repeat("only in the first backup", 100000))
+	put(t, filepath.Join(r.data, dirSkills, "shop", "big.txt"), strings.Repeat("only in the first backup", 400000))
 	it := r.made()
 	if err := os.RemoveAll(filepath.Join(r.data, dirSkills)); err != nil {
 		t.Fatal(err)
