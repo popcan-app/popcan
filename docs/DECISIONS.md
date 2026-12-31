@@ -5835,7 +5835,6 @@ These details were decided by the agent and may be revisited.
 - **What is not known is said.** The programs beside the server (openvpn, rsync, restic, TypeScript), the image that runs skills, the phone and the machine are named as not checked. Popcan never calls anything safe.
 - **CI looks once a week** at the npm packages of the lock file and at the published image, in the workflow `Holes` with `osv-scanner`. It is apart from `CI`, so a hole that became known does not turn `main` red. Images of other repositories are their own business.
 
-
 ## 496. Skills of a pack land together, and their settings are not code (2026-12-30)
 
 - **A setting is a value beside the code.** It has a table of its own, so changing one asks for no approval, survives every update and never widens a right. A setting takes no secret. The routes for the config of views are gone: their names are settings too.
