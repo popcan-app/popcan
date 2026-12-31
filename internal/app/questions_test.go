@@ -248,14 +248,14 @@ func TestAnAnswerAtTheEndOfATurnMakesNoTurnTooMany(t *testing.T) {
 	e := newSignInEnv(t)
 	m, chat := e.askingChat()
 	for n := range 12 {
-		before, _ := m.said()
+		before, had := m.said()
 		e.say(chat, askSize+`40}`)
 		it := e.card(chat)
 		time.Sleep(time.Duration(30+2*n) * time.Millisecond)
 		e.reply(it, `{"q1":"M"}`)
-		e.idle(chat)
-		_, results := m.said()
-		read, want := strings.Contains(results[len(results)-1], "answered"), 2
+		var results []string
+		e.until("the call has its result", func() bool { _, results = m.said(); return len(results) > len(had) })
+		read, want := strings.Contains(results[len(had)], "answered"), 2
 		if read {
 			want = 1
 		}
