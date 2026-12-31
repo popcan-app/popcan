@@ -403,6 +403,8 @@ func (r *reader) order(services *node) {
 				return false
 			}
 			switch _, there := r.complete().Service(n.Service); {
+			case there && !n.Optional:
+				r.refuse(at, spec.HardNeed, n.Service)
 			case there:
 			case n.Optional:
 				r.say(spec.Dropped, at, spec.UnknownService, n.Service)

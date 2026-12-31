@@ -445,7 +445,7 @@ func (r *reader) fileOf(n *node, key string) {
 // bareSecrets warns of a file that is a secret and has no value put in: then the password itself stands in it.
 func (r *reader) bareSecrets() {
 	for key, name := range r.texts {
-		if strings.HasPrefix(key, secretKey) && name != "" && r.mine[name].Size > 0 &&
+		if strings.HasPrefix(key, secretKey) && name != "" && !r.awayFile(name) && r.mine[name].Size > 0 &&
 			!slices.ContainsFunc(r.fills[name], func(p spec.Part) bool { return p.Secret != "" }) {
 			r.looksSecret(name, 1)
 		}

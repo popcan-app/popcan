@@ -181,6 +181,26 @@ func TestWhatAStepMayLeaveOut(t *testing.T) {
 	}
 }
 
+func TestASettingThatSendsAnotherSecretIsForTheOwner(t *testing.T) {
+	t.Parallel()
+	weight := func(change func(s *spec.Setting)) spec.Weight {
+		now := withParts()
+		change(&now.Settings[0])
+		for _, c := range spec.Diff(withParts(), now) {
+			if c.What == spec.SettingsChanged {
+				return c.Weight
+			}
+		}
+		return ""
+	}
+	if w := weight(func(s *spec.Setting) { s.Do[0].Path, s.Do[0].Body = "/notes", "{series_key}" }); w != spec.More {
+		t.Error("an agent could have a key written where it can read it", w)
+	}
+	if w := weight(func(s *spec.Setting) { s.Do[0].Heads = nil }); w != spec.Same {
+		t.Error(w)
+	}
+}
+
 func TestWhatASwitchIsForTheOwner(t *testing.T) {
 	t.Parallel()
 	weights := func(old, now spec.Plan, what spec.What) (out []spec.Weight) {

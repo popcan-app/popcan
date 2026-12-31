@@ -43,7 +43,10 @@ func lifted(root *node) {
 	if popcan == nil {
 		return
 	}
-	old := map[string]bool{"signin": true, "settings": true}
+	old := map[string]bool{}
+	for _, name := range []string{"signin", "settings"} {
+		old[name] = root.get(packBlock).get("setup").get(name) == nil
+	}
 	var moved []field
 	for _, f := range popcan.keys {
 		if old[f.name] {
@@ -57,7 +60,8 @@ func lifted(root *node) {
 	to := root
 	for _, name := range []string{packBlock, "setup"} {
 		next := to.get(name)
-		if next == nil {
+		if next == nil || next.kind == none {
+			to.leave(map[string]bool{name: true})
 			next = &node{kind: mapping, file: popcan.file, line: popcan.line, column: popcan.column}
 			at := *next
 			to.keys = append(to.keys, field{name, &at, next})

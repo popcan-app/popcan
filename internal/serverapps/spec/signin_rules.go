@@ -30,6 +30,7 @@ type SignInFault struct {
 
 var (
 	wordForm    = regexp.MustCompile(`\{([a-z][a-z0-9_]{0,30})\}`)
+	secretForm  = regexp.MustCompile(`\{([A-Za-z_][A-Za-z0-9_]{0,63})\}`)
 	wordName    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,30}$`)
 	onlyWord    = regexp.MustCompile(`^\{([a-z][a-z0-9_]{0,30})\}$`)
 	settingForm = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
@@ -82,7 +83,9 @@ type signInRules struct {
 	// secrets are those the steps use, words all that they may.
 	secrets map[string]bool
 	words   []string
-	steps   int
+	// others are secrets whose names are no words.
+	others []string
+	steps  int
 }
 
 // space is what is known where a step stands. The words of the recipe are known to the pack alone, so in the owner's session
@@ -118,6 +121,8 @@ func (r *signInRules) all(p Plan) {
 			r.say("secrets."+s.Name, NameTaken, s.Name)
 		case wordName.MatchString(s.Name):
 			r.words = append(r.words, s.Name)
+		default:
+			r.others = append(r.others, s.Name)
 		}
 	}
 	if p.OneSignIn != nil {
@@ -374,6 +379,11 @@ func (r *signInRules) request(at string, q Step, in *space) {
 
 // text holds each word of a text against the place it stands in.
 func (r *signInRules) text(at, s string, in *space, to place) {
+	for _, m := range secretForm.FindAllStringSubmatch(s, -1) {
+		if slices.Contains(r.others, m[1]) {
+			r.say(at, BadName, m[1])
+		}
+	}
 	for _, m := range wordForm.FindAllStringSubmatch(s, -1) {
 		own := slices.Contains(in.secrets, m[1])
 		switch {

@@ -11,7 +11,7 @@ import (
 
 // pages reads those beside the main one, once that and the accounts of the app are known.
 func (r *reader) pages(popcan *node) {
-	if w := r.plan.Web; w != nil && popcan.get("web") == nil && slices.ContainsFunc(r.plan.Parts, func(p spec.AppPart) bool { return slices.Contains(p.Services, w.Service) }) {
+	if w := r.complete().Web; w != nil && popcan.get("web") == nil && slices.ContainsFunc(r.plan.Parts, func(p spec.AppPart) bool { return slices.Contains(p.Services, w.Service) }) {
 		r.refuse(popcan.key("parts"), spec.PageInPart, w.Service)
 	}
 	n := popcan.get("pages")
@@ -69,17 +69,23 @@ func (r *reader) noAccounts(popcan, pack *node) {
 	if r.plan.First != spec.FirstNone {
 		return
 	}
-	web := popcan.get("web")
+	web, setup := popcan.get("web"), pack.get("setup")
+	where := func(n *node, name string) *node {
+		if n == nil {
+			return popcan
+		}
+		return n.key(name)
+	}
 	for _, x := range []struct {
 		at    *node
 		there bool
 		name  string
 	}{
 		{popcan.key("admin"), popcan.get("admin") != nil, "admin"},
-		{pack.get("setup").get("signin"), r.plan.OneSignIn != nil, "signin"},
-		{web.get("signin"), r.plan.Web != nil && r.plan.Web.SignIn == spec.SignInApp, "web.signin"},
-		{web.get("outside"), r.plan.Web != nil && r.plan.Web.Outside, "web.outside"},
-		{web.get("open"), r.plan.Web != nil && len(r.plan.Web.Open) > 0, "web.open"},
+		{where(setup, "signin"), r.plan.OneSignIn != nil, "signin"},
+		{where(web, "signin"), r.plan.Web != nil && r.plan.Web.SignIn == spec.SignInApp, "web.signin"},
+		{where(web, "outside"), r.plan.Web != nil && r.plan.Web.Outside, "web.outside"},
+		{where(web, "open"), r.plan.Web != nil && len(r.plan.Web.Open) > 0, "web.open"},
 	} {
 		if x.there {
 			r.refuse(x.at, spec.NoAccounts, x.name)

@@ -444,6 +444,122 @@ func TestTheBlockOfAPackIsRead(t *testing.T) {
 	}
 }
 
+func TestARefusalOfAPartNamesItsOwnLine(t *testing.T) {
+	t.Parallel()
+	var many strings.Builder
+	for i := range MaxServices {
+		fmt.Fprintf(&many, "  s%d: {image: \"example.org/s:1\", profiles: [usenet]}\n", i)
+	}
+	for name, x := range map[string]struct {
+		old, now, over string
+		on             []string
+		code           spec.Code
+		line           string
+	}{
+		"a sign-in without accounts": {"  setup:\n", "  setup:\n    signin:\n      way: oidc\n", "", nil, spec.NoAccounts, "    signin:"},
+		"open paths without them":    {"title: Search sources}", "title: Search sources,\n    open:\n      [/api]}", "", nil, spec.NoAccounts, "    open:"},
+		"more programs than allowed": {"configs: {limits", many.String() + "configs: {limits", "", nil, spec.TooMuch, "  search:"},
+		"a need behind another file": {
+			"depends_on: {torrents: {condition: service_started, required: false}}", "depends_on: [torrents]",
+			"services: {search: {depends_on: {series: {required: false}}}}\n", nil, spec.HardNeed, "    depends_on: [torrents]",
+		},
+		"a part of a later setting": {"with: [series]", "with: [series, torents]", "", []string{"series"}, spec.UnknownPart, "        with: [series, torents]"},
+		"a secret that is no word": {
+			"      - name: search\n", "      - name: long\n        says: Long\n        do: [{path: /a, body: \"{Relay_Key}\"}]\n        check: {path: /a}\n      - name: search\n",
+			"x-popcan: {secrets: {Relay_Key: {make: key}}}\n", nil, spec.BadName, "        do: [{path: /a, body: \"{Relay_Key}\"}]",
+		},
+	} {
+		file := strings.Replace(films, x.old, x.now, 1)
+		over := x.over
+		if x.on != nil {
+			over = string(on(x.on...))
+		}
+		_, lines := Read(Files{Compose: []byte(file), Override: []byte(over), Own: filmsOwn()}, berlin)
+		var got []spec.Line
+		for _, l := range lines {
+			if l.Answer == spec.Refused && l.Code != spec.Missing {
+				got = append(got, l)
+			}
+		}
+		if len(got) != 1 || got[0].Code != x.code || !strings.HasPrefix(strings.Split(file, "\n")[got[0].Line-1], x.line) {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+func TestAPartThatIsOffLeavesNothingBehind(t *testing.T) {
+	t.Parallel()
+	file := strings.NewReplacer(
+		"set: {search: {A: b}, series: {A: b}}", "needed: true\n      set: {series: {A: b}}",
+		"    configs: [limits]\n", "    configs: [limits]\n    secrets: [token]\n", "configs: {limits", "secrets: {token: {file: ./files/torrents.conf}}\nconfigs: {limits",
+		"needs: [torrents, usenet]", "needs: [torrents, usenet, torrents]").Replace(films)
+	has := func(lines []spec.Line, code spec.Code) bool {
+		return slices.ContainsFunc(lines, func(l spec.Line) bool { return l.Code == code })
+	}
+	for over, slots := range map[string]int{"": 0, "x-popcan: {storage: {pictures: {use: false}}}\n": 0, "x-popcan: {storage: {pictures: {use: true}}}\n": 1} {
+		p, lines := Read(Files{Compose: []byte(file), Override: []byte(over), Own: filmsOwn()}, berlin)
+		if spec.Blocked(lines) || len(p.Storage) != slots || has(lines, spec.LooksSecret) || has(lines, spec.OwnBucket) != (slots > 0) {
+			t.Errorf("%q: %+v %+v", over, p.Storage, lines)
+		} else if len(p.Parts[0].Needs) != 2 {
+			t.Errorf("%v", p.Parts[0].Needs)
+		}
+	}
+	casa := `name: demo
+services:
+  web: {image: "example.org/web:1", profiles: [page], ports: ["80:80"]}
+  db: {image: "example.org/db:1"}
+x-popcan: {version: 1, parts: {page: {name: Page, text: The page.}}}
+x-casaos: {main: web, port_map: "80"}
+`
+	if _, lines := Read(Files{Compose: []byte(casa)}, berlin); !slices.Contains(codes(lines), spec.PageInPart) {
+		t.Errorf("the page is gone and nobody says so: %+v", lines)
+	}
+}
+
+func TestTheOldPlaceOfTheSettingsHidesNothing(t *testing.T) {
+	t.Parallel()
+	const old = "  settings: [{name: old, says: Old, do: [{path: /a, body: x}], check: {path: /b}}]\n"
+	twice := strings.Replace(films, "x-popcan-pack:\n", old+"x-popcan-pack:\n", 1)
+	if _, lines := Read(Files{Compose: []byte(twice), Own: filmsOwn()}, berlin); !slices.ContainsFunc(lines, func(l spec.Line) bool {
+		return l.Answer == spec.Refused && l.Code == spec.UnknownLine && l.Path == "x-popcan.settings"
+	}) {
+		t.Errorf("both places count: %+v", lines)
+	}
+	before, _, _ := strings.Cut(films, "x-popcan-pack:\n")
+	if p, lines := Read(Files{Compose: []byte(before + old + "x-popcan-pack:\n"), Own: filmsOwn()}, berlin); len(p.Settings) != 1 {
+		t.Errorf("an empty block takes the settings: %+v", lines)
+	}
+}
+
+func TestTheChoicesLeaveWhatTheOwnerWrote(t *testing.T) {
+	t.Parallel()
+	series := map[string]bool{"series": true}
+	for _, x := range []struct {
+		was     string
+		parts   map[string]bool
+		storage map[string]bool
+		want    string
+	}{
+		{"# only a note\n", series, nil, "# only a note\nx-popcan:\n  parts:\n    series:\n      use: true\n"},
+		{"# only a note\n", map[string]bool{}, nil, "# only a note\n"},
+		{"", map[string]bool{}, nil, ""},
+		{"x-popcan:\n  parts:\n    series:\n      use: false # too much\n", series, nil, "x-popcan:\n  parts:\n    series:\n      use: true # too much\n"},
+		{"x-popcan: # mine\n", series, nil, "x-popcan: # mine\n  parts:\n    series:\n      use: true\n"},
+		{"a: 1\nx-popcan: {parts: {old: {use: true}}}\n", map[string]bool{}, nil, "a: 1\n"},
+		{"x-popcan: {parts: {series: {use: true}}}\n", nil, map[string]bool{"files": true}, "x-popcan: {parts: {series: {use: true}}, storage: {files: {use: true}}}\n"},
+		{"{\"a\": 1E400}", map[string]bool{}, nil, "{\n  \"a\": 1E400\n}\n"},
+	} {
+		if got, err := SetChoices([]byte(x.was), x.parts, x.storage); err != nil || string(got) != x.want {
+			t.Errorf("%q: %v\n%s", x.was, err, got)
+		}
+	}
+	plain := "name: demo\nservices: {web: {image: \"example.org/web:1\"}}\n"
+	over, err := SetChoices([]byte("x-popcan: {parts: {old: {use: true}}}\n"), map[string]bool{}, nil)
+	if _, lines := Read(Files{Compose: []byte(plain), Override: over}, berlin); err != nil || spec.Blocked(lines) {
+		t.Errorf("a file without parts is refused for the block that was left: %+v", lines)
+	}
+}
+
 func TestTheChoicesKeepTheFormOfTheOverride(t *testing.T) {
 	t.Parallel()
 	was := "{\n  \"services\": {\n    \"web\": {\n      \"mem_limit\": \"5b\",\n      \"cpus\": 1.50\n    }\n  },\n  \"name\": \"a<b\",\n  \"x-popcan\": {\n    \"parts\": {\n      \"old\": {\n        \"use\": true\n      }\n    }\n  }\n}\n"

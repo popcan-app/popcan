@@ -239,8 +239,8 @@ func (r *reader) fillText(name, text string) (spec.Text, bool) {
 func (r *reader) ownFiles(root *node) {
 	unused := 0
 	for _, name := range slices.Sorted(maps.Keys(r.mine)) {
-		if !slices.ContainsFunc(r.used, func(u string) bool { return u == "." || inside(name, u) }) {
-			if r.all != nil && slices.ContainsFunc(r.all.used, func(u string) bool { return u == "." || inside(name, u) }) {
+		if !r.uses(name) {
+			if r.awayFile(name) {
 				continue
 			}
 			if unused++; unused <= maxSaid {

@@ -54,10 +54,20 @@ func SetChoices(override []byte, parts, storage map[string]bool) ([]byte, error)
 	if err := yaml.Unmarshal(override, &doc); err != nil {
 		return nil, err
 	}
+	var notes []byte
 	if len(doc.Content) == 0 {
-		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}, HeadComment: doc.HeadComment}
+		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}}
+		if len(bytes.TrimSpace(override)) > 0 {
+			notes = append(bytes.TrimRight(override, "\r\n"), '\n')
+		}
 	}
-	if parts != nil {
+	asMap(doc.Content[0])
+	if parts != nil && len(parts) == 0 {
+		if block := under(doc.Content[0], popcanBlock); drop(block, "parts") && len(block.Content) == 0 {
+			drop(doc.Content[0], popcanBlock)
+		}
+	}
+	if len(parts) > 0 {
 		lines, err := within(doc.Content[0], popcanBlock, "parts")
 		if err != nil {
 			return nil, err
@@ -70,9 +80,6 @@ func SetChoices(override []byte, parts, storage map[string]bool) ([]byte, error)
 		if err := setUses(lines, parts); err != nil {
 			return nil, err
 		}
-		if len(parts) == 0 {
-			drop(under(doc.Content[0], popcanBlock), "parts")
-		}
 	}
 	if len(storage) > 0 {
 		slots, err := within(doc.Content[0], popcanBlock, "storage")
@@ -82,6 +89,9 @@ func SetChoices(override []byte, parts, storage map[string]bool) ([]byte, error)
 		if err := setUses(slots, storage); err != nil {
 			return nil, err
 		}
+	}
+	if (notes != nil || len(bytes.TrimSpace(override)) == 0) && len(doc.Content[0].Content) == 0 {
+		return override, nil
 	}
 	var out bytes.Buffer
 	if len(bytes.TrimSpace(override)) == 0 || json.Valid(override) {
@@ -99,7 +109,7 @@ func SetChoices(override []byte, parts, storage map[string]bool) ([]byte, error)
 	if err := e.Encode(&doc); err != nil {
 		return nil, err
 	}
-	return out.Bytes(), e.Close()
+	return append(notes, out.Bytes()...), e.Close()
 }
 
 func setUses(lines *yaml.Node, uses map[string]bool) error {
@@ -110,6 +120,8 @@ func setUses(lines *yaml.Node, uses map[string]bool) error {
 		}
 		value := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: strconv.FormatBool(uses[name])}
 		if i := slices.Index(keys(line), "use"); i >= 0 {
+			was := line.Content[2*i+1]
+			value.HeadComment, value.LineComment, value.FootComment = was.HeadComment, was.LineComment, was.FootComment
 			line.Content[2*i+1] = value
 			continue
 		}
@@ -153,7 +165,7 @@ func asJSON(out *bytes.Buffer, n *yaml.Node) error {
 		}
 		out.WriteByte(']')
 	case yaml.ScalarNode:
-		if n.ShortTag() == "!!str" {
+		if n.Style&yaml.DoubleQuotedStyle != 0 {
 			return text(n.Value)
 		}
 		out.WriteString(n.Value)
@@ -161,6 +173,13 @@ func asJSON(out *bytes.Buffer, n *yaml.Node) error {
 		return spec.ErrPlan
 	}
 	return nil
+}
+
+// asMap makes a map of a line that has nothing yet. Its comments stay.
+func asMap(n *yaml.Node) {
+	if n.Kind == yaml.ScalarNode && n.Tag == "!!null" {
+		*n = yaml.Node{Kind: yaml.MappingNode, HeadComment: n.HeadComment, LineComment: n.LineComment, FootComment: n.FootComment}
+	}
 }
 
 // within goes down to a map and makes those that are missing.
@@ -179,9 +198,7 @@ func within(n *yaml.Node, path ...string) (*yaml.Node, error) {
 			next = &yaml.Node{Kind: yaml.MappingNode}
 			n.Content = append(n.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, next)
 		}
-		if next.Kind == yaml.ScalarNode && next.Tag == "!!null" {
-			*next = yaml.Node{Kind: yaml.MappingNode}
-		}
+		asMap(next)
 		n = next
 	}
 	if n.Kind != yaml.MappingNode {

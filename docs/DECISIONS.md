@@ -6255,8 +6255,8 @@ Decided by the agent and may be revisited.
 
 - **A part is a profile of compose that `x-popcan.parts` gives a name and a sentence.** The file stays one that docker compose runs. Rejected: several files for one app, which drift apart, and an app for each program, which then cannot find each other without a connection.
 - **The choice stands in the override, and no line means off.** `default` in the file is only a proposal for the first time, so an update never switches something on by itself.
-- **What names a part that is off is left out by the reader**: pages, databases to copy, first copies, settings, storage and secrets. Whoever writes the file writes it once, for everything on. The folders of a part that is off keep their line, since its data stays.
-- **The whole file is held against the rules, whichever parts are on.** Else a mistake would show only to the owner who switches that part on.
+- **What names a part that is off is left out by the reader**: pages, databases to copy, first copies, settings, storage and secrets. A place for files in a storage that only such a part has goes too, unless a bucket holds them already. Whoever writes the file writes it once, for everything on. The folders of a part that is off keep their line, since its data stays.
+- **The rules of parts are held against the whole file, whichever are on.** What stands inside a service of a part that is off is not looked at until somebody switches it on, so whoever checks a pack reads it with every choice.
 - **The plan names the services of every part, also of one that is off**, so the panel can say what a switch would start.
 - **A service that comes with a part weighs as more in the comparison**, even from a source the app already has.
 
@@ -6285,5 +6285,6 @@ Decided by the agent and may be revisited.
 
 - **A secret of `x-popcan.secrets` is a word of the steps by its name.** Programs of one app are joined by keys, and Popcan made those itself.
 - **It may stand in a head, a body or a form, never in a path**, because programs write paths into their logs, and never in what is compared with an answer or taken out of one.
+- **A change of the steps in an app that sends such a secret needs the owner.** Else an agent could have a key written to a place it can read.
 - **No secret may have the name of a word Popcan knows**, or one would silently stand for the other. This holds only in a file with steps.
 - **An app without accounts knows only its address, the one before and the time zone** beside its secrets.

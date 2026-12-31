@@ -118,7 +118,7 @@ x-popcan-pack.setup.settings are requests Popcan sends to the app once, after it
 - at is the service whose page is asked, the main one without it. with are parts that all have to be on. heads go with every request of the setting.
 - A step without method is a GET, or a POST when it has body or form. Without status it has to answer 200.
 - there finds out whether the owner has it already. Without it check is asked first.
-- {search_key} is the value of that secret of x-popcan. It may stand in heads, body and form, never in path, has or lacks. So give a program its key by a secret with make: key in its environment, and use the same name here.
+- {search_key} is the value of that secret of x-popcan, whose name has only small letters, digits and _, 31 at most. It may stand in heads, body and form, never in path, has or lacks. So give a program its key by a secret with make: key in its environment, and use the same name here.
 - A secret cannot have the name of a word Popcan knows, such as address, mail, name or password (name-taken).
 
 ## Files beside it

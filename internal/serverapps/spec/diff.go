@@ -475,8 +475,12 @@ func signIns(old, new Plan, steers Weight, add func(Change)) {
 		return s
 	}
 	o, n := read(old), read(new)
+	sends := Same
+	if len(new.SecretWords()) > 0 {
+		sends = steers
+	}
 	if !equal(o, n) {
-		w := Same
+		w := sends
 		if n.Way != "" && o.Way != n.Way {
 			w = More
 		}
@@ -493,7 +497,7 @@ func signIns(old, new Plan, steers Weight, add func(Change)) {
 		}
 	}
 	if !equal(old.Settings, new.Settings) {
-		add(Change{What: SettingsChanged, Weight: Same})
+		add(Change{What: SettingsChanged, Weight: sends})
 	}
 }
 

@@ -60,6 +60,11 @@ func (r *reader) parts(base, over *node) {
 	if len(defined) > 0 {
 		r.partRules(root, needs, member, left, fixed)
 	}
+	if services != nil && len(services.keys)-len(left) > MaxServices {
+		r.refuse(services, spec.TooMuch, "services")
+		off = map[string]bool{}
+	}
+	slots := awaySlots(root, off)
 	if len(off) > 0 {
 		r.all = newReader(r.input, r.vars)
 		r.all.everything = true
@@ -69,6 +74,7 @@ func (r *reader) parts(base, over *node) {
 		at.get("services").leave(left)
 		at.get("services").leave(off)
 		r.cut(at, off)
+		at.get(popcanBlock).get("storage").leave(slots)
 		if n := at.get("services"); n != nil {
 			for _, s := range n.keys {
 				if member[s.name] != "" {
@@ -102,7 +108,7 @@ func (r *reader) define(base, over *node) ([]spec.AppPart, map[string]*node) {
 			"name":    r.said(&p.Name, spec.MaxPartName),
 			"text":    r.said(&p.Text, spec.MaxPartText),
 			"default": func(n *node) { _, _ = r.flag(n) },
-			"needs":   func(n *node) { p.Needs, needs[key] = slices.Compact(r.plainList(n)), n },
+			"needs":   func(n *node) { p.Needs, needs[key] = once(r.plainList(n)), n },
 			"use":     func(n *node) { r.refuse(n, spec.WrongPlace, "use") },
 		})
 		for _, name := range []string{"name", "text"} {
@@ -318,6 +324,7 @@ func (r *reader) withKnown(n *node) {
 	for _, id := range n.items {
 		if _, ok := r.plan.Part(id.plain()); !ok && id.kind == scalar {
 			r.refuse(id, spec.UnknownPart, id.plain())
+			r.unruly = true
 		}
 	}
 }
@@ -353,6 +360,37 @@ func (r *reader) awayConfigs(off map[string]bool) map[string]bool {
 		away[name] = away[name] && !here[name]
 	}
 	return away
+}
+
+// awaySlots are the slots of storage only services that are off have variables for. One in a bucket stays, since its files do.
+func awaySlots(root *node, off map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	slots := root.get(popcanBlock).get("storage")
+	if slots == nil {
+		return out
+	}
+	for _, f := range slots.keys {
+		set := f.node.get("set")
+		out[f.name] = set != nil && len(set.keys) > 0 && !strings.EqualFold(f.node.get("use").plain(), "true") &&
+			!slices.ContainsFunc(set.keys, func(s field) bool { return !off[s.name] })
+	}
+	return out
+}
+
+func (r *reader) uses(file string) bool {
+	return slices.ContainsFunc(r.used, func(u string) bool { return u == "." || inside(file, u) })
+}
+
+// awayFile says that only parts use a file that are off.
+func (r *reader) awayFile(file string) bool { return r.all != nil && !r.uses(file) && r.all.uses(file) }
+
+func once(names []string) (out []string) {
+	for _, name := range names {
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // complete is the plan with every part on, by which a name of a part that is off is told from one that is misspelt.
