@@ -1,7 +1,7 @@
 format: 1
 version: 1
 name: Parcels
-text: Lists the parcels that are on their way.
+text: Lists the parcels of ada@parcels-by-ada.dev.
 authors:
   - { github: ada-example, name: Ada Example }
 popcan: 0.1.0

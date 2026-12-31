@@ -8,14 +8,18 @@ authors:
 popcan: 0.1.0
 server:
   purpose: photos
-  download: 52428800
-  disk: 1073741824
+  download:
+    web: 50
+  disk: 1000
   processors: [amd64, arm64]
   does:
     - Your phones send their photos here.
-  site: https://demo.example
-  maker: Demo makers
-  licence: MIT
+  made_by:
+    - name: Demo
+      site: https://demo.example
+      code: https://demo.example/code
+      maker: Demo makers
+      licence: MIT
   reach:
     own: Your photos.
     "shared:Gallery": It shows the photos in it.

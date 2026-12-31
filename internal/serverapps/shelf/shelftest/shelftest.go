@@ -42,7 +42,7 @@ func Signup(t testing.TB) []shelf.Packed {
 	change := func(at string, by func(string) string) {
 		from[at] = &fstest.MapFile{Data: []byte(by(string(from[at].Data)))}
 	}
-	change("packs/demo/files/server/demo/compose.yaml", func(text string) string {
+	change("packs/demo/compose.yaml", func(text string) string {
 		head, _, _ := strings.Cut(text, "  secrets:\n")
 		return strings.Replace(head, "    environment:\n      ADMIN_USER: owner\n      ADMIN_PASSWORD: ${ADMIN_PASSWORD}\n", "", 1) + "  first: signup\n"
 	})

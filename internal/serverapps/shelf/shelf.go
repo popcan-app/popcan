@@ -23,7 +23,6 @@ import (
 
 const (
 	composeFile = "compose.yaml"
-	testFile    = "test.json"
 	moreFile    = "more.json"
 
 	maxFile = 256 << 10

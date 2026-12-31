@@ -317,7 +317,7 @@ func (s *Service) Back(ctx context.Context, source, pack string) (View, error) {
 	if s.withdrawal(ctx, b.Row.Source, pack, int(b.Row.Version)) != nil && b.Row.RunAnyway == 0 {
 		return View{}, ErrStopped
 	}
-	have, err := s.mine(ctx, folders(b.mine, filesOf(b.pack), code(landOf(j))))
+	have, err := s.mine(ctx, folders(b.mine, filesOf(pack, b.pack), code(landOf(j))))
 	if err != nil {
 		return View{}, err
 	}
@@ -326,7 +326,7 @@ func (s *Service) Back(ctx context.Context, source, pack string) (View, error) {
 		if err != nil {
 			return View{}, err
 		}
-		if have, err = s.mine(ctx, folders(b.mine, filesOf(base))); err != nil {
+		if have, err = s.mine(ctx, folders(b.mine, filesOf(pack, base))); err != nil {
 			return View{}, err
 		}
 	}
@@ -342,7 +342,7 @@ func (s *Service) Back(ctx context.Context, source, pack string) (View, error) {
 	if j != nil && j.Do == doBack && !j.Settled {
 		next.Served, next.Landed = j.Served, j.Landed
 	}
-	if next.Away, err = s.away(ctx, pack, filesOf(b.pack)); err != nil {
+	if next.Away, err = s.away(ctx, pack, filesOf(pack, b.pack)); err != nil {
 		return View{}, err
 	}
 	err = s.o.Store.Tx(ctx, func(q *db.Queries) error {
@@ -501,14 +501,14 @@ func (s *Service) Remove(ctx context.Context, source, pack string, data bool) er
 	if err != nil {
 		return err
 	}
-	dirs := folders(filesOf(base))
+	dirs := folders(filesOf(pack, base))
 	switch {
 	case j == nil || j.Settled:
 	case j.Do == doAdd && !j.Landed:
 		// What stands there is still what stood there before.
 		dirs = nil
 	default:
-		dirs = folders(filesOf(base), j.land)
+		dirs = folders(filesOf(pack, base), j.land)
 	}
 	dirs = slices.DeleteFunc(dirs, ofServer)
 	have := map[string]string{}
@@ -560,7 +560,7 @@ func (s *Service) runsNow(ctx context.Context, pack string, j *job) ([]string, e
 	if err != nil {
 		return nil, err
 	}
-	out := slugs(filesOf(base))
+	out := slugs(filesOf(pack, base))
 	if j != nil && j.Landed {
 		out = append(out, slugs(code(j.land))...)
 	}
@@ -653,7 +653,7 @@ func (s *Service) PackOf(ctx context.Context, slug string) (*db.Pack, error) {
 		if err != nil {
 			return nil, err
 		}
-		if slices.Contains(slugs(filesOf(base)), slug) {
+		if slices.Contains(slugs(filesOf(r.ID, base)), slug) {
 			return &r, nil
 		}
 	}

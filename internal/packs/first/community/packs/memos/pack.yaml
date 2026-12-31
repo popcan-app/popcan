@@ -1,7 +1,8 @@
 format: 1
-version: 1
+version: 2
 name: Memos
 text: Keeps short notes, as quick as a message to yourself.
+news: Its page in the shop says more, and the app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -18,18 +19,21 @@ server:
     - markdown
   replaces:
     - Google Keep
-  download: 30408704
-  disk: 1073741824
+  download:
+    memos: 31
+  disk: 1074
   processors:
     - amd64
     - arm64
   does:
     - You write a note and it stands at the top of the list, with day and time.
     - Tags and a search find it again.
-  site: https://usememos.com
-  code: https://github.com/usememos/memos
-  maker: usememos Team
-  licence: MIT
+  made_by:
+    - name: Memos
+      site: https://usememos.com
+      code: https://github.com/usememos/memos
+      maker: usememos Team
+      licence: MIT
   reach:
     own: Your notes and the files in them.
   pictures:

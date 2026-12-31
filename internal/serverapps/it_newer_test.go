@@ -86,10 +86,14 @@ func TestITShelfNewer(t *testing.T) {
 		t.Fatal(problems)
 	}
 	h.Version, h.News = h.Version+1, "It has the newest images."
-	if text, err = packfile.Write(h); err != nil {
+	files, err := packfile.Packed(a.Name, map[string][]byte{packfile.ComposeAt(a.Name): f.Compose})
+	if err != nil {
 		t.Fatal(err)
 	}
-	for name, b := range map[string][]byte{"files/server/" + a.Name + "/compose.yaml": f.Compose, packfile.File: text} {
+	if files[packfile.File], err = packfile.Write(h); err != nil {
+		t.Fatal(err)
+	}
+	for name, b := range files {
 		if err := os.WriteFile(filepath.Join(*newerOut, name), b, 0o600); err != nil {
 			t.Fatal(err)
 		}

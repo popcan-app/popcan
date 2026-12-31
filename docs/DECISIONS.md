@@ -6249,6 +6249,29 @@ Decided by the agent and may be revisited.
 - **They cannot be edited yet**, neither in the panel nor by an agent.
 - **An imported event marked as free takes no time in bookings**, as one of the phone already did.
 
+## 539. A pack is one flat folder (2026-12-31, amends 488)
+
+Decided by the agent and may be revisited.
+
+- **Everything stands at the top of the pack**, code folders beside `compose.yaml`. The folders that repeated the name of the pack are gone, and people find the file they look for on the first page of the repository. `files/` holds the own files of a server app and nothing else.
+- **What Popcan does in an app stands in `setup.yaml`**, not in the compose file. `compose.yaml` says what runs, and people who know Docker can read it.
+- **Installed, both are one file**, joined by the block `x-popcan-pack`, so a version of the app is one text that is updated, compared and restored as a whole. Rejected: a second installed file, which every place that reads, merges or restores an app would have to know.
+- **The two are joined as text, not as YAML.** Comments and the order stay, and an update that changes nothing shows no difference. What could mean something else once joined is refused.
+- **The header names each program with its maker and licence** (`made_by`), and the size of each image alone, because a pack may have several programs and not all of them run.
+
+## 540. The README of a pack is made (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **Nobody writes it.** Written by hand it said less than `pack.yaml` and other sizes. `steps` and `know` in `pack.yaml` hold what had no place there, and the panel can show them too.
+- **It is not part of the digest.** A better text of Popcan's own makes no new version of every pack.
+- **Community refuses an old one**, with the command that makes it again. A source of somebody else may have none.
+- **The owner no longer edits it when they share a pack.** The page shows what comes out of the other fields.
+
+## 541. Every choice of parts of a pack is tried (2026-12-31)
+
+Decided by the agent and may be revisited. A pack may have eight parts that are switched on and off, so 256 choices, and the check reads all of them. A pair that cannot run together would otherwise be found by the first owner who presses both. When a source is read only all and none are tried: there the owner's own choice is read again before anything runs.
+
 ## 542. An app can have parts the owner switches on and off (2026-12-31)
 
 Decided by the agent and may be revisited.

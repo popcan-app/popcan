@@ -215,9 +215,11 @@ func TestAWrongListIsRefused(t *testing.T) {
 
 func TestThePurposesAreInTheFormOfAPack(t *testing.T) {
 	t.Parallel()
-	for _, p := range shelf.Purposes {
-		if p == "" || !strings.Contains(string(packfile.Schema()), string(p)) {
-			t.Errorf("people who write a pack are not told of the purpose %s", p)
-		}
+	var told []shelf.Purpose
+	for _, p := range packfile.Purposes {
+		told = append(told, shelf.Purpose(p))
+	}
+	if !slices.Equal(told, shelf.Purposes) {
+		t.Errorf("a pack knows %v, the shop %v", told, shelf.Purposes)
 	}
 }

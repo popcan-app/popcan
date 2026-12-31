@@ -1,8 +1,8 @@
 format: 1
-version: 3
+version: 4
 name: Audiobookshelf
 text: Plays your audiobooks and podcasts, and remembers where you stopped.
-news: Everyone signs in with their Popcan, both folders have a library from the start, and an account you made by hand loses its password once somebody you let in gets one with the same name.
+news: Its page in the shop says more, and the app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -11,6 +11,11 @@ from:
   - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Audiobookshelf/icon.png
     licence: Apache-2.0
     what: The picture icon.webp, made smaller.
+know:
+  - Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
+  - If the sign-in with Popcan ever fails, you still get in with your password. The others have to wait until it works again.
+  - Once somebody you let in gets an account with the same name as one you made by hand in the app, that one loses its password. Give yours another name first.
+  - While people sign in with their Popcan, the app cannot be moved to another server.
 server:
   purpose: audiobooks
   words:
@@ -18,8 +23,9 @@ server:
     - listen
   replaces:
     - Audible
-  download: 152043520
-  disk: 1073741824
+  download:
+    audiobookshelf: 153
+  disk: 1074
   processors:
     - amd64
     - arm64
@@ -29,10 +35,12 @@ server:
     - Everyone you let in signs in with their Popcan and has their own place in each book.
     - New episodes of a podcast can be fetched by themselves.
   phones: The Audiobookshelf apps for phones cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
-  site: https://www.audiobookshelf.org
-  code: https://github.com/audiobookshelf/audiobookshelf
-  maker: advplyr
-  licence: GPL-3.0
+  made_by:
+    - name: Audiobookshelf
+      site: https://www.audiobookshelf.org
+      code: https://github.com/audiobookshelf/audiobookshelf
+      maker: advplyr
+      licence: GPL-3.0
   reach:
     internet: It gets covers, descriptions and new episodes.
     own: Its settings, covers and your place in each book.

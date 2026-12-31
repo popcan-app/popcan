@@ -49,7 +49,7 @@ func TestReadsOverHTTPSAtDepthOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"pack.yaml": "format: 1\nversion: 2\nname: one\n", "files/workflows/one/index.ts": "export const v = 1\n", "takes/one/run.1.json": big + "x"}
+	want := map[string]string{"pack.yaml": "format: 1\nversion: 2\nname: one\n", "workflows/one/index.ts": "export const v = 1\n", "takes/one/run.1.json": big + "x"}
 	if !maps.Equal(texts(p.Files), want) {
 		t.Fatalf("%d files", len(p.Files))
 	}
@@ -324,7 +324,7 @@ func TestOneBadPackRefusesItselfAlone(t *testing.T) {
 	root := t.TempDir()
 	r := newRepo(t, root, "packs.git")
 	r.write(join(pack("good", 1), pack("link", 1), pack("sub", 1), pack("many", 1), pack("big", 1), pack("form", 1, "pack.yaml", "version: ["), pack("Upper", 1), pack("colon", 1, "a:b", "x")))
-	if err := os.Symlink("/etc/passwd", filepath.Join(r.dir(), "packs/link/files/passwd")); err != nil {
+	if err := os.Symlink("/etc/passwd", filepath.Join(r.dir(), "packs/link/workflows/passwd")); err != nil {
 		t.Fatal(err)
 	}
 	for i := range maxFiles {
@@ -500,7 +500,7 @@ func TestARepositoryThatIsOnePack(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	r := newRepo(t, root, "My.Shop.git")
-	r.commit(map[string]string{"pack.yaml": "version: 1\napp:\n  package: com.example.shop\n", "LICENSE": "MIT", ".github/x.yml": "x", "files/apps/com.example.shop/index.ts": "x"})
+	r.commit(map[string]string{"pack.yaml": "version: 1\napp:\n  package: com.example.shop\n", "LICENSE": "MIT", ".github/x.yml": "x", "apps/com.example.shop/index.ts": "x"})
 	w := overHTTPS(t, root)
 	b := newBench(t, trusting(w))
 	s := b.addWeb(t, w, "My.Shop.git")
@@ -512,7 +512,7 @@ func TestARepositoryThatIsOnePack(t *testing.T) {
 	r.commit(map[string]string{"pack.yaml": "version: 2\n"})
 	b.look(t, s.ID)
 	same(t, b.ids(t, s.ID), []string{"my-shop@2"})
-	r.commit(map[string]string{"pack.yaml": "version: 3\n", "files/server/notes/compose.yaml": "x"})
+	r.commit(map[string]string{"pack.yaml": "version: 3\n", "compose.yaml": "name: notes"})
 	b.look(t, s.ID)
 	same(t, b.ids(t, s.ID), []string{"notes@3"})
 }
@@ -627,7 +627,7 @@ func TestSendsOneCommitToTheOwnersCopy(t *testing.T) {
 	s := b.addKey(t, h, "team/packs")
 	h.let(s.PublicKey)
 	b.look(t, s.ID)
-	next, _ := fakeRead("one", map[string][]byte{"pack.yaml": []byte("version: 2\nname: One\n"), "files/workflows/one/index.ts": []byte("export const v = 2\n"), "takes/one/new.json": []byte("y")}, false)
+	next, _ := fakeRead("one", map[string][]byte{"pack.yaml": []byte("version: 2\nname: One\n"), "workflows/one/index.ts": []byte("export const v = 2\n"), "takes/one/new.json": []byte("y")}, false)
 	extra := map[string][]byte{"cla/ann.md": []byte("I agree\n")}
 	send := func() (string, error) { return b.Send(t.Context(), Fork{Source: s.ID}, next, extra) }
 	if _, err := send(); !errors.Is(err, ErrNotFound) {
@@ -653,11 +653,11 @@ func TestSendsOneCommitToTheOwnersCopy(t *testing.T) {
 	if got := fork.git("log", "-1", "--format=%P|%an|%ae|%s", branch); got != head+"|ann|ann@users.noreply.github.com|One 2" {
 		t.Fatal(got)
 	}
-	want := "A\tcla/ann.md\nM\tpacks/one/files/workflows/one/index.ts\nM\tpacks/one/pack.yaml\nA\tpacks/one/takes/one/new.json\nD\tpacks/one/takes/one/old.json"
+	want := "A\tcla/ann.md\nM\tpacks/one/pack.yaml\nA\tpacks/one/takes/one/new.json\nD\tpacks/one/takes/one/old.json\nM\tpacks/one/workflows/one/index.ts"
 	if got := fork.git("diff", "--name-status", "--no-renames", "main", branch); got != want {
 		t.Fatal(got)
 	}
-	if got := fork.git("show", branch+":packs/one/files/workflows/one/index.ts"); got != "export const v = 2" {
+	if got := fork.git("show", branch+":packs/one/workflows/one/index.ts"); got != "export const v = 2" {
 		t.Fatal(got)
 	}
 	next.Files["README.md"] = []byte("again")
@@ -799,7 +799,7 @@ func TestTheHostOfTheCopyHasAnotherKey(t *testing.T) {
 	s := b.addKey(t, h, "team/packs")
 	h.let(s.PublicKey)
 	b.look(t, s.ID)
-	next, _ := fakeRead("one", map[string][]byte{"pack.yaml": []byte("version: 2\nname: One\n"), "files/workflows/one/index.ts": []byte("export const v = 2\n")}, false)
+	next, _ := fakeRead("one", map[string][]byte{"pack.yaml": []byte("version: 2\nname: One\n"), "workflows/one/index.ts": []byte("export const v = 2\n")}, false)
 	f, err := b.SetFork(t.Context(), s.ID, g.address("ann"), "ann")
 	if err != nil {
 		t.Fatal(err)

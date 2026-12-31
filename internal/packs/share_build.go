@@ -20,11 +20,7 @@ import (
 	"github.com/popcan-app/popcan/internal/takes"
 )
 
-const (
-	readmeFile = "README.md"
-	recipeFile = "test.json"
-	iconFile   = "icon.webp"
-)
+const recipeFile = packfile.TestFile
 
 // making is one share on its way from the owner's files to the files of a pack.
 type making struct {
@@ -39,7 +35,7 @@ type making struct {
 	files, recorded map[string]string
 	values          map[string]map[string]json.RawMessage
 	metas           map[string]skills.Meta
-	fns             []string
+	others          []packfile.Header
 }
 
 func (x *Sharer) build(ctx context.Context, st shareState) (*Share, map[string]string, int, error) {
@@ -87,6 +83,15 @@ func (x *Sharer) build(ctx context.Context, st shareState) (*Share, map[string]s
 	if err := m.read(ctx); err != nil {
 		return nil, nil, 0, err
 	}
+	listed, err := x.s.o.From.Packs(ctx)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	for _, l := range listed {
+		if l.Source == st.Source && l.Header.ID != c.id {
+			m.others = append(m.others, l.Header)
+		}
+	}
 	pack, err := m.pack(ctx, before)
 	if err != nil {
 		return nil, nil, 0, err
@@ -95,7 +100,7 @@ func (x *Sharer) build(ctx context.Context, st shareState) (*Share, map[string]s
 		switch {
 		case before != nil && c.had.Version < before.Version:
 			m.refuse("behind", "The source has version "+strconv.Itoa(before.Version)+" and yours was made from "+strconv.Itoa(c.had.Version)+". Update yours first, so that nobody's change is lost.")
-		case !made && maps.Equal(m.files, filesOf(c.base)):
+		case !made && maps.Equal(m.files, filesOf(c.id, c.base)):
 			m.refuse("nothing-new", "Nothing differs from the version of the source.")
 		}
 	}
@@ -259,7 +264,7 @@ func (m *making) earlier(ctx context.Context, fresh map[string]bool) error {
 
 // data cleans fixtures and tests with the stand-ins of the takes, and leaves out tests that then no longer pass.
 func (m *making) data(ctx context.Context, cleaner *takes.Cleaner) error {
-	public := filesOf(m.c.base)
+	public := filesOf(m.c.id, m.c.base)
 	in, was := map[string]string{}, maps.Clone(m.files)
 	for p, s := range m.files {
 		if !ofServer(p) && (takes.IsTest(p) || takes.IsData(p) && public[p] != s) {
@@ -318,7 +323,7 @@ func failing(run skills.TestRun) map[string]bool {
 // read asks the code what it is. Code that is broken says nothing here; the check names what is wrong.
 func (m *making) read(ctx context.Context) error {
 	for _, c := range modules(m.files) {
-		meta, fns, _, err := m.x.s.o.Code.CheckProblems(ctx, c.files)
+		meta, _, _, err := m.x.s.o.Code.CheckProblems(ctx, c.files)
 		if errors.Is(err, scripthost.ErrUnavailable) || ctx.Err() != nil {
 			return errors.Join(err, ctx.Err())
 		}
@@ -326,9 +331,6 @@ func (m *making) read(ctx context.Context) error {
 			continue
 		}
 		m.metas[c.Slug] = meta
-		for _, f := range fns {
-			m.fns = append(m.fns, "`"+f.Name+"`: "+oneLine(f.Why, 200))
-		}
 	}
 	return nil
 }
@@ -339,67 +341,58 @@ func (m *making) pack(ctx context.Context, before *packfile.Pack) (map[string]st
 		return nil, err
 	}
 	m.out.Header = h
-	out := map[string]string{}
-	for p, s := range m.files {
-		out[path.Join(packfile.FilesFolder, p)] = s
+	placed, err := packfile.Packed(m.c.id, raw(m.files))
+	if err != nil {
+		m.refuse("place", "These files cannot go into a pack: "+errtext.Of(err)+".")
 	}
+	out := texts(placed)
 	for p, s := range m.recorded {
 		out[path.Join(packfile.TakesFolder, p)] = s
 	}
-	for _, p := range []string{iconFile, recipeFile} {
+	for _, p := range []string{packfile.IconFile, recipeFile} {
 		if s, ok := m.c.base[p]; ok {
 			out[p] = s
 		}
 	}
-	readme := map[string]string{readmeFile: readmeOf(h, m.fns)}
-	if s, ok := m.c.base[readmeFile]; ok {
-		readme[readmeFile] = s
-	}
-	if m.st.Readme != nil {
-		readme[readmeFile] = *m.st.Readme
-	}
 	if m.st.Recipe != nil && h.Server != nil {
-		readme[recipeFile] = *m.st.Recipe
+		recipe := map[string]string{recipeFile: *m.st.Recipe}
+		m.own.secrets(recipe)
+		out[recipeFile] = m.own.without(recipe[recipeFile])
 	}
-	m.own.secrets(readme)
-	for p, s := range readme {
-		readme[p] = m.own.without(s)
-	}
-	maps.Copy(out, readme)
-	m.out.Readme, m.out.Recipe = out[readmeFile], out[recipeFile]
 	text, err := packfile.Write(h)
 	if err != nil {
 		m.refuse("header", "What was written about the pack cannot be kept. Use plain text.")
 		text = nil
 	}
 	out[packfile.File] = string(text)
+	names := map[string]string{}
+	for _, o := range m.others {
+		names[o.ID] = o.Name
+	}
+	out[packfile.ReadmeFile] = string(packfile.Readme(h, raw(out), names))
+	m.out.Readme, m.out.Recipe = out[packfile.ReadmeFile], out[recipeFile]
 	return out, nil
 }
 
 func (m *making) check(ctx context.Context, before *packfile.Pack, files map[string]string) error {
-	bytes := make(map[string][]byte, len(files))
-	for p, s := range files {
-		bytes[p] = []byte(s)
-	}
-	o := m.x.s.o
+	bytes, o := raw(files), m.x.s.o
 	pack, problems := packfile.Read(m.c.id, bytes, m.st.Source == sources.Community)
-	listed, err := o.From.Packs(ctx)
+	rep, err := check.Pack(ctx, o.Code, before, pack, m.others)
 	if err != nil {
 		return err
 	}
-	var others []packfile.Header
-	for _, l := range listed {
-		if l.Source == m.st.Source && l.Header.ID != m.c.id {
-			others = append(others, l.Header)
-		}
+	if m.st.Source == sources.Community {
+		problems = append(problems, check.Community(pack, m.others)...)
 	}
-	rep, err := check.Pack(ctx, o.Code, before, pack, others)
-	if err != nil {
-		return err
-	}
-	m.out.Finds = m.own.finds(files, m.known, m.out.Header.Authors)
+	// The README says again what stands in the other files.
+	written := maps.Clone(files)
+	delete(written, packfile.ReadmeFile)
+	m.out.Finds = m.own.finds(written, m.known, m.out.Header.Authors)
 	for _, p := range slices.Concat(problems, rep.Problems) {
 		open := (p.Code == "secret" || p.Code == "private") && slices.ContainsFunc(m.out.Finds, func(f takes.Find) bool { return f.File == p.File && f.Line == p.Line })
+		if (p.Code == "secret" || p.Code == "private") && p.File == packfile.ReadmeFile {
+			continue
+		}
 		if !open && !slices.Contains(m.out.Problems, p) {
 			m.out.Problems = append(m.out.Problems, p)
 		}

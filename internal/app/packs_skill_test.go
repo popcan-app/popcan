@@ -59,7 +59,7 @@ func (o *oneSource) offers(t *testing.T, version int, change map[string]string) 
 		t.Fatal(err)
 	}
 	for p, text := range change {
-		files["files/apps/com.greenleaf.example/"+p] = []byte(text)
+		files["apps/com.greenleaf.example/"+p] = []byte(text)
 	}
 	o.pack = packfile.Pack{Files: files, Digest: packfile.Digest(files), ID: leaf, Format: 1, Version: version, Name: "Greenleaf promos", Text: "Lists promos.", Popcan: "0.1.0", Authors: []packfile.Author{{Name: "Ada"}}}
 }

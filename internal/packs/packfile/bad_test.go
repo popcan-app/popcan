@@ -58,10 +58,16 @@ authors:
 popcan: 0.1.0
 server:
   purpose: notes
-  download: 1000000
-  disk: 2000000
+  download:
+    notes: 1
+  disk: 2
   processors:
     - amd64
+  made_by:
+    - name: Notes
+      code: https://example.com/notes
+      maker: Example
+      licence: MIT
 `
 	composeYAML = `name: notes-example
 services:
@@ -75,6 +81,14 @@ x-popcan:
     service: notes
     port: 8080
 `
+	setupYAML = `settings:
+  - name: start
+    says: A first note
+    do:
+      - path: /notes
+        body: '{"text":"Hello"}'
+    check: {path: /notes, has: [Hello]}
+`
 	takeJSON = `{
   "format": 1,
   "ref": "com-greenleaf-example#promos",
@@ -85,22 +99,21 @@ x-popcan:
   "returns": []
 }
 `
-	promosFile = "files/apps/com.greenleaf.example/index.ts"
-	noteFile   = "files/workflows/weather-note/index.ts"
+	promosFile = "apps/com.greenleaf.example/index.ts"
+	noteFile   = "workflows/weather-note/index.ts"
 	takeFile   = "takes/com-greenleaf-example/promos.81500.json"
-	stack      = "files/server/notes-example/compose.yaml"
 )
 
 func smallPack() map[string][]byte {
 	return map[string][]byte{
-		File: []byte(smallYAML), readmeFile: []byte("# Weather note\n\nWrites the weather of tomorrow into a note.\n"),
+		File: []byte(smallYAML), ReadmeFile: []byte("# Weather note\n\nWrites the weather of tomorrow into a note.\n"),
 		noteFile: []byte("import type { Meta } from \"popcan\"\n\nexport const meta: Meta = { name: \"Weather note\", description: \"An invented example\", needs: [] }\n"),
 	}
 }
 
 func phonePack() map[string][]byte {
 	return map[string][]byte{
-		File: []byte(phoneYAML), readmeFile: []byte("# Greenleaf promos\n\nLists promos. You need the app and an account.\n"),
+		File: []byte(phoneYAML), ReadmeFile: []byte("# Greenleaf promos\n\nLists promos. You need the app and an account.\n"),
 		promosFile: []byte("import type { Meta } from \"popcan\"\n\nexport const meta: Meta = { name: \"Greenleaf\", app: \"com.greenleaf.example\", description: \"An invented example\", needs: [] }\n"),
 		takeFile:   []byte(takeJSON),
 	}
@@ -108,7 +121,7 @@ func phonePack() map[string][]byte {
 
 func serverPack() map[string][]byte {
 	return map[string][]byte{
-		File: []byte(serverYAML), readmeFile: []byte("# Notes example\n\nKeeps short notes.\n"), stack: []byte(composeYAML), testFile: []byte("{ \"signIn\": [], \"write\": [], \"read\": [] }\n"),
+		File: []byte(serverYAML), ReadmeFile: []byte("# Notes example\n\nKeeps short notes.\n"), ComposeFile: []byte(composeYAML), TestFile: []byte("{ \"signIn\": [], \"write\": [], \"read\": [] }\n"),
 	}
 }
 
@@ -148,14 +161,44 @@ func badPacks() map[string]bad {
 	head := func(from, to string) bad { return s(edit(smallPack(), File, from, to)) }
 	app := func(from, to string) bad { return p(edit(phonePack(), File, from, to)) }
 	srv := func(from, to string) bad { return a(edit(serverPack(), File, from, to)) }
-	comp := func(from, to string) bad { return a(edit(serverPack(), stack, from, to)) }
+	comp := func(pairs ...string) bad {
+		f := serverPack()
+		for i := 0; i < len(pairs); i += 2 {
+			edit(f, ComposeFile, pairs[i], pairs[i+1])
+		}
+		var loads string
+		for _, name := range stackOf(f[ComposeFile]).Services.names {
+			if name != "notes" {
+				loads += "\n    " + name + ": 0"
+			}
+		}
+		return a(edit(f, File, "    notes: 1", "    notes: 1"+loads))
+	}
+	long := strings.Repeat("long-", 10) + "name"
+	const second = "  more:\n    image: registry.example.com/notes:1.2.3@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052\n"
+	parts := func(id, profiles, another string, more ...string) bad {
+		list := "    " + id + ": {name: A, text: One.}\n"
+		if another != "" {
+			list += "    " + another + ": {name: B, text: Two.}\n"
+		}
+		return comp(append([]string{"x-popcan:\n", second + profiles + "x-popcan:\n  parts:\n" + list}, more...)...)
+	}
+	nine := func() bad {
+		services, list := "", ""
+		for i := range 9 {
+			n := string(rune('a' + i))
+			services += strings.Replace(second, "more:", n+":", 1) + "    profiles: [" + n + "]\n"
+			list += "    " + n + ": {name: " + n + ", text: One.}\n"
+		}
+		return comp("x-popcan:\n", services+"x-popcan:\n  parts:\n"+list)
+	}
 	note := func(at string) bad { return s(add(smallPack(), at, "An invented file.\n")) }
 	before := func(f files, version string) bad {
 		return bad{id: small, pack: f, main: map[string]files{small: edit(smallPack(), File, "version: 2", "version: "+version)}}
 	}
 	return map[string]bad{
 		"not-yaml":                head("name: Weather note", "name: \"Weather note"),
-		"not-text":                s(add(smallPack(), "files/workflows/weather-note/data.txt", "a\x00b")),
+		"not-text":                s(add(smallPack(), "workflows/weather-note/data.txt", "a\x00b")),
 		"empty-file":              s(add(smallPack(), File, "# nothing\n")),
 		"file-too-big":            head("news: Says when it will rain.", "news: Says when it will rain.\n#"+strings.Repeat(" more", MaxHeader/5)),
 		"second-document":         head("popcan: 0.1.0", "popcan: 0.1.0\n---\nname: Another"),
@@ -165,7 +208,7 @@ func badPacks() map[string]bad {
 		"key-twice":               head("name: Weather note", "name: Weather note\nname: Another note"),
 		"too-deep":                head("news: Says when it will rain.", "news: "+strings.Repeat("[", 20)+strings.Repeat("]", 20)),
 		"unknown-field":           head("popcan: 0.1.0", "popcan: 0.1.0\nrights: all"),
-		"unknown-field.reach":     srv("  disk: 2000000", "  disk: 2000000\n  reach:\n    everything: Yes, all of it."),
+		"unknown-field.reach":     srv("  disk: 2", "  disk: 2\n  reach:\n    everything: Yes, all of it."),
 		"wrong-form":              head("version: 2", "version: two"),
 		"wrong-form.number":       head("name: Weather note", "name: 1984"),
 		"wrong-form.list":         head("authors:\n  - github: ada-example\n    name: Ada Example", "authors: ada-example"),
@@ -182,8 +225,8 @@ func badPacks() map[string]bad {
 		"bad-value":               head("popcan: 0.1.0", "popcan: newest"),
 		"bad-value.login":         head("github: ada-example", "github: \"@ada-example\""),
 		"bad-value.day":           head("popcan: 0.1.0", "popcan: 0.1.0\nbroken:\n  since: 2026-02-31\n  why: The app has a new sign-in."),
-		"bad-value.link":          srv("  disk: 2000000", "  disk: 2000000\n  site: http://notes.example.com"),
-		"bad-value.picture":       srv("  disk: 2000000", "  disk: 2000000\n  pictures:\n    - address: https://example.com/a.png\n      sha256: 5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052\n      width: 10\n      height: 10"),
+		"bad-value.link":          srv("    - name: Notes", "    - name: Notes\n      site: http://notes.example.com"),
+		"bad-value.picture":       srv("  disk: 2", "  disk: 2\n  pictures:\n    - address: https://example.com/a.png\n      sha256: 5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052\n      width: 10\n      height: 10"),
 		"bad-value.signer":        app("5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052", "5F:1C:0D"),
 		"twice":                   head("    name: Ada Example", "    name: Ada Example\n  - github: Ada-Example"),
 		"two-apps":                srv("server:", "app:\n  package: com.greenleaf.example\n  signers: [5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052]\n  from: 1\n  tried: [{ version: \"1\", code: 1, language: en, on: 2026-12-30 }]\nserver:"),
@@ -196,34 +239,72 @@ func badPacks() map[string]bad {
 		"bad-licence":             head("popcan: 0.1.0", "popcan: 0.1.0\nfrom:\n  - address: https://example.com/code\n    licence: GPL-3.0\n    what: The parser."),
 		"hidden-character":        s(add(smallPack(), noteFile, "export const a = \"left\u202eright\"\n")),
 		"hidden-character.yaml":   head("Weather note", "Weather\u200b note"),
-		"hidden-character.readme": s(add(smallPack(), readmeFile, "# Weather note\n\nWrites a note.\U000e0041\U000e0042\n")),
+		"hidden-character.readme": s(add(smallPack(), ReadmeFile, "# Weather note\n\nWrites a note.\U000e0041\U000e0042\n")),
 		"missing-file":            s(without(smallPack(), File)),
-		"missing-file.readme":     s(without(smallPack(), readmeFile)),
 		"missing-file.nothing":    s(without(smallPack(), noteFile)),
-		"missing-file.entry":      s(add(without(smallPack(), noteFile), "files/workflows/weather-note/parse.ts", "export {}\n")),
-		"missing-file.recipe":     a(without(serverPack(), testFile)),
-		"missing-file.compose":    a(add(without(serverPack(), stack), "files/server/notes-example/files/app.conf", "a=1\n")),
+		"missing-file.entry":      s(add(without(smallPack(), noteFile), "workflows/weather-note/parse.ts", "export {}\n")),
+		"missing-file.recipe":     a(without(serverPack(), TestFile)),
+		"missing-file.compose":    a(without(serverPack(), ComposeFile)),
 		"unknown-file":            note("notes.txt"),
 		"wrong-file":              note("test.json"),
-		"wrong-file.manifest":     s(add(smallPack(), "files/package.json", "{}\n")),
-		"wrong-file.skill":        s(add(smallPack(), "files/workflows/weather-note/package.json", "{}\n")),
-		"guide":                   note("files/workflows/weather-note/AGENTS.md"),
-		"guide.folder":            note("files/.agents/rules/always.md"),
-		"guide.server":            a(add(serverPack(), "files/server/notes-example/GUIDE.md", "An invented file.\n")),
-		"shared":                  note("files/shared/lib.ts"),
-		"task":                    note("files/tasks/evening/prompt.md"),
-		"owners-file":             a(add(serverPack(), "files/server/notes-example/answers.json", "{}\n")),
-		"owners-file.override":    a(add(serverPack(), "files/server/notes-example/compose.override.yaml", "services: {}\n")),
-		"tape":                    s(add(smallPack(), "files/workflows/weather-note/fixtures/tapes.json", "{}\n")),
-		"bad-path":                note("files/pages/weather.tsx"),
-		"bad-path.dot":            note("files/workflows/weather-note/.hidden.ts"),
+		"wrong-file.manifest":     s(add(smallPack(), "package.json", "{}\n")),
+		"wrong-file.skill":        s(add(smallPack(), "workflows/weather-note/package.json", "{}\n")),
+		"guide":                   note("workflows/weather-note/AGENTS.md"),
+		"guide.folder":            note(".agents/rules/always.md"),
+		"guide.server":            a(add(serverPack(), "GUIDE.md", "An invented file.\n")),
+		"shared":                  note("shared/lib.ts"),
+		"task":                    note("tasks/evening/prompt.md"),
+		"owners-file":             a(add(serverPack(), "answers.json", "{}\n")),
+		"owners-file.override":    a(add(serverPack(), "compose.override.yaml", "services: {}\n")),
+		"tape":                    s(add(smallPack(), "workflows/weather-note/fixtures/tapes.json", "{}\n")),
+		"unknown-file.folder":     note("pages/weather.tsx"),
+		"bad-path.dot":            note("workflows/weather-note/.hidden.ts"),
 		"other-app":               s(add(smallPack(), promosFile, "export {}\n")),
-		"other-app.second":        p(add(phonePack(), "files/apps/com.example.other/index.ts", "export {}\n")),
-		"other-app.server":        s(add(smallPack(), stack, composeYAML)),
-		"other-app.two":           a(add(serverPack(), "files/server/second-example/compose.yaml", strings.ReplaceAll(composeYAML, "notes-example", "second-example"))),
-		"bad-icon":                a(add(serverPack(), iconFile, "<svg xmlns=\"http://www.w3.org/2000/svg\"/>")),
-		"bad-test":                a(add(serverPack(), testFile, "[]\n")),
+		"other-app.second":        p(add(phonePack(), "apps/com.example.other/index.ts", "export {}\n")),
+		"other-app.server":        s(add(smallPack(), ComposeFile, composeYAML)),
+		"wrong-file.old-tree":     a(add(without(serverPack(), ComposeFile), "files/server/notes-example/compose.yaml", composeYAML)),
+		"wrong-file.old-skill":    s(add(without(smallPack(), noteFile), "files/"+noteFile, "export {}\n")),
+		"wrong-file.setup":        s(add(smallPack(), SetupFile, setupYAML)),
+		"marker":                  a(add(serverPack(), SetupFile, "---\n"+setupYAML)),
+		"marker.compose":          comp("services:", "...\nservices:"),
+		"tab":                     a(add(serverPack(), SetupFile, "settings:\n\t- name: a\n")),
+		"line-ends":               a(add(serverPack(), SetupFile, strings.ReplaceAll(setupYAML, "\n", "\r\n"))),
+		"hidden-character.setup":  a(add(serverPack(), SetupFile, "\ufeff"+setupYAML)),
+		"not-yaml.setup":          a(add(serverPack(), SetupFile, "# nothing yet\n")),
+		"not-here":                comp("x-popcan:", "x-popcan-pack:\n  title: Notes\nx-popcan:"),
+		"not-here.casaos":         comp("x-popcan:", "x-casaos:\n  title:\n    en_us: Notes\nx-popcan:"),
+		"not-alone":               a(add(serverPack(), ComposeFile, composeYAML+"x-words: |+\n  the end\n")),
+		"unknown-part":            comp("    volumes:", "    profiles: [archive]\n    volumes:"),
+		"unknown-service":         srv("    - name: Notes", "    - name: Notes\n      service: other"),
+		"download":                srv("    notes: 1", "    other: 1"),
+		"download.none":           srv("    notes: 1", "    notes: 0"),
+		"download.twice":          a(edit(edit(serverPack(), File, "    notes: 1", "    notes: 1\n    jobs: 1"), ComposeFile, "x-popcan:", "  jobs:\n    image: registry.example.com/notes:1.2.3@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052\nx-popcan:")),
+		"page-name":               comp("x-popcan:\n", strings.Replace(second, "more:", long+":", 1)+"x-popcan:\n  first: none\n  pages: {"+long+": {port: 80, title: Long}}\n", "    port: 8080\n", "    port: 8080\n    title: Notes\n"),
+		"folder":                  comp("./data:/data", "/DATA/Media:/data", "x-popcan:\n", "x-popcan:\n  folders: [/DATA/Media/Movies]\n"),
+		"too-many.steps":          head("popcan: 0.1.0", "popcan: 0.1.0\nsteps: [a, b, c, d, e, f]"),
+		"too-many.with":           head("popcan: 0.1.0", "popcan: 0.1.0\ngoes_with: {a: x, b: x, c: x, d: x, e: x}"),
+		"bad-icon":                a(add(serverPack(), IconFile, "<svg xmlns=\"http://www.w3.org/2000/svg\"/>")),
+		"bad-test":                a(add(serverPack(), TestFile, "[]\n")),
 		"compose":                 comp("    volumes:", "    privileged: true\n    volumes:"),
+		"compose.part-empty":      parts("a", "", ""),
+		"compose.part-two":        parts("a", "    profiles: [a, b]\n", "b"),
+		"compose.part-all":        comp("    volumes:", "    profiles: [a]\n    volumes:", "x-popcan:\n", "x-popcan:\n  parts: {a: {name: A, text: One.}}\n"),
+		"compose.part-hard":       parts("a", "    profiles: [a]\n", "", "    volumes:", "    depends_on: [more]\n    volumes:"),
+		"compose.part-needs":      parts("a", "    profiles: [a]\n", "", "text: One.", "text: One., needs: [other]"),
+		"compose.part-itself":     parts("a", "    profiles: [a]\n", "", "text: One.", "text: One., needs: [a]"),
+		"compose.part-use":        parts("a", "    profiles: [a]\n", "", "text: One.", "text: One., use: true"),
+		"compose.part-nine":       nine(),
+		"compose.pages":           comp("x-popcan:\n", second+"x-popcan:\n  pages: {more: {port: 80, title: More}}\n", "    port: 8080\n", "    port: 8080\n    title: Notes\n"),
+		"compose.pages-unknown":   comp("x-popcan:\n", "x-popcan:\n  first: none\n  pages: {other: {port: 80, title: Other}}\n", "    port: 8080\n", "    port: 8080\n    title: Notes\n"),
+		"compose.pages-name":      comp("x-popcan:\n", strings.Replace(second, "more:", "More_1:", 1)+"x-popcan:\n  first: none\n  pages: {More_1: {port: 80, title: More}}\n", "    port: 8080\n", "    port: 8080\n    title: Notes\n"),
+		"compose.pages-title":     comp("x-popcan:\n", second+"x-popcan:\n  first: none\n  pages: {more: {port: 80, title: More}}\n"),
+		"compose.setup-at":        a(add(serverPack(), SetupFile, strings.Replace(setupYAML, "    do:\n", "    at: other\n    do:\n", 1))),
+		"compose.setup-with":      a(add(serverPack(), SetupFile, strings.Replace(setupYAML, "    do:\n", "    with: [other]\n    do:\n", 1))),
+		"compose.setup-path":      a(add(edit(serverPack(), ComposeFile, "x-popcan:\n", "x-popcan:\n  secrets: {the_key: {make: password}}\n"), SetupFile, strings.Replace(setupYAML, "path: /notes\n", "path: \"/notes?key={the_key}\"\n", 1))),
+		"compose.secret-word":     a(add(edit(serverPack(), ComposeFile, "x-popcan:\n", "x-popcan:\n  secrets: {login: {make: password}}\n"), SetupFile, setupYAML)),
+		"compose.none-signin":     a(add(edit(serverPack(), ComposeFile, "x-popcan:\n", "x-popcan:\n  first: none\n"), SetupFile, "signin: {way: account}\n")),
+		"compose.folder-outside":  comp("x-popcan:\n", "x-popcan:\n  folders: [/DATA/Media/Films]\n"),
+		"compose.folder-mount":    comp("      - ./data:/data", "      - ./data:/data\n      - /DATA/Media/Films:/films", "x-popcan:\n", "x-popcan:\n  folders: [/DATA/Media/Films]\n"),
 		"image":                   comp("@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052", ""),
 		"image.latest":            comp("notes:1.2.3@", "notes:latest@"),
 		"take-name":               p(add(phonePack(), "takes/com-greenleaf-example/promos.json", takeJSON)),

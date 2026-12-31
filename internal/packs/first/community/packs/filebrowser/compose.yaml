@@ -1,0 +1,39 @@
+name: filebrowser
+services:
+  filebrowser:
+    image: ghcr.io/gtsteffaniak/filebrowser:2.1.1-stable@sha256:a4b5a66f29307f288f38e418a0bf0ed0bd28b47f0993131339d84de07550022b
+    restart: unless-stopped
+    environment:
+      FILEBROWSER_ADMIN_PASSWORD: $PASSWORD
+      FILEBROWSER_CONFIG: /etc/filebrowser.yaml
+      TZ: $TZ
+    configs:
+      - source: settings
+        target: /etc/filebrowser.yaml
+    volumes:
+      - ./data:/home/filebrowser/data
+      - /DATA:/srv
+configs:
+  settings:
+    content: |
+      http:
+        port: 8080
+      server:
+        sources:
+          - path: /srv
+      auth:
+        methods:
+          password:
+            enabled: true
+            signup: false
+x-popcan:
+  version: 1
+  web:
+    service: filebrowser
+    port: 8080
+  secrets:
+    PASSWORD:
+      make: password
+  admin:
+    login: admin
+    password: stash:filebrowser/PASSWORD

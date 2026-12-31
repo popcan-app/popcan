@@ -1,0 +1,96 @@
+signin:
+  way: oidc
+  back: [/audiobookshelf/auth/openid/callback, /auth/openid/callback]
+  form: /audiobookshelf/login?autoLaunch=0
+  own:
+    {method: GET, path: /api/auth-settings, heads: {Authorization: "Bearer {token}"}, status: 200,
+     has: ['"openid"'], lacks: ['"authOpenIDIssuerURL":"{issuer}"']}
+  filled:
+    {method: GET, path: /api/auth-settings, heads: {Authorization: "Bearer {token}"}, status: 200,
+     has: ['"authOpenIDIssuerURL":"'], lacks: ['"authOpenIDIssuerURL":"{issuer}"', '"authOpenIDIssuerURL":""']}
+  enable:
+    - method: PATCH
+      path: /api/auth-settings
+      heads: {Authorization: "Bearer {token}"}
+      body: >-
+        {"authActiveAuthMethods":["local","openid"],
+         "authOpenIDIssuerURL":"{issuer}",
+         "authOpenIDAuthorizationURL":"{address}/.popcan/signin",
+         "authOpenIDTokenURL":"{issuer}/token",
+         "authOpenIDUserInfoURL":"{issuer}/userinfo",
+         "authOpenIDJwksURL":"{issuer}/keys",
+         "authOpenIDLogoutURL":"{address}/.popcan/out",
+         "authOpenIDClientID":"{client}","authOpenIDClientSecret":"{secret}",
+         "authOpenIDTokenSigningAlgorithm":"RS256",
+         "authOpenIDButtonText":"Sign in with Popcan",
+         "authOpenIDSubfolderForRedirectURLs":"",
+         "authOpenIDGroupClaim":"","authOpenIDAdvancedPermsClaim":"",
+         "authOpenIDMatchExistingBy":"username",
+         "authOpenIDAutoRegister":false,"authOpenIDAutoLaunch":false}
+      status: 200
+    - method: PATCH
+      path: /api/auth-settings
+      heads: {Authorization: "Bearer {token}"}
+      body: '{"authActiveAuthMethods":["local"]}'
+      status: 200
+    - method: PATCH
+      path: /api/auth-settings
+      heads: {Authorization: "Bearer {token}"}
+      body: '{"authActiveAuthMethods":["local","openid"]}'
+      status: 200
+      has: ['"openid"']
+  still:
+    {method: GET, path: /api/auth-settings, heads: {Authorization: "Bearer {token}"}, status: 200,
+     has: ['"openid"', '"authOpenIDIssuerURL":"{issuer}"']}
+  renew:
+    - method: PATCH
+      path: /api/auth-settings
+      heads: {Authorization: "Bearer {token}"}
+      body: >-
+        {"authActiveAuthMethods":["local"],
+         "authOpenIDAuthorizationURL":"{address}/.popcan/signin",
+         "authOpenIDLogoutURL":"{address}/.popcan/out",
+         "authOpenIDClientID":"{client}","authOpenIDClientSecret":"{secret}"}
+      status: 200
+    - method: PATCH
+      path: /api/auth-settings
+      heads: {Authorization: "Bearer {token}"}
+      body: '{"authActiveAuthMethods":["local","openid"]}'
+      status: 200
+  round:
+    - {method: GET, path: "/auth/openid?callback=/audiobookshelf/login", status: 302, leads: to}
+    - {popcan: "{to}"}
+    - {method: GET, path: "{backpath}", status: 302, leads: page}
+    - {keep: {token: "accessToken=([^&]+)"}, from: page}
+  who: {method: GET, path: /api/me, heads: {Authorization: "Bearer {token}"}, status: 200, keep: {who: '"id":"([^"]+)"'}}
+  after:
+    - method: PATCH
+      path: /api/auth-settings
+      heads: {Authorization: "Bearer {token}"}
+      body: '{"authOpenIDMatchExistingBy":null,"authOpenIDAutoRegister":true,"authOpenIDAutoLaunch":true}'
+      status: 200
+settings:
+  - name: books
+    says: A library for the folder Audiobooks
+    there: {method: GET, path: /api/libraries, heads: {Authorization: "Bearer {token}"}, status: 200, has: ['"mediaType"']}
+    do:
+      - method: POST
+        path: /api/libraries
+        heads: {Authorization: "Bearer {token}"}
+        body: '{"name":"Audiobooks","folders":[{"fullPath":"/audiobooks"}],"mediaType":"book"}'
+        status: 200
+        keep: {library: '"id":"([^"]+)"'}
+      - {method: POST, path: "/api/libraries/{library}/scan", heads: {Authorization: "Bearer {token}"}, status: 200}
+    check: {method: GET, path: /api/libraries, heads: {Authorization: "Bearer {token}"}, status: 200, has: ['"name":"Audiobooks"']}
+  - name: podcasts
+    says: A library for the folder Podcasts
+    there: {method: GET, path: /api/libraries, heads: {Authorization: "Bearer {token}"}, status: 200, has: ['"mediaType"']}
+    do:
+      - method: POST
+        path: /api/libraries
+        heads: {Authorization: "Bearer {token}"}
+        body: '{"name":"Podcasts","folders":[{"fullPath":"/podcasts"}],"mediaType":"podcast"}'
+        status: 200
+        keep: {library: '"id":"([^"]+)"'}
+      - {method: POST, path: "/api/libraries/{library}/scan", heads: {Authorization: "Bearer {token}"}, status: 200}
+    check: {method: GET, path: /api/libraries, heads: {Authorization: "Bearer {token}"}, status: 200, has: ['"name":"Podcasts"']}

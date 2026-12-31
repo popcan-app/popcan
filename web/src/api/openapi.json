@@ -22842,8 +22842,20 @@
             },
             "type": "array"
           },
+          "goesWith": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "id": {
             "type": "string"
+          },
+          "know": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "licence": {
             "type": "string"
@@ -22862,6 +22874,12 @@
           },
           "setup": {
             "$ref": "#/components/schemas/PackSetup"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "text": {
             "type": "string"
@@ -22911,6 +22929,36 @@
         },
         "required": [
           "chat"
+        ],
+        "type": "object"
+      },
+      "PackMadeBy": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "licence": {
+            "type": "string"
+          },
+          "maker": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "code",
+          "maker",
+          "licence"
         ],
         "type": "object"
       },
@@ -23129,9 +23177,6 @@
       "PackServerApp": {
         "additionalProperties": false,
         "properties": {
-          "code": {
-            "type": "string"
-          },
           "disk": {
             "format": "int64",
             "type": "integer"
@@ -23143,14 +23188,17 @@
             "type": "array"
           },
           "download": {
-            "format": "int64",
-            "type": "integer"
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "object"
           },
-          "licence": {
-            "type": "string"
-          },
-          "maker": {
-            "type": "string"
+          "madeBy": {
+            "items": {
+              "$ref": "#/components/schemas/PackMadeBy"
+            },
+            "type": "array"
           },
           "person": {
             "type": "boolean"
@@ -23185,9 +23233,6 @@
             },
             "type": "array"
           },
-          "site": {
-            "type": "string"
-          },
           "words": {
             "items": {
               "type": "string"
@@ -23199,7 +23244,8 @@
           "purpose",
           "download",
           "disk",
-          "processors"
+          "processors",
+          "madeBy"
         ],
         "type": "object"
       },
@@ -23322,6 +23368,7 @@
             "type": "array"
           },
           "readme": {
+            "description": "Popcan makes it of the other files",
             "type": "string"
           },
           "ready": {
@@ -23402,9 +23449,6 @@
               "type": "string"
             },
             "type": "array"
-          },
-          "readme": {
-            "type": "string"
           },
           "recipe": {
             "description": "The test.json of a server app: how a machine signs in, writes and reads",

@@ -5914,7 +5914,6 @@ export type MessageKey =
   | "packs.share.about.name"
   | "packs.share.about.nameMissing"
   | "packs.share.about.news"
-  | "packs.share.about.readme"
   | "packs.share.about.save"
   | "packs.share.about.text"
   | "packs.share.about.textMissing"

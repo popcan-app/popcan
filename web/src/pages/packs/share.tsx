@@ -58,9 +58,8 @@ function Says({ s, busy, save }: Part) {
   const [name, setName] = useState(h.name)
   const [text, setText] = useState(h.text)
   const [news, setNews] = useState(h.news ?? "")
-  const [readme, setReadme] = useState(s.readme)
   const [missed, setMissed] = useState(false)
-  const same = name === h.name && text === h.text && news === (h.news ?? "") && readme === s.readme
+  const same = name === h.name && text === h.text && news === (h.news ?? "")
   return (
     <Section title={t("packs.share.about.title")}>
       <form
@@ -70,7 +69,7 @@ function Says({ s, busy, save }: Part) {
           e.preventDefault()
           const ok = name.trim() !== "" && text.trim() !== ""
           setMissed(!ok)
-          if (ok) save("about", { header: { ...h, name: name.trim(), text: text.trim(), news: news.trim() }, readme })
+          if (ok) save("about", { header: { ...h, name: name.trim(), text: text.trim(), news: news.trim() } })
         }}
       >
         <Field
@@ -90,9 +89,6 @@ function Says({ s, busy, save }: Part) {
             <Textarea dir="auto" rows={2} maxLength={300} value={news} onChange={(e) => setNews(e.target.value)} />
           </Field>
         )}
-        <Field label={t("packs.share.about.readme")}>
-          <Textarea dir="auto" rows={4} maxLength={16_000} value={readme} onChange={(e) => setReadme(e.target.value)} />
-        </Field>
         <div>
           <Act type="submit" loading={busy === "about"} disabled={same}>
             {t("packs.share.about.save")}
@@ -613,7 +609,7 @@ function Body({ s, busy, run }: { s: PackShare; busy: string | undefined; run: R
           </ul>
         </Notice>
       )}
-      <Says key={`says:${h.name}:${h.text}:${h.news ?? ""}:${s.readme}`} {...part} />
+      <Says key={`says:${h.name}:${h.text}:${h.news ?? ""}`} {...part} />
       {h.server && <Recipe key={`recipe:${s.recipe ?? ""}`} {...part} />}
       <Finds key={`finds:${s.finds.map(keyOf).join()}`} {...part} />
       <Answers {...part} />

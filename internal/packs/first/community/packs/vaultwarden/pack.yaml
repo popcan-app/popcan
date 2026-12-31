@@ -1,8 +1,8 @@
 format: 1
-version: 2
+version: 3
 name: Vaultwarden
 text: Keeps your passwords on a page of your own server.
-news: The description says what works today.
+news: Its page in the shop says more, and the app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -20,8 +20,9 @@ server:
     - 1Password
     - LastPass
     - Bitwarden
-  download: 101711872
-  disk: 1073741824
+  download:
+    vaultwarden: 103
+  disk: 1074
   processors:
     - amd64
     - arm64
@@ -29,9 +30,11 @@ server:
     - You keep your passwords here, and look them up and copy them on its page.
     - The passwords are locked before they leave your device, so the server cannot read them.
   phones: The Bitwarden apps and extensions cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
-  code: https://github.com/dani-garcia/vaultwarden
-  maker: Daniel García
-  licence: AGPL-3.0
+  made_by:
+    - name: Vaultwarden
+      code: https://github.com/dani-garcia/vaultwarden
+      maker: Daniel García
+      licence: AGPL-3.0
   reach:
     internet: It gets the small pictures of the sites you have passwords for.
     own: Your passwords, locked with your main password.

@@ -197,7 +197,7 @@ func sendable(files, extra map[string][]byte) bool {
 	total, more := 0, 0
 	for at, b := range files {
 		first, _, _ := strings.Cut(at, "/")
-		if !goodPath(at) || !slices.Contains(packParts, first) {
+		if !goodPath(at) || !slices.Contains(packfile.Parts, first) {
 			return false
 		}
 		total += len(b)
@@ -342,7 +342,7 @@ func (b *builder) commit(head plumbing.Hash, there string, root bool, pack packf
 		if hash.String() != there {
 			return plumbing.ZeroHash, ErrBehind
 		}
-		top = slices.DeleteFunc(slices.Clone(top), func(e gitpack.Entry) bool { return slices.Contains(packParts, e.Name) })
+		top = slices.DeleteFunc(slices.Clone(top), func(e gitpack.Entry) bool { return slices.Contains(packfile.Parts, e.Name) })
 		if top, err = b.with(top, pack.Files); err != nil {
 			return plumbing.ZeroHash, err
 		}

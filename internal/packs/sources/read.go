@@ -176,11 +176,9 @@ func named(t []gitpack.Entry, name string) (gitpack.Entry, bool) {
 	return t[i], true
 }
 
-var packParts = []string{packfile.File, "README.md", "icon.webp", "test.json", packfile.FilesFolder, packfile.TakesFolder}
-
 // parts are those entries of a repository that belong to the one pack it is.
 func parts(t []gitpack.Entry) []gitpack.Entry {
-	return slices.DeleteFunc(slices.Clone(t), func(e gitpack.Entry) bool { return !slices.Contains(packParts, e.Name) })
+	return slices.DeleteFunc(slices.Clone(t), func(e gitpack.Entry) bool { return !slices.Contains(packfile.Parts, e.Name) })
 }
 
 func refuse(file, code, text string) []packfile.Problem {

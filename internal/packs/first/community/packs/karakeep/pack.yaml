@@ -1,8 +1,8 @@
 format: 1
-version: 3
+version: 4
 name: Karakeep
 text: Keeps links, texts and pictures, and finds them again.
-news: Pictures, files and the copies of pages can be kept in a storage.
+news: Its page in the shop says more, and the app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -20,8 +20,11 @@ server:
   replaces:
     - Pocket
     - Raindrop
-  download: 1060110336
-  disk: 4294967296
+  download:
+    web: 490
+    chrome: 464
+    meilisearch: 109
+  disk: 4295
   processors:
     - amd64
     - arm64
@@ -30,10 +33,12 @@ server:
     - Karakeep keeps a copy of the page, so that you can read it when the site is gone.
     - You find it again by any word in it.
   phones: The Karakeep apps for phones and browsers cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
-  site: https://karakeep.com
-  code: https://github.com/karakeep-app/karakeep
-  maker: karakeep-app
-  licence: AGPL-3.0
+  made_by:
+    - name: Karakeep
+      site: https://karakeep.com
+      code: https://github.com/karakeep-app/karakeep
+      maker: karakeep-app
+      licence: AGPL-3.0
   reach:
     internet: It opens the pages you save.
     own: Your links, texts and pictures, and the copies of the pages.

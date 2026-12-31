@@ -14,6 +14,7 @@ smaller and saving them as WebP. The logos in them belong to the makers of the a
 CasaOS-AppStore, https://github.com/IceWhaleTech/CasaOS-AppStore
 dashboard-icons, https://github.com/homarr-labs/dashboard-icons
 
+-- icons: written by Popcan, do not edit --
 packs/audiobookshelf/icon.webp
   https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Audiobookshelf/icon.png
 packs/filebrowser/icon.webp
@@ -38,3 +39,4 @@ packs/paperless/icon.webp
   https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/paperless-ngx.png
 packs/vaultwarden/icon.webp
   https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Vaultwarden/icon.png
+-- end of icons --

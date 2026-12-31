@@ -16,25 +16,30 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
-const iconFile = "icon.webp"
-
 // FromPack is the server app of a pack that packfile.Read took. The error says what the author has to change.
 func FromPack(p packfile.Pack) (App, Test, error) {
 	h := p.Server
 	if h == nil {
 		return App{}, Test{}, wrong("it has no server app")
 	}
-	folder := packfile.FilesFolder + "/server/" + p.ID + "/"
+	files, err := packfile.Installed(p.Header, p.Files)
+	if err != nil {
+		return App{}, Test{}, wrong(err.Error())
+	}
 	a := App{
-		Name: p.ID, Title: p.Name, Compose: string(p.Files[folder+composeFile]), Purpose: Purpose(h.Purpose), Text: p.Text, Words: h.Words, Replaces: h.Replaces,
-		Download: h.Download, Disk: h.Disk, Processors: h.Processors, Person: h.Person, Broken: p.Broken != nil, Icon: p.Files[iconFile],
-		About: About{Does: h.Does, Phones: h.Phones, Site: h.Site, Code: h.Code, Maker: h.Maker, Licence: h.Licence, Reach: h.Reach},
+		Name: p.ID, Title: p.Name, Compose: string(files[packfile.ComposeAt(p.ID)]), Purpose: Purpose(h.Purpose), Text: p.Text, Words: h.Words, Replaces: h.Replaces,
+		Download: megabytes(slices.Collect(maps.Values(h.Download))...), Disk: megabytes(h.Disk), Processors: h.Processors, Person: h.Person, Broken: p.Broken != nil, Icon: p.Files[packfile.IconFile],
+		About: About{Does: h.Does, Phones: h.Phones, Reach: h.Reach},
+	}
+	if len(h.MadeBy) > 0 {
+		by := h.MadeBy[0]
+		a.About.Site, a.About.Code, a.About.Maker, a.About.Licence = by.Site, by.Code, by.Maker, by.Licence
 	}
 	for _, x := range h.Pictures {
 		a.Pictures = append(a.Pictures, Picture{From: x.Address, Width: x.Width, Height: x.Height, Sum: x.SHA256})
 	}
-	for at := range p.Files {
-		if strings.HasPrefix(at, folder) && at != folder+composeFile {
+	for at := range files {
+		if strings.HasPrefix(at, "server/") && at != packfile.ComposeAt(p.ID) {
 			return App{}, Test{}, wrong("files beside " + composeFile + " cannot be installed yet: " + at)
 		}
 	}
@@ -47,22 +52,30 @@ func FromPack(p packfile.Pack) (App, Test, error) {
 		return App{}, Test{}, wrong("a field of server in " + packfile.File + " is missing or has a value that no server app can have")
 	}
 	t := Test{}
-	d := json.NewDecoder(strings.NewReader(string(p.Files[testFile])))
+	d := json.NewDecoder(strings.NewReader(string(p.Files[packfile.TestFile])))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&t); err != nil {
-		return App{}, Test{}, wrong(testFile + " cannot be read: " + err.Error())
+		return App{}, Test{}, wrong(packfile.TestFile + " cannot be read: " + err.Error())
 	}
 	if len(t.SignIn) == 0 || len(t.Write) == 0 || len(t.Read) == 0 {
-		return App{}, Test{}, wrong(testFile + " needs signIn, write and read")
+		return App{}, Test{}, wrong(packfile.TestFile + " needs signIn, write and read")
 	}
 	if !t.Enter.ok(t.SignIn) {
-		return App{}, Test{}, wrong("enter in " + testFile + " leaves its app, or sends a password without saying whose it is")
+		return App{}, Test{}, wrong("enter in " + packfile.TestFile + " leaves its app, or sends a password without saying whose it is")
 	}
-	plan, err := a.reads()
+	plan, err := a.reads(p.Files)
 	if err == nil {
 		err = t.serves(plan)
 	}
 	return a, t, err
+}
+
+// megabytes is the sum of sizes a pack gives in whole MB.
+func megabytes(mega ...int64) (sum int64) {
+	for _, n := range mega {
+		sum += n * 1_000_000
+	}
+	return sum
 }
 
 var (
@@ -77,7 +90,7 @@ func (t Test) serves(p spec.Plan) error {
 		return nil
 	}
 	if t.Enter == nil {
-		return wrong(composeFile + " has steps for somebody who is signed in, and " + testFile + " has no enter")
+		return wrong(composeFile + " has steps for somebody who is signed in, and " + packfile.TestFile + " has no enter")
 	}
 	known := slices.Clone(stepWords)
 	recipe := t.Enter.Steps
@@ -114,7 +127,7 @@ func (t Test) serves(p spec.Plan) error {
 		for _, text := range texts {
 			for _, w := range stepWord.FindAllStringSubmatch(text, -1) {
 				if !slices.Contains(known, w[1]) {
-					return wrong(fmt.Sprintf("a step of %s has {%s}, which the sign-in in %s does not keep", composeFile, w[1], testFile))
+					return wrong(fmt.Sprintf("a step of %s has {%s}, which the sign-in in %s does not keep", composeFile, w[1], packfile.TestFile))
 				}
 			}
 		}
@@ -127,7 +140,7 @@ func (t Test) serves(p spec.Plan) error {
 }
 
 // reads wants a file whose plan holds whatever the owner answers, and which asks them little.
-func (a App) reads() (spec.Plan, error) {
+func (a App) reads(files map[string][]byte) (spec.Plan, error) {
 	answers := map[string]string{}
 	read := func() (spec.Plan, []spec.Line) {
 		return compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC", Answers: answers})
@@ -140,7 +153,8 @@ func (a App) reads() (spec.Plan, error) {
 	p, lines := read()
 	for _, l := range lines {
 		if spec.Blocked([]spec.Line{l}) {
-			return p, wrong(fmt.Sprintf("%s:%d is refused: %s %s", composeFile, l.Line, l.Code, l.Detail))
+			at, line := packfile.Place(files, packfile.ComposeAt(a.Name), l.Line)
+			return p, wrong(fmt.Sprintf("%s:%d is refused: %s %s", at, line, l.Code, l.Detail))
 		}
 	}
 	if p.App != a.Name {

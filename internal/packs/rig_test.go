@@ -130,13 +130,25 @@ func (w *world) offers(version int, files map[string]string, change ...func(h *p
 	for _, f := range change {
 		f(&h)
 	}
-	p := packfile.Pack{Header: h, Files: map[string][]byte{"pack.yaml": []byte(fmt.Sprintf("version: %d\n", version))}}
-	for at, text := range files {
-		if !strings.HasPrefix(at, "takes/") && at != "icon.webp" {
-			at = "files/" + at
-		}
-		p.Files[at] = []byte(text)
+	p := packfile.Pack{Header: h, Files: map[string][]byte{}}
+	header, err := packfile.Write(h)
+	if err != nil {
+		w.t.Fatal(err)
 	}
+	in := map[string][]byte{}
+	for at, text := range files {
+		if folderOf(at) == "" || strings.HasPrefix(at, "takes/") {
+			p.Files[at] = []byte(text)
+		} else {
+			in[at] = []byte(text)
+		}
+	}
+	packed, err := packfile.Packed(h.ID, in)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	maps.Copy(p.Files, packed)
+	p.Files[packfile.File] = header
 	p.Digest = packfile.Digest(p.Files)
 	w.mu.Lock()
 	defer w.mu.Unlock()

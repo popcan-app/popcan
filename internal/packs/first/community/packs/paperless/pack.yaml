@@ -1,7 +1,8 @@
 format: 1
-version: 1
+version: 2
 name: Paperless-ngx
 text: Reads your scanned papers, so that you find each one by a word in it.
+news: Its page in the shop says more, and the app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -21,8 +22,10 @@ server:
   replaces:
     - Evernote
     - Adobe Scan
-  download: 985661440
-  disk: 4294967296
+  download:
+    web: 965
+    broker: 23
+  disk: 4295
   processors:
     - amd64
     - arm64
@@ -30,10 +33,12 @@ server:
     - You upload a scan or a photo of a paper, and Paperless reads the words in it.
     - It sorts papers by sender, date and kind, and learns from what you correct.
     - You find a paper by any word in it.
-  site: https://docs.paperless-ngx.com
-  code: https://github.com/paperless-ngx/paperless-ngx
-  maker: paperless-ngx
-  licence: GPL-3.0
+  made_by:
+    - name: Paperless-ngx
+      site: https://docs.paperless-ngx.com
+      code: https://github.com/paperless-ngx/paperless-ngx
+      maker: paperless-ngx
+      licence: GPL-3.0
   reach:
     internet: It gets papers from a mailbox when you add one.
     own: Your papers and the words read from them.

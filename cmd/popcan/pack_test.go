@@ -28,7 +28,7 @@ func packCommand(t *testing.T, args ...string) (string, error) {
 
 func TestPackCheckEndsWithAnErrorOnAProblem(t *testing.T) {
 	out, err := packCommand(t, "check", "--static", "--community", badPacks+"/secret/packs/parcels", badRuns+"/take-fails/packs/parcels")
-	if !errors.Is(err, errPack) || !strings.Contains(out, "parcels: 1 problems\n  files/workflows/parcels/index.ts:4: ") || !strings.Contains(out, "parcels: good") {
+	if !errors.Is(err, errPack) || !strings.Contains(out, "parcels: 1 problems\n  workflows/parcels/index.ts:4: ") || !strings.Contains(out, "parcels: good") {
 		t.Fatal(out, err)
 	}
 	out, err = packCommand(t, "check", "--static", "--community", "--json", badRuns+"/take-fails/packs/parcels")
@@ -53,7 +53,7 @@ func TestPackCheckFollowsNoLink(t *testing.T) {
 	if err := os.CopyFS(dir, os.DirFS(badRuns+"/take-fails/packs/parcels")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink("/etc/passwd", filepath.Join(dir, "files", "link.ts")); err != nil {
+	if err := os.Symlink("/etc/passwd", filepath.Join(dir, "workflows", "link.ts")); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := packCommand(t, "check", "--static", dir); err == nil || !strings.Contains(err.Error(), "is a link") {
@@ -72,7 +72,7 @@ func TestPackSchemaAndUsage(t *testing.T) {
 	if out, err := packCommand(t, "schema"); err != nil || !json.Valid([]byte(out)) {
 		t.Fatal(out, err)
 	}
-	for _, args := range [][]string{nil, {"check"}, {"other"}} {
+	for _, args := range [][]string{nil, {"check"}, {"other"}, {"readme"}, {"readme", "--lists", "a", "b"}} {
 		if _, err := packCommand(t, args...); err == nil || !strings.Contains(err.Error(), "usage") {
 			t.Fatal(args, err)
 		}
@@ -105,5 +105,46 @@ func TestPackCheckFindsTheEngineThatIsThere(t *testing.T) {
 	}
 	if got := engineSocket([]string{filepath.Join(dir, "none"), filepath.Join(dir, "gone")}); got != filepath.Join(dir, "none") {
 		t.Error(got)
+	}
+}
+
+func TestPackReadmeWritesWhatTheCheckWants(t *testing.T) {
+	root := t.TempDir()
+	at := filepath.Join(root, "packs", "parcels")
+	if err := os.CopyFS(at, os.DirFS(badPacks+"/old-readme/packs/parcels")); err != nil {
+		t.Fatal(err)
+	}
+	check := func() error {
+		_, err := packCommand(t, "check", "--static", "--community", at)
+		return err
+	}
+	if out, err := packCommand(t, "readme", "--check", at); err == nil || !strings.Contains(out, "README.md") || !errors.Is(check(), errPack) {
+		t.Fatal("an old README passed", out, err)
+	}
+	if out, err := packCommand(t, "readme", at); err != nil {
+		t.Fatal(out, err)
+	}
+	if out, err := packCommand(t, "readme", "--check", at); err != nil || out != "" || check() != nil {
+		t.Fatal(out, err, check())
+	}
+	if _, err := packCommand(t, "readme", "--lists", root); err == nil {
+		t.Fatal("a repository without its texts")
+	}
+	for name, text := range map[string]string{
+		"README.md": "# A\n\n<!-- packs: written by Popcan, do not edit -->\n<!-- end of packs -->\n",
+		"NOTICE":    "-- icons: written by Popcan, do not edit --\n-- end of icons --\n",
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out, err := packCommand(t, "readme", "--check", "--lists", root); err == nil {
+		t.Fatal("old lists passed", out)
+	}
+	if out, err := packCommand(t, "readme", "--lists", root); err != nil {
+		t.Fatal(out, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(root, "README.md")); err != nil || !strings.Contains(string(b), "- [Parcels now](packs/parcels/README.md): ") {
+		t.Fatal(string(b), err)
 	}
 }

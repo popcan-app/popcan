@@ -29,7 +29,7 @@ import (
 const (
 	leafApp  = "com.greenleaf.example"
 	leafCert = "5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052"
-	leafCode = "files/apps/" + leafApp + "/"
+	leafCode = "apps/" + leafApp + "/"
 )
 
 var packGitEnv = []string{

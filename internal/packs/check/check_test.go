@@ -26,7 +26,7 @@ var update = flag.Bool("update", false, "write testdata")
 
 const (
 	parcels    = "parcels"
-	parcelsDir = "files/workflows/parcels/"
+	parcelsDir = "workflows/parcels/"
 	entry      = parcelsDir + "index.ts"
 	testOf     = parcelsDir + "parse.test.ts"
 	takeOf     = "takes/parcels/list.json"
@@ -107,9 +107,18 @@ type files = map[string][]byte
 
 func good() files {
 	return files{
-		packfile.File: []byte(header), "README.md": []byte("# Parcels\n\nLists parcels.\n"), entry: []byte(indexTS), parcelsDir + "parse.ts": []byte(parseTS),
+		packfile.File: []byte(header), entry: []byte(indexTS), parcelsDir + "parse.ts": []byte(parseTS),
 		testOf: []byte(parseTest), takeOf: []byte(takeJSON),
 	}
+}
+
+// made gives a pack its README, unless it has one.
+func made(f files) files {
+	if _, ok := f[packfile.ReadmeFile]; !ok {
+		h, _ := packfile.Parse(parcels, f[packfile.File])
+		f[packfile.ReadmeFile] = packfile.Readme(h, f, nil)
+	}
+	return f
 }
 
 func edit(f files, at, from, to string) files {
@@ -134,7 +143,7 @@ func badPacks() map[string]bad {
 	}
 	out := map[string]bad{
 		"secret":               {pack: edit(good(), entry, "const data", "const apiKey = \"q8ZrT2vLx0Wn5KyB7dHs3JfM\"\n\nconst data")},
-		"private.mail":         {pack: edit(good(), "README.md", "Lists parcels.", "Write to ada@parcels-by-ada.dev.")},
+		"private.mail":         {pack: edit(good(), packfile.File, "that are on their way", "of ada@parcels-by-ada.dev")},
 		"private.card":         {pack: edit(good(), takeOf, "VK 73", "4539 1488 0343 6467")},
 		"private.account":      {pack: edit(good(), testOf, `id: "a"`, `id: "DE44 5001 0517 5407 3249 31"`)},
 		"wide-hosts":           {pack: edit(good(), entry, `"api.parcels.example"]`, `"api.parcels.example", "*.co.uk"]`)},
@@ -154,6 +163,15 @@ func badPacks() map[string]bad {
 		"setup":                {pack: edit(good(), packfile.File, "popcan: 0.1.0", "popcan: 0.1.0\nsetup:\n  ready: parcels#list"), runs: true},
 		"setup.home":           {pack: edit(good(), packfile.File, "popcan: 0.1.0", "popcan: 0.1.0\nsetup:\n  home: [parcels#count]"), runs: true},
 		"migration":            {pack: next(edit(good(), entry, "id text primary key", "id text primary key, shop text")), main: map[string]files{parcels: good()}, runs: true},
+	}
+	out["old-readme"] = bad{pack: edit(made(good()), packfile.File, "name: Parcels", "name: Parcels now")}
+	out["old-readme.edited"] = bad{pack: edit(made(good()), packfile.ReadmeFile, "Version 1.", "Version 1. More of it.")}
+	out["unknown-pack"] = bad{pack: edit(good(), packfile.File, "popcan: 0.1.0", "popcan: 0.1.0\ngoes_with:\n  letters: Reads the letters.")}
+	for _, b := range out {
+		made(b.pack)
+		for _, f := range b.main {
+			made(f)
+		}
 	}
 	return out
 }
@@ -248,7 +266,7 @@ func TestEveryBadPackIsRefusedForItsReason(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		writeFiles(t, filepath.Join("testdata", "good", packfile.Folder, parcels), good())
+		writeFiles(t, filepath.Join("testdata", "good", packfile.Folder, parcels), made(good()))
 		for name, b := range all {
 			writeFiles(t, filepath.Join(folder(name), packfile.Folder, parcels), b.pack)
 			for id, f := range b.main {
@@ -273,10 +291,13 @@ func TestEveryBadPackIsRefusedForItsReason(t *testing.T) {
 		found := func(r Report) bool {
 			return slices.ContainsFunc(r.Problems, func(p packfile.Problem) bool { return p.Code == code })
 		}
-		if got := found(checked(t, nil, before, p)); got == all[name].runs {
+		static := checked(t, nil, before, p)
+		static.Problems = append(static.Problems, Community(p, nil)...)
+		if got := found(static); got == all[name].runs {
 			t.Errorf("%s: found without running it: %t", name, got)
 		}
 		rep := checked(t, s, before, p)
+		rep.Problems = append(rep.Problems, Community(p, nil)...)
 		if !found(rep) {
 			t.Errorf("%s: %+v", name, rep.Problems)
 		}
@@ -311,7 +332,7 @@ func TestWhatAPersonLooksAt(t *testing.T) {
 	t.Parallel()
 	before := read(t, good())
 	f := edit(edit(good(), packfile.File, "version: 1", "version: 2"), packfile.File, "authors:\n  - { github: ada-example, name: Ada Example }", "news: It opens the app.\nauthors:\n  - { github: bob-example }")
-	f = edit(f, "README.md", "Lists parcels.", "Lists parcels. Call +44 20 7946 0958.")
+	f["README.md"] = []byte("# Parcels\n\nCall +44 20 7946 0958.\n")
 	f = edit(f, takeOf, `"returns": ["VK 73"]`, `"stoppedBefore": "http.fetch"`)
 	f = edit(edit(f, entry, `"net", "db"], mutates`, `"net", "db", "web"], mutates`), entry, `needs: ["net", "db"],`, `needs: ["net", "db", "web"],`)
 	f = edit(f, entry, "const data", "export const button = { text: \"Pay now\", why: \"Order\" }\n\nconst data")
@@ -371,7 +392,7 @@ func TestATestThatTestsNothing(t *testing.T) {
 		if strings.Contains(c.options, "needs") {
 			needs = ""
 		}
-		f := files{packfile.File: []byte(header), "README.md": []byte("# Parcels\n\nLists parcels.\n"), entry: []byte(head + `export const list = fn({ why: "Lists", ` + needs + c.options + ` }, ` + c.code + ")\n")}
+		f := files{packfile.File: []byte(header), entry: []byte(head + `export const list = fn({ why: "Lists", ` + needs + c.options + ` }, ` + c.code + ")\n")}
 		if c.take != "" {
 			f[takeOf] = []byte(c.take)
 		}
@@ -415,5 +436,19 @@ export const find = fn({ why: "Finds", needs: ["net"], returns: s.array(s.string
 	made, stayed, err := MakeTake(t.Context(), s, takes.NewCleaner(src, []string{"Zwieback"}), src, real)
 	if err != nil || string(made.Returns) != `["Zwieback"]` || !slices.Contains(stayed, "Zwieback") || strings.Contains(string(made.Calls[0].Result), "Alnatura") {
 		t.Fatalf("%+v %v %v", made, stayed, err)
+	}
+}
+
+func TestThePacksBesideOneAreKnown(t *testing.T) {
+	t.Parallel()
+	f := edit(good(), packfile.File, "popcan: 0.1.0", "popcan: 0.1.0\ngoes_with:\n  letters: Reads the letters.")
+	others := []packfile.Header{{ID: "letters", Name: "Letters of the day"}}
+	h, _ := packfile.Parse(parcels, f[packfile.File])
+	f[packfile.ReadmeFile] = packfile.Readme(h, f, map[string]string{"letters": "Letters of the day"})
+	if got := Community(read(t, f), others); len(got) > 0 {
+		t.Error(got)
+	}
+	if got := Community(read(t, f), nil); len(got) != 2 {
+		t.Error(got)
 	}
 }

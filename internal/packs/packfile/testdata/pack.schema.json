@@ -169,6 +169,31 @@
       "maxItems": 20,
       "type": "array"
     },
+    "goes_with": {
+      "additionalProperties": {
+        "description": "Why, in one sentence.",
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+      },
+      "description": "Other packs it goes well with, at most four. It installs none of them.",
+      "maxProperties": 4,
+      "propertyNames": {
+        "pattern": "^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$"
+      },
+      "type": "object"
+    },
+    "know": {
+      "description": "What is good to know before choosing it. At most five sentences.",
+      "items": {
+        "description": "One sentence.",
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 5,
+      "type": "array"
+    },
     "licence": {
       "description": "The licence of the pack. Without it nobody is told that they may pass it on. Not in Community, where the repository's holds.",
       "maxLength": 60,
@@ -196,14 +221,8 @@
       "additionalProperties": false,
       "description": "The app on the server this pack sets up.",
       "properties": {
-        "code": {
-          "description": "Where its source code is.",
-          "maxLength": 200,
-          "pattern": "^https://",
-          "type": "string"
-        },
         "disk": {
-          "description": "What it needs on the disk to begin with, in bytes. The tool writes it.",
+          "description": "What it needs on the disk to begin with, in whole MB.",
           "minimum": 1,
           "type": "integer"
         },
@@ -219,20 +238,74 @@
           "type": "array"
         },
         "download": {
-          "description": "What its images take on the line, in bytes. The tool writes it.",
-          "minimum": 1,
-          "type": "integer"
+          "additionalProperties": {
+            "description": "Whole MB.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description": "What the image of each service takes on the line, in whole MB of 1,000,000 bytes, rounded up. Services with one image: the number at the first, 0 at the others.",
+          "maxProperties": 40,
+          "minProperties": 1,
+          "propertyNames": {
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$"
+          },
+          "type": "object"
         },
-        "licence": {
-          "description": "The licence of the app itself.",
-          "maxLength": 40,
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9 .+()-]*$",
-          "type": "string"
-        },
-        "maker": {
-          "description": "Who makes the app.",
-          "maxLength": 80,
-          "type": "string"
+        "made_by": {
+          "description": "The programs it is made of and who makes them, one to twelve.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "description": "Where its source code is.",
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^https://",
+                "type": "string"
+              },
+              "licence": {
+                "description": "The licence of the program itself.",
+                "maxLength": 40,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9 .+()-]*$",
+                "type": "string"
+              },
+              "maker": {
+                "description": "Who makes it.",
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              "name": {
+                "description": "The name of the program.",
+                "maxLength": 40,
+                "minLength": 1,
+                "type": "string"
+              },
+              "service": {
+                "description": "The service it runs in. Leave it out when that is the name in small letters.",
+                "maxLength": 63,
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$",
+                "type": "string"
+              },
+              "site": {
+                "description": "The page of the program.",
+                "maxLength": 200,
+                "pattern": "^https://",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "code",
+              "maker",
+              "licence"
+            ],
+            "type": "object"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "type": "array"
         },
         "person": {
           "description": "True when somebody has to do something before this version, so it never comes by itself.",
@@ -330,12 +403,6 @@
           "maxItems": 12,
           "type": "array"
         },
-        "site": {
-          "description": "The page of its maker.",
-          "maxLength": 200,
-          "pattern": "^https://",
-          "type": "string"
-        },
         "words": {
           "description": "Words that find it.",
           "items": {
@@ -353,7 +420,8 @@
         "purpose",
         "download",
         "disk",
-        "processors"
+        "processors",
+        "made_by"
       ],
       "type": "object"
     },
@@ -384,6 +452,17 @@
         }
       },
       "type": "object"
+    },
+    "steps": {
+      "description": "What the owner does first, in this order. At most five sentences.",
+      "items": {
+        "description": "One sentence.",
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 5,
+      "type": "array"
     },
     "text": {
       "description": "What it does, in one sentence of at most 140 characters.",

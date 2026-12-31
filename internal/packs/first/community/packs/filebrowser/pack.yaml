@@ -1,7 +1,8 @@
 format: 1
-version: 1
+version: 2
 name: FileBrowser
 text: Shows the shared folders of this server, so that you can put films, music and books into them.
+news: Its page in the shop says more, and the app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -17,8 +18,9 @@ server:
     - share
     - upload
     - file manager
-  download: 65011712
-  disk: 1073741824
+  download:
+    filebrowser: 66
+  disk: 1074
   processors:
     - amd64
     - arm64
@@ -26,10 +28,12 @@ server:
     - You see the shared folders in the browser and open what is in them.
     - You upload, move, rename and delete files.
     - What you put there is what your other apps play and show.
-  site: https://filebrowserquantum.com
-  code: https://github.com/gtsteffaniak/filebrowser
-  maker: gtsteffaniak
-  licence: Apache-2.0
+  made_by:
+    - name: FileBrowser
+      site: https://filebrowserquantum.com
+      code: https://github.com/gtsteffaniak/filebrowser
+      maker: gtsteffaniak
+      licence: Apache-2.0
   reach:
     internet: It looks for new versions.
     own: Its settings and its list of files.

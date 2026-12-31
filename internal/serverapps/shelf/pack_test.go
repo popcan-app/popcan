@@ -14,7 +14,7 @@ import (
 
 func TestAPackIsRefusedForWhatNoServerAppCanHave(t *testing.T) {
 	t.Parallel()
-	const file, at = "files/server/demo/compose.yaml", "packs/demo/"
+	const file, at = packfile.ComposeFile, "packs/demo/"
 	from := shelftest.Files(t, nil)
 	good := map[string][]byte{}
 	for name, f := range from {
@@ -36,14 +36,16 @@ func TestAPackIsRefusedForWhatNoServerAppCanHave(t *testing.T) {
 		text   string
 		says   string
 	}{
-		"as it is":                   {},
-		"no server app":              {header: func(h *packfile.Header) { h.Server = nil }, says: "no server app"},
-		"another purpose":            {header: func(h *packfile.Header) { h.Server.Purpose = "other" }, says: "purpose"},
-		"an address without https":   {header: func(h *packfile.Header) { h.Server.Site = "http://demo.example" }, says: "field of server"},
+		"as it is":        {},
+		"no server app":   {header: func(h *packfile.Header) { h.Server = nil }, says: "no server app"},
+		"another purpose": {header: func(h *packfile.Header) { h.Server.Purpose = "other" }, says: "purpose"},
+		"an address without https": {header: func(h *packfile.Header) {
+			h.Server.MadeBy = []packfile.MadeBy{{Name: "Demo", Site: "http://demo.example", Maker: "Demo makers", Licence: "MIT"}}
+		}, says: "field of server"},
 		"a file with another name":   {file: file, text: "name: other\nservices:\n  web:\n    image: docker.io/example/demo:1\n", says: "name other"},
 		"a file nobody may run":      {file: file, text: "name: demo\nservices:\n  web:\n    image: docker.io/example/demo:1\n    privileged: true\n", says: "is refused"},
 		"no file":                    {file: file, says: "missing"},
-		"a file beside it":           {file: "files/server/demo/files/a.conf", text: "a", says: "a.conf"},
+		"a file beside it":           {file: "files/a.conf", text: "a", says: "a.conf"},
 		"a test that runs a program": {file: "test.json", text: `{"run":"sh"}`, says: "test.json"},
 		"a test that does nothing":   {file: "test.json", text: `{"signIn":` + one + `}`, says: "signIn, write and read"},
 		"a named password":           {file: "test.json", text: enters(`{"path":"/in","body":"{login} {password}","status":200}`)},

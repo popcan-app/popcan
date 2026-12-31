@@ -1,0 +1,48 @@
+name: notes-example
+services:
+  notes:
+    image: registry.example.com/notes:1.2.3@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052
+    volumes:
+      - ./data:/data
+  a:
+    image: registry.example.com/notes:1.2.3@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052
+    profiles: [a]
+  b:
+    image: registry.example.com/notes:1.2.3@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052
+    profiles: [b]
+  c:
+    image: registry.example.com/notes:1.2.3@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052
+    profiles: [c]
+  d:
+    image: registry.example.com/notes:1.2.3@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052
+    profiles: [d]
+  e:
+    image: registry.example.com/notes:1.2.3@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052
+    profiles: [e]
+  f:
+    image: registry.example.com/notes:1.2.3@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052
+    profiles: [f]
+  g:
+    image: registry.example.com/notes:1.2.3@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052
+    profiles: [g]
+  h:
+    image: registry.example.com/notes:1.2.3@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052
+    profiles: [h]
+  i:
+    image: registry.example.com/notes:1.2.3@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052
+    profiles: [i]
+x-popcan:
+  parts:
+    a: {name: a, text: One.}
+    b: {name: b, text: One.}
+    c: {name: c, text: One.}
+    d: {name: d, text: One.}
+    e: {name: e, text: One.}
+    f: {name: f, text: One.}
+    g: {name: g, text: One.}
+    h: {name: h, text: One.}
+    i: {name: i, text: One.}
+  version: 1
+  web:
+    service: notes
+    port: 8080

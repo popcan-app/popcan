@@ -204,12 +204,18 @@ func texts(files map[string][]byte) map[string]string {
 	return out
 }
 
-func filesOf(files map[string]string) map[string]string {
-	out := map[string]string{}
+// filesOf are the files of a pack as they are installed.
+func filesOf(id string, files map[string]string) map[string]string {
+	all := raw(files)
+	h, _ := packfile.Parse(id, all[packfile.File])
+	in, _ := packfile.Installed(h, all)
+	return texts(in)
+}
+
+func raw(files map[string]string) map[string][]byte {
+	out := make(map[string][]byte, len(files))
 	for p, s := range files {
-		if at, ok := strings.CutPrefix(p, packfile.FilesFolder+"/"); ok {
-			out[at] = s
-		}
+		out[p] = []byte(s)
 	}
 	return out
 }

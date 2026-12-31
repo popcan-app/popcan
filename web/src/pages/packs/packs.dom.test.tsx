@@ -147,7 +147,7 @@ for (const [fits, words] of [
   ["processor", "another type of processor"],
   ["broken", "The authors say why: it hangs"],
   ["withdrawn", "The reason it gives: it stole"],
-  ["refused", "files/a.ts, line 3"],
+  ["refused", "workflows/a.ts, line 3"],
 ] as const)
   test(`a pack that does not fit says why: ${fits}`, async () => {
     await open(AT, {
@@ -155,7 +155,7 @@ for (const [fits, words] of [
         fits,
         header: header({ broken: { since: "2026-12-01", why: "it hangs" } }),
         ...(fits === "withdrawn" && { withdrawn: { on: "2026-12-01", pack: "pizza", versions: [2], why: "it stole" } }),
-        ...(fits === "refused" && { problems: [{ code: "x", file: "files/a.ts", line: 3, text: "no" }] }),
+        ...(fits === "refused" && { problems: [{ code: "x", file: "workflows/a.ts", line: 3, text: "no" }] }),
       }),
     })
     await says(words)
@@ -247,7 +247,7 @@ test("an update keeps the changes of the owner and shows what is new", async () 
 })
 
 test("each conflict wants an answer, and the update carries them with the new card", async () => {
-  const two = [conflict(), conflict({ path: "skills/pizza/old.ts", why: "new-deleted", offers: ["mine", "new"] })]
+  const two = [conflict(), conflict({ path: "workflows/pizza/old.ts", why: "new-deleted", offers: ["mine", "new"] })]
   const sent = await open(AT, {
     [PACK]: waiting({ changes: two }),
     [`POST ${PACK}/card`]: ({ body }: Sent) => {
@@ -270,7 +270,7 @@ test("each conflict wants an answer, and the update carries them with the new ca
   expect(sent.at(-1)?.body).toEqual({
     digest: "d1",
     cardHash: "card3",
-    choices: { "skills/pizza/index.ts": "mine", "skills/pizza/old.ts": "new" },
+    choices: { "workflows/pizza/index.ts": "mine", "workflows/pizza/old.ts": "new" },
   })
 })
 
@@ -456,8 +456,8 @@ const SHARE = "/apps/packs/share/sh1"
 
 test("what was found wants an answer, and a secret can not stay", async () => {
   const finds = [
-    { file: "skills/pizza/index.ts", kind: "mail" as const, line: 4, text: "ada@mail.example" },
-    { file: "skills/pizza/index.ts", kind: "secret" as const, line: 9, text: "k1", secret: true },
+    { file: "workflows/pizza/index.ts", kind: "mail" as const, line: 4, text: "ada@mail.example" },
+    { file: "workflows/pizza/index.ts", kind: "secret" as const, line: 9, text: "k1", secret: true },
   ]
   const sent = await open(SHARE, {
     "/packs/share/sh1": share({ finds, ready: false }),

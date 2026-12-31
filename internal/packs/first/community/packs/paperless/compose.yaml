@@ -1,0 +1,45 @@
+name: paperless
+services:
+  web:
+    image: ghcr.io/paperless-ngx/paperless-ngx:3.6.3@sha256:51992fd0d2b070a52c55b389025ee13d80991f05828f3c07b360e15d6a58b517
+    restart: unless-stopped
+    environment:
+      PAPERLESS_REDIS: redis://broker:6379
+      PAPERLESS_URL: $PopcanAddress
+      PAPERLESS_SECRET_KEY: $PAPERLESS_SECRET_KEY
+      PAPERLESS_ADMIN_USER: owner
+      PAPERLESS_ADMIN_PASSWORD: $PAPERLESS_ADMIN_PASSWORD
+      PAPERLESS_TIME_ZONE: $TZ
+      # Those of the maker, with 60 seconds of waiting for a lock in place of 5. PAPERLESS_DB_TIMEOUT is undone by them.
+      PAPERLESS_DB_OPTIONS: init_command=PRAGMA journal_mode=WAL;PRAGMA synchronous=NORMAL;PRAGMA busy_timeout=60000;PRAGMA temp_store=MEMORY;PRAGMA mmap_size=134217728;PRAGMA journal_size_limit=67108864;PRAGMA cache_size=-8000
+      USERMAP_UID: $PUID
+      USERMAP_GID: $PGID
+    volumes:
+      - ./data:/usr/src/paperless/data
+      - ./media:/usr/src/paperless/media
+      - ./consume:/usr/src/paperless/consume
+    depends_on:
+      - broker
+  broker:
+    image: docker.io/valkey/valkey:9.2.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
+    restart: unless-stopped
+    volumes:
+      - ./broker:/data
+x-popcan:
+  version: 1
+  takes: consume
+  web:
+    service: web
+    port: 8000
+  secrets:
+    PAPERLESS_SECRET_KEY:
+      make: password
+    PAPERLESS_ADMIN_PASSWORD:
+      make: password
+  admin:
+    login: owner
+    password: stash:paperless/PAPERLESS_ADMIN_PASSWORD
+  copies:
+    databases:
+      - service: web
+        kind: sqlite

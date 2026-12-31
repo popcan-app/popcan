@@ -13,11 +13,10 @@ import { authorNames, conflictsOf, conflictText, fileName, undecided, type Choic
 const CHOICES = { mine: "mine", new: "new", join: "joined" } as const satisfies Record<string, Choice>
 
 function Compare({ v, path }: { v: PackView; path: string }) {
-  const at = `files/${path}`
   const q = useQuery(`pack-compare:${v.source}:${v.header.id}:${v.digest}:${path}`, async () => {
     const [mine, next] = await Promise.all([
-      packText(v.source, v.header.id, at, "mine"),
-      packText(v.source, v.header.id, at),
+      packText(v.source, v.header.id, path, "mine"),
+      packText(v.source, v.header.id, path),
     ])
     return { before: mine ?? "", after: next ?? "" }
   })

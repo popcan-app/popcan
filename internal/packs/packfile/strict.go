@@ -182,11 +182,15 @@ func (r *reading) take(n *yaml.Node, to reflect.Value, path, form string) {
 		to.Set(list)
 	case reflect.Map:
 		if n.Kind != yaml.MappingNode {
-			wrong("a group of texts, each on a line of its own as name: text")
+			wrong("a group of fields, each on a line of its own as name: value")
 			return
 		}
 		if len(n.Content)/2 > is.max {
 			r.refuse(n.Line, "too-many", "%s has %d entries, at most %d are read.", name, len(n.Content)/2, is.max)
+			return
+		}
+		if len(n.Content) == 0 && is.need {
+			r.refuse(n.Line, "missing", "%s needs at least one entry: %s", name, is.about)
 			return
 		}
 		if len(n.Content) == 0 {
@@ -221,7 +225,7 @@ func (r *reading) take(n *yaml.Node, to reflect.Value, path, form string) {
 			return
 		}
 		v, _ := strconv.ParseInt(n.Value, 10, 64)
-		if v < 1 {
+		if v < 1 && !is.zero {
 			r.refuse(n.Line, "too-small", "%s must be 1 or more.", name)
 			return
 		}

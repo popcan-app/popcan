@@ -31,11 +31,11 @@ func isScript(file string) bool {
 
 // code looks at the text of the code, which needs no engine.
 func (c *checking) code() {
-	for _, at := range sorted(c.pack.Installed()) {
-		if !isScript(at) {
+	for _, file := range sorted(c.pack.Files) {
+		if !isScript(file) {
 			continue
 		}
-		src, file := string(c.pack.Installed()[at]), path.Join("files", at)
+		src := string(c.pack.Files[file])
 		line := func(at int) int { return 1 + strings.Count(src[:min(at, len(src))], "\n") }
 		perLine := map[int]int{}
 		takes.Lex(src, func(t takes.Token) {

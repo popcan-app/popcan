@@ -26,7 +26,7 @@ const has = (text: string) => document.body.textContent?.includes(text) ?? false
 const says = (text: string) => until(() => has(text), text)
 const names = (label: string) =>
   [...document.querySelectorAll(`ul[aria-label="${label}"] h3`)].map((h) => h.textContent)
-const server = { disk: 0, download: 0, processors: ["amd64"], purpose: "photos" }
+const server = { disk: 0, download: {}, madeBy: [], processors: ["amd64"], purpose: "photos" }
 const own = row({
   header: header({ app: undefined, id: "cellar", name: "Cellar", server }),
   mark: "source",

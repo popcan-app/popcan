@@ -1,0 +1,8 @@
+settings:
+  - name: start
+    says: A first note
+    with: [other]
+    do:
+      - path: /notes
+        body: '{"text":"Hello"}'
+    check: {path: /notes, has: [Hello]}

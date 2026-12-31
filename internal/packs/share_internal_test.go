@@ -227,7 +227,7 @@ func TestAMendGoesBackToItsSource(t *testing.T) {
 	if s = set(s.ID, ShareEdit{Answers: []FindAnswer{{Text: "Marta Vogel", Do: "replace"}}}); !s.Ready || s.Compare != "" {
 		t.Fatalf("%+v", s)
 	}
-	if _, files, err := x.finished(ctx, s.ID); err != nil || strings.Contains(string(files["files/"+theDir+"index.ts"]), "Vogel") {
+	if _, files, err := x.finished(ctx, s.ID); err != nil || strings.Contains(string(files[theDir+"index.ts"]), "Vogel") {
 		t.Fatalf("%q %v", files, err)
 	}
 	w.offers(2, map[string]string{theDir + "index.ts": "export const v = 2\n"})
@@ -250,7 +250,7 @@ func TestAServerAppIsShared(t *testing.T) {
 	s = settled(t, x, s, err)
 	h := s.Header
 	h.Name, h.Text, h.Authors = "Tool", "Does things.", []packfile.Author{{GitHub: "ada"}}
-	h.Server = &packfile.ServerApp{Processors: []string{"amd64"}, Purpose: "notes", Licence: "MIT", Site: "https://example.org", Reach: map[string]string{"own": "Its notes."}, Download: 100 << 20, Disk: 300 << 20}
+	h.Server = &packfile.ServerApp{Processors: []string{"amd64"}, Purpose: "notes", MadeBy: []packfile.MadeBy{{Name: "Tool", Site: "https://example.org", Code: "https://example.org/code", Maker: "Greenleaf", Licence: "MIT"}}, Reach: map[string]string{"own": "Its notes."}, Download: map[string]int64{"tool": 100}, Disk: 300}
 	s, err = x.Set(ctx, s.ID, ShareEdit{Header: &h, Recipe: new(`{ "signIn": [{ "method": "GET", "path": "/", "status": 200, "has": ["Marta Vogel"] }], "write": [{ "method": "POST", "path": "/notes", "body": "a", "status": 200 }], "read": [{ "method": "GET", "path": "/notes", "status": 200, "has": ["a"] }] }`)})
 	s = settled(t, x, s, err)
 	if len(s.Finds) != 3 || s.Ready {
@@ -380,7 +380,7 @@ func TestAFirstNameAloneIsFoundWhereItIsWrittenAsOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, _, err := unpacked(st.Files)
-	if text := files["files/"+theDir+"index.ts"]; err != nil || !strings.Contains(text, "const mark = () => mark(\"mark\")") || strings.Contains(text, "Marta") || strings.Contains(text, "Mark") {
+	if text := files[theDir+"index.ts"]; err != nil || !strings.Contains(text, "const mark = () => mark(\"mark\")") || strings.Contains(text, "Marta") || strings.Contains(text, "Mark") {
 		t.Fatalf("%q %v", text, err)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/api"
@@ -600,13 +601,13 @@ func TestFilesAndIconOfAPack(t *testing.T) {
 	w.edits(theDir+"index.ts", "mine")
 	w.edits("workflows/private/index.ts", "of nobody else")
 	w.offers(2, two("i2", "p2"))
-	at := "files/" + theDir + "index.ts"
+	at := theDir + "index.ts"
 	for of, want := range map[string]string{"new": "i2", "base": "i1", "mine": "mine"} {
 		if b, err := w.File(ctx, theSource, thePack, at, of); err != nil || string(b) != want {
 			t.Errorf("%s: %q %v", of, b, err)
 		}
 	}
-	for _, p := range []string{"files/workflows/private/index.ts", "files/../index.ts", "nothing"} {
+	for _, p := range []string{"workflows/private/index.ts", "../index.ts", "nothing"} {
 		if b, err := w.File(ctx, theSource, thePack, p, "mine"); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s: %q %v", p, b, err)
 		}
@@ -632,7 +633,7 @@ func TestAServerAppIsReadOnceForEachOfItsVersions(t *testing.T) {
 	offers := func(version string) {
 		t.Helper()
 		files := maps.Clone(files)
-		files[packfile.File] = regexp.MustCompile(`(?m)^version: \d+$`).ReplaceAll(files[packfile.File], []byte("version: "+version+"\nnews: Mends a thing."))
+		files[packfile.File] = regexp.MustCompile(`(?m)^version: \d+$`).ReplaceAll(files[packfile.File], []byte("version: "+version))
 		p, problems := packfile.Read("memos", files, true)
 		if len(problems) > 0 {
 			t.Fatalf("%+v", problems)
@@ -646,14 +647,14 @@ func TestAServerAppIsReadOnceForEachOfItsVersions(t *testing.T) {
 		}
 		return out
 	}
-	offers("7")
+	offers("8")
 	for range 3 {
-		if got := versions(); !slices.Equal(got, []int{7}) || w.asked != 1 {
+		if got := versions(); !slices.Equal(got, []int{8}) || w.asked != 1 {
 			t.Fatal(got, w.asked)
 		}
 	}
-	offers("8")
-	if got := versions(); !slices.Equal(got, []int{8}) || w.asked != 2 {
+	offers("9")
+	if got := versions(); !slices.Equal(got, []int{9}) || w.asked != 2 {
 		t.Fatal(got, w.asked)
 	}
 }
@@ -764,7 +765,7 @@ func TestAnUpdateNotedTwiceKeepsTheWayBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, err := w.earlier(t.Context(), thePack)
-	if err != nil || b.pack["files/"+composeFile] != composed("a:1") || w.get().Installed != 2 {
+	if err != nil || b.pack[packfile.ComposeFile] != strings.Split(composed("a:1"), "\n\n")[0]+"\n" || w.get().Installed != 2 {
 		t.Fatalf("%+v %v", b, err)
 	}
 }

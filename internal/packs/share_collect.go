@@ -3,7 +3,6 @@ package packs
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"path"
 	"regexp"
@@ -92,7 +91,7 @@ func (x *Sharer) collect(ctx context.Context, slug string) (*collected, error) {
 		if c.base, err = x.s.base(ctx, r.ID); err != nil {
 			return nil, err
 		}
-		where = slices.Compact(slices.Sorted(slices.Values(append(where, folders(filesOf(c.base))...))))
+		where = slices.Compact(slices.Sorted(slices.Values(append(where, folders(filesOf(c.id, c.base))...))))
 	}
 	if c.files, err = x.s.mine(ctx, where); err != nil {
 		return nil, err
@@ -196,6 +195,7 @@ func (x *Sharer) header(ctx context.Context, st shareState, c *collected, before
 		if o.Name != "" {
 			h.Name, h.Text = o.Name, o.Text
 			h.Authors, h.Licence, h.From, h.Setup, h.Server = o.Authors, o.Licence, o.From, o.Setup, o.Server
+			h.Steps, h.Know, h.GoesWith = o.Steps, o.Know, o.GoesWith
 		}
 		h.News = o.News
 	}
@@ -299,19 +299,4 @@ func oneLine(s string, most int) string {
 		s = strings.TrimSpace(string(r[:most]))
 	}
 	return s
-}
-
-func readmeOf(h packfile.Header, fns []string) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n\n%s\n", h.Name, h.Text)
-	if h.App != nil {
-		fmt.Fprintf(&b, "\nYou need the app %s on the phone.\n", h.App.Package)
-	}
-	if len(fns) > 0 {
-		b.WriteString("\nWhat it has:\n\n")
-		for _, f := range fns {
-			b.WriteString("- " + f + "\n")
-		}
-	}
-	return b.String()
 }

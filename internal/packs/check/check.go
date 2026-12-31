@@ -1,6 +1,7 @@
 package check
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -32,6 +33,8 @@ const (
 	codeSetup     = "setup"
 	codeMigration = "migration"
 	codeServer    = "server-app"
+	codeReadme    = "old-readme"
+	codeWith      = "unknown-pack"
 
 	maxProblems = 200
 	maxLook     = 100
@@ -42,8 +45,8 @@ type module struct {
 	files scripthost.Files
 }
 
-// at is the path of a file of the module in the pack.
-func (m module) at(file string) string { return path.Join(packfile.FilesFolder, m.Dir(), file) }
+// at is the path of a file of the module, in the pack and in the workspace alike.
+func (m module) at(file string) string { return path.Join(m.Dir(), file) }
 
 type checking struct {
 	pack   packfile.Pack
@@ -89,6 +92,23 @@ func Pack(ctx context.Context, s Skills, before *packfile.Pack, p packfile.Pack,
 	})
 	c.rep.Problems = slices.Compact(c.rep.Problems)
 	return c.rep, nil
+}
+
+// Community are its own rules for a pack beside the others there: the packs it goes well with exist, and its README is made.
+func Community(p packfile.Pack, others []packfile.Header) []packfile.Problem {
+	out, names := []packfile.Problem{}, map[string]string{}
+	for _, o := range others {
+		names[o.ID] = o.Name
+	}
+	for _, id := range slices.Sorted(maps.Keys(p.GoesWith)) {
+		if _, ok := names[id]; !ok || id == p.ID {
+			out = append(out, packfile.Problem{File: packfile.File, Code: codeWith, Text: fmt.Sprintf("goes_with names %q, which is no other pack here.", id)})
+		}
+	}
+	if !bytes.Equal(p.Files[packfile.ReadmeFile], packfile.Readme(p.Header, p.Files, names)) {
+		out = append(out, packfile.Problem{File: packfile.ReadmeFile, Code: codeReadme, Text: "It is made from the other files, and it is not what they say now. Do not edit it; run: make readme ID=" + p.ID})
+	}
+	return out
 }
 
 func modules(p packfile.Pack) []module {
@@ -166,6 +186,7 @@ func (c *checking) serverApp() {
 	if c.pack.Kind() != packfile.Server {
 		return
 	}
+	c.rep.Problems = append(c.rep.Problems, packfile.Choices(c.pack)...)
 	if _, _, err := shelf.FromPack(c.pack); errors.Is(err, errors.ErrUnsupported) {
 		c.look("The server app was not planned: this Popcan cannot read it out of a pack.")
 	} else if err != nil {

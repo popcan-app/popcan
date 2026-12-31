@@ -6229,13 +6229,16 @@ export type PackHeader = {
   broken?: PackBroken
   format: number
   from?: PackInside[]
+  goesWith?: Record<string, string>
   id: string
+  know?: string[]
   licence?: string
   name: string
   news?: string
   popcan: string
   server?: PackServerApp
   setup?: PackSetup
+  steps?: string[]
   text: string
   version: number
 }
@@ -6248,6 +6251,15 @@ export type PackInside = {
 
 export type PackJoined = {
   chat: string
+}
+
+export type PackMadeBy = {
+  code: string
+  licence: string
+  maker: string
+  name: string
+  service?: string
+  site?: string
 }
 
 export type PackNote = {
@@ -6301,12 +6313,10 @@ export type PackRow = {
 }
 
 export type PackServerApp = {
-  code?: string
   disk: number
   does?: string[]
-  download: number
-  licence?: string
-  maker?: string
+  download: Record<string, number>
+  madeBy: PackMadeBy[]
   person?: boolean
   phones?: string
   pictures?: PackPicture[]
@@ -6314,7 +6324,6 @@ export type PackServerApp = {
   purpose: string
   reach?: Record<string, string>
   replaces?: string[]
-  site?: string
   words?: string[]
 }
 
@@ -6354,6 +6363,7 @@ export type PackShare = {
   /** The name of the private source this code came from, so that nobody shares it by mistake */
   private?: string
   problems: PackProblem[]
+  /** Popcan makes it of the other files */
   readme: string
   /** Nothing is open: it can be sent and downloaded */
   ready?: boolean
@@ -6376,7 +6386,6 @@ export type PackShareEdit = {
   header?: PackHeader
   /** All texts of takes that stay as they are */
   keep?: string[]
-  readme?: string
   /** The test.json of a server app: how a machine signs in, writes and reads */
   recipe?: string
   source?: string

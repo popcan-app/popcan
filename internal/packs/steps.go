@@ -332,7 +332,7 @@ func (s *Service) resting(ctx context.Context, r *db.Pack) State {
 	if r.Stopped == "" {
 		return Added
 	}
-	if base, err := s.base(ctx, r.ID); err == nil && len(slugs(filesOf(base))) == 0 {
+	if base, err := s.base(ctx, r.ID); err == nil && len(slugs(filesOf(r.ID, base))) == 0 {
 		return Added
 	}
 	return Stopped
@@ -468,7 +468,7 @@ func (s *Service) keepBefore(ctx context.Context, r *db.Pack) error {
 	if err != nil {
 		return err
 	}
-	mine, err := s.mine(ctx, folders(filesOf(base)))
+	mine, err := s.mine(ctx, folders(filesOf(r.ID, base)))
 	if err != nil {
 		return err
 	}

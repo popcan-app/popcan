@@ -86,7 +86,7 @@ func updatesAndGoesBack(t *testing.T, old, next string) {
 	_, err = svc.Add(ctx, sources.Community, mealApp, packs.Yes{Digest: v.Digest, CardHash: v.CardHash})
 	rests(err)
 
-	const at = "files/server/" + mealApp + "/compose.yaml"
+	const at = packfile.ComposeFile
 	files := map[string][]byte{}
 	maps.Copy(files, v1.Files)
 	files[at] = []byte(strings.Replace(string(v1.Files[at]), old, next, 1))

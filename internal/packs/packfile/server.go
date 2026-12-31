@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -13,32 +14,79 @@ import (
 
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
-	"github.com/popcan-app/popcan/internal/workspace"
 )
 
+const maxParts = 8
+
 func (p *pack) server() {
-	if t, ok := p.files[testFile]; ok {
+	if t, ok := p.files[TestFile]; ok {
 		var is map[string]json.RawMessage
 		if json.Unmarshal(t, &is) != nil || is == nil {
-			p.at(testFile, 0, "bad-test", "This is not a JSON object. Look at test.json of another pack.")
+			p.at(TestFile, 0, "bad-test", "This is not a JSON object. Look at test.json of another pack.")
 		}
 	}
-	if len(p.servers) != 1 {
-		return
-	}
-	app := p.servers[0]
-	dir := FilesFolder + "/" + workspace.Server + "/" + app + "/"
-	file := dir + workspace.ComposeFile
-	if p.h.ID != "" && app != p.h.ID {
-		p.at(dir, 0, "wrong-folder", "The folder of the app must have the name of the pack, %s.", shown(p.h.ID))
-	}
-	text, ok := p.files[file]
+	text, ok := p.files[ComposeFile]
 	if !ok {
-		p.at(file, 0, "missing-file", "The app has no compose.yaml.")
 		return
 	}
+	setup, set := p.files[SetupFile]
+	p.problems = append(p.problems, plainYAML(ComposeFile, text)...)
+	p.problems = append(p.problems, plainYAML(SetupFile, setup)...)
+	if root := yamlRoot(text); root != nil {
+		for i := 0; i < len(root.Content); i += 2 {
+			switch root.Content[i].Value {
+			case Block:
+				p.at(ComposeFile, root.Content[i].Line, "not-here", "Popcan writes this block itself when it installs the pack. Its texts stand in pack.yaml, its steps in setup.yaml.")
+			case otherBlock:
+				p.at(ComposeFile, root.Content[i].Line, "not-here", "Take this block out. The name of the app stands in pack.yaml, and what to do first in steps there.")
+			}
+		}
+	}
+	if set && !p.wrong(SetupFile) && yamlRoot(setup) == nil {
+		p.at(SetupFile, 1, "not-yaml", "This is not a group of fields. It has signin, settings or both.")
+	}
+	if p.wrong(ComposeFile) || p.wrong(SetupFile) {
+		return
+	}
+	joined := together(p.h.Name, text, setup, set)
+	if yamlRoot(text) != nil && !whole(p.h.Name, text, setup, set) {
+		p.at(ComposeFile, 1, "not-alone", "Popcan adds the name of the pack and setup.yaml below this file, and then it reads as something else. Begin every field at the start of its line, and end no text with |+ or >+.")
+		return
+	}
+	last := p.stack.Popcan.Parts.names
+	for _, on := range [][]string{nil, last} {
+		if refused := p.reads(joined, on); refused {
+			return
+		}
+		if len(last) == 0 {
+			break
+		}
+	}
+	p.images(ComposeFile, text)
+}
+
+func (p *pack) wrong(file string) bool {
+	return slices.ContainsFunc(p.problems, func(x Problem) bool { return x.File == file })
+}
+
+// reads holds the installed file against the reader of compose files, with these parts switched on.
+func (p *pack) reads(text []byte, on []string) (refused bool) {
+	for _, l := range planned(p.h.ID, p.files, text, p.stack, on) {
+		refused = true
+		detail := string(l.Code)
+		if l.Detail != "" {
+			detail += ", " + shown(l.Detail)
+		}
+		at, line := Place(p.files, ComposeAt(p.h.ID), l.Line)
+		p.at(at, line, "compose", "Popcan does not run an app with this line: %s.", detail)
+	}
+	return refused
+}
+
+// planned are the lines the reader refuses.
+func planned(app string, files map[string][]byte, text []byte, s stack, on []string) []spec.Line {
 	own := map[string]compose.Own{}
-	for at, b := range below(p.files, strings.TrimSuffix(dir, "/")+"/"+workspace.ServerOwn) {
+	for at, b := range below(files, FilesFolder) {
 		sum := sha256.Sum256(b)
 		o := compose.Own{Sum: hex.EncodeToString(sum[:]), Size: int64(len(b)), Binary: !utf8.Valid(b) || strings.ContainsRune(string(b), 0)}
 		if !o.Binary && len(b) <= spec.MaxFill {
@@ -46,22 +94,45 @@ func (p *pack) server() {
 		}
 		own[at] = o
 	}
-	_, lines := compose.Read(compose.Files{Compose: text, Own: own}, compose.Vars{App: app, TZ: "UTC", PUID: "1000", PGID: "1000"})
-	refused := false
-	for _, l := range lines {
-		if l.Answer != spec.Refused {
-			continue
-		}
-		refused = true
-		detail := string(l.Code)
-		if l.Detail != "" {
-			detail += ", " + shown(l.Detail)
-		}
-		p.at(file, l.Line, "compose", "Popcan does not run an app with this line: %s.", detail)
+	in := compose.Files{Compose: text, Own: own}
+	if names := s.Popcan.Parts.names; len(names) > 0 {
+		in.Override = Choice(names, on)
 	}
-	if !refused {
-		p.images(file, text)
+	_, lines := compose.Read(in, compose.Vars{App: app, TZ: "UTC", PUID: "1000", PGID: "1000"})
+	return slices.DeleteFunc(lines, func(l spec.Line) bool { return l.Answer != spec.Refused })
+}
+
+// Choice is the override of an app whose owner switched on these of its parts.
+func Choice(parts, on []string) []byte {
+	use := map[string]map[string]bool{}
+	for _, id := range parts {
+		use[id] = map[string]bool{"use": slices.Contains(on, id)}
 	}
+	b, _ := json.Marshal(map[string]any{"x-popcan": map[string]any{"parts": use}})
+	return b
+}
+
+// Choices tries every choice of parts an owner can make.
+func Choices(p Pack) []Problem {
+	s := stackOf(p.Files[ComposeFile])
+	names := s.Popcan.Parts.names
+	text, ok := p.Installed()[ComposeAt(p.ID)]
+	if !ok || len(names) == 0 || len(names) > maxParts {
+		return nil
+	}
+	for n := range 1 << len(names) {
+		var on []string
+		for i, id := range names {
+			if n>>i&1 == 1 {
+				on = append(on, id)
+			}
+		}
+		for _, l := range planned(p.ID, p.Files, text, s, on) {
+			at, line := Place(p.Files, ComposeAt(p.ID), l.Line)
+			return []Problem{{File: at, Line: line, Code: "choice", Text: fmt.Sprintf("With these parts alone Popcan does not run the app: %s. The line says %s, %s.", shown(strings.Join(on, ", ")), l.Code, shown(l.Detail))}}
+		}
+	}
+	return nil
 }
 
 // images wants every image with its tag and its digest, so that what was tested is what is installed.

@@ -19,7 +19,7 @@ import (
 
 var _ serverapps.Packs = (*Service)(nil)
 
-func composeAt(app string) string { return path.Join(workspace.Server, app, workspace.ComposeFile) }
+func composeAt(app string) string { return packfile.ComposeAt(app) }
 
 // Apps are the server apps of all sources, of each the version its yes was given for, else the newest that fits.
 func (s *Service) Apps(ctx context.Context) []serverapps.PackApp {
@@ -145,7 +145,7 @@ func (s *Service) Base(ctx context.Context, app string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	text, ok := filesOf(base)[composeAt(app)]
+	text, ok := filesOf(app, base)[composeAt(app)]
 	return text, ok
 }
 
@@ -177,7 +177,7 @@ func (s *Service) Merged(ctx context.Context, app string) (string, bool) {
 		maps.DeleteFunc(files, func(p, _ string) bool { return !ofServer(p) })
 		return files
 	}
-	m := merge(sides{base: server(filesOf(base)), mine: have, next: server(installed(p))}, nil, nil)
+	m := merge(sides{base: server(filesOf(app, base)), mine: have, next: server(installed(p))}, nil, nil)
 	if m.open() {
 		return "", false
 	}
@@ -200,11 +200,11 @@ func (s *Service) Alone(ctx context.Context, app string) bool {
 	if err != nil {
 		return false
 	}
-	if !maps.Equal(code(filesOf(base)), code(installed(p))) {
+	if !maps.Equal(code(filesOf(app, base)), code(installed(p))) {
 		return false
 	}
 	have, err := s.mine(ctx, []string{path.Join(workspace.Server, app)})
-	return err == nil && have[composeAt(app)] == filesOf(base)[composeAt(app)]
+	return err == nil && have[composeAt(app)] == filesOf(app, base)[composeAt(app)]
 }
 
 // adopt notes a server app the owner installed on the page of the shop as the pack its file is of. A pack with code was not
@@ -298,7 +298,7 @@ func (s *Service) lower(ctx context.Context, r *db.Pack, version int) error {
 		if err != nil {
 			return err
 		}
-		if len(code(filesOf(base))) > 0 {
+		if len(code(filesOf(r.ID, base))) > 0 {
 			return s.left(ctx, r, base)
 		}
 		if len(base) > 0 {
@@ -396,17 +396,17 @@ func (s *Service) Updated(ctx context.Context, app string, version int) error {
 		return err
 	}
 	// The files of the app are the new ones already, those before are the installed ones.
-	was, err := s.mine(ctx, folders(code(filesOf(base))))
+	was, err := s.mine(ctx, folders(code(filesOf(r.ID, base))))
 	if err != nil {
 		return err
 	}
-	for at, text := range filesOf(base) {
+	for at, text := range filesOf(r.ID, base) {
 		if ofServer(at) {
 			was[at] = text
 		}
 	}
 	if b == nil || b.Row.Version != r.Version || b.Row.Digest != r.Digest {
-		now, err := s.mine(ctx, folders(filesOf(base), installed(p)))
+		now, err := s.mine(ctx, folders(filesOf(r.ID, base), installed(p)))
 		if err != nil {
 			return err
 		}

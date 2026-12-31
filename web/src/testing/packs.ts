@@ -37,7 +37,7 @@ export const view = (more: Partial<PackView> = {}): PackView => ({
   },
   cardHash: "card1",
   digest: "d1",
-  files: ["pack.json", "files/skills/pizza/index.ts"],
+  files: ["pack.yaml", "workflows/pizza/index.ts"],
   header: header(),
   mark: "community",
   source: "community",
@@ -51,7 +51,7 @@ export const conflict = (more: Partial<PackChange> = {}): PackChange => ({
   mine: true,
   new: true,
   offers: ["mine", "new", "join"],
-  path: "skills/pizza/index.ts",
+  path: "workflows/pizza/index.ts",
   why: "both",
   ...more,
 })

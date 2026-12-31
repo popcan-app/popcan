@@ -1,0 +1,30 @@
+name: jellyfin
+services:
+  jellyfin:
+    image: ghcr.io/jellyfin/jellyfin:12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771
+    restart: unless-stopped
+    environment:
+      JELLYFIN_PublishedServerUrl: $PopcanAddress
+    healthcheck:
+      # Its own /health answers 200 while the server still loads.
+      test: curl -fsS localhost:8096/System/Info/Public && curl -fsS localhost:8096/web/
+      interval: 30s
+      timeout: 30s
+      start_period: 10s
+      retries: 3
+    volumes:
+      - ./config:/config
+      - ./cache:/cache
+      - /DATA/Media:/media
+x-popcan:
+  version: 1
+  web:
+    service: jellyfin
+    port: 8096
+  first: signup
+  copies:
+    databases:
+      - service: jellyfin
+        kind: sqlite
+    folders:
+      cache: skip

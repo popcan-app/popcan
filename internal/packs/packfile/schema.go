@@ -56,6 +56,9 @@ func schemaOf(t reflect.Type, form string) map[string]any {
 	case reflect.Map:
 		s["type"], s["additionalProperties"], s["maxProperties"] = "object", schemaOf(t.Elem(), form+".*"), is.max
 		s["propertyNames"] = map[string]any{"pattern": is.keys.String()}
+		if is.need {
+			s["minProperties"] = 1
+		}
 	case reflect.String:
 		s["type"] = "string"
 		if is.need {
@@ -75,6 +78,9 @@ func schemaOf(t reflect.Type, form string) map[string]any {
 		}
 	case reflect.Int, reflect.Int64:
 		s["type"], s["minimum"] = "integer", 1
+		if is.zero {
+			s["minimum"] = 0
+		}
 		if form == "format" {
 			delete(s, "minimum")
 			s["const"] = Format

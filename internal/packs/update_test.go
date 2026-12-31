@@ -350,7 +350,9 @@ const composeFile = "server/tool/compose.yaml"
 
 func served(h *packfile.Header) { h.Server = &packfile.ServerApp{Processors: []string{"amd64"}} }
 
-func composed(at string) string { return "services:\n  web:\n    image: " + at + "\n" }
+func composed(at string) string {
+	return "services:\n  web:\n    image: " + at + "\n\n" + packfile.Block + ":\n  title: \"Tool\"\n"
+}
 
 func TestUpdateFromAnotherPlaceOfTheImage(t *testing.T) {
 	t.Parallel()

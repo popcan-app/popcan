@@ -23,6 +23,7 @@
     "internal/widgetimage/testdata/**",
     "internal/packs/packfile/testdata/**",
     "internal/packs/check/testdata/**",
+    "internal/serverapps/shelf/shelftest/files/packs/**",
     "internal/packs/first/community/**",
     "internal/takes/testdata/**",
     "internal/speech/local/languages.json",

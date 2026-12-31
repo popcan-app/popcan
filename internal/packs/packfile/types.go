@@ -6,6 +6,11 @@ const (
 	File          = "pack.yaml"
 	WithdrawnFile = "withdrawn.yaml"
 	WithdrawnRef  = "withdrawn"
+	ComposeFile   = "compose.yaml"
+	SetupFile     = "setup.yaml"
+	TestFile      = "test.json"
+	IconFile      = "icon.webp"
+	ReadmeFile    = "README.md"
 	FilesFolder   = "files"
 	TakesFolder   = "takes"
 	CommunityName = "Community"
@@ -51,19 +56,27 @@ type Picture struct {
 	Height  int    `yaml:"height" json:"height"`
 }
 
+// MadeBy is a program of a server app and who makes it. Service is the one it runs in, empty when the name says it.
+type MadeBy struct {
+	Name    string `yaml:"name" json:"name"`
+	Service string `yaml:"service,omitempty" json:"service,omitempty"`
+	Site    string `yaml:"site,omitempty" json:"site,omitempty"`
+	Code    string `yaml:"code" json:"code"`
+	Maker   string `yaml:"maker" json:"maker"`
+	Licence string `yaml:"licence" json:"licence"`
+}
+
+// ServerApp has sizes in whole MB of 1,000,000 bytes, Download by service.
 type ServerApp struct {
 	Purpose    string            `yaml:"purpose" json:"purpose"`
 	Words      []string          `yaml:"words,omitempty" json:"words,omitempty"`
 	Replaces   []string          `yaml:"replaces,omitempty" json:"replaces,omitempty"`
-	Download   int64             `yaml:"download" json:"download"`
+	Download   map[string]int64  `yaml:"download" json:"download"`
 	Disk       int64             `yaml:"disk" json:"disk"`
 	Processors []string          `yaml:"processors" json:"processors"`
 	Does       []string          `yaml:"does,omitempty" json:"does,omitempty"`
 	Phones     string            `yaml:"phones,omitempty" json:"phones,omitempty"`
-	Site       string            `yaml:"site,omitempty" json:"site,omitempty"`
-	Code       string            `yaml:"code,omitempty" json:"code,omitempty"`
-	Maker      string            `yaml:"maker,omitempty" json:"maker,omitempty"`
-	Licence    string            `yaml:"licence,omitempty" json:"licence,omitempty"`
+	MadeBy     []MadeBy          `yaml:"made_by" json:"madeBy"`
 	Reach      map[string]string `yaml:"reach,omitempty" json:"reach,omitempty"`
 	Pictures   []Picture         `yaml:"pictures,omitempty" json:"pictures,omitempty"`
 	Person     bool              `yaml:"person,omitempty" json:"person,omitempty"`
@@ -81,20 +94,23 @@ type Broken struct {
 }
 
 type Header struct {
-	ID      string     `yaml:"-" json:"id"`
-	Format  int        `yaml:"format" json:"format"`
-	Version int        `yaml:"version" json:"version"`
-	Name    string     `yaml:"name" json:"name"`
-	Text    string     `yaml:"text" json:"text"`
-	News    string     `yaml:"news,omitempty" json:"news,omitempty"`
-	Authors []Author   `yaml:"authors" json:"authors"`
-	Popcan  string     `yaml:"popcan" json:"popcan"`
-	Licence string     `yaml:"licence,omitempty" json:"licence,omitempty"`
-	From    []Inside   `yaml:"from,omitempty" json:"from,omitempty"`
-	App     *PhoneApp  `yaml:"app,omitempty" json:"app,omitempty"`
-	Server  *ServerApp `yaml:"server,omitempty" json:"server,omitempty"`
-	Setup   *Setup     `yaml:"setup,omitempty" json:"setup,omitempty"`
-	Broken  *Broken    `yaml:"broken,omitempty" json:"broken,omitempty"`
+	ID       string            `yaml:"-" json:"id"`
+	Format   int               `yaml:"format" json:"format"`
+	Version  int               `yaml:"version" json:"version"`
+	Name     string            `yaml:"name" json:"name"`
+	Text     string            `yaml:"text" json:"text"`
+	News     string            `yaml:"news,omitempty" json:"news,omitempty"`
+	Authors  []Author          `yaml:"authors" json:"authors"`
+	Popcan   string            `yaml:"popcan" json:"popcan"`
+	Licence  string            `yaml:"licence,omitempty" json:"licence,omitempty"`
+	From     []Inside          `yaml:"from,omitempty" json:"from,omitempty"`
+	App      *PhoneApp         `yaml:"app,omitempty" json:"app,omitempty"`
+	Steps    []string          `yaml:"steps,omitempty" json:"steps,omitempty"`
+	Know     []string          `yaml:"know,omitempty" json:"know,omitempty"`
+	GoesWith map[string]string `yaml:"goes_with,omitempty" json:"goesWith,omitempty"`
+	Server   *ServerApp        `yaml:"server,omitempty" json:"server,omitempty"`
+	Setup    *Setup            `yaml:"setup,omitempty" json:"setup,omitempty"`
+	Broken   *Broken           `yaml:"broken,omitempty" json:"broken,omitempty"`
 }
 
 // Pack holds every file by its path in the pack's folder.

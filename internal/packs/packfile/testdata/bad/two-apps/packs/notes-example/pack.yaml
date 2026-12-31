@@ -12,7 +12,13 @@ app:
   tried: [{ version: "1", code: 1, language: en, on: 2026-12-30 }]
 server:
   purpose: notes
-  download: 1000000
-  disk: 2000000
+  download:
+    notes: 1
+  disk: 2
   processors:
     - amd64
+  made_by:
+    - name: Notes
+      code: https://example.com/notes
+      maker: Example
+      licence: MIT

@@ -1,5 +1,5 @@
 format: 1
-version: 3
+version: 4
 name: Immich
 text: Keeps your photos and videos, and finds them by place, face or what is in them.
 news: Says how to connect the Immich app on a phone, with a key for that phone.
@@ -21,8 +21,12 @@ server:
   replaces:
     - Google Photos
     - iCloud Photos
-  download: 1182793728
-  disk: 6442450944
+  download:
+    server: 725
+    recognition: 266
+    redis: 23
+    database: 173
+  disk: 6443
   processors:
     - amd64
     - arm64
@@ -31,10 +35,12 @@ server:
     - You find a picture by day, by place, by a face, or by typing what is in it.
     - Albums can be shared with the people in your home.
   phones: The Immich app gets in with a key for your device. Before you sign in there, open Settings, Advanced, Custom proxy headers, and enter the header and the key. Then enter the address and sign in.
-  site: https://immich.app
-  code: https://github.com/immich-app/immich
-  maker: alextran1502
-  licence: AGPL-3.0
+  made_by:
+    - name: Immich
+      site: https://immich.app
+      code: https://github.com/immich-app/immich
+      maker: alextran1502
+      licence: AGPL-3.0
   reach:
     internet: It gets the parts that recognise faces, and looks for new versions.
     own: Your photos stay in it. Removing the app asks before it deletes them.

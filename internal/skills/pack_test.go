@@ -253,7 +253,7 @@ func TestThePackAsItWasInstalledIsKept(t *testing.T) {
 	if _, err := e.svc.PackBase(ctx, "bills"); !errors.Is(err, skills.ErrNotFound) {
 		t.Fatal(err)
 	}
-	for _, files := range []map[string]string{{"pack.yaml": "id: bills\n", "files/workflows/bills/index.ts": "1"}, {"pack.yaml": "id: bills\nversion: 2\n"}} {
+	for _, files := range []map[string]string{{"pack.yaml": "id: bills\n", "workflows/bills/index.ts": "1"}, {"pack.yaml": "id: bills\nversion: 2\n"}} {
 		if err := e.svc.SetPackBase(ctx, "bills", files); err != nil {
 			t.Fatal(err)
 		}

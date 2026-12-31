@@ -207,7 +207,7 @@ func TestNothingPlantedIsInAShare(t *testing.T) {
 			t.Errorf("%s is still there", private)
 		}
 	}
-	dir := "files/apps/" + leafApp + "/"
+	dir := "apps/" + leafApp + "/"
 	take, err := takes.Parse(files["takes/"+leaf+"/letters.81500.json"])
 	if err != nil {
 		t.Fatal(err)

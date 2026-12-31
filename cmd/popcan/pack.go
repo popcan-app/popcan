@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -25,6 +28,8 @@ import (
 
 const (
 	packUsage = `usage: popcan pack check [--static] [--community] [--against DIR] [--json] FOLDER...
+       popcan pack readme [--check] FOLDER...
+       popcan pack readme [--check] --lists REPOSITORY
        popcan pack schema`
 	maxPackFiles = 1000
 	maxPackBytes = 16 << 20
@@ -49,6 +54,8 @@ func runPack(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	case len(args) == 1 && args[0] == "schema":
 		_, err := stdout.Write(packfile.Schema())
 		return err
+	case len(args) > 0 && args[0] == "readme":
+		return runReadme(args[1:], stdout, stderr)
 	case len(args) == 0 || args[0] != "check":
 		return errors.New(packUsage)
 	}
@@ -87,13 +94,13 @@ func runPack(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	}
 	reports, bad := []check.Report{}, false
 	for _, dir := range set.Args() {
-		id := filepath.Base(filepath.Clean(dir))
+		id := idOf(dir)
 		files, err := packFiles(dir)
 		if err != nil {
 			return err
 		}
 		p, problems := packfile.Read(id, files, *community)
-		beside := others
+		beside := slices.Clone(others)
 		for _, other := range set.Args() {
 			if other != dir {
 				beside = append(beside, headerOf(other, *community))
@@ -105,7 +112,9 @@ func runPack(ctx context.Context, args []string, stdout, stderr io.Writer) error
 				return fmt.Errorf("the check of %s did not work: %w", id, err)
 			}
 		}
-		if !*community && p.Licence == "" {
+		if *community {
+			rep.Problems = append(rep.Problems, check.Community(p, append(beside, siblings(dir)...))...)
+		} else if p.Licence == "" {
 			rep.Look = append(rep.Look, "It names no licence. The one of its repository counts; without one nobody may pass it on.")
 		}
 		bad = bad || len(rep.Problems) > 0
@@ -127,6 +136,129 @@ func runPack(ctx context.Context, args []string, stdout, stderr io.Writer) error
 		return errPack
 	}
 	return nil
+}
+
+func runReadme(args []string, stdout, stderr io.Writer) error {
+	set := flag.NewFlagSet("pack readme", flag.ContinueOnError)
+	set.SetOutput(stderr)
+	only := set.Bool("check", false, "write nothing and fail when a text is old")
+	lists := set.Bool("lists", false, "the lists of README.md and NOTICE of a whole repository")
+	if err := set.Parse(args); err != nil {
+		return err
+	}
+	if set.NArg() == 0 || *lists && set.NArg() != 1 {
+		return errors.New(packUsage)
+	}
+	texts := map[string][]byte{}
+	if *lists {
+		var err error
+		if texts, err = listsOf(set.Arg(0)); err != nil {
+			return err
+		}
+	} else {
+		for _, dir := range set.Args() {
+			files, err := packFiles(dir)
+			if err != nil {
+				return err
+			}
+			h, problems := packfile.Parse(idOf(dir), files[packfile.File])
+			for _, p := range problems {
+				fmt.Fprintf(stderr, "%s: %s:%d: %s\n", visible(h.ID), p.File, p.Line, visible(p.Text))
+			}
+			if len(problems) > 0 {
+				return errPack
+			}
+			names := map[string]string{}
+			for _, o := range siblings(dir) {
+				names[o.ID] = o.Name
+			}
+			texts[filepath.Join(dir, packfile.ReadmeFile)] = packfile.Readme(h, files, names)
+		}
+	}
+	old := false
+	for _, at := range slices.Sorted(maps.Keys(texts)) {
+		if have, err := os.ReadFile(at); err == nil && bytes.Equal(have, texts[at]) {
+			continue
+		}
+		fmt.Fprintln(stdout, visible(at))
+		if old = true; !*only {
+			if err := os.WriteFile(at, texts[at], 0o644); err != nil { //nolint:gosec // texts everybody reads
+				return err
+			}
+		}
+	}
+	if old && *only {
+		return errors.New("these texts are old: make them again with popcan pack readme")
+	}
+	return nil
+}
+
+func listsOf(root string) (map[string][]byte, error) {
+	list, err := os.ReadDir(filepath.Join(root, packfile.Folder))
+	if err != nil {
+		return nil, err
+	}
+	var packs []packfile.Pack
+	for _, d := range list {
+		if !d.IsDir() {
+			continue
+		}
+		files, err := packFiles(filepath.Join(root, packfile.Folder, d.Name()))
+		if err != nil {
+			return nil, err
+		}
+		h, problems := packfile.Parse(d.Name(), files[packfile.File])
+		if len(problems) > 0 {
+			return nil, fmt.Errorf("%s: %w", d.Name(), errPack)
+		}
+		packs = append(packs, packfile.Pack{Header: h, Files: files})
+	}
+	readme, notice := filepath.Join(root, packfile.ReadmeFile), filepath.Join(root, "NOTICE")
+	r, err := os.ReadFile(readme)
+	if err != nil {
+		return nil, err
+	}
+	n, err := os.ReadFile(notice)
+	if err != nil {
+		return nil, err
+	}
+	if r, n, err = packfile.Lists(r, n, packs); err != nil {
+		return nil, err
+	}
+	return map[string][]byte{readme: r, notice: n}, nil
+}
+
+func idOf(dir string) string {
+	if at, err := filepath.Abs(dir); err == nil {
+		dir = at
+	}
+	return filepath.Base(dir)
+}
+
+// siblings are the packs in the folders beside this one.
+func siblings(dir string) []packfile.Header {
+	at, err := filepath.Abs(dir)
+	if err != nil {
+		return nil
+	}
+	list, err := os.ReadDir(filepath.Dir(at))
+	if err != nil {
+		return nil
+	}
+	var out []packfile.Header
+	for _, d := range list {
+		file := filepath.Join(filepath.Dir(at), d.Name(), packfile.File)
+		if info, err := os.Lstat(file); !d.IsDir() || d.Name() == filepath.Base(at) || err != nil || !info.Mode().IsRegular() || info.Size() > packfile.MaxHeader {
+			continue
+		}
+		text, err := os.ReadFile(file)
+		if err != nil {
+			continue
+		}
+		h, _ := packfile.Parse(d.Name(), text)
+		out = append(out, h)
+	}
+	return out
 }
 
 func printReport(w io.Writer, r check.Report) {
@@ -193,7 +325,7 @@ func headerOf(dir string, community bool) packfile.Header {
 	if err != nil {
 		return packfile.Header{}
 	}
-	p, _ := packfile.Read(filepath.Base(filepath.Clean(dir)), files, community)
+	p, _ := packfile.Read(idOf(dir), files, community)
 	return p.Header
 }
 

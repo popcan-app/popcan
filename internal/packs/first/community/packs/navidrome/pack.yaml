@@ -1,8 +1,8 @@
 format: 1
-version: 2
+version: 3
 name: Navidrome
 text: Plays your own music in the browser.
-news: The description says what works today.
+news: Its page in the shop says more, and the app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -19,8 +19,9 @@ server:
     - subsonic
   replaces:
     - Spotify
-  download: 95420416
-  disk: 1073741824
+  download:
+    navidrome: 97
+  disk: 1074
   processors:
     - amd64
     - arm64
@@ -28,10 +29,12 @@ server:
     - You put your music into the shared folder, and Navidrome sorts it by artist and album.
     - You make playlists and mark what you like.
   phones: Music apps for phones cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
-  site: https://www.navidrome.org
-  code: https://github.com/navidrome/navidrome
-  maker: The Navidrome Authors
-  licence: GPL-3.0
+  made_by:
+    - name: Navidrome
+      site: https://www.navidrome.org
+      code: https://github.com/navidrome/navidrome
+      maker: The Navidrome Authors
+      licence: GPL-3.0
   reach:
     internet: It can get pictures and texts about artists.
     own: Its list of your music, playlists and accounts.

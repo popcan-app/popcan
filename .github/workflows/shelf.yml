@@ -61,7 +61,7 @@ jobs:
           GROUP: ${{ matrix.group }}
           WHAT: ${{ matrix.what }}
         run: |
-          read -ra all <<<"${APPS:-$(ls -d internal/packs/first/community/packs/*/files/server/*/ | xargs -n1 basename | xargs)}"
+          read -ra all <<<"${APPS:-$(ls internal/packs/first/community/packs/*/compose.yaml | xargs -n1 dirname | xargs -n1 basename | xargs)}"
           apps=()
           for i in "${!all[@]}"; do [ $((i % 3 + 1)) != "$GROUP" ] || apps+=("${all[$i]}"); done
           [ ${#apps[@]} -gt 0 ] || exit 0

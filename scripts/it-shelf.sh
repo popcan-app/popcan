@@ -41,7 +41,7 @@ while [ $# -gt 0 ]; do
 	esac
 done
 apps=("$@")
-[ ${#apps[@]} -gt 0 ] || for d in "$packs"/*/files/server/*/; do apps+=("$(basename "$d")"); done
+[ ${#apps[@]} -gt 0 ] || for d in "$packs"/*/compose.yaml; do apps+=("$(basename "$(dirname "$d")")"); done
 work="$(mktemp -d)"
 name="popcan-it-shelf-$$"
 root=()
@@ -73,6 +73,7 @@ earlier() {
 		rm -rf "$work/then"
 		mkdir "$work/then"
 		git archive "$c" "$vendored/$1" 2>/dev/null | tar -xf - -C "$work/then" 2>/dev/null || continue
+		[ -f "$work/then/$vendored/$1/compose.yaml" ] || continue
 		[ "$(versionof "$work/then/$vendored/$1")" -lt "$is" ] || continue
 		cp -R "$work/then/$vendored/$1" "$work/before/packs/"
 		return 0
@@ -93,7 +94,7 @@ tested=()
 [ -z "$newer" ] || CGO_ENABLED=0 "$go" test -tags it -c -o "$work/newer.test" ./internal/serverapps
 for a in "${apps[@]}"; do
 	if [ "$kind" = More ] || [ "$kind" = Setup ]; then tested+=("$a"); continue; fi
-	[ -f "$packs/$a/files/server/$a/compose.yaml" ] || { echo "it-shelf: no pack has the app $a" >&2; exit 2; }
+	[ -f "$packs/$a/compose.yaml" ] || { echo "it-shelf: no pack has the app $a" >&2; exit 2; }
 	if [ -n "$more" ] && [ "$kind" != SignIn ]; then tested+=("$a"); continue; fi
 	if [ -z "$newer" ]; then
 		if [ -z "$before" ]; then

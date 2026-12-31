@@ -1,8 +1,8 @@
 format: 1
-version: 2
+version: 3
 name: Jellyfin
 text: Plays your films and series in the browser.
-news: The description says what works today.
+news: Its page in the shop says more, and the app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -21,8 +21,9 @@ server:
   replaces:
     - Netflix
     - Plex
-  download: 750780416
-  disk: 5368709120
+  download:
+    jellyfin: 752
+  disk: 5369
   processors:
     - amd64
     - arm64
@@ -31,10 +32,12 @@ server:
     - You go on where you stopped, also on another screen.
     - Everybody in your home can have an account of their own.
   phones: The Jellyfin apps for phones and TVs cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
-  site: https://jellyfin.org
-  code: https://github.com/jellyfin/jellyfin
-  maker: Jellyfin
-  licence: GPL-2.0
+  made_by:
+    - name: Jellyfin
+      site: https://jellyfin.org
+      code: https://github.com/jellyfin/jellyfin
+      maker: Jellyfin
+      licence: GPL-2.0
   reach:
     internet: It gets pictures and descriptions of your films.
     own: Its settings, its accounts and what each person watched.

@@ -1,7 +1,6 @@
 package packfile
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -29,10 +28,6 @@ const (
 	MaxOwnFile     = 256 << 10
 	MaxIcon        = 100 << 10
 	MaxReadme      = 64 << 10
-
-	readmeFile = "README.md"
-	iconFile   = "icon.webp"
-	testFile   = "test.json"
 )
 
 var (
@@ -44,12 +39,14 @@ var (
 		"agents.md", "agents.local.md", "claude.md", "claude.local.md", "gemini.md", "guide.md", "notes.md", "skill.md", "task.md",
 		"decisions.md", "copilot-instructions.md", ".cursorrules", ".windsurfrules", ".mcp.json",
 	}
-	ownFolders = []string{workspace.Apps, workspace.Sites, workspace.Workflows, workspace.Widgets, workspace.Services, workspace.Public, workspace.Server}
-	takeForm   = regexp.MustCompile(`^([a-z0-9][a-z0-9-]{0,63})/([A-Za-z_][A-Za-z0-9_]{0,63})(?:\.([1-9][0-9]{0,15}))?\.json$`)
+	takeForm = regexp.MustCompile(`^([a-z0-9][a-z0-9-]{0,63})/([A-Za-z_][A-Za-z0-9_]{0,63})(?:\.([1-9][0-9]{0,15}))?\.json$`)
 )
 
-// Installed are the files by their path in the workspace.
-func (p Pack) Installed() map[string][]byte { return below(p.Files, FilesFolder) }
+// Installed are the files by their path in the workspace. A pack with problems may lack its server app there.
+func (p Pack) Installed() map[string][]byte {
+	files, _ := Installed(p.Header, p.Files)
+	return files
+}
 
 // Takes are the takes by their path below TakesFolder.
 func (p Pack) Takes() map[string][]byte { return below(p.Files, TakesFolder) }
@@ -64,7 +61,8 @@ func below(files map[string][]byte, folder string) map[string][]byte {
 	return out
 }
 
-// Digest is the SHA-256 over the sorted paths, their lengths and those of the contents, and the contents.
+// Digest is the SHA-256 over the sorted paths, their lengths and those of the contents, and the contents. README.md is made
+// of the others and does not count.
 func Digest(files map[string][]byte) string {
 	sum := sha256.New()
 	part := func(b []byte) {
@@ -72,6 +70,9 @@ func Digest(files map[string][]byte) string {
 		sum.Write(b)
 	}
 	for _, at := range slices.Sorted(maps.Keys(files)) {
+		if at == ReadmeFile {
+			continue
+		}
 		part([]byte(at))
 		part(files[at])
 	}
@@ -80,7 +81,8 @@ func Digest(files map[string][]byte) string {
 
 // InPack says whether a path belongs to the folder of a pack.
 func InPack(at string) bool {
-	return slices.Contains([]string{File, readmeFile, iconFile, testFile}, at) || strings.HasPrefix(at, FilesFolder+"/") || strings.HasPrefix(at, TakesFolder+"/")
+	top, _, _ := strings.Cut(at, "/")
+	return slices.Contains(Parts, top)
 }
 
 type pack struct {
@@ -89,7 +91,7 @@ type pack struct {
 	files   map[string][]byte
 	paths   []string
 	modules map[string]workspace.Module
-	servers []string
+	stack   stack
 }
 
 // Read reads a whole pack by its files. An empty id is a repository that is one pack: its id comes from what is in it, and
@@ -107,7 +109,7 @@ func Read(id string, files map[string][]byte, community bool) (Pack, []Problem) 
 		return Pack{ID: id, Files: files}, ps
 	}
 	h, r := parse(id, text)
-	p := &pack{reading: r, h: h, files: files, paths: slices.Sorted(maps.Keys(files)), modules: map[string]workspace.Module{}}
+	p := &pack{reading: r, h: h, files: files, paths: slices.Sorted(maps.Keys(files)), modules: map[string]workspace.Module{}, stack: stackOf(files[ComposeFile])}
 	if slices.ContainsFunc(r.problems, func(x Problem) bool { return x.Code == "newer-format" }) {
 		return Pack{Header: h, Files: files}, r.problems
 	}
@@ -179,34 +181,41 @@ func (p *pack) clashes() {
 
 func (p *pack) file(at string) {
 	b := p.files[at]
+	_, served := p.files[ComposeFile]
 	limit, text := MaxFile, true
+	top, _, in := strings.Cut(at, "/")
 	switch {
 	case at == File:
 		return
-	case at == readmeFile:
+	case at == ReadmeFile:
 		limit = MaxReadme
-	case at == iconFile, at == testFile:
+	case at == ComposeFile:
+		if p.h.Server == nil {
+			p.at(at, 0, "other-app", "The pack brings an app for the server, so pack.yaml needs server.")
+		}
+	case at == SetupFile, in && top == FilesFolder && !served:
+		if !served {
+			p.at(at, 0, "wrong-file", "This belongs to compose.yaml, which is not here. Code stands at the top of the pack, in %s.", strings.Join(codeFolders, "/, ")+"/")
+			return
+		}
+	case at == IconFile, at == TestFile:
 		if p.h.Server == nil {
 			p.at(at, 0, "wrong-file", "Only a pack of a server app has %s. Remove it.", at)
 			return
 		}
 		limit, text = MaxIcon, false
-		if at == testFile {
+		if at == TestFile {
 			limit, text = MaxOwnFile, true
 		}
-	case strings.HasPrefix(at, FilesFolder+"/"):
-		own, ok := p.installed(at, strings.TrimPrefix(at, FilesFolder+"/"))
-		if !ok {
-			return
-		}
-		if own {
-			limit, text = MaxOwnFile, false
-		}
-	case strings.HasPrefix(at, TakesFolder+"/"):
+	case in && top == TakesFolder:
 		limit = MaxTake
 	default:
-		p.at(at, 0, "unknown-file", "This does not belong in a pack. A pack has pack.yaml, README.md, icon.webp, test.json, files/ and takes/.")
-		return
+		if !p.installed(at) {
+			return
+		}
+		if top == FilesFolder {
+			limit, text = MaxOwnFile, false
+		}
 	}
 	if len(b) > limit {
 		p.at(at, 0, "file-too-big", "The file has %d KiB, at most %d fit.", (len(b)+1023)>>10, limit>>10)
@@ -215,80 +224,77 @@ func (p *pack) file(at string) {
 	switch {
 	case text:
 		p.problems = append(p.problems, plainText(at, b)...)
-	case at == iconFile && (len(b) < 16 || string(b[:4]) != "RIFF" || string(b[8:12]) != "WEBP"):
+	case at == IconFile && (len(b) < 16 || string(b[:4]) != "RIFF" || string(b[8:12]) != "WEBP"):
 		p.at(at, 0, "bad-icon", "The icon is not a WebP picture. Save it as WebP, 128 by 128 pixels.")
 	}
 }
 
-// installed holds a path of the workspace against the rules of packs. own says that it is a server app's own file.
-func (p *pack) installed(at, rest string) (own, ok bool) {
-	segs := strings.Split(rest, "/")
-	base := strings.ToLower(path.Base(rest))
-	refuse := func(code, text string) (bool, bool) {
+// installed holds a file that goes into the workspace against the rules of packs.
+func (p *pack) installed(at string) bool {
+	segs := strings.Split(at, "/")
+	base := strings.ToLower(path.Base(at))
+	refuse := func(code, text string) bool {
 		p.at(at, 0, code, "%s", text)
-		return false, false
+		return false
+	}
+	to := at
+	if segs[0] == FilesFolder {
+		to = serverFolder("app") + at
 	}
 	switch {
 	case slices.ContainsFunc(segs, func(s string) bool {
 		return slices.Contains(guides, strings.ToLower(s)) || strings.EqualFold(s, workspace.Agents)
 	}):
-		return refuse("guide", "Agents follow what stands in such a file, so a pack never brings one. Tell people in README.md and other authors in comments.")
+		return refuse("guide", "Agents follow what stands in such a file, so a pack never brings one. Tell people in know of pack.yaml and other authors in comments.")
 	case segs[0] == workspace.Shared:
 		return refuse("shared", "shared/ belongs to the owner of each server. Put the code into lib/ of the skill that uses it.")
 	case segs[0] == workspace.Tasks:
 		return refuse("task", "A pack brings no tasks for agents. Write a function and let the owner put it on a schedule.")
-	case rest == workspace.Manifest:
+	case at == workspace.Manifest:
 		return refuse("wrong-file", "The package.json of the workspace belongs to the owner. Only a widget module may have one, in its own folder.")
-	case base == workspace.OverrideFile || segs[0] == workspace.Server && base == workspace.AnswersFile && len(segs) == 3:
+	case base == workspace.OverrideFile || at == workspace.AnswersFile:
 		return refuse("owners-file", "This file holds what the owner of one server changed or answered, so a pack never brings it.")
-	case strings.HasSuffix(strings.ToLower(rest), "/fixtures/tapes.json"):
+	case strings.HasSuffix(strings.ToLower(at), "/fixtures/tapes.json"):
 		return refuse("tape", "Tapes hold real answers of an app. Share a take instead: Popcan makes one without anything personal.")
-	case !slices.Contains(ownFolders, segs[0]):
-		return refuse("bad-path", "A pack brings apps/, browser/, workflows/, widgets/, services/, public/ and server/, nothing else.")
+	case len(segs) == 1 || segs[0] != FilesFolder && !slices.Contains(codeFolders, segs[0]):
+		return refuse("unknown-file", "This does not belong in a pack. At the top it has "+strings.Join(Parts[:6], ", ")+" and the folders "+strings.Join(Parts[6:], "/, ")+"/.")
 	}
-	if err := workspace.CheckPath(rest); err != nil {
+	if err := workspace.CheckPath(to); err != nil {
 		_, why, _ := strings.Cut(err.Error(), `" `)
 		return refuse("bad-path", "Popcan has no place for this file: it "+why+".")
 	}
-	switch segs[0] {
-	case workspace.Server:
-		if !slices.Contains(p.servers, segs[1]) {
-			p.servers = append(p.servers, segs[1])
-		}
-		if len(segs) == 3 && segs[2] != workspace.ComposeFile {
-			return refuse("bad-path", "Beside compose.yaml only the folder files/ has a place here.")
-		}
-		return len(segs) > 3, true
-	case workspace.Public:
-		return false, true
+	if segs[0] == FilesFolder || segs[0] == workspace.Public {
+		return true
 	}
-	m, _, _ := workspace.Split(rest)
+	m, _, _ := workspace.Split(at)
 	p.modules[m.Slug] = m
 	if base == workspace.Manifest && (m.Kind != workspace.Widget || len(segs) != 3) {
 		return refuse("wrong-file", "Only a widget module may have a package.json, in its own folder.")
 	}
-	return false, true
+	return true
 }
 
-// contents holds the folders below files/ against what the pack is about and against the limits of a skill.
+// contents holds the folders against what the pack is about and against the limits of a skill.
 func (p *pack) contents() {
-	installed := below(p.files, FilesFolder)
-	if len(installed) == 0 {
-		p.at(FilesFolder+"/", 0, "missing-file", "The pack brings nothing. What it installs stands below files/.")
+	if !slices.ContainsFunc(p.paths, func(at string) bool {
+		top, _, in := strings.Cut(at, "/")
+		return at == ComposeFile || in && slices.Contains(codeFolders, top)
+	}) {
+		p.at(File, 0, "missing-file", "The pack brings nothing. It needs compose.yaml or one of the folders %s.", strings.Join(codeFolders, "/, ")+"/")
 	}
 	for _, slug := range slices.Sorted(maps.Keys(p.modules)) {
 		m := p.modules[slug]
-		dir := FilesFolder + "/" + m.Dir()
+		dir := m.Dir()
 		n, size := 0, 0
-		for at, b := range installed {
-			if strings.HasPrefix(at, m.Dir()+"/") {
+		for at, b := range p.files {
+			if strings.HasPrefix(at, dir+"/") {
 				n, size = n+1, size+len(b)
 			}
 		}
 		if n > MaxModuleFiles || size > MaxModuleBytes {
 			p.at(dir, 0, "skill-too-big", "This folder has %d files and %d KiB. At most %d files and %d KiB fit.", n, size>>10, MaxModuleFiles, MaxModuleBytes>>10)
 		}
-		if _, ok := installed[m.Dir()+"/"+m.EntryFile()]; !ok {
+		if _, ok := p.files[dir+"/"+m.EntryFile()]; !ok {
 			p.at(dir, 0, "missing-file", "The folder has no %s, where Popcan starts to read it.", m.EntryFile())
 		}
 		switch {
@@ -299,11 +305,8 @@ func (p *pack) contents() {
 			p.at(dir, 0, "other-app", "The pack is about %s. Make a second pack of this folder.", p.h.App.Package)
 		}
 	}
-	switch {
-	case p.h.Server == nil && len(p.servers) > 0:
-		p.at(FilesFolder+"/"+workspace.Server+"/"+p.servers[0], 0, "other-app", "The pack brings an app for the server, so pack.yaml needs server.")
-	case p.h.Server != nil && len(p.servers) != 1:
-		p.at(FilesFolder+"/"+workspace.Server, 0, "other-app", "A pack with server brings exactly one folder below files/server/. Here are %d.", len(p.servers))
+	if _, ok := p.files[ComposeFile]; !ok && p.h.Server != nil {
+		p.at(ComposeFile, 0, "missing-file", "A pack with server in pack.yaml needs the file of its app, compose.yaml.")
 	}
 }
 
@@ -312,8 +315,8 @@ func (p *pack) found() string {
 	switch {
 	case p.h.App != nil:
 		return workspace.AppSlug(p.h.App.Package)
-	case len(p.servers) == 1:
-		return p.servers[0]
+	case p.stack.Name != "":
+		return p.stack.Name
 	case len(p.modules) == 1:
 		return slices.Collect(maps.Keys(p.modules))[0]
 	}
@@ -452,10 +455,8 @@ func (p *pack) rules(community bool) {
 			p.refuse(p.line(path), "bad-licence", "Community cannot take what is under %s. Possible are %s.", shown(o.Licence), strings.Join(CommunityLicences, ", "))
 		}
 	}
-	if len(bytes.TrimSpace(p.files[readmeFile])) == 0 {
-		p.at(readmeFile, 0, "missing-file", "The pack needs a README.md that tells people what it does and what they need for it.")
-	}
-	if _, ok := p.files[testFile]; !ok && p.h.Server != nil {
-		p.at(testFile, 0, "missing-file", "A server app needs a test.json, so that a machine can sign in, write and read.")
+	p.stacked()
+	if _, ok := p.files[TestFile]; !ok && p.h.Server != nil {
+		p.at(TestFile, 0, "missing-file", "A server app needs a test.json, so that a machine can sign in, write and read.")
 	}
 }

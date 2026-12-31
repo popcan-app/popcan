@@ -1,7 +1,20 @@
+<!-- Made by Popcan from the files of this folder. Do not edit. -->
+
 # Greenleaf promos
 
-Lists the current promos of the Greenleaf grocery app and shows how many there are on Home. The app, its maker and everything in this pack are invented: it is an example.
+Lists the current promos of the Greenleaf grocery app and shows them on Home.
 
-You need the app on the phone and an account in it. Popcan opens the app, opens the tab with the promos and reads the list from the screen. Nothing is ordered and nothing leaves your server.
+## What it needs
 
-Setting: with "Only promos with this word" you keep the promos you care about, for example those with "bread".
+- The app com.greenleaf.example on the phone
+- One of the versions it was tried with, or a newer one: 8.15.0, 8.14.0
+
+## In this folder
+
+| File | What it is |
+|---|---|
+| [pack.yaml](pack.yaml) | What people see in the shop |
+| [apps](apps) | Skills for an app on the phone |
+| [takes](takes) | Recorded runs that test the code |
+
+Version 7.

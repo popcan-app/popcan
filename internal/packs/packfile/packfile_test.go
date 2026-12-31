@@ -87,7 +87,7 @@ func TestAFieldThatBreaksARuleIsEmpty(t *testing.T) {
 
 func TestRulesOfOtherSources(t *testing.T) {
 	t.Parallel()
-	f := without(smallPack(), readmeFile)
+	f := without(smallPack(), ReadmeFile)
 	edit(f, File, "  - github: ada-example\n    name: Ada Example", "  - name: Ada Example")
 	if _, problems := Read(small, f, false); len(problems) != 0 {
 		t.Errorf("%v", problems)
@@ -125,23 +125,23 @@ func TestLimits(t *testing.T) {
 	t.Parallel()
 	many := smallPack()
 	for i := range MaxFiles {
-		add(many, "files/workflows/weather-note/a"+strconv.Itoa(i)+".ts", "export {}\n")
+		add(many, "workflows/weather-note/a"+strconv.Itoa(i)+".ts", "export {}\n")
 	}
 	skill := smallPack()
 	for i := range MaxModuleFiles {
-		add(skill, "files/workflows/weather-note/a"+strconv.Itoa(i)+".ts", "export {}\n")
+		add(skill, "workflows/weather-note/a"+strconv.Itoa(i)+".ts", "export {}\n")
 	}
 	heavy := smallPack()
 	for i := range 5 {
-		add(heavy, "files/workflows/weather-note/a"+strconv.Itoa(i)+".ts", strings.Repeat(" ", MaxFile-1))
+		add(heavy, "workflows/weather-note/a"+strconv.Itoa(i)+".ts", strings.Repeat(" ", MaxFile-1))
 	}
 	whole := smallPack()
 	for i := range 9 {
-		add(whole, "files/workflows/weather-note/a"+strconv.Itoa(i)+".ts", strings.Repeat(" ", MaxFile-1))
+		add(whole, "workflows/weather-note/a"+strconv.Itoa(i)+".ts", strings.Repeat(" ", MaxFile-1))
 	}
 	for want, f := range map[string]files{
 		"too-many-files": many, "skill-too-big": skill, "too-big": whole,
-		"file-too-big": add(smallPack(), "files/workflows/weather-note/big.ts", strings.Repeat(" ", MaxFile+1)),
+		"file-too-big": add(smallPack(), "workflows/weather-note/big.ts", strings.Repeat(" ", MaxFile+1)),
 	} {
 		if _, problems := Read(small, f, true); !slices.Equal(codesOf(problems), []string{want}) {
 			t.Errorf("%s: %v", want, problems)
@@ -150,7 +150,7 @@ func TestLimits(t *testing.T) {
 	if _, problems := Read(small, heavy, true); !slices.Equal(codesOf(problems), []string{"skill-too-big"}) {
 		t.Errorf("%v", problems)
 	}
-	icon := add(serverPack(), iconFile, "RIFF1234WEBPVP8 "+strings.Repeat("a", MaxIcon))
+	icon := add(serverPack(), IconFile, "RIFF1234WEBPVP8 "+strings.Repeat("a", MaxIcon))
 	if _, problems := Read(server, icon, true); !slices.Equal(codesOf(problems), []string{"file-too-big"}) {
 		t.Errorf("%v", problems)
 	}
@@ -158,7 +158,7 @@ func TestLimits(t *testing.T) {
 
 func TestNamesThatSomeComputersCannotTellApart(t *testing.T) {
 	t.Parallel()
-	for _, at := range []string{"files/workflows/weather-note/INDEX.ts", "files/workflows/weather-note/index.ts/more.ts", "files/workflows/Weather-note/a.ts"} {
+	for _, at := range []string{"workflows/weather-note/INDEX.ts", "workflows/weather-note/index.ts/more.ts", "workflows/Weather-note/a.ts"} {
 		if _, problems := Read(small, add(smallPack(), at, "export {}\n"), true); !slices.Contains(codesOf(problems), "clash") {
 			t.Errorf("%s: %v", at, problems)
 		}
@@ -167,12 +167,12 @@ func TestNamesThatSomeComputersCannotTellApart(t *testing.T) {
 
 func TestAServerAppMayBringBinaryFiles(t *testing.T) {
 	t.Parallel()
-	f := add(serverPack(), "files/server/notes-example/files/seed.bin", "\x00\x01")
-	edit(f, stack, "      - ./data:/data", "      - ./data:/data\n      - ./files/seed.bin:/seed.bin:ro")
+	f := add(serverPack(), "files/seed.bin", "\x00\x01")
+	edit(f, ComposeFile, "      - ./data:/data", "      - ./data:/data\n      - ./files/seed.bin:/seed.bin:ro")
 	if _, problems := Read(server, f, true); len(problems) > 0 {
 		t.Error(problems)
 	}
-	add(f, "files/server/notes-example/files/seed.bin", strings.Repeat("\x00", MaxOwnFile+1))
+	add(f, "files/seed.bin", strings.Repeat("\x00", MaxOwnFile+1))
 	if _, problems := Read(server, f, true); !slices.Contains(codesOf(problems), "file-too-big") {
 		t.Error(problems)
 	}
@@ -181,11 +181,11 @@ func TestAServerAppMayBringBinaryFiles(t *testing.T) {
 func TestAnImageCannotHideBehindAnAnchor(t *testing.T) {
 	t.Parallel()
 	f := serverPack()
-	f[stack] = []byte("name: notes-example\nx-base: &base\n  image: registry.example.com/notes:latest\nservices:\n  notes:\n    <<: *base\nx-popcan: { version: 1, web: { service: notes, port: 80 } }\n")
+	f[ComposeFile] = []byte("name: notes-example\nx-base: &base\n  image: registry.example.com/notes:latest\nservices:\n  notes:\n    <<: *base\nx-popcan: { version: 1, web: { service: notes, port: 80 } }\n")
 	if _, problems := Read(server, f, true); !slices.Contains(codesOf(problems), "image") {
 		t.Error(problems)
 	}
-	f[stack] = []byte("name: notes-example\nservices:\n  notes:\n    image: registry.example.com/notes:${TAG}@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052\nx-popcan: { version: 1, web: { service: notes, port: 80 } }\n")
+	f[ComposeFile] = []byte("name: notes-example\nservices:\n  notes:\n    image: registry.example.com/notes:${TAG}@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052\nx-popcan: { version: 1, web: { service: notes, port: 80 } }\n")
 	if _, problems := Read(server, f, true); len(problems) == 0 {
 		t.Error("an image with a variable was taken")
 	}
@@ -365,7 +365,7 @@ func FuzzParse(f *testing.F) {
 func FuzzRead(f *testing.F) {
 	f.Add(noteFile, []byte("export {}\n"), []byte(smallYAML))
 	f.Add(takeFile, []byte(takeJSON), []byte(phoneYAML))
-	f.Add(stack, []byte(composeYAML), []byte(serverYAML))
+	f.Add(ComposeFile, []byte(composeYAML), []byte(serverYAML))
 	f.Add("files/../../etc/passwd", []byte("a"), []byte(smallYAML))
 	f.Fuzz(func(t *testing.T, at string, b, head []byte) {
 		for _, base := range []files{smallPack(), phonePack(), serverPack()} {
@@ -398,7 +398,7 @@ func FuzzReadWithdrawn(f *testing.F) {
 
 func TestEscapesHideNothing(t *testing.T) {
 	t.Parallel()
-	const server = "\nserver:\n  purpose: news\n  download: 1\n  disk: 1\n  processors: [amd64]\n  reach:\n    "
+	const server = "\nserver:\n  purpose: news\n  download: {a: 1}\n  disk: 1\n  processors: [amd64]\n  made_by: [{name: A, code: https://example.com, maker: A, licence: MIT}]\n  reach:\n    "
 	for text, code := range map[string]string{
 		strings.Replace(smallYAML, "name: Weather note", `name: "\u3164"`, 1):        "one-line",
 		strings.Replace(smallYAML, "name: Weather note", `name: "Wea\u2800ther"`, 1): "one-line",

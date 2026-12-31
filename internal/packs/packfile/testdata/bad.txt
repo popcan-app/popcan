@@ -10,10 +10,8 @@ bad-key
   pack.yaml:10 bad-key: The name of a field must be one word.
 bad-licence
   pack.yaml:12 bad-licence: Community cannot take what is under "GPL-3.0". Possible are MIT, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD, Apache-2.0.
-bad-path
-  files/pages/weather.tsx:0 bad-path: A pack brings apps/, browser/, workflows/, widgets/, services/, public/ and server/, nothing else.
 bad-path.dot
-  files/workflows/weather-note/.hidden.ts:0 bad-path: Popcan has no place for this file: it has a name that starts with a dot.
+  workflows/weather-note/.hidden.ts:0 bad-path: Popcan has no place for this file: it has a name that starts with a dot.
 bad-take
   takes/com-greenleaf-example/promos.81500.json:0 bad-take: This is not a take Popcan can read. Make it again with Share.
 bad-test
@@ -23,60 +21,122 @@ bad-value
 bad-value.day
   pack.yaml:11 bad-value: broken.since cannot be "2026-02-31". The calendar has no such day.
 bad-value.link
-  pack.yaml:12 bad-value: server.site cannot be "http://notes.example.com". Write a full address that begins with https:// and has no name or password in it.
+  pack.yaml:17 bad-value: server.made_by[0].site cannot be "http://notes.example.com". Write a full address that begins with https:// and has no name or password in it.
 bad-value.login
   pack.yaml:7 bad-value: authors[0].github cannot be "@ada-example". Write the login alone, without @ and without the address.
   pack.yaml:7 missing: authors[0] needs github: in Community everybody is named with a GitHub login.
 bad-value.picture
-  pack.yaml:13 bad-value: server.pictures[0].address cannot be "https://example.com/a.png". Write the address of a file on raw.githubusercontent.com with the whole commit in it, so that it never changes.
+  pack.yaml:14 bad-value: server.pictures[0].address cannot be "https://example.com/a.png". Write the address of a file on raw.githubusercontent.com with the whole commit in it, so that it never changes.
 bad-value.signer
   pack.yaml:11 bad-value: app.signers[0] cannot be "5F:1C:0D". Write 64 digits and letters from a to f, without colons.
 below-from
   pack.yaml:15 below-from: 81500 is lower than app.from, 81501. Lower app.from, or take this version away with its takes.
   takes/com-greenleaf-example/promos.81500.json:0 below-from: The take is of a version below app.from. Remove it, or lower app.from.
 compose
-  files/server/notes-example/compose.yaml:5 compose: Popcan does not run an app with this line: full-rights.
+  compose.yaml:5 compose: Popcan does not run an app with this line: full-rights.
+compose.folder-mount
+  compose.yaml:9 compose: Popcan does not run an app with this line: already-so, "/DATA/Media/Films".
+compose.folder-outside
+  compose.yaml:8 compose: Popcan does not run an app with this line: folder-outside, "/DATA/Media/Films".
 compose.name
-  files/server/notes-example/compose.yaml:1 compose: Popcan does not run an app with this line: other-name, "other-notes".
+  compose.yaml:1 compose: Popcan does not run an app with this line: other-name, "other-notes".
+compose.none-signin
+  setup.yaml:1 compose: Popcan does not run an app with this line: missing, "back".
+  setup.yaml:1 compose: Popcan does not run an app with this line: missing, "form".
+  setup.yaml:1 compose: Popcan does not run an app with this line: missing, "round".
+  setup.yaml:1 compose: Popcan does not run an app with this line: missing, "who".
+  setup.yaml:1 compose: Popcan does not run an app with this line: no-accounts, "signin".
+  setup.yaml:1 compose: Popcan does not run an app with this line: bad-value, "account".
+compose.pages
+  compose.yaml:10 compose: Popcan does not run an app with this line: missing, "first: none".
+compose.pages-name
+  compose.yaml:11 compose: Popcan does not run an app with this line: bad-name, "More_1".
+compose.pages-title
+  compose.yaml:13 compose: Popcan does not run an app with this line: missing, "title".
+compose.pages-unknown
+  compose.yaml:9 compose: Popcan does not run an app with this line: unknown-service, "other".
+compose.part-all
+  compose.yaml:2 compose: Popcan does not run an app with this line: missing, "services".
+  compose.yaml:9 compose: Popcan does not run an app with this line: nothing-fixed.
+  compose.yaml:12 compose: Popcan does not run an app with this line: page-in-part, "notes".
+compose.part-empty
+  compose.yaml:1 compose: Popcan does not run an app with this line: empty-part, "a".
+compose.part-hard
+  compose.yaml:5 compose: Popcan does not run an app with this line: hard-need, "more".
+compose.part-itself
+  compose.yaml:12 compose: Popcan does not run an app with this line: needs-itself, "a".
+compose.part-needs
+  compose.yaml:12 compose: Popcan does not run an app with this line: unknown-part, "other".
+compose.part-nine
+  compose.yaml:36 compose: Popcan does not run an app with this line: too-much, "8".
+compose.part-two
+  compose.yaml:9 compose: Popcan does not run an app with this line: two-parts, "more".
+  compose.yaml:1 compose: Popcan does not run an app with this line: empty-part, "b".
+compose.part-use
+  compose.yaml:12 compose: Popcan does not run an app with this line: wrong-place, "use".
+compose.secret-word
+  compose.yaml:8 compose: Popcan does not run an app with this line: name-taken, "login".
+compose.setup-at
+  setup.yaml:4 compose: Popcan does not run an app with this line: unknown-service, "other".
+compose.setup-path
+  setup.yaml:5 compose: Popcan does not run an app with this line: secret-here, "the_key".
+compose.setup-with
+  setup.yaml:4 compose: Popcan does not run an app with this line: unknown-part, "other".
+download
+  pack.yaml:11 download: server.download names "other", which compose.yaml does not have.
+  pack.yaml:11 download: server.download has no line for "notes".
+download.none
+  pack.yaml:11 download: The image of "notes" is fetched, so 0 cannot be right.
+download.twice
+  pack.yaml:12 download: "jobs" has the image of "notes", which is fetched once. Write 0.
 empty-file
   pack.yaml:1 empty-file: The file is empty.
 file-too-big
   pack.yaml:0 file-too-big: The file has 32969 bytes. At most 32768 are read, so make the texts shorter.
+folder
+  compose.yaml:8 folder: "/DATA/Media/Movies" is not one of the folders packs agreed on: /DATA/Media/Films, /DATA/Media/Series, /DATA/Media/Music, /DATA/Media/Audiobooks, /DATA/Media/Podcasts, /DATA/Media/Downloads.
 guide
-  files/workflows/weather-note/AGENTS.md:0 guide: Agents follow what stands in such a file, so a pack never brings one. Tell people in README.md and other authors in comments.
+  workflows/weather-note/AGENTS.md:0 guide: Agents follow what stands in such a file, so a pack never brings one. Tell people in know of pack.yaml and other authors in comments.
 guide.folder
-  files/.agents/rules/always.md:0 guide: Agents follow what stands in such a file, so a pack never brings one. Tell people in README.md and other authors in comments.
+  .agents/rules/always.md:0 guide: Agents follow what stands in such a file, so a pack never brings one. Tell people in know of pack.yaml and other authors in comments.
 guide.server
-  files/server/notes-example/GUIDE.md:0 guide: Agents follow what stands in such a file, so a pack never brings one. Tell people in README.md and other authors in comments.
+  GUIDE.md:0 guide: Agents follow what stands in such a file, so a pack never brings one. Tell people in know of pack.yaml and other authors in comments.
 hidden-character
-  files/workflows/weather-note/index.ts:1 hidden-character: U+202E stands in this line and nobody can see it. Delete it, or write it as an escape in code.
+  workflows/weather-note/index.ts:1 hidden-character: U+202E stands in this line and nobody can see it. Delete it, or write it as an escape in code.
 hidden-character.readme
   README.md:3 hidden-character: U+E0041 stands in this line and nobody can see it. Delete it, or write it as an escape in code.
   README.md:3 hidden-character: U+E0042 stands in this line and nobody can see it. Delete it, or write it as an escape in code.
+hidden-character.setup
+  setup.yaml:1 hidden-character: U+FEFF stands in this line and nobody can see it. Delete it, or write it as an escape in code.
 hidden-character.yaml
   pack.yaml:3 hidden-character: U+200B stands in this line and nobody can see it. Delete it, or write it as an escape in code.
 image
-  files/server/notes-example/compose.yaml:4 image: The image of "notes" needs its digest after the tag, as @sha256: and 64 digits.
+  compose.yaml:4 image: The image of "notes" needs its digest after the tag, as @sha256: and 64 digits.
 image.latest
-  files/server/notes-example/compose.yaml:4 image: The image of "notes" needs the tag of one version, such as :1.38.0, and not latest.
+  compose.yaml:4 image: The image of "notes" needs the tag of one version, such as :1.38.0, and not latest.
 key-twice
   pack.yaml:4 key-twice: "name" stands here twice. Keep one.
 licence-here
   pack.yaml:10 licence-here: Remove licence: everything in Community is under the licence of the repository. What others made is named in from.
+line-ends
+  setup.yaml:1 line-ends: This line ends as on Windows. Save the file with plain line ends (LF).
 lower-version
   pack.yaml:2 lower-version: Version 3 is there already. Write version: 4.
+marker
+  setup.yaml:1 marker: A line cannot begin with ---, ... or % here. Take the line out.
+marker.compose
+  compose.yaml:2 marker: A line cannot begin with ---, ... or % here. Take the line out.
 missing
   pack.yaml:1 missing: text is missing: what it does, in one sentence of at most 140 characters.
 missing-file
   pack.yaml:0 missing-file: The folder has no pack.yaml. Every pack begins with one.
 missing-file.compose
-  files/server/notes-example/compose.yaml:0 missing-file: The app has no compose.yaml.
+  pack.yaml:0 missing-file: The pack brings nothing. It needs compose.yaml or one of the folders apps/, browser/, workflows/, widgets/, services/, public/.
+  compose.yaml:0 missing-file: A pack with server in pack.yaml needs the file of its app, compose.yaml.
 missing-file.entry
-  files/workflows/weather-note:0 missing-file: The folder has no index.ts, where Popcan starts to read it.
+  workflows/weather-note:0 missing-file: The folder has no index.ts, where Popcan starts to read it.
 missing-file.nothing
-  files/:0 missing-file: The pack brings nothing. What it installs stands below files/.
-missing-file.readme
-  README.md:0 missing-file: The pack needs a README.md that tells people what it does and what they need for it.
+  pack.yaml:0 missing-file: The pack brings nothing. It needs compose.yaml or one of the folders apps/, browser/, workflows/, widgets/, services/, public/.
 missing-file.recipe
   test.json:0 missing-file: A server app needs a test.json, so that a machine can sign in, write and read.
 missing.author
@@ -87,34 +147,44 @@ missing.news
   pack.yaml:2 missing: news is missing: from version 2 on, say in one sentence what is new.
 newer-format
   pack.yaml:1 newer-format: This pack needs a newer Popcan: it has another format than 1.
+not-alone
+  compose.yaml:1 not-alone: Popcan adds the name of the pack and setup.yaml below this file, and then it reads as something else. Begin every field at the start of its line, and end no text with |+ or >+.
+not-here
+  compose.yaml:7 not-here: Popcan writes this block itself when it installs the pack. Its texts stand in pack.yaml, its steps in setup.yaml.
+not-here.casaos
+  compose.yaml:7 not-here: Take this block out. The name of the app stands in pack.yaml, and what to do first in steps there.
 not-text
-  files/workflows/weather-note/data.txt:0 not-text: This is not a text file in UTF-8. Remove it, or save it as UTF-8.
+  workflows/weather-note/data.txt:0 not-text: This is not a text file in UTF-8. Remove it, or save it as UTF-8.
 not-yaml
   pack.yaml:3 not-yaml: This is not YAML. Look for a missing quote, a tab or a wrong indent near this line.
+not-yaml.setup
+  setup.yaml:1 not-yaml: This is not a group of fields. It has signin, settings or both.
 one-line
   pack.yaml:3 one-line: name must be one line of plain text that everybody can see.
 other-app
-  files/apps/com.greenleaf.example:0 other-app: The pack has code for a phone app, so pack.yaml needs app with its package.
+  apps/com.greenleaf.example:0 other-app: The pack has code for a phone app, so pack.yaml needs app with its package.
 other-app.second
-  files/apps/com.example.other:0 other-app: The pack is about com.greenleaf.example. Make a second pack of this folder.
+  apps/com.example.other:0 other-app: The pack is about com.greenleaf.example. Make a second pack of this folder.
 other-app.server
-  files/server/notes-example:0 other-app: The pack brings an app for the server, so pack.yaml needs server.
-other-app.two
-  files/server:0 other-app: A pack with server brings exactly one folder below files/server/. Here are 2.
+  compose.yaml:0 other-app: The pack brings an app for the server, so pack.yaml needs server.
 owners-file
-  files/server/notes-example/answers.json:0 owners-file: This file holds what the owner of one server changed or answered, so a pack never brings it.
+  answers.json:0 owners-file: This file holds what the owner of one server changed or answered, so a pack never brings it.
 owners-file.override
-  files/server/notes-example/compose.override.yaml:0 owners-file: This file holds what the owner of one server changed or answered, so a pack never brings it.
+  compose.override.yaml:0 owners-file: This file holds what the owner of one server changed or answered, so a pack never brings it.
+page-name
+  compose.yaml:7 page-name: The page "long-long-long-long-long-long-long-long-long-long-name" would have the address "notes-example-long-long-long-long-long-long-long-long-long-long-name" with 68 letters, and 63 fit. Give the service a shorter name.
 same-version
   pack.yaml:2 same-version: The pack changed without a new version. Write version: 3.
 second-document
   pack.yaml:10 second-document: The file holds a second document. Remove everything from the line --- on.
 shared
-  files/shared/lib.ts:0 shared: shared/ belongs to the owner of each server. Put the code into lib/ of the skill that uses it.
+  shared/lib.ts:0 shared: shared/ belongs to the owner of each server. Put the code into lib/ of the skill that uses it.
 skipped-version
   pack.yaml:2 skipped-version: The version before is 2. Write version: 3.
 spaces
   pack.yaml:3 spaces: name begins or ends with a space. Remove it.
+tab
+  setup.yaml:2 tab: A tab stands before the text of this line. Use spaces.
 tag
   pack.yaml:3 tag: Tags such as !!str are not read. Write the value alone.
 take-name
@@ -122,9 +192,9 @@ take-name
 take-of-nothing
   takes/other/list.json:0 take-of-nothing: The pack has no folder of the skill other. Remove the take or bring the skill.
 tape
-  files/workflows/weather-note/fixtures/tapes.json:0 tape: Tapes hold real answers of an app. Share a take instead: Popcan makes one without anything personal.
+  workflows/weather-note/fixtures/tapes.json:0 tape: Tapes hold real answers of an app. Share a take instead: Popcan makes one without anything personal.
 task
-  files/tasks/evening/prompt.md:0 task: A pack brings no tasks for agents. Write a function and let the owner put it on a schedule.
+  tasks/evening/prompt.md:0 task: A pack brings no tasks for agents. Write a function and let the owner put it on a schedule.
 too-deep
   pack.yaml:5 too-deep: This is nested too deep.
 too-long
@@ -134,6 +204,10 @@ too-many
 too-many-takes
   takes/com-greenleaf-example/promos.81500.json:0 too-many-takes: com-greenleaf-example#promos has more than 2 takes. Keep the oldest version that counts and the newest.
   pack.yaml:14 tried-differs: app.tried has to say what the takes say: [{ version: "8.15.0", code: 81500, language: en, on: 2026-12-30 }, { version: "8.15.0", code: 81450, language: en, on: 2026-12-30 }, { version: "8.15.0", code: 81400, language: en, on: 2026-12-30 }].
+too-many.steps
+  pack.yaml:10 too-many: steps has 6 entries, at most 5 are read.
+too-many.with
+  pack.yaml:10 too-many: goes_with has 5 entries, at most 4 are read.
 too-small
   pack.yaml:2 too-small: version must be 1 or more.
 tried-differs
@@ -144,19 +218,35 @@ two-apps
   pack.yaml:9 wrong-folder: The folder of a pack for com.greenleaf.example must be called com-greenleaf-example.
   pack.yaml:14 two-apps: A pack is about one app: keep app or server and make a second pack of the other.
 unknown-field
-  pack.yaml:10 unknown-field: "rights" is not a field of pack.yaml. It has format, version, name, text, news, authors, popcan, licence, from, app, server, setup, broken.
+  pack.yaml:10 unknown-field: "rights" is not a field of pack.yaml. It has format, version, name, text, news, authors, popcan, licence, from, app, steps, know, goes_with, server, setup, broken.
 unknown-field.reach
-  pack.yaml:13 unknown-field: "everything" does not belong in server.reach. Use own, internet, outside, shared:<folder> or app:<name>.
+  pack.yaml:14 unknown-field: "everything" does not belong in server.reach. Use own, internet, outside, shared:<folder> or app:<name>.
 unknown-file
-  notes.txt:0 unknown-file: This does not belong in a pack. A pack has pack.yaml, README.md, icon.webp, test.json, files/ and takes/.
+  notes.txt:0 unknown-file: This does not belong in a pack. At the top it has pack.yaml, compose.yaml, setup.yaml, test.json, icon.webp, README.md and the folders files/, takes/, apps/, browser/, workflows/, widgets/, services/, public/.
+unknown-file.folder
+  pages/weather.tsx:0 unknown-file: This does not belong in a pack. At the top it has pack.yaml, compose.yaml, setup.yaml, test.json, icon.webp, README.md and the folders files/, takes/, apps/, browser/, workflows/, widgets/, services/, public/.
+unknown-part
+  compose.yaml:2 compose: Popcan does not run an app with this line: missing, "services".
+  compose.yaml:5 unknown-part: "notes" belongs to the part "archive", which x-popcan.parts does not have. Nobody could switch it on.
 unknown-ref
   pack.yaml:19 unknown-ref: setup.first names com-greenleaf-exampel#promos, but the pack has no folder of the skill com-greenleaf-exampel.
+unknown-service
+  pack.yaml:17 unknown-service: server.made_by[0].service names "other", which compose.yaml does not have.
 wrong-file
   test.json:0 wrong-file: Only a pack of a server app has test.json. Remove it.
 wrong-file.manifest
-  files/package.json:0 wrong-file: The package.json of the workspace belongs to the owner. Only a widget module may have one, in its own folder.
+  package.json:0 wrong-file: The package.json of the workspace belongs to the owner. Only a widget module may have one, in its own folder.
+wrong-file.old-skill
+  files/workflows/weather-note/index.ts:0 wrong-file: This belongs to compose.yaml, which is not here. Code stands at the top of the pack, in apps/, browser/, workflows/, widgets/, services/, public/.
+  pack.yaml:0 missing-file: The pack brings nothing. It needs compose.yaml or one of the folders apps/, browser/, workflows/, widgets/, services/, public/.
+wrong-file.old-tree
+  files/server/notes-example/compose.yaml:0 wrong-file: This belongs to compose.yaml, which is not here. Code stands at the top of the pack, in apps/, browser/, workflows/, widgets/, services/, public/.
+  pack.yaml:0 missing-file: The pack brings nothing. It needs compose.yaml or one of the folders apps/, browser/, workflows/, widgets/, services/, public/.
+  compose.yaml:0 missing-file: A pack with server in pack.yaml needs the file of its app, compose.yaml.
+wrong-file.setup
+  setup.yaml:0 wrong-file: This belongs to compose.yaml, which is not here. Code stands at the top of the pack, in apps/, browser/, workflows/, widgets/, services/, public/.
 wrong-file.skill
-  files/workflows/weather-note/package.json:0 wrong-file: Only a widget module may have a package.json, in its own folder.
+  workflows/weather-note/package.json:0 wrong-file: Only a widget module may have a package.json, in its own folder.
 wrong-folder
   pack.yaml:9 wrong-folder: The folder of a pack for com.greenleaf.example must be called com-greenleaf-example.
 wrong-form

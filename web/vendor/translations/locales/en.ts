@@ -5899,7 +5899,6 @@ const messages: Messages = {
   "packs.share.about.name": "Name",
   "packs.share.about.nameMissing": "It needs a name.",
   "packs.share.about.news": "What is new, in one sentence",
-  "packs.share.about.readme": "More about it, for people who want to know",
   "packs.share.about.save": "Save",
   "packs.share.about.text": "What it does, in one sentence",
   "packs.share.about.textMissing": "Say what it does.",

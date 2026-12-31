@@ -106,7 +106,7 @@ func (r *repo) withdraw(text string) {
 
 func pack(id string, version int, more ...string) map[string]string {
 	at := "packs/" + id + "/"
-	out := map[string]string{at + "pack.yaml": fmt.Sprintf("format: 1\nversion: %d\nname: %s\n", version, id), at + "files/workflows/" + id + "/index.ts": "export const v = 1\n"}
+	out := map[string]string{at + "pack.yaml": fmt.Sprintf("format: 1\nversion: %d\nname: %s\n", version, id), at + "workflows/" + id + "/index.ts": "export const v = 1\n"}
 	for i := 0; i+1 < len(more); i += 2 {
 		out[at+more[i]] = more[i+1]
 	}
@@ -304,10 +304,8 @@ func fakeRead(id string, files map[string][]byte, _ bool) (packfile.Pack, []pack
 	if id == "" && h.App != nil {
 		h.ID = workspace.AppSlug(h.App.Package)
 	}
-	for at := range files {
-		if rest, ok := strings.CutPrefix(at, "files/server/"); ok && id == "" {
-			h.ID, _, _ = strings.Cut(rest, "/")
-		}
+	if name, ok := strings.CutPrefix(string(files[packfile.ComposeFile]), "name: "); ok && id == "" {
+		h.ID = name
 	}
 	if bad != nil {
 		return packfile.Pack{Header: h}, bad

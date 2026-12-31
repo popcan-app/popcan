@@ -7,9 +7,15 @@ authors:
 popcan: 0.1.0
 server:
   purpose: notes
-  download: 1000000
-  disk: 2000000
+  download:
+    notes: 1
+  disk: 2
   reach:
     everything: Yes, all of it.
   processors:
     - amd64
+  made_by:
+    - name: Notes
+      code: https://example.com/notes
+      maker: Example
+      licence: MIT

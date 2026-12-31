@@ -1,8 +1,8 @@
 format: 1
-version: 2
+version: 3
 name: Nextcloud
 text: Keeps your files, calendars and contacts, and opens them in any browser.
-news: Nextcloud does its regular jobs in time, and the description says what works today.
+news: Its page in the shop says more, and the app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -22,8 +22,10 @@ server:
     - Google Drive
     - Dropbox
     - iCloud
-  download: 517240159
-  disk: 3221225472
+  download:
+    web: 518
+    jobs: 0
+  disk: 3222
   processors:
     - amd64
     - arm64
@@ -32,10 +34,12 @@ server:
     - You can add a calendar and a list of contacts to it.
     - You share a file or a folder with the people who may open Nextcloud.
   phones: The Nextcloud apps for phones and computers cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
-  site: https://nextcloud.com
-  code: https://github.com/nextcloud/server
-  maker: Nextcloud
-  licence: AGPL-3.0
+  made_by:
+    - name: Nextcloud
+      site: https://nextcloud.com
+      code: https://github.com/nextcloud/server
+      maker: Nextcloud
+      licence: AGPL-3.0
   reach:
     internet: It gets the parts you add to it, and looks for new versions.
     own: Your files, calendars and contacts.

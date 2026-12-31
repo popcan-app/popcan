@@ -322,7 +322,7 @@ func (s *Service) free(ctx context.Context, x *seen, other bool) error {
 		if err != nil {
 			return err
 		}
-		dirs = folders(next, filesOf(base))
+		dirs = folders(next, filesOf(p.ID, base))
 	}
 	have, err := s.mine(ctx, dirs)
 	if err != nil {
@@ -363,7 +363,7 @@ func (s *Service) here(ctx context.Context, x *seen, choices map[string]string) 
 	if err != nil {
 		return err
 	}
-	o := offer{id: r.ID, was: takesOf(base), takes: takesOf(base), sides: sides{base: filesOf(base), next: filesOf(base)}}
+	o := offer{id: r.ID, was: takesOf(base), takes: takesOf(base), sides: sides{base: filesOf(r.ID, base), next: filesOf(r.ID, base)}}
 	away, err := s.away(ctx, r.ID, o.sides.base)
 	if err != nil {
 		return err
@@ -512,12 +512,19 @@ func (s *Service) Get(ctx context.Context, source, pack string, choices map[stri
 	return x.view, nil
 }
 
+// File is a file as it stands in the pack or, below server/, as it is installed.
 func (s *Service) File(ctx context.Context, source, pack, path, of string) ([]byte, error) {
 	r, err := s.row(ctx, pack)
 	if err != nil {
 		return nil, err
 	}
-	at, inFiles := strings.CutPrefix(path, packfile.FilesFolder+"/")
+	in := func(files map[string]string) ([]byte, bool) {
+		if ofServer(path) {
+			files = filesOf(pack, files)
+		}
+		t, ok := files[path]
+		return []byte(t), ok
+	}
 	var b []byte
 	var ok bool
 	switch of {
@@ -529,7 +536,7 @@ func (s *Service) File(ctx context.Context, source, pack, path, of string) ([]by
 		if err != nil {
 			return nil, err
 		}
-		b, ok = p.Files[path]
+		b, ok = in(texts(p.Files))
 	case "base":
 		if r == nil || r.Source != source {
 			return nil, ErrNotFound
@@ -538,26 +545,24 @@ func (s *Service) File(ctx context.Context, source, pack, path, of string) ([]by
 		if err != nil {
 			return nil, err
 		}
-		var t string
-		t, ok = base[path]
-		b = []byte(t)
+		b, ok = in(base)
 	case mine:
-		if !inFiles || r == nil || r.Source != source || folderOf(at) == "" {
+		if r == nil || r.Source != source || folderOf(path) == "" {
 			return nil, ErrNotFound
 		}
 		base, err := s.base(ctx, pack)
 		if err != nil {
 			return nil, err
 		}
-		if !slices.Contains(folders(filesOf(base)), folderOf(at)) {
+		if !slices.Contains(folders(filesOf(pack, base)), folderOf(path)) {
 			return nil, ErrNotFound
 		}
-		have, err := s.mine(ctx, []string{folderOf(at)})
+		have, err := s.mine(ctx, []string{folderOf(path)})
 		if err != nil {
 			return nil, err
 		}
 		var t string
-		t, ok = have[at]
+		t, ok = have[path]
 		b = []byte(t)
 	}
 	if !ok {
@@ -575,7 +580,7 @@ func (s *Service) Icon(ctx context.Context, source, pack string) ([]byte, error)
 	p, err := s.o.From.Pack(ctx, source, pack)
 	switch {
 	case err == nil:
-		raw = p.Files["icon.webp"]
+		raw = p.Files[packfile.IconFile]
 	case errors.Is(err, sources.ErrNotFound):
 		r, err := s.row(ctx, pack)
 		if err != nil {
@@ -588,7 +593,7 @@ func (s *Service) Icon(ctx context.Context, source, pack string) ([]byte, error)
 		if err != nil {
 			return nil, err
 		}
-		raw = []byte(base["icon.webp"])
+		raw = []byte(base[packfile.IconFile])
 	default:
 		return nil, err
 	}

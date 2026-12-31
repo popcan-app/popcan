@@ -1,0 +1,28 @@
+name: freshrss
+services:
+  web:
+    image: docker.io/freshrss/freshrss:1.31.1@sha256:53369190b19f3df7a1eff4fbc950b32fb4adf38562869161ce4d6311c9d00c43
+    restart: unless-stopped
+    environment:
+      TZ: $TZ
+      CRON_MIN: "13,43"
+      FRESHRSS_INSTALL: --api-enabled --db-type sqlite --default-user owner --language en
+      FRESHRSS_USER: --user owner --language en --password $FRESHRSS_PASSWORD --api-password $FRESHRSS_PASSWORD
+    volumes:
+      - ./data:/var/www/FreshRSS/data
+      - ./extensions:/var/www/FreshRSS/extensions
+x-popcan:
+  version: 1
+  web:
+    service: web
+    port: 80
+  secrets:
+    FRESHRSS_PASSWORD:
+      make: password
+  admin:
+    login: owner
+    password: stash:freshrss/FRESHRSS_PASSWORD
+  copies:
+    databases:
+      - service: web
+        kind: sqlite

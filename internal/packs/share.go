@@ -101,7 +101,6 @@ type shareState struct {
 	Slug    string           `json:"slug"`
 	Source  string           `json:"source,omitempty"`
 	Header  *packfile.Header `json:"header,omitempty"`
-	Readme  *string          `json:"readme,omitempty"`
 	Recipe  *string          `json:"recipe,omitempty"`
 	Answers []FindAnswer     `json:"answers,omitempty"`
 	Keep    []string         `json:"keep,omitempty"`
@@ -279,9 +278,6 @@ func (x *Sharer) edit(ctx context.Context, id string, in ShareEdit) error {
 			return ErrInvalid
 		}
 	}
-	if in.Readme != nil && len(*in.Readme) > packfile.MaxReadme {
-		return ErrInvalid
-	}
 	if in.Recipe != nil && len(*in.Recipe) > maxRecipe {
 		return ErrInvalid
 	}
@@ -307,9 +303,6 @@ func (x *Sharer) edit(ctx context.Context, id string, in ShareEdit) error {
 		}
 		if in.Header != nil {
 			st.Header = in.Header
-		}
-		if in.Readme != nil {
-			st.Readme = in.Readme
 		}
 		if in.Recipe != nil {
 			st.Recipe = in.Recipe
