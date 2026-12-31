@@ -237,7 +237,7 @@ func (st *runState) wrap(mods map[string]scripthost.Module) {
 				if err := st.s.may(ctx, runFrom(ctx).caller.owner(), need); err != nil {
 					return nil, err
 				}
-				mutates := always || changes != nil && changes(a)
+				mutates := always || changes != nil && changes(a) || st.risky && full == "http.fetch" && writesSite(a)
 				if sends && mutates {
 					st.sendMu.Lock()
 					defer st.sendMu.Unlock()

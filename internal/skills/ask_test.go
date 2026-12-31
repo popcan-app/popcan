@@ -11,6 +11,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -33,13 +34,17 @@ func (o *owns) Request(_ context.Context, c skills.AskCaller, r skills.AskReques
 	return json.RawMessage(o.values), o.answers[r.Kind]
 }
 
-const askingSkill = `import { fn, kv, devices, ask, step, mail, s } from "popcan"
-export const meta = { name: "Shop" }
+const askingSkill = `import { fn, http, kv, devices, ask, step, mail, s } from "popcan"
+export const meta = { name: "Shop", hosts: ["shop.example.com"] }
+const reach = (method: string) => http.fetch("https://shop.example.com/orders", { method }).status
 const N = ["kv", "devices.control"]
 const put = (k: string) => { devices.tap({ x: 1, y: 1 }); kv.set(k, 1) }
 const keys = () => kv.list().map((x) => x.key).sort().join(",")
 export const plain = fn({ why: "Plain", mutates: true, needs: N }, () => { put("plain"); return keys() })
 export const buy = fn({ why: "Buy it", mutates: true, risk: ["pays"], needs: N, params: s.object({ id: s.optional(s.string()) }) }, () => { put("bought"); put("again"); return keys() })
+export const overNet = fn({ why: "Pay", mutates: true, risk: ["pays"], needs: ["net"] }, () => { reach("GET"); return reach("post") })
+export const cartOverNet = fn({ why: "Pay", mutates: true, risk: ["pays"], needs: ["net"] }, () => ask.harmless(() => reach("POST")))
+export const readOverNet = fn({ why: "Read", needs: ["net"] }, () => reach("POST"))
 export const drop = fn({ why: "Drop it", mutates: true, risk: ["deletes", "sends"], needs: N }, () => { put("dropped"); put("twice"); return keys() })
 export const pay = fn({ why: "Pay", mutates: true, risk: ["pays"], needs: N }, () => {
   ask.harmless(() => put("cart"))
@@ -82,7 +87,7 @@ func askService(t *testing.T, o skills.Asks, opts ...func(*skills.Deps)) *skills
 	t.Cleanup(func() { _ = st.Close() })
 	data := agentdata.New(t.TempDir(), clock)
 	t.Cleanup(func() { _ = data.Close() })
-	d := skills.Deps{Data: data, Asks: o, Devices: fake.New()}
+	d := skills.Deps{Data: data, Asks: o, Devices: fake.New(), Fetch: func(context.Context, fetch.Request) (fetch.Response, error) { return fetch.Response{Status: 201}, nil }}
 	for _, f := range opts {
 		f(&d)
 	}
@@ -108,6 +113,10 @@ func TestNothingPaysSendsOrDeletesBeforeTheOwnerAgrees(t *testing.T) {
 		"a payment nobody described":          {"buy", nil, `"again,bought"`, nil, "pay"},
 		"its answer is awaited":               {"buy", map[string]error{"pay": wait}, "", wait, "pay"},
 		"it is refused":                       {"buy", map[string]error{"pay": no}, "", no, "pay"},
+		"a payment over the network":          {"overNet", map[string]error{"pay": wait}, "", wait, "pay"},
+		"a payment over the network goes on":  {"overNet", nil, "201", nil, "pay"},
+		"a cart over the network":             {"cartOverNet", nil, "201", nil, ""},
+		"reading with a POST":                 {"readOverNet", nil, "201", nil, ""},
 		"a delete asks once":                  {"drop", nil, `"dropped,twice"`, nil, "confirm"},
 		"a delete waits":                      {"drop", map[string]error{"confirm": wait}, "", wait, "confirm"},
 		"a payment opens its step":            {"pay", nil, `"cart,paid"`, nil, "pay"},

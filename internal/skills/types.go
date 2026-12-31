@@ -118,6 +118,7 @@ const Declarations = `declare module "popcan" {
      * browser; then anything but GET and HEAD needs mutates: true, and key is refused. session goes with it and has to be opened
      * in the browser before. For data of an app use traffic.replay.
      * file sends a file of the phone in place of body, up to 64 MiB, without the script reading it (needs "files.read").
+     * In a function that pays, sends or deletes, anything but GET and HEAD is such a change, unless it stands in ask.harmless.
      * In tests both answer from fixtures/http.json, keyed "METHOD url". hint names the next try after a 403, 429 or 503.
      */
     fetch(url: string, opts?: { via?: "server" | "browser"; session?: BrowserSession; method?: string; headers?: Record<string, string>; body?: string; key?: FetchKey; file?: FetchFile }): { status: number; url: string; headers: Record<string, string>; body: string; encoding: "text" | "base64"; truncated: boolean; hint?: string }

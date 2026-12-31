@@ -159,7 +159,7 @@ func TestPushChangesAPayment(t *testing.T) {
 		"the mark is gone": {`why: "Buy it", mutates: true, risk: ["pays"]`, `why: "Buy it", mutates: true`},
 		"more is harmless": {`put("bought");`, `ask.harmless(() => put("bought"));`},
 		"another payment":  {`risk: ["deletes", "sends"]`, `risk: ["deletes", "sends", "pays"]`},
-		"a new host":       {`export const meta = { `, `export const meta = { hosts: ["pay.example.com"], `},
+		"a new host":       {`hosts: ["`, `hosts: ["pay.example.com", "`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc := askService(t, nil)

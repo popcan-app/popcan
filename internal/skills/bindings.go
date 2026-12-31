@@ -476,6 +476,13 @@ func changesSite(a []any) bool {
 	return err == nil && o.Via == viaBrowser && fetch.Changes(o.Method)
 }
 
+// writesSite says whether a request may change something, whoever sends it. Many sites also read with POST, so it counts
+// only in a function that says it pays, sends or deletes.
+func writesSite(a []any) bool {
+	o, err := fetchArgs(a)
+	return err == nil && fetch.Changes(o.Method)
+}
+
 func httpModule(c httpDoer, browser *browserDoer, put putKey, attach attachFile) scripthost.Module {
 	var count atomic.Int32
 	return scripthost.Module{
