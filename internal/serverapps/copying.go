@@ -356,17 +356,20 @@ func (w *work) restore(ctx context.Context) error {
 			return err
 		}
 		o := w.order(p, w.d.Old, CopyBeforeRestore, CopyCold, restoreDays)
-		done, err := w.inTurn(ctx, &o, w.d.Wanted && !w.d.Copy.Again && !w.d.Copy.Halted, w.halted)
-		if err != nil {
-			return err
-		}
-		if err := done(w.copied(ctx, o)); err != nil {
-			return err
-		}
-		if err := w.saveBuckets(ctx); err != nil {
+		runs := w.d.Wanted && !w.d.Copy.Again && !w.d.Copy.Halted
+		if err := w.withBuckets(ctx, runs, func(ctx context.Context) error {
+			done, err := w.inTurn(ctx, &o, runs, w.halted)
+			if err != nil {
+				return err
+			}
+			return done(w.copied(ctx, o))
+		}); err != nil {
 			return err
 		}
 	case StepSwap:
+		if err := w.noteLost(ctx); err != nil {
+			return err
+		}
 		w.d.Copy.Swapped = true
 		if err := w.save(ctx); err != nil {
 			return err

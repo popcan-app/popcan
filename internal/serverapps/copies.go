@@ -163,6 +163,8 @@ type copyData struct {
 	// Files brings what the app has in buckets back too. Buckets are the copies chosen for them, once they are.
 	Files   bool              `json:"files,omitempty"`
 	Buckets map[string]string `json:"buckets,omitempty"`
+	// Lost are the buckets whose files were gone before the folders were exchanged.
+	Lost []string `json:"lost,omitempty"`
 	// Swapped is written before the folders are exchanged.
 	Swapped bool `json:"swapped,omitempty"`
 }

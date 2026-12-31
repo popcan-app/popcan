@@ -42,7 +42,21 @@ func (s *shelf) Up(_ context.Context, id string) error {
 
 func (s *shelf) Reopen(_ context.Context, bucket string) error {
 	s.opened = append(s.opened, bucket)
+	s.close(bucket, "")
 	return nil
+}
+
+func (s *shelf) CloseGone(_ context.Context, bucket string) error {
+	s.close(bucket, objects.ClosedGone)
+	return nil
+}
+
+func (s *shelf) close(bucket, why string) {
+	for i := range s.all {
+		if s.all[i].Name == bucket {
+			s.all[i].Closed = why
+		}
+	}
 }
 
 func (s *shelf) Page(context.Context) (objects.StoragesPage, error) { return s.page, nil }
@@ -171,7 +185,7 @@ func TestACopyThatFailsRestsUntilTheNextOfTheApp(t *testing.T) {
 		t.Fatal("it was not tried again")
 	}
 	r.appCopy("b")
-	r.desk.all[0].Bytes, r.copier.Room = 4<<30, 4<<30
+	r.desk.all[0].Bytes, r.copier.Room = 45<<30, 48<<30
 	r.is(r.copies(t.Context()), run.ErrDisk)
 }
 
@@ -216,13 +230,13 @@ func TestFilesComeBackAndGoBack(t *testing.T) {
 	}
 	r.ok(r.BringBucket(ctx, pictures, chosen[pictures], "job", func(devices.Fetched) {}))
 	for range 2 {
-		r.ok(r.SwapBucket(ctx, pictures, "job", false))
+		r.ok(r.SwapBucket(ctx, pictures, "job", false, false))
 	}
 	if r.engine.Text(name) != "then" || len(r.desk.opened) == 0 {
 		t.Fatal(r.engine.Text(name))
 	}
 	for range 2 {
-		r.ok(r.SwapBucket(ctx, pictures, "job", true))
+		r.ok(r.SwapBucket(ctx, pictures, "job", true, false))
 	}
 	if r.engine.Text(name) != "now" {
 		t.Fatal(r.engine.Text(name))
@@ -232,10 +246,10 @@ func TestFilesComeBackAndGoBack(t *testing.T) {
 	if len(r.engine.Beside()) != 0 {
 		t.Fatal(r.engine.Beside())
 	}
-	r.ok(r.SwapBucket(ctx, pictures, "job", true))
+	r.ok(r.SwapBucket(ctx, pictures, "job", true, false))
 
 	r.desk.all[0].Moving = true
-	r.is(r.SwapBucket(ctx, pictures, "job", false), objects.ErrState)
+	r.is(r.SwapBucket(ctx, pictures, "job", false, false), objects.ErrState)
 	if x, err := r.ChooseBuckets(ctx, "notes", at, true); err != nil || len(x) != 0 {
 		t.Fatalf("%v %v", x, err)
 	}
@@ -248,14 +262,146 @@ func TestFilesComeBackAndGoBack(t *testing.T) {
 	r.is(err, objects.ErrAway)
 }
 
+func TestFilesThatAreLostAgainComeBackTheNextTime(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	ctx, name := t.Context(), spec.BucketOf(pictures)
+	r.ok(r.SaveBuckets(ctx, "notes", serverapps.CopyByHand, nil))
+	r.engine.Write(name, "")
+	r.desk.close(pictures, objects.ClosedGone)
+	for _, job := range []string{"one", "two"} {
+		chosen, err := r.ChooseBuckets(ctx, "notes", 0, false)
+		r.ok(err)
+		lost, err := r.LostBuckets(ctx, "notes")
+		r.ok(err)
+		if len(chosen) != 1 || !slices.Equal(lost, []string{pictures}) {
+			t.Fatalf("%s: %v %v", job, chosen, lost)
+		}
+		r.ok(r.BringBucket(ctx, pictures, chosen[pictures], job, func(devices.Fetched) {}))
+		r.ok(r.SwapBucket(ctx, pictures, job, false, true))
+		if r.engine.Text(name) != "then" || r.desk.all[0].Closed != "" {
+			t.Fatalf("%q %+v", r.engine.Text(name), r.desk.all[0])
+		}
+		for range 2 {
+			r.ok(r.SwapBucket(ctx, pictures, job, true, true))
+		}
+		r.ok(r.DropBucket(ctx, pictures, job))
+	}
+}
+
+func TestNothingStaysBesideTheBucketsOfAnApp(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	ctx := t.Context()
+	r.ok(r.SaveBuckets(ctx, "notes", serverapps.CopyByHand, nil))
+	bring := func(jobs ...string) {
+		for _, job := range jobs {
+			r.ok(r.BringBucket(ctx, pictures, r.kept()[0].ID, job, func(devices.Fetched) {}))
+		}
+	}
+	bring("one", "two")
+	r.ok(r.DropBuckets(ctx, "other"))
+	if len(r.engine.Beside()) != 2 {
+		t.Fatal(r.engine.Beside())
+	}
+	r.ok(r.DropBuckets(ctx, "notes"))
+	if len(r.engine.Beside()) != 0 {
+		t.Fatal(r.engine.Beside())
+	}
+	bring("one", "two")
+	r.desk.all[0].Own, r.desk.all[0].At = false, run.BucketAt{}
+	r.ok(r.DropBucket(ctx, pictures, "one"))
+	r.desk.all = nil
+	r.ok(r.DropBucket(ctx, pictures, "two"))
+	if len(r.engine.Beside()) != 0 {
+		t.Fatal("a bucket that went to a provider or was deleted leaves files", r.engine.Beside())
+	}
+}
+
+func TestAnAppStandsStillForNoOtherBucket(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	other, err := r.alone(t.Context())
+	r.ok(err)
+	ctx, stop := context.WithCancel(t.Context())
+	halted, ended := false, make(chan error, 1)
+	go func() {
+		ended <- r.SaveBuckets(ctx, "notes", serverapps.CopyBeforeRestore, func(context.Context) error { halted = true; return nil })
+	}()
+	stop()
+	if r.is(<-ended, context.Canceled); halted || len(r.kept()) != 0 {
+		t.Fatal("the app was stopped while another bucket was copied")
+	}
+	other()
+	r.ok(r.SaveBuckets(t.Context(), "notes", serverapps.CopyBeforeRestore, func(ctx context.Context) error {
+		if len(r.kept()) != 1 {
+			t.Error("the files were not copied while the app ran")
+		}
+		short, end := context.WithCancel(ctx)
+		end()
+		if _, err := r.alone(short); err == nil {
+			t.Error("another bucket gets in between")
+		}
+		r.engine.Write(spec.BucketOf(pictures), "last")
+		return nil
+	}))
+	if len(r.kept()) != 2 {
+		t.Fatalf("%+v", r.kept())
+	}
+	r.is(r.SaveBuckets(t.Context(), "notes", serverapps.CopyBeforeRestore, func(context.Context) error { return run.ErrDisk }), run.ErrDisk)
+}
+
+// late moves the bucket to another storage on this server while its copy waits for its turn.
+type late struct {
+	*serverappstest.Copier
+	turn func()
+}
+
+func (l late) Save(ctx context.Context, rt run.Runtime, o serverapps.CopyOrder, said func(devices.Fetched)) (serverapps.ServerAppCopy, error) {
+	l.turn()
+	return l.Copier.Save(ctx, rt, o, said)
+}
+
+type places struct {
+	run.Runtime
+	run.Copies
+	run.Buckets
+	read []string
+}
+
+func (p *places) SaveBucket(ctx context.Context, b run.BucketAt, v run.Vault, said func(devices.Fetched)) (run.Saved, error) {
+	p.read = append(p.read, b.Folder)
+	return p.Buckets.SaveBucket(ctx, b, v, said)
+}
+
+func TestABucketIsReadWhereItLiesWhenItsTurnComes(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	p := &places{Runtime: r.engine, Copies: r.engine, Buckets: r.engine}
+	r.o.Runtimes = serverappstest.Runtimes{"": p}
+	turn := func() { r.desk.all[0].At.Folder = "after" }
+	r.o.Copier = func() serverapps.Copier { return late{r.copier, func() { turn() }} }
+	r.appCopy("a")
+	r.ok(r.copies(t.Context()))
+	if !slices.Equal(p.read, []string{"after"}) || len(r.kept()) != 1 {
+		t.Fatalf("%v %+v", p.read, r.kept())
+	}
+	turn = func() { r.desk.all[0].Own = false }
+	r.appCopy("b")
+	r.is(r.copies(t.Context()), run.ErrState)
+	if len(p.read) != 1 || len(r.kept()) != 1 {
+		t.Fatal("a side that was left is taken for the bucket", p.read)
+	}
+}
+
 func TestNoFileIsWrittenWhileTheFoldersAreExchanged(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	h, err := r.o.Gate.Hold(t.Context(), pictures, time.Minute)
 	r.ok(err)
-	r.is(r.SwapBucket(t.Context(), pictures, "job", false), objects.ErrState)
+	r.is(r.SwapBucket(t.Context(), pictures, "job", false, false), objects.ErrState)
 	h.Release()
-	r.is(r.SwapBucket(t.Context(), pictures, "job", false), run.ErrNotFound)
+	r.is(r.SwapBucket(t.Context(), pictures, "job", false, false), run.ErrNotFound)
 }
 
 func TestWhatThePageSaysAboutABackup(t *testing.T) {
@@ -269,7 +415,7 @@ func TestWhatThePageSaysAboutABackup(t *testing.T) {
 	}
 	says(objects.NoBackup, false)
 	r.appCopy("a")
-	r.ok(r.SaveBuckets(t.Context(), "notes", serverapps.CopyByHand))
+	r.ok(r.SaveBuckets(t.Context(), "notes", serverapps.CopyByHand, nil))
 	says(objects.SameDisk, true)
 	r.o.OnThisDisk = func([]string) bool { return false }
 	says("", true)
@@ -385,6 +531,16 @@ func TestTheOwnerHearsOnceAndIsToldWhenItIsOver(t *testing.T) {
 	look()
 	r.now = r.now.Add(oldFiles)
 	look("old m")
+	r.desk.all = r.desk.all[1:]
+	set(objects.NearlyFull)
+	look("low sto_a", "gone notes-files over")
+	r.desk.page.Storages = nil
+	look("low sto_a over")
+	look()
+	r.Forget(t.Context(), "notes-far")
+	if n := r.told; len(n) != 1 || n[0].Kind != NoticeGone || n[0].Key != "notes-far" || !n[0].Over {
+		t.Fatalf("%+v", n)
+	}
 }
 
 func TestCareWithoutBackupsKeepsNothing(t *testing.T) {
@@ -394,7 +550,7 @@ func TestCareWithoutBackupsKeepsNothing(t *testing.T) {
 	r.ok(r.copies(t.Context()))
 	_, err := r.BucketsBeside(t.Context(), "notes", nil)
 	r.is(err, objects.ErrNotBuilt)
-	r.is(r.SaveBuckets(t.Context(), "notes", serverapps.CopyByHand), objects.ErrNotBuilt)
+	r.is(r.SaveBuckets(t.Context(), "notes", serverapps.CopyByHand, nil), objects.ErrNotBuilt)
 	r.Forget(t.Context(), pictures)
 }
 
@@ -416,7 +572,7 @@ func TestOnlyLostFilesWithoutACopyWaitForTheBackups(t *testing.T) {
 	r.desk.all[0].Closed = objects.ClosedGone
 	choose(1, true)
 	r.desk.all[0].Closed = ""
-	r.ok(r.SaveBuckets(t.Context(), "notes", serverapps.CopyByHand))
+	r.ok(r.SaveBuckets(t.Context(), "notes", serverapps.CopyByHand, nil))
 	r.desk.all[0].Closed = objects.ClosedGone
 	at := r.kept()[0].Created
 	choose(at, false)

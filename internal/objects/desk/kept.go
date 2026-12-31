@@ -72,6 +72,24 @@ func (d *Desk) Up(ctx context.Context, storage string) error {
 	return nil
 }
 
+// CloseGone closes a bucket again whose files are gone, after bringing them back was undone.
+func (d *Desk) CloseGone(ctx context.Context, name string) error {
+	done, err := d.turns.take(ctx, "bucket "+name)
+	if err != nil {
+		return err
+	}
+	defer done()
+	b, ok := d.Bucket(name)
+	if !ok {
+		return objects.ErrNotFound
+	}
+	if b.Closed == objects.ClosedGone {
+		return nil
+	}
+	_, err = d.o.Store.Q.StorageBucketClosed(ctx, db.StorageBucketClosedParams{Closed: objects.ClosedGone, Name: name})
+	return d.changed(ctx, name, err)
+}
+
 // Reopen opens a bucket whose files are back, and counts them.
 func (d *Desk) Reopen(ctx context.Context, name string) error {
 	done, err := d.turns.take(ctx, "bucket "+name)

@@ -185,7 +185,7 @@ func (m *Manager) bucketsOf(ctx context.Context, app string, p spec.Plan) []Serv
 	return out
 }
 
-// endBuckets takes the key of an app that is gone and its buckets, those outside only with outside. It can be repeated.
+// endBuckets takes the key of an app that is gone, its buckets and what lies beside them, those outside only with outside. It can be repeated.
 func (w *work) endBuckets(ctx context.Context, outside bool) error {
 	return w.m.endBuckets(ctx, w.app, outside)
 }
@@ -193,6 +193,9 @@ func (w *work) endBuckets(ctx context.Context, outside bool) error {
 func (m *Manager) endBuckets(ctx context.Context, app string, outside bool) error {
 	if m.o.Storage == nil {
 		return nil
+	}
+	if err := m.dropAllBeside(ctx, app); err != nil {
+		return err
 	}
 	if err := m.o.Storage.End(ctx, app, outside); err != nil && !errors.Is(err, objects.ErrNotFound) {
 		return fmt.Errorf("%w: %w", ErrStorage, err)

@@ -57,7 +57,15 @@ func (b *boxes) SwapBucket(_ context.Context, at run.BucketAt, job string, _ boo
 }
 
 func (b *boxes) DropBucket(_ context.Context, at run.BucketAt, job string) error {
-	return errors.Join(os.RemoveAll(b.aside(at, job)), os.RemoveAll(b.aside(at, job)+".was"))
+	if job == "" {
+		job = "*"
+	}
+	all, err := filepath.Glob(b.aside(at, job))
+	was, err2 := filepath.Glob(b.aside(at, job) + ".was")
+	for _, p := range append(all, was...) {
+		err = errors.Join(err, os.RemoveAll(p))
+	}
+	return errors.Join(err, err2)
 }
 
 // TestTheFilesOfAnAppComeBackWithIt goes the whole way with versitygw. Only the engine and the backups are made up: they
@@ -102,7 +110,7 @@ func TestTheFilesOfAnAppComeBackWithIt(t *testing.T) {
 	var j serverapps.ServerJob
 	r.call(http.MethodPost, "/server-apps/notes/copies", nil, http.StatusOK, &j)
 	r.ended(j)
-	if err := kept.SaveBuckets(t.Context(), "notes", serverapps.CopyByHand); err != nil {
+	if err := kept.SaveBuckets(t.Context(), "notes", serverapps.CopyByHand, nil); err != nil {
 		t.Fatal(err)
 	}
 	if x, warning := backup(); x.Last == 0 || warning != objects.SameDisk {

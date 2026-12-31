@@ -34,6 +34,14 @@ func TestABucketThatIsGoneIsOpenedOnceItsFilesAreBack(t *testing.T) {
 	if b, _ := r.Bucket(name); b.Closed != "" {
 		t.Fatalf("%+v", b)
 	}
+	for range 2 {
+		r.must(r.CloseGone(t.Context(), name))
+		r.must(r.Up(t.Context(), home))
+		if b, _ := r.Bucket(name); b.Closed != objects.ClosedGone {
+			t.Fatalf("an empty bucket hides the loss: %+v", b)
+		}
+	}
+	r.is(r.CloseGone(t.Context(), "nobody"), objects.ErrNotFound)
 	r.is(r.Reopen(t.Context(), "nobody"), objects.ErrNotFound)
 	r.is(r.Up(t.Context(), "nobody"), objects.ErrNotFound)
 	r.engine.Away(true)

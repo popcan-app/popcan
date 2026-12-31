@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 // keeper has one bucket of the app with a text for its files.
@@ -22,8 +24,11 @@ type keeper struct {
 	beside  map[string]string
 	swapped map[string]bool
 	moving  bool
+	dropped []string
 	lost    bool
 	fails   map[string]error
+	// first is called when the files are copied before the app stops.
+	first func()
 }
 
 func (k *keeper) can(what string) error { return k.fails[what] }
@@ -38,7 +43,15 @@ func (k *keeper) BucketsBeside(_ context.Context, _ string, copies []serverapps.
 	return out, k.can("beside")
 }
 
-func (k *keeper) SaveBuckets(_ context.Context, _ string, why serverapps.CopyTrigger) error {
+func (k *keeper) SaveBuckets(ctx context.Context, _ string, why serverapps.CopyTrigger, halts func(ctx context.Context) error) error {
+	if halts != nil {
+		if k.first != nil {
+			k.first()
+		}
+		if err := halts(ctx); err != nil {
+			return err
+		}
+	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	k.saved[string(why)] = k.text
@@ -63,7 +76,7 @@ func (k *keeper) BringBucket(_ context.Context, _, id, job string, _ func(device
 	return k.can("bring")
 }
 
-func (k *keeper) SwapBucket(_ context.Context, _, job string, back bool) error {
+func (k *keeper) SwapBucket(_ context.Context, _, job string, back, lost bool) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if _, ok := k.beside[job]; !ok {
@@ -71,6 +84,12 @@ func (k *keeper) SwapBucket(_ context.Context, _, job string, back bool) error {
 	}
 	if k.swapped[job] == back {
 		k.text, k.beside[job], k.swapped[job] = k.beside[job], k.text, !back
+		if k.lost = back && lost; k.lost {
+			k.text = ""
+		}
+	}
+	if back && k.fails["back"] != nil {
+		return k.fails["back"]
 	}
 	return k.can("swap")
 }
@@ -82,6 +101,26 @@ func (k *keeper) DropBucket(_ context.Context, _, job string) error {
 		return err
 	}
 	delete(k.beside, job)
+	return nil
+}
+
+func (k *keeper) LostBuckets(context.Context, string) ([]string, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if !k.lost {
+		return []string{}, nil
+	}
+	return []string{"notes-files"}, nil
+}
+
+func (k *keeper) DropBuckets(_ context.Context, name string) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if err := k.can("drop"); err != nil {
+		return err
+	}
+	k.dropped = append(k.dropped, name)
+	clear(k.beside)
 	return nil
 }
 
@@ -202,4 +241,74 @@ func TestWhatLiesBesideTheFilesIsDroppedLater(t *testing.T) {
 		r.m.CleanUp(t.Context())
 	}
 	k.is(t, "files then")
+}
+
+func TestLostFilesThatWentBackAreLostAgain(t *testing.T) {
+	t.Parallel()
+	r, k := keeps(t)
+	k.text, k.lost = "", true
+	then := byHand(r.copies()).Plan
+	r.box.ill(then, run.ServiceState{State: run.Failing, Exit: 1})
+	if j := r.ended(r.restore(false).ID); j.Status != serverapps.JobBack {
+		t.Fatalf("%+v", j)
+	}
+	if k.is(t, ""); !k.lost {
+		t.Fatal("an empty bucket hides the loss")
+	}
+	r.box.well(then)
+	if j := r.ended(r.restore(false).ID); j.Status != serverapps.JobDone {
+		t.Fatalf("%+v", j)
+	}
+	k.is(t, "files then")
+}
+
+func TestAnAppRunsWhileItsFilesAreCopiedFirst(t *testing.T) {
+	t.Parallel()
+	r, k := keeps(t)
+	var seen run.State
+	k.first = func() { seen = r.onMachine().State }
+	if j := r.ended(r.restoreFiles(true).ID); j.Status != serverapps.JobDone || seen != run.Healthy {
+		t.Fatalf("%+v %q", j, seen)
+	}
+}
+
+func TestNothingStaysBesideTheFilesOfAnAppThatGoes(t *testing.T) {
+	t.Parallel()
+	for name, goes := range map[string]func(r *rig) serverapps.ServerJob{
+		"removed": func(r *rig) serverapps.ServerJob {
+			return did[serverapps.ServerJob](r.t)(r.m.Remove(r.t.Context(), app, true, owner))
+		},
+		"put away": func(r *rig) serverapps.ServerJob {
+			return did[serverapps.ServerJob](r.t)(r.m.PutAway(r.t.Context(), app, serverapps.ServerAppPutAway{AsIs: true}, owner))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, k := keeps(t)
+			r.storage = &desk{at: map[string]string{}}
+			r.server()
+			r.serve()
+			k.fails["back"] = errors.New("the engine is away")
+			r.box.ill(byHand(r.copies()).Plan, run.ServiceState{State: run.Failing, Exit: 1})
+			r.ended(r.restoreFiles(false).ID)
+			k.mu.Lock()
+			left := len(k.beside)
+			k.mu.Unlock()
+			if left != 1 {
+				t.Fatal("nothing was left beside")
+			}
+			if j := r.ended(goes(r).ID); j.Status != serverapps.JobDone {
+				t.Fatalf("%+v", j)
+			}
+			k.mu.Lock()
+			defer k.mu.Unlock()
+			want := app
+			if name == "put away" {
+				want = spec.AwayOf(r.aways()[0].ID)
+			}
+			if len(k.beside) != 0 || !slices.Contains(k.dropped, want) {
+				t.Fatal(k.beside, k.dropped)
+			}
+		})
+	}
 }

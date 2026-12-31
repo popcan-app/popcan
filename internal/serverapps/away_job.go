@@ -350,7 +350,7 @@ func handBuckets(ctx context.Context, q *db.Queries, from, to string) error {
 	return err
 }
 
-// leaveMachine deletes the folders of the app. It does not give up: an app installed later under this name would find them
+// leaveMachine deletes the folders of the app and what lies beside its buckets, which stay. It does not give up: an app installed later under this name would find them
 // and go on with them.
 func (w *work) leaveMachine(ctx context.Context) error {
 	for told := false; ; told = true {
@@ -362,6 +362,9 @@ func (w *work) leaveMachine(ctx context.Context) error {
 		err := w.m.o.Files.Remove(ctx, w.app)
 		if err == nil || errors.Is(err, ErrNotFound) {
 			err = w.wipe(ctx)
+		}
+		if err == nil {
+			err = w.m.dropAllBeside(ctx, spec.AwayOf(w.d.Away.ID))
 		}
 		if err == nil || ctx.Err() != nil || errors.Is(err, errOff) {
 			return firstOf(ctx.Err(), err)

@@ -23,14 +23,20 @@ type ServerAppKeptFiles struct {
 // BucketKeeper keeps the files an app has in buckets with its copies.
 type BucketKeeper interface {
 	BucketsBeside(ctx context.Context, app string, copies []ServerAppCopy) (ServerAppKeptFiles, error)
-	SaveBuckets(ctx context.Context, app string, why CopyTrigger) error
+	// SaveBuckets with halts copies the files once while the app runs, calls halts, which stops the app and copies it, and
+	// copies what changed. No other bucket is in the way then. Without halts it copies them once.
+	SaveBuckets(ctx context.Context, app string, why CopyTrigger, halts func(ctx context.Context) error) error
 	// ChooseBuckets answers the copy for each bucket that comes back with one of the app made at that time. Without all only
 	// those whose files are gone do.
 	ChooseBuckets(ctx context.Context, app string, at int64, all bool) (map[string]string, error)
+	// LostBuckets are those whose files are gone now.
+	LostBuckets(ctx context.Context, app string) ([]string, error)
 	// BringBucket puts a copy beside, SwapBucket exchanges both, DropBucket deletes what lies beside. Each can be repeated.
+	// lost is one of LostBuckets from before the first exchange. DropBuckets deletes what any job left beside.
 	BringBucket(ctx context.Context, bucket, id, job string, said func(devices.Fetched)) error
-	SwapBucket(ctx context.Context, bucket, job string, back bool) error
+	SwapBucket(ctx context.Context, bucket, job string, back, lost bool) error
 	DropBucket(ctx context.Context, bucket, job string) error
+	DropBuckets(ctx context.Context, app string) error
 }
 
 func (m *Manager) keptFiles(ctx context.Context, app string, copies []ServerAppCopy) *ServerAppKeptFiles {
@@ -110,7 +116,26 @@ func (w *work) eachBucket(ctx context.Context, do func(bucket string) error) err
 }
 
 func (w *work) swapBuckets(ctx context.Context, back bool) error {
-	return w.eachBucket(ctx, func(b string) error { return w.m.o.Keeper.SwapBucket(ctx, b, w.id, back) })
+	return w.eachBucket(ctx, func(b string) error {
+		return w.m.o.Keeper.SwapBucket(ctx, b, w.id, back, slices.Contains(w.d.Copy.Lost, b))
+	})
+}
+
+// noteLost writes down which buckets are empty places before the first exchange hides it.
+func (w *work) noteLost(ctx context.Context) error {
+	if w.m.o.Keeper == nil || w.d.Copy.Swapped || len(w.d.Copy.Buckets) == 0 {
+		return nil
+	}
+	lost, err := w.m.o.Keeper.LostBuckets(ctx, w.app)
+	w.d.Copy.Lost = lost
+	return filesErr(ctx, err)
+}
+
+func (m *Manager) dropAllBeside(ctx context.Context, app string) error {
+	if m.o.Keeper == nil {
+		return nil
+	}
+	return m.o.Keeper.DropBuckets(ctx, app)
 }
 
 func (m *Manager) dropBucketsOf(ctx context.Context, job string) error {
@@ -128,10 +153,26 @@ func (w *work) dropBuckets(ctx context.Context) error {
 	return w.eachBucket(ctx, func(b string) error { return w.m.o.Keeper.DropBucket(ctx, b, w.id) })
 }
 
-// saveBuckets goes with the copy a restore makes first, when it replaces the files too.
-func (w *work) saveBuckets(ctx context.Context) error {
-	if w.m.o.Keeper == nil || !w.d.Copy.Files {
-		return nil
+// withBuckets makes the copy of the app a restore makes first, and that of its files when it replaces them too. runs says
+// that copies stops the app.
+func (w *work) withBuckets(ctx context.Context, runs bool, copies func(ctx context.Context) error) error {
+	k := w.m.o.Keeper
+	if k == nil || !w.d.Copy.Files {
+		return copies(ctx)
 	}
-	return filesErr(ctx, w.m.o.Keeper.SaveBuckets(ctx, w.app, CopyBeforeRestore))
+	if !runs {
+		if err := copies(ctx); err != nil {
+			return err
+		}
+		return filesErr(ctx, k.SaveBuckets(ctx, w.app, CopyBeforeRestore, nil))
+	}
+	var failed error
+	err := k.SaveBuckets(ctx, w.app, CopyBeforeRestore, func(ctx context.Context) error {
+		failed = copies(ctx)
+		return failed
+	})
+	if failed != nil {
+		return failed
+	}
+	return filesErr(ctx, err)
 }

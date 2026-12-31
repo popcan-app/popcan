@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/objects"
@@ -41,6 +40,7 @@ type Desk interface {
 	// Up starts the storage and looks at its buckets.
 	Up(ctx context.Context, storage string) error
 	Reopen(ctx context.Context, bucket string) error
+	CloseGone(ctx context.Context, bucket string) error
 	Page(ctx context.Context) (objects.StoragesPage, error)
 }
 
@@ -68,8 +68,8 @@ type Options struct {
 type Care struct {
 	o Options
 
-	// one lets a single copy of a bucket run at a time.
-	one sync.Mutex
+	// one has the place of the only copy of a bucket that runs.
+	one chan struct{}
 
 	began  time.Time
 	seen   time.Time
@@ -92,7 +92,7 @@ func New(o Options) *Care {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	return &Care{o: o, tried: map[string]try{}, told: map[string]bool{}}
+	return &Care{o: o, one: make(chan struct{}, 1), tried: map[string]try{}, told: map[string]bool{}}
 }
 
 // Run works until ctx ends. It is called again when server apps are turned on again.
@@ -152,6 +152,16 @@ func (c *Care) noted(name, app string, err error) {
 		return
 	}
 	c.tried[name] = try{c.o.Now(), app}
+}
+
+// alone waits until no copy of a bucket runs or waits for its turn.
+func (c *Care) alone(ctx context.Context) (done func(), err error) {
+	select {
+	case c.one <- struct{}{}:
+		return func() { <-c.one }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (c *Care) copier() (serverapps.Copier, error) {

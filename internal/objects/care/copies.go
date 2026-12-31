@@ -10,6 +10,7 @@ import (
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/objects/desk"
+	"github.com/popcan-app/popcan/internal/objects/own"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
@@ -19,7 +20,7 @@ const (
 	copyPrefix = "bk_"
 	copyDone   = "done"
 	planOff    = "off"
-	// spare is what a copy leaves free on the server, whose own database is on that disk.
+	// spare is what a copy leaves free on the server beside the floor of its storages, whose own database is on that disk.
 	spare = 1 << 30
 )
 
@@ -83,7 +84,12 @@ func (c *Care) copies(ctx context.Context) error {
 		if is, ok := newest(mine.Copies); ok && is.Created >= last.Created {
 			continue
 		}
-		err = c.save(ctx, from, k, mine, last.Trigger)
+		done, err := c.alone(ctx)
+		if err != nil {
+			return err
+		}
+		err = c.save(ctx, from, k.Name, mine, last.Trigger)
+		done()
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -93,15 +99,19 @@ func (c *Care) copies(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-func (c *Care) save(ctx context.Context, to serverapps.Copier, k desk.Kept, have serverapps.ServerAppCopies, why serverapps.CopyTrigger) error {
-	c.one.Lock()
-	defer c.one.Unlock()
+// save copies a bucket from where it lies by now. The caller is alone.
+func (c *Care) save(ctx context.Context, to serverapps.Copier, bucket string, have serverapps.ServerAppCopies, why serverapps.CopyTrigger) error {
+	k, err := c.kept(ctx, bucket)
+	if err != nil {
+		return err
+	}
 	need := k.Bytes
 	if last, ok := newest(have.Copies); ok {
 		need -= last.Size
 	}
 	if s, ok := to.(serverapps.SharedCopier); ok {
-		if free := s.Free(); need > 0 && free > 0 && need > free-spare {
+		// Below the floor every storage on this disk stops taking files.
+		if free := s.Free(); need > 0 && free > 0 && need > free-own.Floor-spare {
 			return run.ErrDisk
 		}
 	}
@@ -109,14 +119,63 @@ func (c *Care) save(ctx context.Context, to serverapps.Copier, k desk.Kept, have
 	if err != nil {
 		return err
 	}
-	_, err = to.Save(ctx, rt, serverapps.CopyOrder{
+	x, err := run.CopiesOf(rt)
+	if err != nil {
+		return err
+	}
+	_, err = to.Save(ctx, following{rt, x, c, k}, serverapps.CopyOrder{
 		ID: ids.New(copyPrefix), App: k.At.Name, Machine: k.Machine, Placement: k.At.Placement, Trigger: why, Mode: serverapps.CopyCold,
 	}, func(devices.Fetched) {})
 	return err
 }
 
-// SaveBuckets copies the buckets of an app now.
-func (c *Care) SaveBuckets(ctx context.Context, app string, why serverapps.CopyTrigger) error {
+// following reads a bucket where it lies when its turn has come, which may be hours after it was asked for.
+type following struct {
+	run.Runtime
+	run.Copies
+	c *Care
+	k desk.Kept
+}
+
+func (f following) Save(ctx context.Context, _ string, _ int64, v run.Vault, said func(devices.Fetched)) (run.Saved, error) {
+	k, err := f.c.kept(ctx, f.k.Name)
+	if err != nil {
+		return run.Saved{}, err
+	}
+	if !k.Own || k.Machine != f.k.Machine || k.Closed != "" {
+		return run.Saved{}, run.ErrState
+	}
+	rt, err := f.c.runtime(ctx, k)
+	if err != nil {
+		return run.Saved{}, err
+	}
+	x, err := run.CopiesOf(rt)
+	if err != nil {
+		return run.Saved{}, err
+	}
+	return x.Save(ctx, k.At.Name, k.At.Placement, v, said)
+}
+
+// SaveBuckets copies the buckets of an app now. With halts it does so once while the app runs, has halts stop and copy the
+// app, and copies again what changed. No other bucket is copied in between, so the app never stands still for one.
+func (c *Care) SaveBuckets(ctx context.Context, app string, why serverapps.CopyTrigger, halts func(ctx context.Context) error) error {
+	done, err := c.alone(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+	if halts != nil {
+		if err := c.saveAll(ctx, app, why); err != nil {
+			return err
+		}
+		if err := halts(ctx); err != nil {
+			return err
+		}
+	}
+	return c.saveAll(ctx, app, why)
+}
+
+func (c *Care) saveAll(ctx context.Context, app string, why serverapps.CopyTrigger) error {
 	to, err := c.copier()
 	if err != nil {
 		return err
@@ -133,7 +192,7 @@ func (c *Care) SaveBuckets(ctx context.Context, app string, why serverapps.CopyT
 		if err != nil {
 			return err
 		}
-		if err := c.save(ctx, to, k, have, why); err != nil {
+		if err := c.save(ctx, to, k.Name, have, why); err != nil {
 			return err
 		}
 	}
@@ -266,8 +325,21 @@ func (c *Care) BringBucket(ctx context.Context, bucket, id, job string, said fun
 	return from.Bring(ctx, rt, k.At.Name, k.At.Placement, job, id, said)
 }
 
+// LostBuckets are those of an app whose files are gone now.
+func (c *Care) LostBuckets(ctx context.Context, app string) ([]string, error) {
+	all, err := c.ofApp(ctx, app)
+	out := []string{}
+	for _, k := range all {
+		if k.Closed == objects.ClosedGone {
+			out = append(out, k.Name)
+		}
+	}
+	return out, err
+}
+
 // SwapBucket exchanges the files of a bucket with those a job put beside it. Nothing writes meanwhile. It can be repeated.
-func (c *Care) SwapBucket(ctx context.Context, bucket, job string, back bool) error {
+// On the way back one that was lost before is closed again: what lies there is only an empty folder.
+func (c *Care) SwapBucket(ctx context.Context, bucket, job string, back, lost bool) error {
 	h, err := c.o.Gate.Hold(ctx, bucket, holdWait)
 	if err != nil {
 		return err
@@ -288,35 +360,62 @@ func (c *Care) SwapBucket(ctx context.Context, bucket, job string, back bool) er
 	if err != nil {
 		return err
 	}
-	if err := x.Swap(ctx, k.At.Name, k.At.Placement, job, back); err != nil {
-		if back && errors.Is(err, run.ErrNotFound) {
-			return nil
-		}
+	if err := x.Swap(ctx, k.At.Name, k.At.Placement, job, back); err != nil && (!back || !errors.Is(err, run.ErrNotFound)) {
 		return err
 	}
-	if back {
-		return nil
+	switch {
+	case !back:
+		return c.o.Desk.Reopen(ctx, bucket)
+	case lost:
+		return c.o.Desk.CloseGone(ctx, bucket)
 	}
-	return c.o.Desk.Reopen(ctx, bucket)
+	return nil
 }
 
 func (c *Care) DropBucket(ctx context.Context, bucket, job string) error {
 	k, err := c.kept(ctx, bucket)
 	if errors.Is(err, objects.ErrNotFound) {
+		k.Name, err = bucket, nil
+	}
+	if err != nil {
+		return err
+	}
+	return c.dropBeside(ctx, k, job)
+}
+
+// DropBuckets deletes all that any job left beside the buckets of an app.
+func (c *Care) DropBuckets(ctx context.Context, app string) error {
+	all, err := c.o.Desk.Kept(ctx)
+	if err != nil {
+		return err
+	}
+	for _, k := range all {
+		if k.App == app {
+			if err := c.dropBeside(ctx, k, ""); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// dropBeside finds what lies beside by the name of the bucket, which may be at a provider by now or deleted.
+func (c *Care) dropBeside(ctx context.Context, k desk.Kept, job string) error {
+	if !k.Own {
+		k.Machine, k.At = "", run.BucketAt{Name: spec.BucketOf(k.Name)}
+	}
+	rt, err := c.o.Runtimes.Apps(ctx, k.Machine)
+	if err != nil {
+		return err
+	}
+	b, err := run.BucketsOf(rt)
+	if errors.Is(err, errors.ErrUnsupported) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	rt, err := c.runtime(ctx, k)
-	if err != nil {
-		return err
-	}
-	x, err := run.CopiesOf(rt)
-	if err != nil {
-		return err
-	}
-	return x.DropBeside(ctx, k.At.Name, k.At.Placement, job)
+	return b.DropBucket(ctx, k.At, job)
 }
 
 // Backed is what the page of the storages says about the backup of a bucket.
@@ -342,7 +441,7 @@ func (c *Care) Backed(ctx context.Context, bucket string) (objects.BucketBackup,
 	return objects.BucketBackup{Last: last.Created}, ""
 }
 
-// Forget deletes the copies of a bucket that was deleted with its files.
+// Forget deletes the copies of a bucket that was deleted with its files, and takes back that they are gone.
 func (c *Care) Forget(ctx context.Context, bucket string) {
 	from, err := c.copier()
 	if err == nil {
@@ -350,5 +449,8 @@ func (c *Care) Forget(ctx context.Context, bucket string) {
 	}
 	if err != nil && !errors.Is(err, objects.ErrNotBuilt) {
 		c.o.Log.Warn("the backups of a bucket that was deleted stay", "err", err)
+	}
+	if c.o.Tell != nil {
+		c.o.Tell(ctx, Notice{Kind: NoticeGone, Key: bucket, Name: bucket, Over: true})
 	}
 }

@@ -3,10 +3,13 @@ package care
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/objects"
+	"github.com/popcan-app/popcan/internal/objects/desk"
 )
 
 // NoticeKind is something about a storage the owner has to hear.
@@ -92,7 +95,31 @@ func (c *Care) look(ctx context.Context) error {
 	for _, k := range all {
 		c.over(ctx, is, Notice{Kind: NoticeGone, Key: k.Name, Name: k.Name, Over: true}, k.Closed == "")
 	}
+	c.forgotten(ctx, is, p, all)
 	return nil
+}
+
+// forgotten takes back what was told of a storage or a bucket that is not there any more.
+func (c *Care) forgotten(ctx context.Context, is map[string]bool, p objects.StoragesPage, all []desk.Kept) {
+	for _, at := range slices.Sorted(maps.Keys(c.told)) {
+		kind, key, _ := strings.Cut(at, ":")
+		there := false
+		switch NoticeKind(kind) {
+		case NoticeLow, NoticeFull, NoticeAway:
+			there = slices.ContainsFunc(p.Storages, func(s objects.StorageCard) bool { return s.ID == key })
+		case NoticeGone:
+			there = slices.ContainsFunc(all, func(k desk.Kept) bool { return k.Name == key })
+		default:
+			continue
+		}
+		if is[at] || there {
+			continue
+		}
+		if c.told[at] {
+			c.o.Tell(ctx, Notice{Kind: NoticeKind(kind), Key: key, Name: key, Over: true})
+		}
+		delete(c.told, at)
+	}
 }
 
 // over takes a notice back once it is sure that it does not hold. The first look after a start does it too, since nobody
