@@ -731,6 +731,11 @@ func (s *scene) broken(g *guest) {
 	if err != nil || s.is(v) != s.owner {
 		s.t.Errorf("the owner does not get in with the password Popcan knows: %v", err)
 	}
+	var told serverapps.ServerAppSignIn
+	s.call(http.MethodGet, "/server-apps/"+*app+"/signin", nil, &told)
+	if told.Last != serverapps.SignInPassword {
+		s.t.Errorf("the owner hears nothing of the password: %+v", told)
+	}
 	if s.is(s.byPassword()) != s.owner {
 		s.t.Error("nor with the password typed in")
 	}
@@ -799,6 +804,10 @@ func TestITSignIn(t *testing.T) {
 	s.everybody("with a second person", maria)
 	if hand == "" || s.theirs[maria.name] == hand {
 		t.Fatalf("Maria is %q, and the account made by hand %q", s.theirs[maria.name], hand)
+	}
+	byHand := s.enter(map[string]string{"login": "maria", "password": s.password})
+	if err := byHand.steps(s.next.Test.SignIn); err != nil || s.is(byHand) != hand {
+		t.Logf("the account made by hand does not open with its password any more beside the one of a person with that name: %v", err)
 	}
 	s.twoAtOneBrowser(maria)
 	s.rightTaken(maria)

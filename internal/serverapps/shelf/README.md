@@ -32,15 +32,15 @@ What it guarantees:
 
 A setup of an app of the packs in the binary needs no agent as long as everything works (`TestWhichCheckedAppsNeedNoAgent`):
 
-| App                                        | Account                                                         | Sign-in                                   | Copies                        |
-| ------------------------------------------ | --------------------------------------------------------------- | ----------------------------------------- | ----------------------------- |
-| audiobookshelf                             | made by Popcan at the installation, one more for each person    | with Popcan, else recipe                  | with its database             |
-| jellyfin, memos, navidrome                 | made by Popcan at the first sign-in                             | recipe                                    | with its database             |
-| immich, karakeep                           | the same, as `owner@example.com`                                | recipe                                    | with its database             |
-| freshrss, nextcloud, paperless             | made at the installation with a password of the Stash           | recipe                                    | with its database             |
-| filebrowser                                | the same                                                        | recipe                                    | folders, no database is named |
-| mealie                                     | comes with one everybody knows (`enter.old`), which is replaced | recipe                                    | with its database             |
-| vaultwarden                                | the owner makes it                                              | none, the master password is theirs alone | with its database             |
+| App                            | Account                                                         | Sign-in                                   | Copies                        |
+| ------------------------------ | --------------------------------------------------------------- | ----------------------------------------- | ----------------------------- |
+| audiobookshelf                 | made by Popcan at the installation, one more for each person    | with Popcan, else recipe                  | with its database             |
+| jellyfin, memos, navidrome     | made by Popcan at the first sign-in                             | recipe                                    | with its database             |
+| immich, karakeep               | the same, as `owner@example.com`                                | recipe                                    | with its database             |
+| freshrss, nextcloud, paperless | made at the installation with a password of the Stash           | recipe                                    | with its database             |
+| filebrowser                    | the same                                                        | recipe                                    | folders, no database is named |
+| mealie                         | comes with one everybody knows (`enter.old`), which is replaced | recipe                                    | with its database             |
+| vaultwarden                    | the owner makes it                                              | none, the master password is theirs alone | with its database             |
 
 `vaultwarden` needs a secure address first, and its report leaves the account to the owner. `filebrowser` names no database in `copies`. `audiobookshelf` alone asks Popcan who somebody is.
 
