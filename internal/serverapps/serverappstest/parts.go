@@ -21,6 +21,8 @@ type Copier struct {
 	Trying func(ctx context.Context) error
 	// Turn is waited for before a copy that stops its app begins.
 	Turn func(ctx context.Context) error
+	// Saving is waited for before any copy.
+	Saving func(ctx context.Context) error
 
 	// Room is what Free answers.
 	Room int64
@@ -145,6 +147,14 @@ func (c *Copier) Save(ctx context.Context, rt run.Runtime, o serverapps.CopyOrde
 	c.saves = append(c.saves, o)
 	if c.fail != nil {
 		return serverapps.ServerAppCopy{}, c.fail
+	}
+	if hold := c.Saving; hold != nil {
+		c.mu.Unlock()
+		err := hold(ctx)
+		c.mu.Lock()
+		if err != nil {
+			return serverapps.ServerAppCopy{}, err
+		}
 	}
 	if hold := c.Turn; o.Begins != nil {
 		c.mu.Unlock()

@@ -29,6 +29,7 @@ type kitchen struct {
 	tells    bool
 	down     bool
 	paused   chan struct{}
+	held     chan struct{}
 }
 
 func (k *kitchen) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -36,6 +37,10 @@ func (k *kitchen) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	paused := k.paused
 	k.mu.Unlock()
 	if paused != nil && r.Method == http.MethodPost {
+		select {
+		case k.held <- struct{}{}:
+		default:
+		}
 		select {
 		case <-paused:
 		case <-r.Context().Done():
@@ -71,7 +76,7 @@ func (k *kitchen) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func newOwnEnv(t *testing.T, plays func(string) string) (*setupEnv, *kitchen) {
 	t.Helper()
-	k := &kitchen{password: "MyPassword"}
+	k := &kitchen{password: "MyPassword", held: make(chan struct{}, 1)}
 	page := httptest.NewServer(k)
 	t.Cleanup(page.Close)
 	s := newSetupEnvAt(t, plays, map[string]string{mealApp + "/mealie:9000": strings.TrimPrefix(page.URL, "http://")})
@@ -388,7 +393,11 @@ func TestAStopHoldsPopcansNextStepsToo(t *testing.T) {
 	k.paused = hold
 	chat := s.press("").Chat
 	s.agrees()
-	s.until(chat, "installed")
+	select {
+	case <-k.held:
+	case <-time.After(time.Minute):
+		t.Fatal("Popcan never signed in", s.told(chat))
+	}
 	s.a.Agents.Agent.Stop(t.Context(), chat)
 	k.mu.Lock()
 	k.paused = nil
@@ -463,9 +472,24 @@ func TestASignInThatFailsHereIsNotReportedAsWorking(t *testing.T) {
 func TestARestartWhileABackupIsMadeMakesNoSecondOne(t *testing.T) {
 	t.Parallel()
 	s, _ := newOwnEnv(t, usual(nil))
+	begun, once := make(chan struct{}), sync.Once{}
+	s.copies.Saving = func(ctx context.Context) error {
+		first := false
+		once.Do(func() { first = true; close(begun) })
+		if !first {
+			return nil
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	chat := s.press("").Chat
 	s.agrees()
 	s.until(chat, "copying")
+	select {
+	case <-begun:
+	case <-time.After(time.Minute):
+		t.Fatal("no backup was begun", s.told(chat))
+	}
 	s.restarts(nil)
 	s.comes(serverapps.SetupDone)
 	made := map[string]bool{}
