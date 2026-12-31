@@ -532,9 +532,11 @@ func (d *Desk) marked(ctx context.Context, c objects.Client, real, mark string) 
 	return objects.Side{Storage: to.Storage, Bucket: to.Bucket}, s, nil
 }
 
-// leavesNew puts the sides the marks name among the old files before the marks go, since nothing else knows of them.
+// leavesNew puts the sides the marks name among the old files before the marks go, since nothing else knows of them. The
+// newest comes last: the size is shown with the last move of a bucket.
 func (d *Desk) leavesNew(ctx context.Context, c objects.Client, b objects.Bucket, marks []objects.Object) error {
-	for _, m := range marks {
+	marks = slices.SortedStableFunc(slices.Values(marks), func(a, b objects.Object) int { return a.Changed.Compare(b.Changed) })
+	for i, m := range marks {
 		at, s, err := d.marked(ctx, c, b.At.Bucket, m.Key)
 		if errors.Is(err, objects.ErrNotFound) {
 			continue
@@ -550,7 +552,7 @@ func (d *Desk) leavesNew(ctx context.Context, c objects.Client, b objects.Bucket
 			continue
 		}
 		if err := d.o.Store.Tx(ctx, func(q *db.Queries) error {
-			return d.leaves(ctx, q, b.Name, at, b.At, m.Changed, m.Key == lastMark(marks).Key)
+			return d.leaves(ctx, q, b.Name, at, b.At, m.Changed, i == len(marks)-1)
 		}); err != nil {
 			return err
 		}

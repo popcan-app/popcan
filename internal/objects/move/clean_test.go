@@ -246,6 +246,36 @@ func TestTheSideARestoredBucketDoesNotTakeCanBeDeleted(t *testing.T) {
 	r.holds(want)
 }
 
+func TestTheNewestSideIsListedLastWithItsSize(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	was := r.side()
+	for _, m := range [][2]string{{"mov_9", "older"}, {"mov_1", "newest"}} {
+		r.must(r.stores[cloud].MakeBucket(t.Context(), m[1]))
+		raw := `{"storage":"sto_cloud","bucket":"` + m[1] + `"}`
+		_, err := r.stores[home].Put(t.Context(), was.Bucket, objects.Mark+m[0], strings.NewReader(raw), int64(len(raw)), objects.Object{}, objects.Condition{})
+		r.must(err)
+		time.Sleep(2 * time.Millisecond)
+	}
+	_, err := r.st.DB.ExecContext(t.Context(), "UPDATE storage_buckets SET bytes = 700 WHERE name = ?", files)
+	r.must(err)
+	r.closes(objects.ClosedMoved)
+	_, err = r.desk.ChangeBucket(t.Context(), files, objects.BucketChange{Side: "old"})
+	r.must(err)
+	p, err := r.desk.Page(t.Context())
+	r.must(err)
+	if len(p.Old) != 2 {
+		t.Fatalf("%+v", p.Old)
+	}
+	for _, o := range p.Old {
+		row, err := r.st.Q.StorageMoveGet(t.Context(), o.Move)
+		r.must(err)
+		if newest := row.FromBucket == "newest"; o.Lossy != newest || (o.Bytes == 700) != newest {
+			t.Fatalf("%s: %+v", row.FromBucket, o)
+		}
+	}
+}
+
 // TestAChoiceThatIsCutListsTheOtherSideOnce: the marks stay until all of them could be deleted.
 func TestAChoiceThatIsCutListsTheOtherSideOnce(t *testing.T) {
 	t.Parallel()
