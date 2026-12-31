@@ -261,6 +261,16 @@ func (m *Manager) Offered(ctx context.Context, app string) (ServerAppOffered, er
 	return ServerAppOffered{ServerAppOffer: o, Files: ServerAppFiles{Compose: a.Compose}, About: about(p, a.About, m.factsOf(ctx, a.Name))}, err
 }
 
+// PhonesOf is what the pack an app came from says about apps for phones, or nothing.
+func (m *Manager) PhonesOf(ctx context.Context, app string) string {
+	r, err := m.find(ctx, app)
+	if err != nil || m.runsFromPack(ctx, r) == nil {
+		return ""
+	}
+	k, _ := m.packOf(ctx, app)
+	return k.App.About.Phones
+}
+
 // cardOf is nil when there is nothing to say about the first sign-in.
 func cardOf(p spec.Plan, f ServerAppFiles, row db.ServerApp) *ServerAppCard {
 	c := ServerAppCard{Seen: row.CardSeenAt}

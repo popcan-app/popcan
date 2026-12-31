@@ -35,6 +35,8 @@ type Options struct {
 	Ports  Ports
 	Apps   Apps
 	Rights Rights
+	// Keys is nil where no device has one.
+	Keys   Keys
 	Dialer Dialer
 	// SignIns is nil where nobody is signed in to an app.
 	SignIns SignIns
@@ -57,6 +59,7 @@ type Door struct {
 	codes codes
 	own   ownCookies
 	proxy *httputil.ReverseProxy
+	tries tries
 
 	recheck, idle time.Duration
 	most          int
@@ -116,6 +119,8 @@ type gate struct {
 	// anyone came through without a sign-in, because the app or the path wants it so.
 	anyone bool
 	home   bool
+	// try is the sign-in to the app that this request seems to be.
+	try    *try
 	path   *url.URL
 	client netip.Addr
 	// host is that of the request at a port of the app's own, where cookies have tags. shown: the browser opens a page.
@@ -245,7 +250,11 @@ func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 	}
 	g.anyone = g.unsigned(p.Web)
 	again := d.nextRecheck()
-	if !g.anyone {
+	keyed, answered := d.byKey(w, r, &g)
+	if answered {
+		return
+	}
+	if !g.anyone && !keyed {
 		if g.visitor, err = d.visitor(r, g); err == nil {
 			err = d.o.Rights.May(ctx, g.visitor, app)
 		}
@@ -255,7 +264,7 @@ func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 		}
 		d.seen(r, g)
 	}
-	if !g.ownPage(r) {
+	if !keyed && !g.ownPage(r) {
 		http.Error(w, "this app takes changes only from its own pages", http.StatusForbidden)
 		return
 	}
@@ -274,8 +283,12 @@ func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 			return
 		}
 	}
+	if g.anyone && !d.mayTry(own, r, &g) {
+		return
+	}
 	if !d.take(app) {
 		w.Header().Set("Retry-After", "10")
+		d.untried(g)
 		say(w, http.StatusServiceUnavailable, "A moment, please", p.Title+" has too many open connections.", "Try again")
 		return
 	}
@@ -362,6 +375,9 @@ func (d *Door) still(ctx context.Context, g gate) bool {
 	}
 	if g.anyone {
 		return g.unsigned(p.Web)
+	}
+	if g.visitor.Key != "" {
+		return d.o.Keys.StillOpen(ctx, g.page.App, g.visitor.Key) == nil
 	}
 	return d.o.Rights.May(ctx, g.visitor, g.page.App) == nil
 }

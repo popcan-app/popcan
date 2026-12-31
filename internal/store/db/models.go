@@ -657,6 +657,17 @@ type DeviceCa struct {
 	CreatedAt int64
 }
 
+type DeviceKey struct {
+	ID        string
+	Purpose   string
+	App       sql.NullString
+	Person    sql.NullString
+	Name      string
+	Hash      string
+	CreatedAt int64
+	UsedAt    int64
+}
+
 type DeviceNet struct {
 	Device     string
 	Token      string

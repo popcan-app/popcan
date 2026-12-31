@@ -50,7 +50,7 @@ func (a *App) newDoor(dialer appdoor.Dialer) *appdoor.Door {
 	}
 	a.serverSide.names = known
 	return appdoor.New(appdoor.Options{
-		Q: a.Store.Q, Names: known, Ports: known, Apps: known, Rights: known, Dialer: dialer, Panel: panel, PanelPort: home.panelPort, On: a.serverAppsOn, Now: time.Now, Log: a.Log,
+		Q: a.Store.Q, Names: known, Ports: known, Apps: known, Rights: known, Keys: a.serverSide.keys, Dialer: dialer, Panel: panel, PanelPort: home.panelPort, On: a.serverAppsOn, Now: time.Now, Log: a.Log,
 		SignIns: appEntries{a}, OneSignIn: a.serverSide.oneSignIn, Seen: a.appSeen,
 	})
 }

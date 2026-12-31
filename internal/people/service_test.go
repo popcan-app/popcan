@@ -531,3 +531,45 @@ func TestAPasskeyIsAddedSoonAfterASignIn(t *testing.T) {
 	h.at = h.at.Add(time.Second)
 	h.fails(h.Recent(ctx, mara.Person.ID, hers.Token), people.ErrOld)
 }
+
+func TestKeysOfDevicesEndWithTheRightAndTheSignOut(t *testing.T) {
+	t.Parallel()
+	h := newHouse(t)
+	ctx := t.Context()
+	inv := h.invite("Mara", "films", "notes")
+	id := inv.Person.ID
+	key := func(app string) {
+		h.t.Helper()
+		err := h.st.Q.DeviceKeyCreate(ctx, db.DeviceKeyCreateParams{
+			ID: app, Purpose: "app", App: sql.NullString{String: app, Valid: true}, Person: sql.NullString{String: id, Valid: true}, Name: "Phone", Hash: app, Now: 1,
+		})
+		if err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	left := func() int {
+		n := 0
+		for _, app := range []string{"films", "notes"} {
+			n += len(ok[[]db.DeviceKeysOfAppRow](h.t)(h.st.Q.DeviceKeysOfApp(ctx, sql.NullString{String: app, Valid: true})))
+		}
+		return n
+	}
+	key("films")
+	key("notes")
+	ok[people.Person](t)(h.SetApps(ctx, id, []string{"films"}))
+	if n := left(); n != 1 {
+		t.Fatal("after a right was taken away", n)
+	}
+	ok[people.Person](t)(h.SetApps(ctx, id, []string{"films", "notes"}))
+	if n := left(); n != 1 {
+		t.Fatal("a right given back brings a key back", n)
+	}
+	if err := h.SignOut(ctx, id); err != nil || left() != 0 {
+		t.Fatal("after the sign-out", err, left())
+	}
+	key("films")
+	ok[people.PersonInvitation](t)(h.InviteAgain(ctx, id))
+	if n := left(); n != 0 {
+		t.Fatal("after a new invitation", n)
+	}
+}

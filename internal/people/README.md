@@ -14,6 +14,7 @@ What it guarantees:
 - A ceremony serves the one thing and the one person it was begun for, once. Members' ceremonies are counted apart from the owner's.
 - A passkey must ask who holds it and name its person. The sign-in names nobody's passkeys.
 - `SetApps`, `SignOut`, `InviteAgain`, `Remove`, `DeletePasskey`, `SignOutOthers` and `SignOutMe` hold for the next request. Then `Deps.Ended` is told, which has to look at every connection that is still open; door sessions are gone with the session already. One lock keeps a passkey or a session that was on its way from landing afterwards, and `FinishPasskey` and `DeletePasskey` ask for the session again: a request is let in by its head, and its body can come much later.
+- The keys of a person's devices (`internal/devicekeys`) end with `SignOut`, `InviteAgain` and `Remove`, and with `SetApps` for the apps taken away. `SignOutOthers`, `SignOutMe` and a new sign-in leave them: they are no browsers, and the person ends each one in the list.
 - `Remove` closes everything first and then deletes the passwords in Stash, so a Stash that fails leaves somebody who cannot come in and whom the owner can remove again.
 - A sign-in or an invitation accepted in a browser that is signed in already ends the sign-in it replaces, with its door sessions. Otherwise "Sign out here" would leave the apps open, and the next person at that browser would open them as the one before.
 - A passkey is added only within `stash.revealMinutes` of a sign-in, as for the owner; later the operation answers 428.

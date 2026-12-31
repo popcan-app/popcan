@@ -38,3 +38,5 @@ func ScriptNonce(policies []string) string { return scriptNonce(policies) }
 func Scripted(from io.ReadCloser, packed bool, tag string) io.Reader {
 	return &scripted{from: from, packed: packed, tag: tag}
 }
+
+func SignInPlace(u *url.URL) bool { return signInPlace(u) }

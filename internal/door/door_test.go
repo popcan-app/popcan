@@ -25,6 +25,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/api/apitest"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/devicekeys"
 	"github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/door/doortest"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
@@ -54,6 +55,7 @@ type house struct {
 	mu     sync.Mutex
 	got    []*http.Request
 	app    http.HandlerFunc
+	keys   *devicekeys.Keys
 }
 
 func (h *house) now() time.Time { return time.Now().Add(time.Duration(h.later.Load())) }
@@ -118,8 +120,9 @@ func build(t *testing.T) *house {
 	h.addApp("notes", webOf())
 	h.addApp("photos", webOf())
 	h.stored = &door.Stored{Q: h.store.Q, Zone: func(context.Context) string { return zone }, Now: h.now}
+	h.keys = devicekeys.New(devicekeys.Deps{Store: h.store, Apps: anyApp{}, Now: h.now, Ended: func(context.Context) { h.door.Recheck() }})
 	h.door = door.New(door.Options{
-		Q: h.store.Q, Names: h.stored, Apps: h.stored, Rights: h.stored, Dialer: h.dialer, Now: h.now, Log: store.NopLogger(),
+		Q: h.store.Q, Names: h.stored, Keys: h.keys, Apps: h.stored, Rights: h.stored, Dialer: h.dialer, Now: h.now, Log: store.NopLogger(),
 		Panel: func(context.Context) string { return "https://panel.example" }, On: func(context.Context) bool { return !h.off.Load() },
 	})
 	h.at = h.serve(door.Serve)

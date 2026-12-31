@@ -13,6 +13,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/calls"
+	"github.com/popcan-app/popcan/internal/devicekeys"
 	appdoor "github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/oidc"
@@ -32,6 +33,7 @@ type serverSide struct {
 	ready  atomic.Pointer[serverapps.Service]
 	people people.Service
 	door   appdoor.Service
+	keys   *devicekeys.Keys
 	names  *appdoor.Stored
 	// oneSignIn is what the door, the apps and the manager ask. A test may put its own in.
 	oneSignIn oidc.Service
@@ -74,6 +76,7 @@ func (a *App) wireServerSide(ctx context.Context) {
 	if s.ground.files == nil {
 		s.ground.files = serverFiles{a.Agents.Skills}
 	}
+	s.keys = a.newDeviceKeys()
 	door := a.newDoor(s.ground.dialer)
 	s.door = door
 	manager := a.newServerApps(ctx, *s.ground)
@@ -94,6 +97,7 @@ func (a *App) wireServerSide(ctx context.Context) {
 	serverapps.Register(a.API, s.apps, a.serverAppsOn, a.recentOwner)
 	people.Register(a.API, s.people, a.serverAppsOn, a.recentOwner)
 	appdoor.Register(a.API, s.door, a.serverAppsOn)
+	devicekeys.Register(a.API, s.keys, a.serverAppsOn, a.recentForKeys())
 	reach.RegisterApps(a.API, a.serverAppsOn, a.appsNow)
 	a.wireObjects()
 	a.API.SetMembers(s.people)

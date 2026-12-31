@@ -366,6 +366,7 @@ var scrubs = []string{
 	"DELETE FROM people_sessions",
 	"DELETE FROM people_invites",
 	"DELETE FROM door_sessions",
+	"DELETE FROM device_keys",
 	"DELETE FROM door_key",
 	"DELETE FROM oidc_keys",
 	"DELETE FROM push_devices",

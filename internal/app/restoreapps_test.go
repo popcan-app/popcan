@@ -67,6 +67,7 @@ const (
 	addJob    = "INSERT INTO server_jobs (id, thing, kind, step, status, actor, started_at) VALUES "
 	addSecret = "INSERT INTO stash_entries (id, kind, name, slug, sealed, by_kind, created_at, updated_at) VALUES "
 	turnedOn  = "INSERT INTO settings VALUES ('serverapps.enabled', 'true', 1)"
+	addKey    = "INSERT INTO device_keys (id, purpose, app, person, name, hash, created_at) VALUES "
 	addSess   = "INSERT INTO people_sessions (token_hash, person, created_at, expires_at, used_at) VALUES "
 )
 
@@ -92,6 +93,7 @@ func atBackup(t *testing.T, data string) *App {
 		addSess+"('sa', 'anna', 1, 9999999999, 1), ('sb', 'ben', 1, 9999999999, 1)",
 		"INSERT INTO sessions VALUES ('o1', 1, 9999999999, ''), ('o2', 1, 9999999999, '')",
 		"INSERT INTO door_sessions VALUES ('d1', 'notes', 'o1', NULL, 1, 1), ('d2', 'notes', NULL, 'sa', 1, 1)",
+		addKey+"('kept', 'app', 'notes', NULL, 'Phone', 'h1', 1), ('ended', 'app', 'notes', 'anna', 'Lost', 'h2', 1)",
 		"INSERT INTO door_key VALUES (1, 'then')", "INSERT INTO door_cookies VALUES ('notes', 'sid')", "INSERT INTO door_paths VALUES ('notes', 'sid', '/i')",
 		addSecret+"('k1', 'login', 'k', 'k', X'05', 'owner', 1, 1)",
 		"INSERT INTO storage_places (id, name, kind, state, created_at) VALUES ('here', 'Home', 'own', 'ready', 1), ('there', 'There', 'outside', 'ready', 1)",
@@ -139,6 +141,7 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 		"DELETE FROM people WHERE id = 'ben'", "DELETE FROM people_sessions WHERE token_hash = 'sa'",
 		addSess+"('sa2', 'anna', 1, 9999999999, 1)",
 		"DELETE FROM sessions WHERE token_hash = 'o1'",
+		"DELETE FROM device_keys WHERE id = 'ended'", addKey+"('later', 'app', 'later', NULL, 'Tablet', 'h3', 1)",
 		"INSERT INTO oidc_keys VALUES (1, X'01', X'02', 'me', 1)", "INSERT INTO people_names VALUES ('anna')", "UPDATE people SET login = 'anna' WHERE id = 'anna'",
 		"INSERT INTO server_app_sign_ins (app, state, open, at) VALUES ('notes', 'on', 1, 1)", "INSERT INTO server_app_settings VALUES ('notes', 'books', 'done', 1)",
 		"UPDATE storage_buckets SET storage = 'there', bucket = 'notes-x', gen = 2", "UPDATE stash_entries SET sealed = X'15' WHERE id = 'k1'",
@@ -155,6 +158,7 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 		"SELECT id FROM people":                                                                           "anna",
 		"SELECT token_hash FROM people_sessions":                                                          "sa2",
 		"SELECT token_hash FROM sessions":                                                                 "o2",
+		"SELECT id FROM device_keys":                                                                      "kept later",
 		"SELECT hash FROM door_sessions":                                                                  "",
 		"SELECT key FROM door_key":                                                                        "now",
 		"SELECT name FROM door_cookies":                                                                   "later sid",
@@ -204,6 +208,7 @@ func TestARestoreOnAnotherServerStartsNoApps(t *testing.T) {
 		"SELECT id FROM people":                                       "anna ben",
 		"SELECT value FROM settings WHERE key = 'serverapps.enabled'": "",
 		"SELECT token_hash FROM people_sessions":                      "",
+		"SELECT id FROM device_keys":                                  "",
 		"SELECT hash FROM door_sessions":                              "",
 		"SELECT key FROM door_key":                                    "",
 		"SELECT name FROM door_cookies":                               "sid",

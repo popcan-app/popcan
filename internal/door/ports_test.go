@@ -44,7 +44,7 @@ func atHome(t *testing.T) *house {
 
 func (h *house) restart() {
 	h.door = door.New(door.Options{
-		Q: h.store.Q, Names: h.stored, Ports: h.stored, Apps: h.stored, Rights: h.stored, Dialer: h.dialer, Now: h.now, Log: store.NopLogger(),
+		Q: h.store.Q, Names: h.stored, Keys: h.keys, Ports: h.stored, Apps: h.stored, Rights: h.stored, Dialer: h.dialer, Now: h.now, Log: store.NopLogger(),
 		Panel: func(context.Context) string { return "" }, PanelPort: func(context.Context) int { return 8080 }, On: func(context.Context) bool { return !h.off.Load() },
 	})
 }

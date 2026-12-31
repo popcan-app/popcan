@@ -26,7 +26,7 @@ var appTables = []string{
 	"server_apps", "server_app_names", "server_app_plans", "server_app_secrets", "server_jobs", "ways_back", "server_app_versions", "server_app_setups", "server_app_recipes", "server_app_sign_ins", "server_app_settings",
 	"server_apps_away", "server_app_away_secrets",
 	"door_cookies", "door_paths", "door_key",
-	"oidc_keys", "people", "people_names", "people_passkeys", "people_invites", "people_apps", "people_logins", "people_sessions",
+	"oidc_keys", "people", "people_names", "people_passkeys", "people_invites", "people_apps", "people_logins", "people_sessions", "device_keys",
 	"storage_places", "storage_buckets", "storage_keys", "storage_moves",
 }
 
@@ -83,6 +83,7 @@ func KeepApps(ctx context.Context, st *store.Store, dataDir string, files func(b
 			"UPDATE server_apps_away SET told_at = 0, until = max(until, unixepoch() + days * 86400) WHERE until > 0",
 			"DELETE FROM people_sessions",
 			"DELETE FROM people_invites",
+			"DELETE FROM device_keys",
 			"DELETE FROM door_key",
 			"DELETE FROM ways_back WHERE kind = 'move' AND machine = ''",
 			"UPDATE storage_buckets SET closed = 'unseen' WHERE closed = ''",

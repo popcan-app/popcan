@@ -3022,6 +3022,32 @@ export type DeviceDisplay = {
   width: number
 }
 
+export type DeviceKey = {
+  created: number
+  id: string
+  /** The device or program it was made for */
+  name: string
+  /** The name of the person it belongs to, empty for the owner */
+  person: string
+  /** To the minute, 0 before the first time */
+  used: number
+}
+
+export type DeviceKeyName = {
+  /** The device or program the key is for */
+  name: string
+}
+
+export type DeviceKeys = {
+  /** What the device takes as the address of the app, empty while it has none */
+  address: string
+  /** The name of the header the device sends the key in */
+  header: string
+  keys: DeviceKey[]
+  /** What the pack says about apps for phones, or nothing */
+  phones: string
+}
+
 export type DeviceLocation = {
   accuracy?: number
   altitude?: number
@@ -5792,6 +5818,12 @@ export type NetRulesTestRequest = {
   app: string
   host: string
   time?: string
+}
+
+export type NewDeviceKey = {
+  key: DeviceKey
+  /** What the header holds. It is shown only here */
+  value: string
 }
 
 export type NumberCheck = {
@@ -12771,6 +12803,21 @@ export function deviceGet(options?: RequestOptions): Promise<Device> {
   return request<Device>("GET", `/api/v1/device`, undefined, undefined, options)
 }
 
+/** Make a key for one device that opens this app and nothing else (owner only, recent sign-in) */
+export function deviceKeysCreate(params: { app: string }, body: DeviceKeyName, options?: RequestOptions): Promise<NewDeviceKey> {
+  return request<NewDeviceKey>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/keys`, undefined, body, options)
+}
+
+/** End the key of a device at once (owner only) */
+export function deviceKeysEnd(params: { app: string; id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/keys/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** The keys of devices that open an app, also those of the people who may open it (owner only) */
+export function deviceKeysList(params: { app: string }, options?: RequestOptions): Promise<DeviceKeys> {
+  return request<DeviceKeys>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/keys`, undefined, undefined, options)
+}
+
 /** Restart the phone; refused while the owner has it turned off */
 export function deviceRestart(options?: RequestOptions): Promise<Device> {
   return request<Device>("POST", `/api/v1/device/restart`, undefined, undefined, options)
@@ -13709,6 +13756,21 @@ export function meInviteCheck(body: PersonInviteToken, options?: RequestOptions)
 /** Keep the passkey, use the invitation up and sign in */
 export function meInviteFinish(body: PersonCeremonyEnd, options?: RequestOptions): Promise<SignedOutBody> {
   return request<SignedOutBody>("POST", `/api/v1/me/invitation/finish`, undefined, body, options)
+}
+
+/** Make a key for one device that opens this app and nothing else (members only, recent sign-in) */
+export function meKeysCreate(params: { app: string }, body: DeviceKeyName, options?: RequestOptions): Promise<NewDeviceKey> {
+  return request<NewDeviceKey>("POST", `/api/v1/me/apps/${encodeURIComponent(String(params.app))}/keys`, undefined, body, options)
+}
+
+/** End the key of a device of this person at once (members only) */
+export function meKeysEnd(params: { app: string; id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/me/apps/${encodeURIComponent(String(params.app))}/keys/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** This person's keys of devices for an app (members only) */
+export function meKeysList(params: { app: string }, options?: RequestOptions): Promise<DeviceKeys> {
+  return request<DeviceKeys>("GET", `/api/v1/me/apps/${encodeURIComponent(String(params.app))}/keys`, undefined, undefined, options)
 }
 
 /** Show this person's own sign-in in an app (members only) */

@@ -259,8 +259,10 @@ func shut(ctx context.Context, q *db.Queries, id string) error {
 	if _, err := q.PersonPasskeysDelete(ctx, id); err != nil {
 		return err
 	}
-	_, err := q.PersonSessionsDelete(ctx, id)
-	return err
+	if _, err := q.PersonSessionsDelete(ctx, id); err != nil {
+		return err
+	}
+	return q.DeviceKeysDeleteOf(ctx, sql.NullString{String: id, Valid: true})
 }
 
 func (p *People) Update(ctx context.Context, id string, in PersonInput) (Person, error) {
@@ -285,7 +287,10 @@ func (p *People) SetApps(ctx context.Context, id string, apps []string) (Person,
 		if err := q.PersonAppsClear(ctx, id); err != nil {
 			return err
 		}
-		return putApps(ctx, q, id, apps)
+		if err := putApps(ctx, q, id, apps); err != nil {
+			return err
+		}
+		return q.DeviceKeysDeleteClosed(ctx, sql.NullString{String: id, Valid: true})
 	})
 	if err != nil {
 		return Person{}, err
@@ -354,8 +359,12 @@ func (p *People) SignOut(ctx context.Context, id string) error {
 		return missing(err)
 	}
 	p.ceremonies.Forget(id)
-	_, err := p.d.Q.PersonSessionsDelete(ctx, id)
-	return err
+	return p.d.Store.Tx(ctx, func(q *db.Queries) error {
+		if _, err := q.PersonSessionsDelete(ctx, id); err != nil {
+			return err
+		}
+		return q.DeviceKeysDeleteOf(ctx, sql.NullString{String: id, Valid: true})
+	})
 }
 
 // Remove closes everything first, so that a Stash that fails leaves a person who cannot come in.

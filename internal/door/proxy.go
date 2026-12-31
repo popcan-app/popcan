@@ -49,7 +49,11 @@ func (d *Door) newProxy() *httputil.ReverseProxy {
 		FlushInterval:  -1,
 		ErrorLog:       log.New(io.Discard, "", 0),
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			p := gateOf(r).page
+			g := gateOf(r)
+			if r.Context().Err() == nil {
+				d.untried(g)
+			}
+			p := g.page
 			switch p.State = Failing; {
 			case p.Young:
 				p.State = Starting
@@ -73,7 +77,7 @@ func (d *Door) newProxy() *httputil.ReverseProxy {
 // What an app may take for the word of a proxy: who somebody is, where they are, what they ask for.
 var (
 	foreignHeads    = []string{"forwarded", "x-real-ip", "x-client-ip", "x-cluster-client-ip", "true-client-ip", "proxy", "te", "trailer"}
-	foreignPrefixes = []string{"x-forwarded", "cf-", "remote-", "x-remote-", "x-auth-", "x-authentik-", "x-webauth-", "x-original-", "x-rewrite-", "x-ssl-", "ssl-client-", "tailscale-"}
+	foreignPrefixes = []string{"x-forwarded", "cf-", "remote-", "x-remote-", "x-auth-", "x-authentik-", "x-webauth-", "x-original-", "x-rewrite-", "x-ssl-", "ssl-client-", "tailscale-", "x-popcan-"}
 )
 
 // foreignHead reads _ and every other sign as -, as servers do that turn heads into variables.
@@ -141,6 +145,7 @@ func (d *Door) out(pr *httputil.ProxyRequest) {
 
 func (d *Door) back(res *http.Response) error {
 	g, h := gateOf(res.Request), res.Header
+	d.tried(g, res)
 	for _, name := range ordersToProxy {
 		h.Del(name)
 	}
@@ -211,7 +216,7 @@ func browserOf(g gate) string {
 	if g.anyone {
 		return ""
 	}
-	return g.page.App + "\n" + auth.HashToken(g.visitor.Session)
+	return g.page.App + "\n" + auth.HashToken(g.visitor.Session+"\n"+g.visitor.Key)
 }
 
 func (d *Door) dial(ctx context.Context, _, address string) (net.Conn, error) {

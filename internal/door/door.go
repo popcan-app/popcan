@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 
+	"github.com/popcan-app/popcan/internal/devicekeys"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
@@ -61,9 +62,11 @@ type Apps interface {
 	Page(ctx context.Context, app string) (Page, error)
 }
 
-// Visitor is a session of the panel. Session is the hash of its token, Person is empty for the owner.
+// Visitor is a session of the panel, or the key of a device. Session is the hash of its token, Key the id of the key; one of them is
+// empty. Person is empty for the owner.
 type Visitor struct {
 	Session string
+	Key     string
 	Person  string
 }
 
@@ -71,6 +74,12 @@ type Visitor struct {
 // connection stays open.
 type Rights interface {
 	May(ctx context.Context, v Visitor, app string) error
+}
+
+// Keys is what the door asks of the keys of devices. devicekeys.ErrWrong: this one opens nothing here.
+type Keys interface {
+	OpenApp(ctx context.Context, app, value string) (devicekeys.Holder, error)
+	StillOpen(ctx context.Context, app, id string) error
 }
 
 // Dialer opens a connection to a port of an app. The first byte written goes to the app.
