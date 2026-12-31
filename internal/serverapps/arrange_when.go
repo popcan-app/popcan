@@ -336,7 +336,7 @@ func (m *Manager) arrangeFailed(ctx context.Context, w *work) (bool, error) {
 // accountKnown lets an arrangement go on that waited for the owner's account, or failed with the one it had.
 func (m *Manager) accountKnown(ctx context.Context, app string) {
 	now, err := m.signInRow(ctx, app)
-	if err == nil && now.Done != "" && slices.Contains([]OneSignInState{OneSignInWaits, OneSignInFails}, OneSignInState(now.State)) {
+	if err == nil && now.Done != "" && !strings.HasPrefix(now.Done, begunAt) && slices.Contains([]OneSignInState{OneSignInWaits, OneSignInFails}, OneSignInState(now.State)) {
 		_, err = m.o.Store.Q.ServerAppSignInDone(ctx, db.ServerAppSignInDoneParams{App: app})
 	}
 	if err != nil {
