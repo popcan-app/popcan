@@ -30,6 +30,7 @@ const (
 
 	backupUser   = 65532
 	backupMemory = 768 << 20
+	backupSoft   = 512 << 20
 	backupPids   = 64
 	backupCPUs   = 2_000_000_000
 	backupDir    = "/run/popcan"
@@ -148,6 +149,10 @@ func (b *Backups) follow(ctx context.Context, cancel context.CancelCauseFunc, cf
 		return cannot("attach", mapErr(err))
 	}
 	defer func() { _ = res.Body.Close() }()
+	soft := map[string]any{"unified": map[string]string{"memory.high": strconv.Itoa(backupSoft)}}
+	if err := e.do(ctx, http.MethodPost, "/libpod"+path+"/update", nil, soft, nil); err != nil && ctx.Err() == nil {
+		cfg.Log.Warn("a backup container has no soft limit of memory", "area", c.Area, "err", err)
+	}
 	if err := b.p.startContainer(ctx, e, name); err != nil {
 		return cannot("start", mapErr(err))
 	}
@@ -180,6 +185,10 @@ func (b *Backups) follow(ctx context.Context, cancel context.CancelCauseFunc, cf
 		return cut("wait", 0, err)
 	}
 	if *w.StatusCode > 128 {
+		if ci, err := b.p.inspect(alive, e, name); err == nil && ctx.Err() == nil && ci.State.OOMKilled {
+			cfg.Log.Warn("a backup container needed more memory than it may have", "area", c.Area, "code", *w.StatusCode)
+			return 0, backup.ErrFailed
+		}
 		return cut("ended", *w.StatusCode, nil)
 	}
 	return *w.StatusCode, nil

@@ -252,6 +252,35 @@ func TestITBackupOfThePhone(t *testing.T) {
 	}
 }
 
+func TestITBackupOfALargeFile(t *testing.T) {
+	b := itBackups(t, "it-large")
+	src := itFolder(t, "src")
+	if err := os.Mkdir(filepath.Join(src, backup.VolumeFolder), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(filepath.Join(src, backup.VolumeFolder, "large"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 96 {
+		if _, err := f.Write(bytes.Repeat([]byte{byte(i), 1, 7, 9}, 4<<20)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	a := itArea{name: "phone", folder: filepath.Join(itFolder(t, "areas"), "phone")}
+	itRun(t, b, a.command(nil, "init"))
+	itRun(t, b, a.command([]backup.Mount{{Name: "data", Folder: src}}, "backup", "."))
+	begin := time.Now()
+	for range 2 {
+		itVolume(t, b, "popcan-it-large-to", nil)
+		itRun(t, b, a.command([]backup.Mount{{Name: "data", Volume: "popcan-it-large-to", Write: true}}, "restore", "latest", "--target", "@data", "--sparse", "--verify"))
+	}
+	t.Logf("restored twice in %s", time.Since(begin).Round(time.Second))
+}
+
 func manyFiles(n int) []byte {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)

@@ -29,6 +29,7 @@ type backupEngine struct {
 	hang   chan struct{}
 	broken string
 	answer string
+	oom    bool
 	source string
 	data   string
 }
@@ -45,7 +46,7 @@ func (f *backupEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.URL.Path == "/version":
-		_, _ = w.Write([]byte(`{"MinAPIVersion":"1.24"}`))
+		_, _ = w.Write([]byte(`{"MinAPIVersion":"1.24","Components":[{"Name":"Podman Engine"}]}`))
 	case strings.HasPrefix(path, "/images/"):
 		_, _ = w.Write([]byte(`{"Id":"i"}`))
 	case path == "/volumes/gone":
@@ -77,6 +78,8 @@ func (f *backupEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, 200, map[string]int{"StatusCode": f.code})
+	case strings.HasPrefix(path, "/containers/popcan-backup-") && strings.HasSuffix(path, "/json"):
+		writeJSON(w, 200, map[string]any{"State": map[string]any{"ExitCode": f.code, "OOMKilled": f.oom}})
 	case path == "/containers/create", path == "/volumes/create":
 		writeJSON(w, 201, map[string]string{"Id": "c"})
 	case path == "/containers/json":
@@ -141,6 +144,9 @@ func TestABackupContainerSeesOnlyItsFolders(t *testing.T) {
 	code, err := b.Run(t.Context(), c)
 	if err != nil || code != 3 || out.String() != "out" || said.String() != "err" {
 		t.Fatal(code, err, out.String(), said.String())
+	}
+	if soft := f.find(http.MethodPost, "/update"); len(soft) != 1 || soft[0].body != `{"unified":{"memory.high":"536870912"}}` {
+		t.Error("the soft limit of memory", soft)
 	}
 	cc := f.made(t)
 	hc := cc.HostConfig
@@ -272,6 +278,13 @@ func TestABackupThatEndsEarly(t *testing.T) {
 		b = backupsOn(t, f)
 		if _, err := b.Run(t.Context(), backupCommand(f)); !errors.Is(err, backup.ErrInterrupted) {
 			t.Errorf("%q: %v", f.answer, err)
+		}
+	}
+	for oom, want := range map[bool]error{true: backup.ErrFailed, false: backup.ErrInterrupted} {
+		f := &backupEngine{code: 137, oom: oom}
+		b = backupsOn(t, f)
+		if _, err := b.Run(t.Context(), backupCommand(f)); !errors.Is(err, want) {
+			t.Errorf("ended for want of memory %v: %v", oom, err)
 		}
 	}
 }

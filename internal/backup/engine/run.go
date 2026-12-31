@@ -8,7 +8,7 @@ import (
 // Runner starts the program once for each command and waits for its end.
 type Runner interface {
 	// Run answers the exit code. An error means that there is none: ErrCannotRun, ErrPlaceGone, ErrInterrupted,
-	// the cause of ctx, or what Out or Err answered.
+	// ErrFailed for want of memory, the cause of ctx, or what Out or Err answered.
 	Run(ctx context.Context, c Command) (int, error)
 }
 

@@ -215,6 +215,15 @@ func bucketComesBack(t *testing.T, b *bench, d *desk.Desk, is objects.Bucket) {
 	must(put(t.Context(), "dir/note", "now"))
 	must(put(t.Context(), "later", "now"))
 
+	kills := func() string {
+		t.Helper()
+		raw, err := os.ReadFile("/sys/fs/cgroup/popcan-apps/memory.events")
+		must(err)
+		_, n, _ := strings.Cut(string(raw), "oom_kill ")
+		n, _, _ = strings.Cut(n, "\n")
+		return n
+	}
+	killed := kills()
 	from, end := v.open(t, false, s.Snapshot)
 	must(b.BringBucket(t.Context(), at, "job", from, nil))
 	end()
@@ -248,4 +257,7 @@ func bucketComesBack(t *testing.T, b *bench, d *desk.Desk, is objects.Bucket) {
 		t.Error("it still lies beside", left, err)
 	}
 	reads("then")
+	if n := kills(); n != killed {
+		t.Errorf("the kernel ended %s processes for want of memory, %s before the files came back", n, killed)
+	}
 }

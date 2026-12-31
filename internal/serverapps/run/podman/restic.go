@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,6 +23,7 @@ const (
 	labelBoot = labelApp + ".boot"
 
 	copyMemory  = 768 << 20
+	copySoft    = 512 << 20
 	fenceMemory = 256 << 20
 	copyMounts  = "/mnt/"
 	copyFiles   = "/run/popcan-files/"
@@ -87,6 +89,7 @@ func (x runner) run(ctx context.Context, cancel context.CancelCauseFunc, c backu
 	}
 	name := "popcan-copy-" + rand.Text()
 	s := r.copyBox(name, image, copyMemory)
+	s.Limits.Unified = map[string]string{"memory.high": strconv.Itoa(copySoft)}
 	s.CapAdd = []string{"DAC_OVERRIDE"}
 	if x.write {
 		s.CapAdd = []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "SETFCAP"}
@@ -184,6 +187,10 @@ func (x runner) follow(ctx context.Context, cancel context.CancelCauseFunc, name
 	}
 	code, err := r.wait(alive, name)
 	if err != nil || code < 0 || code > 128 {
+		if state := r.ending(alive, name); err == nil && ctx.Err() == nil && strings.HasSuffix(state, " memory") {
+			r.log.Warn("a copy of a server app needed more memory than it may have", "state", state)
+			return 0, backup.ErrFailed
+		}
 		return cut("wait", code, err)
 	}
 	return code, nil
