@@ -137,23 +137,18 @@ export function Insides({
   )
 }
 
-function Flips({ flips, include }: { flips: readonly ServerAppInclude[]; include: readonly ServerAppInclude[] }) {
-  return (
-    <section aria-label={t("serverapps.review.changes")} className="grid min-w-0 gap-2">
-      <h2 className="text-title font-medium">{t("serverapps.review.changes")}</h2>
-      <ul className="grid max-w-[68ch] gap-2 text-sm">
-        {flips.map((x) => (
-          <li key={x.id} className="grid gap-0.5 text-pretty">
-            <span className="font-medium">
-              {t(x.use ? "serverapps.include.goesOn" : "serverapps.include.goesOff", { name: x.name })}
-            </span>
-            <span className="text-muted-foreground">{flipText(x, include)}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
+const Flips = ({ flips, include }: { flips: readonly ServerAppInclude[]; include: readonly ServerAppInclude[] }) => (
+  <ul className="grid max-w-[68ch] gap-2 text-sm">
+    {flips.map((x) => (
+      <li key={x.id} className="grid gap-0.5 text-pretty">
+        <span className="font-medium">
+          {t(x.use ? "serverapps.include.goesOn" : "serverapps.include.goesOff", { name: x.name })}
+        </span>
+        <span className="text-muted-foreground">{flipText(x, include)}</span>
+      </li>
+    ))}
+  </ul>
+)
 
 /** One word for what the press does, when switching is all it does. */
 function pressOf(flips: readonly ServerAppInclude[], only: boolean): MessageKey {
@@ -215,10 +210,9 @@ export function Review({
   const include = old ? withUses(check.include, uses) : check.include
   const flips = installed ? flipsOf(detail?.include ?? [], include) : []
   const all = installed ? plan.changes : []
-  const changes = all.filter((c) => !isSaid(c, flips))
+  const changes = all.filter((c) => !isSaid(c, flips, check.checked === "checked"))
   const same = onlyKeeps(check, detail)
   const more = changes.some(needsTick)
-  const said = all.length > changes.length
   const unmet = unmetOf(include)
   const fallout = flips.some((x) => !x.use) && onUse ? falloutOf(include) : []
   const [lacking] = unmet
@@ -233,7 +227,8 @@ export function Review({
     room === "none" ||
     (place !== undefined && hard(place.problems) !== undefined)
   const waits = detail?.draft
-  const byAgent = !again && waits?.hash === plan.hash && waits.approved === 0 && waits.by.startsWith("token:")
+  const theirs = waits?.hash === plan.hash || Object.keys(uses).length > 0
+  const byAgent = !again && theirs && waits?.approved === 0 && waits.by.startsWith("token:")
   const start = () => {
     if (needsWord && !agreed) {
       setMissed(true)
@@ -273,7 +268,6 @@ export function Review({
         sum={sumText(sumFor(plan.memory, check.include, include, "memory"), 0, free.memory)}
         onUse={onUse && ((id, on) => onUse({ [id]: on }))}
       />
-      {flips.length > 0 && <Flips flips={flips} include={include} />}
       {flips.some((x) => x.use) && detail && <Know know={detail.know} />}
       {fallout.length > 0 && (
         <Notice
@@ -285,7 +279,9 @@ export function Review({
           }
         />
       )}
-      {installed && (changes.length > 0 || !said) && <Changes changes={changes} />}
+      {installed && (
+        <Changes changes={changes}>{flips.length > 0 && <Flips flips={flips} include={include} />}</Changes>
+      )}
       {detail && !again && waits && <OwnDiff app={detail.id} hash={waits.hash} fresh={!installed} />}
       <Wishes
         wishes={plan.wishes}

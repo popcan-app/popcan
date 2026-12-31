@@ -163,6 +163,7 @@ export function Flow({
   const [uses, setUses] = useState(wanted)
   const [seen, setSeen] = useState<Uses | undefined>(again ? wanted : undefined)
   const turn = useRef(0)
+  const answered = useRef(wanted)
   const [named, setNamed] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const from = useRef(stage)
@@ -199,9 +200,11 @@ export function Flow({
       const taken = apps.some((a) => a.id === c.app && a.state !== "draft")
       setCheck(c)
       setSeen(on)
+      answered.current = on
       setNamed(false)
       goOn(stageOf(c, taken), next)
     } catch (e) {
+      if (mine !== turn.current) return
       if (detail || codeOf(e) !== "taken") throw e
       setNamed(true)
       setStage("name")
@@ -215,12 +218,13 @@ export function Flow({
     void run(() => read(next, on))
   }
   const use = (more: Uses) => {
+    if (busy) return
     const next = { ...uses, ...more }
     setUses(next)
     setMoved(false)
     void tried(() =>
       read(files, next).catch((e: unknown) => {
-        setUses((now) => (now === next ? uses : now))
+        setUses(answered.current)
         throw e
       }),
     )

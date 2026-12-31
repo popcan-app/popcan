@@ -55,9 +55,22 @@ test("a switch says what it does, and takes the lines of its own programs from t
   expect(flipText({ ...torrents, use: false }, ALL)).toContain("The other programs keep looking for it.")
   expect(flipText({ ...words, use: false }, ALL)).toBe("It stops. Its data stays, and you can switch it on again.")
   const change = { service: "news", old: "", new: "", subject: "", weight: "more" } as const
-  expect(isSaid({ ...change, what: "service-added" }, flips)).toBe(true)
-  expect(isSaid({ ...change, what: "service-added", service: "other" }, flips)).toBe(false)
-  expect(isSaid({ ...change, what: "privileged" }, flips)).toBe(false)
+  expect(isSaid({ ...change, what: "service-added" }, flips, true)).toBe(true)
+  expect(isSaid({ ...change, what: "service-added", service: "other" }, flips, true)).toBe(false)
+  expect(isSaid({ ...change, what: "privileged" }, flips, true)).toBe(false)
+})
+
+test("a program of a file nobody checked keeps its line and its tick beside the switch", () => {
+  const flips = flipsOf(ALL, withUses(ALL, { usenet: true }))
+  const change = { service: "news", old: "", new: "", subject: "" } as const
+  expect(isSaid({ ...change, what: "service-added", weight: "more" }, flips, false)).toBe(false)
+  expect(isSaid({ ...change, what: "service-added", weight: "same" }, flips, false)).toBe(true)
+  expect(isSaid({ ...change, what: "memory", weight: "more" }, flips, false)).toBe(true)
+})
+
+test("a part with the name of something every object has is as the server says", () => {
+  const odd = included({ id: "constructor", use: false })
+  expect(withUses([odd], {})).toEqual([odd])
 })
 
 test("a choice goes to the server only once there is one, and through an address", () => {

@@ -97,7 +97,10 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
   const [stepwise, setStepwise] = useState(false)
   const [alone, setAlone] = useState(false)
   const setup = useSetup(lack ? undefined : offer.app)
-  const way = useAgentWay(offer.app, setup.data, setup.reload, choiceText(extra?.include ?? [], uses))
+  const first = detail && detail.include.length > 0 ? detail.include : (extra?.include ?? [])
+  const choice = choiceText(first, uses)
+  const way = useAgentWay(offer.app, setup.data, setup.reload, choice)
+  const going = setup.data !== undefined && isGoing(setup.data)
   useEffect(() => {
     if (!alone) return
     const fields = document.getElementById(form)
@@ -114,9 +117,10 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
 
   const check = other ?? q.data ?? (q.error ? undefined : last)
   const old = check !== undefined && !other && !q.data
-  const include = check && !old ? check.include : withUses(check?.include ?? extra?.include ?? [], uses)
-  const [unmet] = unmetOf(include)
+  const include = check && !old ? check.include : withUses(check?.include ?? first, uses)
+  const [unmet] = going ? [] : unmetOf(include)
   const use = (id: string, on: boolean) => {
+    if (busy) return
     setOther(undefined)
     setUses({ ...uses, [id]: on })
   }
@@ -135,7 +139,9 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
   const unread = !check && !q.loading && codeOf(q.error) === "notice"
   const failed = !lack && !unread && !steps && ((check && !plan) || (!check && q.error && !q.loading))
   const waits = !lack && (!check || old) && !failed && !unread
-  const agent = !lack && !alone && (setup.data ? agentFirst(setup.data) : setup.loading)
+  // Without an agent nobody could hear the choice, and too little memory helps neither way.
+  const unheard = !going && ((choice !== "" && setup.data?.noWish !== undefined) || (missing === "memory" && full))
+  const agent = !lack && !alone && !unheard && (setup.data ? agentFirst(setup.data) : setup.loading)
   const agree = () => {
     setBusy(true)
     void tried(async () => {
@@ -177,7 +183,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
         {agent && !unmet && (
           <>
             {way.press}
-            {setup.data && !isGoing(setup.data) && (
+            {setup.data && !going && (
               <Act size="lg" variant="quiet" loading={busy || old} onClick={withoutAgent}>
                 {setupWords.without(setup.data)}
               </Act>
@@ -210,7 +216,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
               {t("serverapps.review.install")}
             </Act>
           ))}
-        {alone && !unmet && setup.data?.can && (
+        {alone && !unmet && !unheard && setup.data?.can && (
           <Act size="lg" variant="quiet" onClick={() => setAlone(false)}>
             {pressText(setup.data)}
           </Act>
@@ -279,7 +285,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
           extra ? sumFor(extra.download, extra.include, include, "download") : 0,
           free?.memory,
         )}
-        onUse={lack ? undefined : use}
+        onUse={lack || going ? undefined : use}
       />
       <About
         about={offer.about}

@@ -68,7 +68,8 @@ export function Open({
   useEffect(() => {
     if (!opening) return undefined
     let gone = false
-    doorEnter({ app }, { nonce }).then(
+    const which = { app, ...(page && { page }) }
+    doorEnter(which, { nonce }).then(
       ({ url }) => {
         if (gone) return
         if (isWeb(url)) leave(url)
@@ -79,7 +80,7 @@ export function Open({
     return () => {
       gone = true
     }
-  }, [app, nonce, opening, leave])
+  }, [app, page, nonce, opening, leave])
 
   const signing = at === "opening" && nonce === "" && wanted
   useEffect(() => {

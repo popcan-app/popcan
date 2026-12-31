@@ -19,6 +19,9 @@ import { asksNothing } from "./shop-model"
 export const onlyKeeps = ({ plan }: ServerAppCheck, detail: ServerAppDetail | undefined): boolean =>
   detail !== undefined && detail.state !== "removed" && detail.plan !== "" && !detail.asks && plan?.changes.length === 0
 
+const only = (values: Record<string, string>, names: readonly string[]) =>
+  Object.fromEntries(Object.entries(values).filter(([name]) => names.includes(name)))
+
 /** Keeps the file and starts the job. Answers with a check when the file means something else than the one that was looked at. */
 export async function install({
   check,
@@ -56,6 +59,12 @@ export async function install({
     if (put.plan?.hash !== plan.hash || put.plan.needsOwner !== plan.needsOwner) return put
     if (onlyKeeps(check, detail)) return undefined
   }
+  // What was typed or chosen for a part that is off now is not sent.
+  const typed = only(
+    secrets,
+    check.secrets.map((s) => s.name),
+  )
+  const chosen = only(storage, check.storage?.asks.map((a) => a.slot) ?? [])
   await serverAppsApply(
     { app },
     {
@@ -63,8 +72,8 @@ export async function install({
       ...(yes && { yes }),
       ...(again && { again }),
       ...(machine && { machine }),
-      ...(Object.keys(secrets).length > 0 && { secrets }),
-      ...(Object.keys(storage).length > 0 && { storage }),
+      ...(Object.keys(typed).length > 0 && { secrets: typed }),
+      ...(Object.keys(chosen).length > 0 && { storage: chosen }),
     },
   )
   return undefined

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test"
 import type { ServerAppDetail, ServerAppInclude, ServerAppPage } from "../../api/api.gen"
+import { request } from "../../api/request"
 import { button, byText, click, type Mounted, type, until } from "../../testing/dom"
 import { named, openPage, restore, serve, type Sent } from "../../testing/page"
 import { write } from "../../testing/editor"
@@ -21,7 +22,12 @@ void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: ""
 const { default: Apps } = await import("../apps")
 
 let page: Mounted | undefined
-beforeEach(() => localStorage.clear())
+beforeEach(async () => {
+  localStorage.clear()
+  // The same POST again within half a second gets the answer of the first, also from the test before.
+  serve({ "PUT /nothing": {} })
+  await request("PUT", "/api/v1/nothing", undefined, undefined)
+})
 afterEach(() => {
   page?.unmount()
   page = undefined
@@ -56,6 +62,7 @@ const answer = (was: readonly ServerAppInclude[]) => (sent: Sent) => {
   return check({
     app: "films",
     title: "Films",
+    checked: "checked",
     include,
     plan: plan({ memory: memoryOf(include), changes: changes(was, include) }),
   })
@@ -239,7 +246,7 @@ test("a change that also gives an app more still needs its own tick", async () =
 test("the settings of an app are a form after a choice of parts and of storage", async () => {
   const override = `${JSON.stringify({
     services: { shows: { environment: { A: "1" } } },
-    "x-popcan": { version: 1, parts: { usenet: true }, storage: { library: "home" } },
+    "x-popcan": { version: 1, parts: { usenet: { use: true } }, storage: { library: { use: true } } },
   })}\n`
   const sent = await open(`${HERE}/settings`, {
     "/server-apps/films": films({ files: { compose: COMPOSE, override } }),
@@ -248,12 +255,15 @@ test("the settings of an app are a form after a choice of parts and of storage",
   await type("form input[inputmode=numeric]", "300")
   document.querySelector("form")?.requestSubmit()
   const asked = await until(
-    () => sent.filter((s) => s.path === "/server-apps/check").find((s) => JSON.stringify(s.body).includes("mem_limit")),
+    () =>
+      sent
+        .filter((s) => s.path === "/server-apps/check")
+        .find((s) => (s.body as { override: string }).override.includes("mem_limit")),
     "the look",
   )
   expect(JSON.parse((asked.body as { override: string }).override)).toMatchObject({
     services: { shows: { environment: { A: "1" } } },
-    "x-popcan": { parts: { usenet: true }, storage: { library: "home" } },
+    "x-popcan": { parts: { usenet: { use: true } }, storage: { library: { use: true } } },
   })
 })
 
@@ -322,4 +332,94 @@ test("an agent that sets the app up hears the choice by its ids", async () => {
   expect(wish).toStartWith("Quiet at night\n")
   expect(wish).toContain("usenet")
   expect(wish).toContain("torrents")
+})
+
+const refused = () => new Response(JSON.stringify({ code: "off" }), { status: 409 })
+
+test("a part of a file nobody checked is switched on only with a tick", async () => {
+  await open(`${HERE}/include?on=usenet`, {
+    "/server-apps/films": films(),
+    "POST /server-apps/check": (sent: Sent) => ({ ...answer(PARTS)(sent), checked: "changed" }),
+  })
+  await until(() => document.querySelector("[role=checkbox]"), "the tick")
+  expect(has("A new program: “news”")).toBe(true)
+  expect([...document.querySelectorAll("h2")].filter((h) => h.textContent === "What changes")).toHaveLength(1)
+  expect(byText("button", "Switch on")).toBeUndefined()
+})
+
+test("two presses that are both refused lead back to what was looked at", async () => {
+  await open(`${HERE}/include?on=usenet`, {
+    "/server-apps/films": films(),
+    "POST /server-apps/check": (sent: Sent) =>
+      Object.keys(partsOf(sent) ?? {}).length > 1 ? refused() : answer(PARTS)(sent),
+  })
+  await ready("Switch on")
+  const [torrents, series] = [await flip("Torrents"), await flip("Series")]
+  const real = globalThis.fetch
+  globalThis.fetch = (async (...at: Parameters<typeof fetch>) => {
+    const got = await real(...at)
+    if (!got.ok) await new Promise((done) => setTimeout(done, 60))
+    return got
+  }) as typeof fetch
+  await click(torrents)
+  await click(series)
+  await until(() => byText("button:not(:disabled):not([aria-busy=true])", "Switch on") === undefined, "the wait")
+  await ready("Switch on")
+  expect([isOn("Torrents"), isOn("Series"), isOn("Usenet")]).toEqual([true, true, true])
+})
+
+test("a password typed for a part that went off again is not sent", async () => {
+  const sent = await open(SHOP, {
+    "/server-apps/films/setup": setup({ can: false, cannot: "agent", noWish: "agent" }),
+    "POST /server-apps/check": (one: Sent) => {
+      const c = answer(PARTS)(one)
+      const key = { name: "news-key", ask: "The key of your news server", given: false }
+      return { ...c, secrets: c.include.some((x) => x.id === "usenet" && x.use) ? [key] : [] }
+    },
+  })
+  await click(await flip("Usenet"))
+  await until(() => document.querySelector("input[type=password]"), "the question")
+  await type("input[type=password]", "hidden")
+  await click(await flip("Usenet"))
+  await until(() => document.querySelector("input[type=password]") === null, "no question")
+  await click(await ready("Install"))
+  const body = await until(() => sent.find((s) => s.path.endsWith("/apply"))?.body, "the start")
+  expect(JSON.stringify(body)).not.toContain("news-key")
+})
+
+test("Popcan does not set an app up alone past a choice nobody could hear", async () => {
+  const sent = await open(SHOP, { "/server-apps/films/setup": setup({ own: true, noWish: "agent" }) })
+  await until(() => byText("button:not([aria-busy=true])", /^Set up/), "the setup")
+  await click(await flip("Usenet"))
+  await click(await ready("Install"))
+  await until(() => sent.some((s) => s.path.endsWith("/apply")), "the start")
+  expect(sent.some((s) => s.path.endsWith("/setup"))).toBe(false)
+  expect(sent.filter((s) => s.method === "PUT").map(partsOf)).toEqual([{ usenet: true }])
+})
+
+test("while an agent sets the app up its parts are only shown", async () => {
+  await open(SHOP, { "/server-apps/films/setup": setup({ state: "working", chat: "chat_a" }) })
+  await says("What to include")
+  await until(() => document.querySelector("[role=switch]") === null, "no switch")
+  expect(has("Together: 1.0 GB of memory")).toBe(true)
+})
+
+test("an app that does not fit is not given to an agent either", async () => {
+  const offer = offered({ app: "films", title: "Films", include: PARTS, parts: 3, missing: ["memory"] })
+  await open(SHOP, {
+    "/server-shelf/films": offer,
+    "/server-apps/films/setup": setup(),
+    "POST /server-apps/check": (sent: Sent) => ({ ...answer(PARTS)(sent), room: { disk: 2 ** 40, memory: 600 * MB } }),
+  })
+  await until(() => byText("button:disabled", "Install"), "the button")
+  expect(byText("button", "Set up with an agent")).toBeUndefined()
+  await click(await flip("Series"))
+  await click(await flip("Torrents"))
+  await until(() => byText("button:not(:disabled)", "Set up with an agent"), "the agent")
+})
+
+test("a switch over the draft of an agent still says whose draft it is", async () => {
+  const draft = { ...plan({ hash: "theirs" }), approved: 0, by: "token:helper" }
+  await open(`${HERE}/include?on=usenet`, { "/server-apps/films": films({ asks: true, draft }) })
+  await says("An agent prepared this, not you.")
 })

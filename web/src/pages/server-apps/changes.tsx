@@ -1,4 +1,5 @@
 import { Checkbox } from "@popcan/ui"
+import type { ReactNode } from "react"
 import type { ServerAppPlan } from "../../api/api.gen"
 import { t, type MessageKey } from "../../i18n"
 import { ErrorLine } from "../../lib/act"
@@ -9,13 +10,15 @@ const WEIGHTS: Readonly<Record<string, MessageKey>> = {
   risk: "serverapps.change.risk",
 }
 
-export function Changes({ changes }: Pick<ServerAppPlan, "changes">) {
+export function Changes({ changes, children }: Pick<ServerAppPlan, "changes"> & { children?: ReactNode }) {
   return (
     <section aria-label={t("serverapps.review.changes")} className="grid min-w-0 gap-2">
       <h2 className="text-title font-medium">{t("serverapps.review.changes")}</h2>
-      {changes.length === 0 ? (
+      {children}
+      {changes.length === 0 && !children && (
         <p className="text-sm text-muted-foreground">{t("serverapps.review.noChanges")}</p>
-      ) : (
+      )}
+      {changes.length > 0 && (
         <ul className="grid gap-2 text-sm">
           {changes.map((c) => (
             <li key={`${c.what}:${c.service}:${c.subject}`} className="[overflow-wrap:anywhere]">

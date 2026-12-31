@@ -184,7 +184,8 @@ export const refusedText = (code: string | undefined) => (isCannot(code) ? t(CAN
 /** Whether one press in the chat is enough: nothing to type, to choose or to tick. */
 export function isPlainYes(detail: ServerAppDetail, check: ServerAppCheck, hash: string): boolean {
   const { plan } = check
-  if (!plan || plan.hash !== hash || detail.plan !== "" || detail.state === "removed") return false
+  if (!plan || check.include.length > 0 || plan.hash !== hash || detail.plan !== "" || detail.state === "removed")
+    return false
   if (faultsOf(check).length > 0 || (plan.wishes.length > 0 && detail.checked !== "checked")) return false
   return asksNothing({ ...check, plan: { ...plan, wishes: [] } })
 }

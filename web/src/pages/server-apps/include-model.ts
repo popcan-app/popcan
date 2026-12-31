@@ -2,7 +2,7 @@ import type { ServerAppChange, ServerAppCopy, ServerAppDetail, ServerAppInclude 
 import { locale, t } from "../../i18n"
 import { bytes } from "../../lib/format"
 import { listed } from "../machines/model"
-import { roomFor } from "./model"
+import { needsTick, roomFor } from "./model"
 
 /** What the owner wants on or off, by id. What is not here stays as it is. */
 export type Uses = Readonly<Record<string, boolean>>
@@ -18,7 +18,7 @@ export const nameOfPart = (all: Include, id: string): string => all.find((x) => 
 
 /** All of them as they would be. */
 export const withUses = (all: Include, uses: Uses): ServerAppInclude[] =>
-  all.map((x) => ({ ...x, use: uses[x.id] ?? x.use }))
+  all.map((x) => ({ ...x, use: (Object.hasOwn(uses, x.id) ? uses[x.id] : undefined) ?? x.use }))
 
 const lacks = (all: Include, x: ServerAppInclude) =>
   x.use && x.needs.length > 0 && !all.some((o) => o.use && x.needs.includes(o.id))
@@ -74,9 +74,11 @@ export function flipText(x: ServerAppInclude, all: Include): string {
 
 const SAID: ReadonlySet<string> = new Set(["service-added", "service-removed", "memory"])
 
-/** Whether the words of a switch say this change already. */
-export const isSaid = (c: ServerAppChange, flips: Include): boolean =>
-  SAID.has(c.what) && flips.some((x) => x.services.includes(c.service))
+/** Whether the words of a switch say this change already. A program of a file nobody checked is never passed over. */
+export const isSaid = (c: ServerAppChange, flips: Include, checked: boolean): boolean =>
+  SAID.has(c.what) &&
+  (checked || c.what === "memory" || !needsTick(c)) &&
+  flips.some((x) => x.services.includes(c.service))
 
 /** The choice as a check and a draft take it. */
 export const wishFor = (uses: Uses): { parts?: Record<string, boolean> } =>

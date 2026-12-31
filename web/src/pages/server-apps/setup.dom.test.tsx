@@ -6,6 +6,7 @@ import { named, openPage, restore, type Sent, serve, setNarrow } from "../../tes
 import {
   check,
   detail,
+  included,
   job,
   moreOffered,
   moreShelf,
@@ -483,6 +484,7 @@ test("an app nobody checked names its programs beside the yes", async () => {
 for (const [what, app, answer] of [
   ["a tick", draft({ checked: undefined }), asked],
   ["a password", draft(), { ...asked, secrets: [{ name: "KEY", ask: "Your key", given: false }] }],
+  ["parts to choose from", draft(), { ...asked, include: [included()] }],
   ["another plan", draft(), { ...asked, plan: plan({ hash: "h2" }) }],
   ["a change", draft({ state: "running", plan: "h0" }), asked],
 ] as const)
