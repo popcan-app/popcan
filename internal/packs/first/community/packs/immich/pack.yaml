@@ -2,7 +2,7 @@ format: 1
 version: 4
 name: Immich
 text: Keeps your photos and videos, and finds them by place, face or what is in them.
-news: Says how to connect the Immich app on a phone, with a key for that phone.
+news: Says how to begin, and how to connect the Immich app on a phone with a key for that phone.
 authors:
   - github: popcan-app
     name: Popcan
@@ -11,6 +11,8 @@ from:
   - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Immich/icon.png
     licence: Apache-2.0
     what: The picture icon.webp, made smaller.
+steps:
+  - Drag photos and videos from your computer onto its page, or press Upload.
 server:
   purpose: photos
   words:
@@ -26,7 +28,7 @@ server:
     recognition: 266
     redis: 23
     database: 173
-  disk: 6443
+  disk: 7000
   processors:
     - amd64
     - arm64
@@ -39,11 +41,11 @@ server:
     - name: Immich
       site: https://immich.app
       code: https://github.com/immich-app/immich
-      maker: alextran1502
+      maker: the Immich team
       licence: AGPL-3.0
   reach:
-    internet: It gets the parts that recognise faces, and looks for new versions.
-    own: Your photos stay in it. Removing the app asks before it deletes them.
+    internet: It fetches once what it needs to recognise faces and things, and looks for new versions of itself.
+    own: Your photos, videos and albums. Before you remove the app, Popcan asks what to do with them.
   pictures:
     - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Immich/screenshot-1.png
       sha256: 9cecdabdce9d4964e1127c35ce8b35ee758d45128116eedfe8b5371a10c9a712

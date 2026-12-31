@@ -10,6 +10,11 @@ Reads your scanned papers, so that you find each one by a word in it.
 - It sorts papers by sender, date and kind, and learns from what you correct.
 - You find a paper by any word in it.
 
+## First steps
+
+1. Drag a scan or a photo of a paper onto its page.
+2. Give your first papers a sender and a kind. Paperless then suggests both for new ones.
+
 ## What it may reach
 
 - The internet: It gets papers from a mailbox when you add one.
@@ -17,14 +22,14 @@ Reads your scanned papers, so that you find each one by a word in it.
 
 ## What it needs
 
-- 988 MB to download, and 4.3 GB on the disk to begin with
+- 988 MB to download, and 4 GB on the disk to begin with
 - Any usual server (amd64 or arm64)
 
 ## Who makes it
 
-Paperless-ngx is made by paperless-ngx under the licence GPL-3.0. [Page](https://docs.paperless-ngx.com), [source](https://github.com/paperless-ngx/paperless-ngx).
+Paperless-ngx is made by the Paperless-ngx project under the licence GPL-3.0. [Page](https://docs.paperless-ngx.com), [source](https://github.com/paperless-ngx/paperless-ngx).
 
-The names and logos belong to the makers of the programs. This pack only installs them and has no part in them.
+The name and the logo belong to the maker of the program. This pack only installs it and has no part in it.
 
 ## In this folder
 

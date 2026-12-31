@@ -2,7 +2,7 @@ format: 1
 version: 3
 name: Navidrome
 text: Plays your own music in the browser.
-news: Its page in the shop says more, and the app itself is the same.
+news: The shop now says how to begin. The app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -11,6 +11,8 @@ from:
   - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Navidrome/icon.png
     licence: Apache-2.0
     what: The picture icon.webp, made smaller.
+steps:
+  - Put your music into the shared folder Media/Music, for example with the app FileBrowser. It appears on the page by itself.
 server:
   purpose: music
   words:
@@ -21,22 +23,22 @@ server:
     - Spotify
   download:
     navidrome: 97
-  disk: 1074
+  disk: 1000
   processors:
     - amd64
     - arm64
   does:
     - You put your music into the shared folder, and Navidrome sorts it by artist and album.
     - You make playlists and mark what you like.
-  phones: Music apps for phones cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
+  phones: Music apps for phones cannot sign in here yet. Use its page in the browser of your phone instead. The phone in Popcan can open it once the app has an address on the internet.
   made_by:
     - name: Navidrome
       site: https://www.navidrome.org
       code: https://github.com/navidrome/navidrome
-      maker: The Navidrome Authors
+      maker: the Navidrome authors
       licence: GPL-3.0
   reach:
-    internet: It can get pictures and texts about artists.
+    internet: It gets pictures and texts about artists.
     own: Its list of your music, playlists and accounts.
     shared:Media/Music: It plays the music in it and changes nothing.
   pictures:

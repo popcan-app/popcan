@@ -22,6 +22,7 @@ x-popcan:
     service: jellyfin
     port: 8096
   first: signup
+  folders: [/DATA/Media/Films, /DATA/Media/Series]
   copies:
     databases:
       - service: jellyfin

@@ -6,13 +6,14 @@
 
 Collects your recipes, plans the week and writes the shopping list.
 
-- Paste the address of a recipe, and Mealie keeps it without the story around it.
-- Plan the meals of a week.
-- The shopping list writes itself from the plan.
+- You paste the address of a recipe, and Mealie keeps it without the story around it.
+- You plan the meals of a week.
+- What you need for them goes onto a shopping list.
 
 ## First steps
 
-1. Sign in the first time as changeme@example.com with the password MyPassword. Everybody can read these two here, so set your own right away: Mealie leads you through it.
+1. Sign in as changeme@example.com with the password MyPassword, then set your own right away: everybody can read these two here.
+2. Press Create and paste the address of a recipe you like.
 
 ## What it may reach
 
@@ -21,14 +22,14 @@ Collects your recipes, plans the week and writes the shopping list.
 
 ## What it needs
 
-- 394 MB to download, and 2.1 GB on the disk to begin with
+- 394 MB to download, and 2 GB on the disk to begin with
 - Any usual server (amd64 or arm64)
 
 ## Who makes it
 
-Mealie is made by mealie-recipes under the licence AGPL-3.0. [Page](https://mealie.io), [source](https://github.com/mealie-recipes/mealie).
+Mealie is made by the Mealie project under the licence AGPL-3.0. [Page](https://mealie.io), [source](https://github.com/mealie-recipes/mealie).
 
-The names and logos belong to the makers of the programs. This pack only installs them and has no part in them.
+The name and the logo belong to the maker of the program. This pack only installs it and has no part in it.
 
 ## In this folder
 

@@ -2,7 +2,7 @@ format: 1
 version: 2
 name: FileBrowser
 text: Shows the shared folders of this server, so that you can put films, music and books into them.
-news: Its page in the shop says more, and the app itself is the same.
+news: The shop now says how to begin. The app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -11,6 +11,11 @@ from:
   - address: https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/filebrowser-quantum.png
     licence: Apache-2.0
     what: The picture icon.webp, made smaller.
+steps:
+  - Open a folder, or make a new one, and drag files from your computer onto the page.
+know:
+  - Other apps look into the folders Media/Films, Media/Series, Media/Music, Media/Audiobooks and Media/Podcasts.
+  - What you delete here is gone for all apps that use the same folder.
 server:
   purpose: shares
   words:
@@ -20,7 +25,7 @@ server:
     - file manager
   download:
     filebrowser: 66
-  disk: 1074
+  disk: 1000
   processors:
     - amd64
     - arm64
@@ -35,9 +40,9 @@ server:
       maker: gtsteffaniak
       licence: Apache-2.0
   reach:
-    internet: It looks for new versions.
+    internet: It looks for new versions of itself.
     own: Its settings and its list of files.
-    shared:.: It shows all of them, and changes and deletes files when you tell it to.
+    shared:.: It shows what is in them, and changes and deletes files when you tell it to.
   pictures:
     - address: https://raw.githubusercontent.com/gtsteffaniak/filebrowserDocs/6490a2d60d1c5702d53c10e339e772f22941b169/static/images/generated/listing/view-mode-normal-dark.jpg
       sha256: ca309a4776bc4670ffed66c081bf89b546c02db925d9a08c2ec29c28cf359516

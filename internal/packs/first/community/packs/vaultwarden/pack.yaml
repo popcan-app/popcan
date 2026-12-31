@@ -2,7 +2,7 @@ format: 1
 version: 3
 name: Vaultwarden
 text: Keeps your passwords on a page of your own server.
-news: Its page in the shop says more, and the app itself is the same.
+news: The shop now says how to begin. The app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -11,6 +11,9 @@ from:
   - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Vaultwarden/icon.png
     licence: Apache-2.0
     what: The picture icon.webp, made smaller.
+steps:
+  - Make your account on its page. The mail address is only your name there, no mail is sent to it.
+  - Choose a main password you can remember, and keep it on paper too. Without it nobody can open your passwords again, not even Popcan.
 server:
   purpose: passwords
   words:
@@ -22,14 +25,14 @@ server:
     - Bitwarden
   download:
     vaultwarden: 103
-  disk: 1074
+  disk: 1000
   processors:
     - amd64
     - arm64
   does:
     - You keep your passwords here, and look them up and copy them on its page.
     - The passwords are locked before they leave your device, so the server cannot read them.
-  phones: The Bitwarden apps and extensions cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
+  phones: The Bitwarden apps and extensions cannot sign in here yet. Use its page in the browser of your phone instead. The phone in Popcan can open it once the app has an address on the internet.
   made_by:
     - name: Vaultwarden
       code: https://github.com/dani-garcia/vaultwarden

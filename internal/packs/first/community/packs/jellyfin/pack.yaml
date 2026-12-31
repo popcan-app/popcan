@@ -2,7 +2,7 @@ format: 1
 version: 3
 name: Jellyfin
 text: Plays your films and series in the browser.
-news: Its page in the shop says more, and the app itself is the same.
+news: Films and series have their folders and a library from the start.
 authors:
   - github: popcan-app
     name: Popcan
@@ -11,6 +11,9 @@ from:
   - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Jellyfin/icon.png
     licence: Apache-2.0
     what: The picture icon.webp, made smaller.
+steps:
+  - Put films into the shared folder Media/Films and series into Media/Series, for example with the app FileBrowser. Both have a library already.
+  - Give each film a folder with its name and year, such as Paper Boats (2021). Jellyfin then finds the right picture for it.
 server:
   purpose: films
   words:
@@ -23,20 +26,20 @@ server:
     - Plex
   download:
     jellyfin: 752
-  disk: 5369
+  disk: 5000
   processors:
     - amd64
     - arm64
   does:
-    - You put films and series into the shared folder, and Jellyfin lists them with pictures and descriptions.
+    - You put films and series into two shared folders, and Jellyfin shows them with pictures and descriptions.
     - You go on where you stopped, also on another screen.
     - Everybody in your home can have an account of their own.
-  phones: The Jellyfin apps for phones and TVs cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
+  phones: The Jellyfin apps for phones and TVs cannot sign in here yet. Use its page in the browser of your phone instead. The phone in Popcan can open it once the app has an address on the internet.
   made_by:
     - name: Jellyfin
       site: https://jellyfin.org
       code: https://github.com/jellyfin/jellyfin
-      maker: Jellyfin
+      maker: the Jellyfin project
       licence: GPL-2.0
   reach:
     internet: It gets pictures and descriptions of your films.

@@ -2,7 +2,7 @@ format: 1
 version: 4
 name: Karakeep
 text: Keeps links, texts and pictures, and finds them again.
-news: Its page in the shop says more, and the app itself is the same.
+news: The shop now says how to begin. The app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -11,6 +11,8 @@ from:
   - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Karakeep/icon.png
     licence: Apache-2.0
     what: The picture icon.webp, made smaller.
+steps:
+  - Paste a link into the field for a new item and save it.
 server:
   purpose: bookmarks
   words:
@@ -24,7 +26,7 @@ server:
     web: 490
     chrome: 464
     meilisearch: 109
-  disk: 4295
+  disk: 4000
   processors:
     - amd64
     - arm64
@@ -32,12 +34,12 @@ server:
     - You put a link, a text or a picture on its page.
     - Karakeep keeps a copy of the page, so that you can read it when the site is gone.
     - You find it again by any word in it.
-  phones: The Karakeep apps for phones and browsers cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
+  phones: The Karakeep apps for phones and browsers cannot sign in here yet. Use its page in the browser of your phone instead. The phone in Popcan can open it once the app has an address on the internet.
   made_by:
     - name: Karakeep
       site: https://karakeep.com
       code: https://github.com/karakeep-app/karakeep
-      maker: karakeep-app
+      maker: the Karakeep project
       licence: AGPL-3.0
   reach:
     internet: It opens the pages you save.

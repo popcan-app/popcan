@@ -2,7 +2,7 @@ format: 1
 version: 3
 name: Mealie
 text: Collects your recipes, plans the week and writes the shopping list.
-news: Its page in the shop says more, and the app itself is the same.
+news: The shop now says how to begin. The app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -12,7 +12,8 @@ from:
     licence: Apache-2.0
     what: The picture icon.webp, made smaller.
 steps:
-  - "Sign in the first time as changeme@example.com with the password MyPassword. Everybody can read these two here, so set your own right away: Mealie leads you through it."
+  - "Sign in as changeme@example.com with the password MyPassword, then set your own right away: everybody can read these two here."
+  - Press Create and paste the address of a recipe you like.
 server:
   purpose: recipes
   words:
@@ -25,19 +26,19 @@ server:
     - Whisk
   download:
     mealie: 394
-  disk: 2148
+  disk: 2000
   processors:
     - amd64
     - arm64
   does:
-    - Paste the address of a recipe, and Mealie keeps it without the story around it.
-    - Plan the meals of a week.
-    - The shopping list writes itself from the plan.
+    - You paste the address of a recipe, and Mealie keeps it without the story around it.
+    - You plan the meals of a week.
+    - What you need for them goes onto a shopping list.
   made_by:
     - name: Mealie
       site: https://mealie.io
       code: https://github.com/mealie-recipes/mealie
-      maker: mealie-recipes
+      maker: the Mealie project
       licence: AGPL-3.0
   reach:
     internet: It reads the recipe pages you give it.

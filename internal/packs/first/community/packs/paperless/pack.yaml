@@ -2,7 +2,7 @@ format: 1
 version: 2
 name: Paperless-ngx
 text: Reads your scanned papers, so that you find each one by a word in it.
-news: Its page in the shop says more, and the app itself is the same.
+news: The shop now says how to begin. The app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -11,6 +11,9 @@ from:
   - address: https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/paperless-ngx.png
     licence: Apache-2.0
     what: The picture icon.webp, made smaller.
+steps:
+  - Drag a scan or a photo of a paper onto its page.
+  - Give your first papers a sender and a kind. Paperless then suggests both for new ones.
 server:
   purpose: documents
   words:
@@ -25,7 +28,7 @@ server:
   download:
     web: 965
     broker: 23
-  disk: 4295
+  disk: 4000
   processors:
     - amd64
     - arm64
@@ -37,7 +40,7 @@ server:
     - name: Paperless-ngx
       site: https://docs.paperless-ngx.com
       code: https://github.com/paperless-ngx/paperless-ngx
-      maker: paperless-ngx
+      maker: the Paperless-ngx project
       licence: GPL-3.0
   reach:
     internet: It gets papers from a mailbox when you add one.

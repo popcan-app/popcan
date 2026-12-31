@@ -9,15 +9,20 @@ Plays your audiobooks and podcasts, and remembers where you stopped.
 - You put books and podcasts into the shared folders, and they appear on the shelf.
 - Both folders have a library from the start.
 - Everyone you let in signs in with their Popcan and has their own place in each book.
-- New episodes of a podcast can be fetched by themselves.
+- It can fetch new episodes of a podcast by itself.
+
+## First steps
+
+1. Upload a book on its page, or put it into the shared folder Media/Audiobooks, one folder for each book.
+2. For a podcast open the library Podcasts, look for the name of the show and add it.
 
 ## Good to know
 
 - Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
-- If the sign-in with Popcan ever fails, you still get in with your password. The others have to wait until it works again.
-- Once somebody you let in gets an account with the same name as one you made by hand in the app, that one loses its password. Give yours another name first.
+- The people you let in need no password for it. If the sign-in with Popcan ever fails, you still get in with yours, and they have to wait.
+- Libraries and accounts you make in the app stay. But an account with the name of somebody you let in later loses its password, so give yours another name.
 - While people sign in with their Popcan, the app cannot be moved to another server.
-- The Audiobookshelf apps for phones cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
+- The Audiobookshelf apps for phones cannot sign in here yet. Use its page in the browser of your phone instead. The phone in Popcan can open it once the app has an address on the internet.
 
 ## What it may reach
 
@@ -28,14 +33,14 @@ Plays your audiobooks and podcasts, and remembers where you stopped.
 
 ## What it needs
 
-- 153 MB to download, and 1.1 GB on the disk to begin with
+- 153 MB to download, and 1 GB on the disk to begin with
 - Any usual server (amd64 or arm64)
 
 ## Who makes it
 
 Audiobookshelf is made by advplyr under the licence GPL-3.0. [Page](https://www.audiobookshelf.org), [source](https://github.com/audiobookshelf/audiobookshelf).
 
-The names and logos belong to the makers of the programs. This pack only installs them and has no part in them.
+The name and the logo belong to the maker of the program. This pack only installs it and has no part in it.
 
 ## In this folder
 

@@ -9,20 +9,24 @@ Keeps short notes, as quick as a message to yourself.
 - You write a note and it stands at the top of the list, with day and time.
 - Tags and a search find it again.
 
+## First steps
+
+1. Write into the field at the top and save. A word with # in front becomes a tag.
+
 ## What it may reach
 
 - Its own files: Your notes and the files in them.
 
 ## What it needs
 
-- 31 MB to download, and 1.1 GB on the disk to begin with
+- 31 MB to download, and 1 GB on the disk to begin with
 - Any usual server (amd64 or arm64)
 
 ## Who makes it
 
-Memos is made by usememos Team under the licence MIT. [Page](https://usememos.com), [source](https://github.com/usememos/memos).
+Memos is made by the Memos team under the licence MIT. [Page](https://usememos.com), [source](https://github.com/usememos/memos).
 
-The names and logos belong to the makers of the programs. This pack only installs them and has no part in them.
+The name and the logo belong to the maker of the program. This pack only installs it and has no part in it.
 
 ## In this folder
 

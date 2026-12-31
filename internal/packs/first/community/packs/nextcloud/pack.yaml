@@ -2,7 +2,7 @@ format: 1
 version: 3
 name: Nextcloud
 text: Keeps your files, calendars and contacts, and opens them in any browser.
-news: Its page in the shop says more, and the app itself is the same.
+news: The shop now says how to begin. The app itself is the same.
 authors:
   - github: popcan-app
     name: Popcan
@@ -11,6 +11,9 @@ from:
   - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Nextcloud/icon.png
     licence: Apache-2.0
     what: The picture icon.webp, made smaller.
+steps:
+  - Drag files from your computer onto the page Files.
+  - For a calendar or contacts press your picture, open Apps and add them there.
 server:
   purpose: files
   words:
@@ -25,7 +28,7 @@ server:
   download:
     web: 518
     jobs: 0
-  disk: 3222
+  disk: 3000
   processors:
     - amd64
     - arm64
@@ -33,15 +36,15 @@ server:
     - You put files on its page and open them on any computer or phone, in the browser.
     - You can add a calendar and a list of contacts to it.
     - You share a file or a folder with the people who may open Nextcloud.
-  phones: The Nextcloud apps for phones and computers cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
+  phones: The Nextcloud apps for phones and computers cannot sign in here yet. Use its page in the browser of your phone instead. The phone in Popcan can open it once the app has an address on the internet.
   made_by:
     - name: Nextcloud
       site: https://nextcloud.com
       code: https://github.com/nextcloud/server
-      maker: Nextcloud
+      maker: Nextcloud GmbH and its community
       licence: AGPL-3.0
   reach:
-    internet: It gets the parts you add to it, and looks for new versions.
+    internet: It fetches the apps you add inside it, and looks for new versions of itself.
     own: Your files, calendars and contacts.
   pictures:
     - address: https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Nextcloud/screenshot-1.png

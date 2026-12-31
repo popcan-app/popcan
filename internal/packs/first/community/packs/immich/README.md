@@ -10,25 +10,29 @@ Keeps your photos and videos, and finds them by place, face or what is in them.
 - You find a picture by day, by place, by a face, or by typing what is in it.
 - Albums can be shared with the people in your home.
 
+## First steps
+
+1. Drag photos and videos from your computer onto its page, or press Upload.
+
 ## Good to know
 
 - The Immich app gets in with a key for your device. Before you sign in there, open Settings, Advanced, Custom proxy headers, and enter the header and the key. Then enter the address and sign in.
 
 ## What it may reach
 
-- The internet: It gets the parts that recognise faces, and looks for new versions.
-- Its own files: Your photos stay in it. Removing the app asks before it deletes them.
+- The internet: It fetches once what it needs to recognise faces and things, and looks for new versions of itself.
+- Its own files: Your photos, videos and albums. Before you remove the app, Popcan asks what to do with them.
 
 ## What it needs
 
-- 1.2 GB to download, and 6.4 GB on the disk to begin with
+- 1.2 GB to download, and 7 GB on the disk to begin with
 - Any usual server (amd64 or arm64)
 
 ## Who makes it
 
-Immich is made by alextran1502 under the licence AGPL-3.0. [Page](https://immich.app), [source](https://github.com/immich-app/immich).
+Immich is made by the Immich team under the licence AGPL-3.0. [Page](https://immich.app), [source](https://github.com/immich-app/immich).
 
-The names and logos belong to the makers of the programs. This pack only installs them and has no part in them.
+The name and the logo belong to the maker of the program. This pack only installs it and has no part in it.
 
 ## In this folder
 

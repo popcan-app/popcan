@@ -1,0 +1,19 @@
+settings:
+  - name: films
+    says: A library for the folder Films
+    heads: {Authorization: 'MediaBrowser Client="Popcan", Device="Popcan", DeviceId="popcan", Version="1", Token="{token}"'}
+    there: {path: /Library/VirtualFolders, has: ['"ItemId"']}
+    do:
+      - path: /Library/VirtualFolders?name=Films&collectionType=movies&paths=%2Fmedia%2FFilms&refreshLibrary=true
+        body: '{"LibraryOptions":{}}'
+        status: 204
+    check: {path: /Library/VirtualFolders, has: ['/media/Films"']}
+  - name: series
+    says: A library for the folder Series
+    heads: {Authorization: 'MediaBrowser Client="Popcan", Device="Popcan", DeviceId="popcan", Version="1", Token="{token}"'}
+    there: {path: /Library/VirtualFolders, has: ['"ItemId"']}
+    do:
+      - path: /Library/VirtualFolders?name=Series&collectionType=tvshows&paths=%2Fmedia%2FSeries&refreshLibrary=true
+        body: '{"LibraryOptions":{}}'
+        status: 204
+    check: {path: /Library/VirtualFolders, has: ['/media/Series"']}
