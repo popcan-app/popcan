@@ -156,10 +156,7 @@ func versity(t testing.TB, more ...string) (address, root string) {
 		t.Skip("versitygw is not installed")
 	}
 	root = t.TempDir()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	must(t, err)
-	address = ln.Addr().String()
-	must(t, ln.Close())
+	address = "127.0.0.1:" + objectstest.Port(t)
 	cmd := exec.Command(bin, append(append([]string{"--quiet", "--region", objects.Region, "--port", address, "posix"}, more...), root)...)
 	cmd.Env = append(slices.Clone(os.Environ()), "ROOT_ACCESS_KEY=root", "ROOT_SECRET_KEY=root-secret")
 	var said strings.Builder

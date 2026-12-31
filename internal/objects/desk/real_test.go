@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/objects"
+	"github.com/popcan-app/popcan/internal/objects/objectstest"
 	"github.com/popcan-app/popcan/internal/objects/own"
 	"github.com/popcan-app/popcan/internal/objects/s3"
 	"github.com/popcan-app/popcan/internal/objects/try"
@@ -44,16 +45,6 @@ func newReal(t *testing.T) *rig {
 	}
 	r.again()
 	return r
-}
-
-func freePort(t *testing.T) string {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer l.Close()
-	return strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
 }
 
 // gateway runs versitygw. With a size its folder is a disk of that size, for it alone.
@@ -100,7 +91,7 @@ func (r *rig) asks(at string) objects.StorageAsk {
 
 func TestARealStorageFromItsTestToItsEnd(t *testing.T) {
 	t.Parallel()
-	r, port, root := newReal(t), freePort(t), t.TempDir()
+	r, port, root := newReal(t), objectstest.Port(t), t.TempDir()
 	at, end := gateway(t, port, root, "")
 	got := r.try(r.asks(at))
 	if got.Status != passed || got.Code != "" || len(got.Left) != 0 {
@@ -169,7 +160,7 @@ func TestARealStorageFromItsTestToItsEnd(t *testing.T) {
 func TestARealStorageThatIsFull(t *testing.T) {
 	t.Parallel()
 	r, root := newReal(t), t.TempDir()
-	at, _ := gateway(t, freePort(t), root, "24m")
+	at, _ := gateway(t, objectstest.Port(t), root, "24m")
 	c := s3.New(s3.Options{Address: at, Region: objects.Region, Key: own.AccessKey, Secret: objects.NewSecret(realSecret), Dial: func(ctx context.Context) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, "tcp", strings.TrimPrefix(at, "http://"))
 	}})
@@ -316,7 +307,7 @@ func TestARealStorageAtTheEndOfASlowLine(t *testing.T) {
 		}
 	}
 	r.again()
-	at, _ := gateway(t, freePort(t), t.TempDir(), "")
+	at, _ := gateway(t, objectstest.Port(t), t.TempDir(), "")
 	begun := time.Now()
 	got := r.try(r.asks(at))
 	t.Logf("%s after %s", got.Status, time.Since(begun))

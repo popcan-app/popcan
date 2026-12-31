@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/objects"
+	"github.com/popcan-app/popcan/internal/objects/objectstest"
 	"github.com/popcan-app/popcan/internal/objects/s3"
 )
 
@@ -36,12 +37,7 @@ func newShelf(t *testing.T) *shelf {
 		}
 		t.Skip("versitygw is not installed")
 	}
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := &shelf{t: t, bin: bin, port: strconv.Itoa(l.Addr().(*net.TCPAddr).Port), root: t.TempDir()}
-	_ = l.Close()
+	s := &shelf{t: t, bin: bin, port: objectstest.Port(t), root: t.TempDir()}
 	s.start()
 	t.Cleanup(s.kill)
 	return s

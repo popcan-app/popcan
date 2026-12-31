@@ -8,11 +8,11 @@ import (
 	"net"
 	"os"
 	"os/exec"
-	"strconv"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/objects"
+	"github.com/popcan-app/popcan/internal/objects/objectstest"
 	"github.com/popcan-app/popcan/internal/objects/s3"
 )
 
@@ -33,12 +33,7 @@ func TestFilesInARealStorage(t *testing.T) {
 		}
 		t.Skip("versitygw is not installed")
 	}
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	at := "127.0.0.1:" + strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
-	_ = l.Close()
+	at := "127.0.0.1:" + objectstest.Port(t)
 	c := s3.New(s3.Options{Address: "http://" + at, Region: objects.Region, Key: "someone", Secret: objects.NewSecret("a-secret"), Dial: func(ctx context.Context) (net.Conn, error) {
 		return new(net.Dialer).DialContext(ctx, "tcp", at)
 	}})
