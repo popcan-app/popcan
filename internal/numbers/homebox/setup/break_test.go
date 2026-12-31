@@ -4,6 +4,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/numbers/homebox"
 	"github.com/popcan-app/popcan/internal/telephony/fritzbox"
@@ -67,4 +68,47 @@ func TestPopcanNeverLocksTheBox(t *testing.T) {
 		t.Fatal(steps(b), e.box.Failed())
 	}
 	e.silent(b)
+}
+
+func (e *env) sendsByCode(id string) {
+	e.t.Helper()
+	e.press.Store(false)
+	e.sip.off.Store(true)
+	_ = e.box.Wait(e.t.Context(), 2*time.Hour)
+	if err := e.send(false); err != nil {
+		e.t.Fatal("the codes do not confirm", err, e.get(id).Confirm)
+	}
+}
+
+func TestAUserDeletedOnTheBoxGetsNewCodes(t *testing.T) {
+	e := open(t)
+	b := e.connect()
+	e.box.RemovePerson(b.User)
+	_ = e.box.Wait(t.Context(), time.Minute)
+	b = e.renew(b.ID)
+	if len(e.ours()) != 1 || !e.ours()[0].Ready {
+		t.Fatal(steps(b), len(e.ours()))
+	}
+	e.sendsByCode(b.ID)
+}
+
+func TestDeadCodesAreMadeAnewAlsoLater(t *testing.T) {
+	e := open(t)
+	b := e.connect()
+	_ = e.box.Wait(t.Context(), 2*time.Hour)
+	c, err := e.s.find(t.Context(), b.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.sec.Put(t.Context(), c.box.CodeSecret, codeSecret(c, "JBSWY3DPEHPK3PXP")); err != nil {
+		t.Fatal(err)
+	}
+	e.press.Store(false)
+	if err := e.send(false); err == nil {
+		t.Fatal("a wrong code was taken")
+	}
+	_ = e.box.Wait(t.Context(), 2*time.Hour)
+	e.press.Store(true)
+	b = e.renew(b.ID)
+	e.sendsByCode(b.ID)
 }

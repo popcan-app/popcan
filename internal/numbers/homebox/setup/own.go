@@ -103,6 +103,9 @@ func (s *Service) own(ctx context.Context, c connected, cred telephony.Credentia
 	if err != nil {
 		return homebox.StepUser, err
 	}
+	if c, err = s.lost(ctx, c, admin, name); err != nil {
+		return homebox.StepUser, err
+	}
 	password := strong()
 	uid, err := admin.SetUser(making(ctx, c.acc.ID, byPress), name, password)
 	if err != nil {
@@ -126,10 +129,26 @@ func (s *Service) own(ctx context.Context, c connected, cred telephony.Credentia
 	return homebox.StepPhone, s.firstPhone(ctx, c, cred, admin)
 }
 
+// lost forgets the codes of a user that somebody deleted on the box, because a new one may get the same id.
+func (s *Service) lost(ctx context.Context, c connected, admin *fritzbox.Box, name string) (connected, error) {
+	if c.box.OwnUid == "" || c.box.CodeSecret == "" {
+		return c, nil
+	}
+	if there, err := admin.HasUser(ctx, name); err != nil || there {
+		return c, err
+	}
+	if _, err := s.q().TelBoxSetWay(ctx, db.TelBoxSetWayParams{Way: string(fritzbox.WayPhone), AccountID: c.acc.ID}); err != nil {
+		return c, err
+	}
+	s.forget(ctx, c.box.CodeSecret)
+	c.box.Way, c.box.CodeSecret = string(fritzbox.WayPhone), ""
+	return c, nil
+}
+
 // took stores the user as soon as the box has it. Codes of the same user go on working.
 func (s *Service) took(ctx context.Context, c connected, uid, name, password string) (connected, error) {
 	way, code := c.box.Way, c.box.CodeSecret
-	if c.box.OwnUid != uid || s.stale(c.acc.ID) {
+	if c.box.OwnUid != uid || !s.known(c.acc.ID).staleAt.IsZero() {
 		way, code = string(fritzbox.WayPhone), ""
 	}
 	secret, err := s.o.Secrets.Put(ctx, "", passwordSecret(c.acc.Name, name, password))

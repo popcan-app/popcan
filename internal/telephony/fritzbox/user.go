@@ -252,6 +252,12 @@ func (b *Box) userByName(ctx context.Context, name string) (user, bool, error) {
 	return all[i], true, nil
 }
 
+// HasUser says whether the box has a user with this name.
+func (b *Box) HasUser(ctx context.Context, name string) (bool, error) {
+	_, there, err := b.userByName(ctx, name)
+	return there, err
+}
+
 // SetUser makes Popcan's own user, or gives the one that is there this password, and answers its id on the box.
 func (b *Box) SetUser(ctx context.Context, name, password string) (string, error) {
 	if !userName.MatchString(name) || !userPassword.MatchString(password) {
