@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -159,6 +160,10 @@ func (s *wholeServer) serve(ctx context.Context) {
 		_ = a.Close()
 	}()
 	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", s.cfg.Listen)
+	for try := 0; errors.Is(err, syscall.EADDRINUSE) && try < 100 && ctx.Err() == nil; try++ {
+		time.Sleep(200 * time.Millisecond)
+		l, err = (&net.ListenConfig{}).Listen(ctx, "tcp", s.cfg.Listen)
+	}
 	if err != nil {
 		s.t.Error(err)
 		return
