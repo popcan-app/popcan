@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -298,6 +299,13 @@ type serverAppPages struct {
 	door *appdoor.Door
 }
 
+// mainUp says whether the main page of an app with several is well. The door lets people try each of them.
+func mainUp(a serverapps.ServerApp) bool {
+	return len(a.Pages) == 0 || slices.ContainsFunc(a.Pages, func(x serverapps.ServerAppPage) bool {
+		return x.Up && x.Path == serverapps.OpenPath(a.ID, "")
+	})
+}
+
 func (s serverAppPages) ForPeople(ctx context.Context, ids []string) ([]people.MyApp, error) {
 	out := []people.MyApp{}
 	for _, id := range ids {
@@ -310,7 +318,7 @@ func (s serverAppPages) ForPeople(ctx context.Context, ids []string) ([]people.M
 		}
 		out = append(out, people.MyApp{
 			ID: p.App.ID, Title: p.App.Title, Icon: p.App.Icon, Address: p.App.Address,
-			Works: p.App.Address != "" && !p.Away && s.door.Works(ctx, id),
+			Works: p.App.Address != "" && !p.Away && s.door.Works(ctx, id) && mainUp(p.App),
 		})
 	}
 	return out, nil

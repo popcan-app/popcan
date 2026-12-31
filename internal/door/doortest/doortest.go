@@ -9,24 +9,26 @@ import (
 	"sync"
 
 	"github.com/popcan-app/popcan/internal/door"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
-// Names gives every app a name below Zone.
+// Names gives every page a name below Zone. Pages are known by their key, as at the door.
 type Names struct{ Zone string }
 
 func (n Names) App(_ context.Context, host string) (string, bool) {
-	app, ok := strings.CutSuffix(host, "."+n.Zone)
-	return app, ok && n.Zone != "" && app != "" && !strings.Contains(app, ".")
+	label, ok := strings.CutSuffix(host, "."+n.Zone)
+	app, service, _ := strings.Cut(label, "--")
+	return spec.PageKey(app, service), ok && n.Zone != "" && app != "" && !strings.Contains(label, ".")
 }
 
-func (n Names) Address(_ context.Context, app string) (string, bool) {
+func (n Names) Address(_ context.Context, key string) (string, bool) {
 	if n.Zone == "" {
 		return "", false
 	}
-	return "https://" + app + "." + n.Zone, true
+	return "https://" + strings.Replace(key, "/", "--", 1) + "." + n.Zone, true
 }
 
-// Apps has the page of each app by its name.
+// Apps has each page by its key.
 type Apps struct {
 	mu    sync.Mutex
 	pages map[string]door.Page
@@ -38,13 +40,13 @@ func (a *Apps) Set(p door.Page) {
 	if a.pages == nil {
 		a.pages = map[string]door.Page{}
 	}
-	a.pages[p.App] = p
+	a.pages[p.Key()] = p
 }
 
-func (a *Apps) Page(_ context.Context, app string) (door.Page, error) {
+func (a *Apps) Page(_ context.Context, key string) (door.Page, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	p, ok := a.pages[app]
+	p, ok := a.pages[key]
 	if !ok {
 		return door.Page{}, door.ErrNoApp
 	}

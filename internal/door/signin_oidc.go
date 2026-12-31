@@ -82,15 +82,15 @@ func (d *Door) unanswered(w http.ResponseWriter, r *http.Request, g gate, err er
 			choose(w, http.StatusForbidden, head, text)
 			return
 		}
-		visitorpage.Apart(w, http.StatusForbidden, head, text, "Open "+title, g.panel+PanelPath+url.PathEscape(g.page.App))
+		visitorpage.Apart(w, http.StatusForbidden, head, text, "Open "+title, g.opening(g.panel))
 	default:
 		d.refuse(w, r, g, err)
 	}
 }
 
-// seen tells where the owner opens an app. Anybody can send any Host, so only a page opened with a session of theirs counts.
+// seen tells where the owner opens the main page of an app. Anybody can send any Host, so only a page opened with a session of theirs counts.
 func (d *Door) seen(r *http.Request, g gate) {
-	if d.o.Seen != nil && g.visitor.Session != "" && g.visitor.Person == "" && navigates(r) {
+	if d.o.Seen != nil && g.page.Service == "" && g.visitor.Session != "" && g.visitor.Person == "" && navigates(r) {
 		d.o.Seen(r.Context(), g.page.App, g.address)
 	}
 }

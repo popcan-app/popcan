@@ -45,20 +45,13 @@ type Opening struct {
 	Frame  bool
 }
 
-func (d *Door) Open(ctx context.Context, v Visitor, app string, self, once bool) (Opening, error) {
-	if err := d.o.Rights.May(ctx, v, app); err != nil {
-		return Opening{}, err
-	}
-	p, err := d.o.Apps.Page(ctx, app)
+func (d *Door) Open(ctx context.Context, v Visitor, key string, self, once bool) (Opening, error) {
+	p, at, err := d.opens(ctx, v, key)
 	if err != nil {
 		return Opening{}, err
 	}
-	at, ok := d.o.Names.Address(ctx, app)
-	if !ok {
-		return Opening{}, ErrNoAddress
-	}
 	now := d.o.Now()
-	return Opening{Action: at + enterPath, Frame: p.Frame, Ticket: d.codes.put(ticket{visitor: v, app: app, nonce: fromPanel, self: self, once: once, until: now.Add(codeLife)}, now)}, nil
+	return Opening{Action: at + enterPath, Frame: p.Frame, Ticket: d.codes.put(ticket{visitor: v, page: p.Key(), nonce: fromPanel, self: self, once: once, until: now.Add(codeLife)}, now)}, nil
 }
 
 // opened takes the form of the panel. A browser names the page a form comes from, and only the panel's own counts: with a link
@@ -68,7 +61,7 @@ func (d *Door) opened(w http.ResponseWriter, r *http.Request, g gate) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodPost {
 		if r.URL.RawQuery == apartQuery && g.panel != "" {
-			visitorpage.Apart(w, http.StatusOK, g.page.Title+" needs a tab of its own", "This browser lets the page keep nothing while it is inside another one.", "Open in a new tab", g.panel+PanelPath+url.PathEscape(g.page.App))
+			visitorpage.Apart(w, http.StatusOK, g.page.Title+" needs a tab of its own", "This browser lets the page keep nothing while it is inside another one.", "Open in a new tab", g.opening(g.panel))
 			return
 		}
 		send(w, g.address+"/")
@@ -84,7 +77,7 @@ func (d *Door) opened(w http.ResponseWriter, r *http.Request, g gate) {
 		http.Error(w, "this form cannot be read", http.StatusBadRequest)
 		return
 	}
-	t, ok := d.codes.take(r.PostForm.Get("ticket"), g.page.App, []string{fromPanel}, d.o.Now())
+	t, ok := d.codes.take(r.PostForm.Get("ticket"), g.page.Key(), []string{fromPanel}, d.o.Now())
 	if !ok {
 		visitorSay(w, http.StatusForbidden, "This has ended", "Open the app once more from the panel.", "Open the app", "/")
 		return
@@ -109,7 +102,7 @@ func (d *Door) opened(w http.ResponseWriter, r *http.Request, g gate) {
 		d.forget(w, r, g)
 	}
 	entry := serverapps.Entry{}
-	if !t.self {
+	if !t.self && g.page.Service == "" {
 		entry = d.signIn(ctx, r, &g, t.once)
 	}
 	d.giveCookies(ctx, g, w.Header(), entry.Cookies, "/")

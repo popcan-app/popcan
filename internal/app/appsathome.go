@@ -104,12 +104,19 @@ func (h *appsHome) panelPort(ctx context.Context) int {
 }
 
 // portsNow says how apps open at ports, and what keeps them shut.
-func (a *App) portsNow(ctx context.Context, out *reach.AppsNow, list []db.ServerApp) {
+func (a *App) portsNow(ctx context.Context, out *reach.AppsNow, list []db.ServerApp) error {
 	h := a.serverSide.names.Home(ctx)
 	if h.Host != "" {
 		used := map[int64]bool{}
 		for _, r := range list {
 			used[r.Port] = true
+		}
+		pages, err := a.Store.Q.PagePorts(ctx)
+		if err != nil {
+			return err
+		}
+		for _, x := range pages {
+			used[x.Port] = true
 		}
 		for n := config.FirstAppPort; n <= config.LastAppPort; n++ {
 			if !used[int64(n)] {
@@ -117,11 +124,12 @@ func (a *App) portsNow(ctx context.Context, out *reach.AppsNow, list []db.Server
 				break
 			}
 		}
-		return
+		return nil
 	}
 	if h.Closed {
 		out.Problems, out.Used = append(out.Problems, reach.NoPorts), h.Taken
-		return
+		return nil
 	}
 	out.Problems = append(out.Problems, reach.NoSafety)
+	return nil
 }

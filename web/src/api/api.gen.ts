@@ -8294,7 +8294,7 @@ export type ServerAppPage = {
   service: string
   /** Plain text of whoever wrote the file */
   title: string
-  /** Its program runs and is well. In the list of apps that is said of the app as a whole */
+  /** Its program runs and is well, as the server knew it last */
   up: boolean
 }
 
@@ -13241,13 +13241,13 @@ export function devicesUiTree(params: { display?: number; compact?: boolean } = 
 }
 
 /** Let this browser into an app (the owner's session or a member who may open it) */
-export function doorEnter(params: { app: string }, body: DoorEnterRequest, options?: RequestOptions): Promise<DoorTicket> {
-  return request<DoorTicket>("POST", `/api/v1/door/${encodeURIComponent(String(params.app))}/enter`, undefined, body, options)
+export function doorEnter(params: { app: string; page?: string }, body: DoorEnterRequest, options?: RequestOptions): Promise<DoorTicket> {
+  return request<DoorTicket>("POST", `/api/v1/door/${encodeURIComponent(String(params.app))}/enter`, { "page": params.page }, body, options)
 }
 
 /** Open an app from the panel, signed in where Popcan can do that (the owner's session or a member who may open it) */
-export function doorOpen(params: { app: string; self?: boolean; once?: boolean }, options?: RequestOptions): Promise<DoorOpening> {
-  return request<DoorOpening>("POST", `/api/v1/door/${encodeURIComponent(String(params.app))}/open`, { "self": params.self, "once": params.once }, undefined, options)
+export function doorOpen(params: { app: string; page?: string; self?: boolean; once?: boolean }, options?: RequestOptions): Promise<DoorOpening> {
+  return request<DoorOpening>("POST", `/api/v1/door/${encodeURIComponent(String(params.app))}/open`, { "page": params.page, "self": params.self, "once": params.once }, undefined, options)
 }
 
 /** Download files and folders as one ZIP archive */

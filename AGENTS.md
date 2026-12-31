@@ -80,7 +80,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/attempts`: counts wrong passwords, sign-ins and keys, for the panel and for the door (DECISIONS 531)
 - `internal/devicekeys`: keys (`pcd_`) of devices and programs, each for one purpose, now only to open one server app at the door; nobody to `Authenticate`, so no operation and no raw route ever takes one (DECISIONS 528 to 530)
 - `internal/people`: the people the owner lets into server apps, with a sign-in of their own; `peopletest` is a passkey in software for tests
-- `internal/door`: the port for the pages of server apps, 8082, and one for each app in a home network without a domain, 8100 to 8163, where cookies have tags: names, the way in from the panel, rights on every request, what passes in heads and cookies (DECISIONS 383); `doortest` is the fakes of what it stands on, `internal/app/door.go` opens it while the part is on
+- `internal/door`: the port for the pages of server apps, 8082, and one for each page of an app in a home network without a domain, 8100 to 8163, where cookies have tags: names, the way in from the panel, rights on every request, what passes in heads and cookies (DECISIONS 383, 551); `doortest` is the fakes of what it stands on, `internal/app/door.go` opens it while the part is on
 - `internal/engine`: the client of the container engine; `internal/devices/docker` stands on it
 - `internal/wgnet`: the network stack in this process that WireGuard devices use; the exits stand on it. `internal/wgnet/tcp` is gVisor's TCP with one patch, written by `make gen`
 - `internal/push`: the notices of the Inbox to the owner's browsers while the panel is closed; `pushtest` is a push service for tests (DECISIONS 518 to 522)

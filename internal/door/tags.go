@@ -21,7 +21,7 @@ const (
 	maxHiddenName = 128
 )
 
-// tags stand in front of the names of an app's cookies at a port, since a browser gives the cookies of one host to every
+// tags stand in front of the names of the cookies of a page at a port, since a browser gives the cookies of one host to every
 // port of it. Nobody can make them without the key of the server. A script of a neighbour can read seen, never hidden.
 type tags struct{ hidden, seen string }
 
@@ -38,14 +38,14 @@ func (d *Door) tagKey(ctx context.Context) (string, error) {
 	return d.key, nil
 }
 
-func (d *Door) tagsOf(ctx context.Context, app, who string) (tags, error) {
+func (d *Door) tagsOf(ctx context.Context, page, who string) (tags, error) {
 	key, err := d.tagKey(ctx)
 	if err != nil {
 		return tags{}, err
 	}
 	tag := func(kind string) string {
 		m := hmac.New(sha256.New, []byte(key))
-		_, _ = m.Write([]byte(kind + "\n" + app + "\n" + who))
+		_, _ = m.Write([]byte(kind + "\n" + page + "\n" + who))
 		return tagStart + base64.RawURLEncoding.EncodeToString(m.Sum(nil)[:tagBytes]) + "."
 	}
 	return tags{hidden: tag("hidden"), seen: tag("seen")}, nil

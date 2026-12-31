@@ -9,6 +9,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 type DoorTicket struct {
@@ -46,12 +47,13 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool) {
 	api.Register(s, api.Switched(api.Members(op), func(ctx context.Context) bool { return svc != nil && on(ctx) }),
 		func(ctx context.Context, in *struct {
 			App  string `path:"app" maxLength:"40"`
+			Page string `query:"page" maxLength:"63" doc:"The service of the page to open. Without it the main page"`
 			Body struct {
 				Nonce string `json:"nonce" minLength:"43" maxLength:"64" pattern:"^[A-Za-z0-9_-]+$" doc:"The hash the app's address sent along"`
 			}
 		},
 		) (*struct{ Body DoorTicket }, error) {
-			url, err := svc.Enter(ctx, visitorOf(ctx), in.App, in.Body.Nonce)
+			url, err := svc.Enter(ctx, visitorOf(ctx), spec.PageKey(in.App, in.Page), in.Body.Nonce)
 			if err != nil {
 				return nil, errHTTP(err)
 			}
@@ -61,11 +63,12 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool) {
 	api.Register(s, api.Switched(api.Members(open), func(ctx context.Context) bool { return svc != nil && on(ctx) }),
 		func(ctx context.Context, in *struct {
 			App  string `path:"app" maxLength:"40"`
+			Page string `query:"page" maxLength:"63" doc:"The service of the page to open. Without it the main page"`
 			Self bool   `query:"self" doc:"Only let the browser in: the visitor signs in to the app themselves"`
 			Once bool   `query:"once" doc:"The owner said yes to being signed in this time. Without it that happens only where they chose it for every time"`
 		},
 		) (*struct{ Body DoorOpening }, error) {
-			o, err := svc.Open(ctx, visitorOf(ctx), in.App, in.Self, in.Once)
+			o, err := svc.Open(ctx, visitorOf(ctx), spec.PageKey(in.App, in.Page), in.Self, in.Once)
 			if err != nil {
 				return nil, errHTTP(err)
 			}

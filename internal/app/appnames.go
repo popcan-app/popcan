@@ -81,7 +81,9 @@ func (a *App) appsNow(ctx context.Context) (reach.AppsNow, error) {
 			out.Problems = append(out.Problems, reach.NoTunnel)
 		}
 	case out.Way == reach.WayPorts:
-		a.portsNow(ctx, &out, list)
+		if err := a.portsNow(ctx, &out, list); err != nil {
+			return reach.AppsNow{}, err
+		}
 	case a.appsPortClosed(ctx):
 		out.Problems = append(out.Problems, reach.NoPort)
 	}

@@ -25,10 +25,10 @@ type Home struct {
 	Taken  int
 }
 
-// Ports finds the app that has a port of its own. An app that opens at a name has its address there in named. ErrNoAddress:
+// Ports finds the page that has a port of its own. One that opens at a name has its address there in named. ErrNoAddress:
 // it opens nowhere.
 type Ports interface {
-	AtPort(ctx context.Context, port int) (app, named string, err error)
+	AtPort(ctx context.Context, port int) (key, named string, err error)
 }
 
 var shared = netip.MustParsePrefix("100.64.0.0/10")
@@ -71,7 +71,7 @@ func shut(w http.ResponseWriter) {
 	say(w, http.StatusForbidden, "This app stays closed here", "At an address like this it opens only in the home network, because others could read passwords on the way. The owner can set up a secure address in the panel.", "")
 }
 
-// AtPort is the door at a port of the machine that one app has for itself.
+// AtPort is the door at a port of the machine that one page has for itself.
 func (d *Door) AtPort(port int) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -89,8 +89,8 @@ func (d *Door) AtPort(port int) http.Handler {
 			shut(w)
 			return
 		}
-		app, named, err := d.o.Ports.AtPort(ctx, port)
-		g := gate{page: Page{App: app, Title: app}, address: portAddress(host, port), host: host, path: r.URL, client: api.AddressOf(r), home: true}
+		key, named, err := d.o.Ports.AtPort(ctx, port)
+		g := gate{page: unread(key), address: portAddress(host, port), host: host, path: r.URL, client: api.AddressOf(r), home: true}
 		switch {
 		case errors.Is(err, ErrNoAddress):
 			shut(w)

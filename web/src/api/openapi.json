@@ -29935,7 +29935,7 @@
             "type": "string"
           },
           "up": {
-            "description": "Its program runs and is well. In the list of apps that is said of the app as a whole",
+            "description": "Its program runs and is well, as the server knew it last",
             "type": "boolean"
           }
         },
@@ -58764,6 +58764,17 @@
               "maxLength": 40,
               "type": "string"
             }
+          },
+          {
+            "description": "The service of the page to open. Without it the main page",
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "description": "The service of the page to open. Without it the main page",
+              "maxLength": 63,
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -58822,6 +58833,17 @@
             "required": true,
             "schema": {
               "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The service of the page to open. Without it the main page",
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "description": "The service of the page to open. Without it the main page",
+              "maxLength": 63,
               "type": "string"
             }
           },

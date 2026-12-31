@@ -20,6 +20,7 @@ type fakeService struct {
 	names  doortest.Names
 	rights *doortest.Rights
 	last   door.Visitor
+	page   string
 }
 
 func (f *fakeService) Enter(ctx context.Context, v door.Visitor, app, nonce string) (string, error) {
@@ -55,7 +56,7 @@ func TestWhoGetsATicket(t *testing.T) {
 	owner := e.Owner()
 	nonce := strings.Repeat("n", 43)
 	ask := func(cookie, token, app, nonce string) (int, string) {
-		r := httptest.NewRequest(http.MethodPost, "http://localhost/api/v1/door/"+app+"/enter", strings.NewReader(`{"nonce":"`+nonce+`"}`))
+		r := httptest.NewRequest(http.MethodPost, "http://localhost/api/v1/door/"+app+"/enter"+f.page, strings.NewReader(`{"nonce":"`+nonce+`"}`))
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set(api.CSRFHeader, "1")
 		r.AddCookie(&http.Cookie{Name: cookie, Value: token})
@@ -78,6 +79,14 @@ func TestWhoGetsATicket(t *testing.T) {
 	if want := (door.Visitor{Session: auth.HashToken(owner)}); f.last != want {
 		t.Errorf("%+v", f.last)
 	}
+	if code, b := ask(api.SessionCookie, owner, "photos", nonce); code != http.StatusOK || !strings.Contains(b, "https://photos.example.com/") {
+		t.Error(code, b)
+	}
+	f.page = "?page=more"
+	if code, b := ask(api.SessionCookie, owner, "photos", nonce); code != http.StatusOK || !strings.Contains(b, "https://photos--more.example.com/") {
+		t.Error("another page of the app", code, b)
+	}
+	f.page = ""
 	f.names.Zone = ""
 	if code, b := ask(api.SessionCookie, owner, "photos", nonce); code != http.StatusConflict || !strings.Contains(b, `"code":"address"`) {
 		t.Error(code, b)

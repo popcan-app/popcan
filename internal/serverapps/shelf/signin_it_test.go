@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/auth"
-	"github.com/popcan-app/popcan/internal/door"
 	"github.com/popcan-app/popcan/internal/oidc"
 	"github.com/popcan-app/popcan/internal/packs"
 	"github.com/popcan-app/popcan/internal/people"
@@ -314,7 +313,7 @@ func givenBy(body string) (g given, ok bool) {
 // sends the browser back to it. who has the session of the panel.
 func (v *visit) browse(who *http.Client, to string) (*http.Response, string, error) {
 	v.m.t.Helper()
-	panel := "http://" + net.JoinHostPort(v.m.at.panel, "8080") + door.PanelPath
+	panel := "http://" + net.JoinHostPort(v.m.at.panel, "8080") + serverapps.OpenPath("", "")
 	for range 8 {
 		asked := to
 		res, b := v.do(http.MethodGet, to, nil, "")

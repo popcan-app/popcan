@@ -199,3 +199,16 @@ func TestWhereAppsHavePorts(t *testing.T) {
 		})
 	}
 }
+
+func TestThePortOfAPageIsNoExampleOfAFreeOne(t *testing.T) {
+	t.Parallel()
+	d := atPort(t, withAppPorts(ports("0.0.0.0:8080", "0.0.0.0:8081")), "192.168.1.20:8080")
+	owner := d.setUp(homePanel, nil).Cookies()[0]
+	d.turn(t, "true")
+	if err := d.a.Store.Q.PagePortPut(t.Context(), db.PagePortPutParams{App: "notes", Service: "more", Port: 8100}); err != nil {
+		t.Fatal(err)
+	}
+	if n := d.appsNowAt(t, homePanel, owner); n.Example != "http://192.168.1.20:8102" {
+		t.Errorf("%+v", n)
+	}
+}

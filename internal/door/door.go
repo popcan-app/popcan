@@ -23,11 +23,12 @@ var (
 	ErrNoAddress = errors.New("door: no address for apps")
 )
 
+// Names knows pages by their key (spec.PageKey): that of the main page is the name of the app alone.
 type Names interface {
-	// App answers the app behind a host name without a port, in lower case.
-	App(ctx context.Context, host string) (app string, ok bool)
-	// Address is where the page of an app opens, scheme and host without a slash at the end.
-	Address(ctx context.Context, app string) (string, bool)
+	// App answers the page behind a host name without a port, in lower case.
+	App(ctx context.Context, host string) (key string, ok bool)
+	// Address is where a page opens, scheme and host without a slash at the end.
+	Address(ctx context.Context, key string) (string, bool)
 }
 
 type State string
@@ -45,10 +46,12 @@ const (
 )
 
 type Page struct {
-	App   string
-	Title string
-	Web   spec.Web
-	State State
+	App string
+	// Service is empty for the main page.
+	Service string
+	Title   string
+	Web     spec.Web
+	State   State
 	// Young is an app that began and may not listen yet. Its page is open: who gets no answer is told that it starts.
 	Young bool
 	// Inner is the host name the app wants to hear when it refuses its own address, or nothing.
@@ -57,9 +60,11 @@ type Page struct {
 	Frame bool
 }
 
-// Apps answers the page of the plan that runs, or ErrNoApp.
+func (p Page) Key() string { return spec.PageKey(p.App, p.Service) }
+
+// Apps answers a page of the plan that runs by its key, or ErrNoApp.
 type Apps interface {
-	Page(ctx context.Context, app string) (Page, error)
+	Page(ctx context.Context, key string) (Page, error)
 }
 
 // Visitor is a session of the panel, or the key of a device. Session is the hash of its token, Key the id of the key; one of them is
@@ -71,7 +76,7 @@ type Visitor struct {
 }
 
 // Rights answers nil, ErrNoApp, ErrClosed or ErrSignedOut as it is at this moment. It is asked on every request and again while a
-// connection stays open.
+// connection stays open. Whoever may open an app may open all of its pages.
 type Rights interface {
 	May(ctx context.Context, v Visitor, app string) error
 }
@@ -87,12 +92,12 @@ type Dialer interface {
 	Dial(ctx context.Context, app, service string, port int) (net.Conn, error)
 }
 
-// Service is all the API asks for.
+// Service is all the API asks for. It takes the key of a page.
 type Service interface {
 	// Enter answers the address that lets the browser with the nonce behind this hash in, once and for 30 seconds.
-	Enter(ctx context.Context, v Visitor, app, nonce string) (string, error)
+	Enter(ctx context.Context, v Visitor, key, nonce string) (string, error)
 	// Open answers the form that opens the app from the panel, once and for 30 seconds. It signs the visitor in there too,
 	// unless they do that themselves. once: the owner said yes to this one opening. Without it the owner is signed in only to
 	// an app they said every time for.
-	Open(ctx context.Context, v Visitor, app string, self, once bool) (Opening, error)
+	Open(ctx context.Context, v Visitor, key string, self, once bool) (Opening, error)
 }

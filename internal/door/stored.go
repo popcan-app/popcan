@@ -19,7 +19,11 @@ import (
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-const maxRead = 256
+const (
+	maxRead = 256
+	// maxLabel is what a part of a host name may have.
+	maxLabel = 63
+)
 
 // Stored answers Names, Apps and Rights from the database. Zone is the address below which every app has a name, scheme
 // and host, or nothing. Taken are the host names in it that belong to something else, such as the panel.
@@ -41,8 +45,16 @@ type Stored struct {
 
 type pageOf struct {
 	title string
-	web   *spec.Web
+	plan  spec.Plan
 	known bool
+}
+
+// titleOf names a further page together with its app.
+func (p pageOf) titleOf(web *spec.Web, service string) string {
+	if service == "" {
+		return p.title
+	}
+	return cmp.Or(web.Title, service) + " in " + p.title
 }
 
 // pageOf reads a plan once: what is behind a hash never changes.
@@ -62,7 +74,7 @@ func (s *Stored) pageOf(ctx context.Context, app, hash string) (pageOf, error) {
 	if err != nil {
 		return pageOf{}, err
 	}
-	p = pageOf{title: cmp.Or(plan.Title, app), web: plan.Web, known: shelf.KnownOf(plan) != nil}
+	p = pageOf{title: cmp.Or(plan.Title, app), plan: plan, known: shelf.KnownOf(plan) != nil}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.read == nil || len(s.read) >= maxRead {
@@ -76,7 +88,7 @@ func runs(a db.ServerApp) bool {
 	return a.Plan != "" && a.State != string(serverapps.Draft) && a.State != string(serverapps.Removed)
 }
 
-// Labels answers the label of each app with a page, whether it leads here yet or not. An app whose page cannot be read is an
+// Labels answers the label of each page and its key, whether it leads here yet or not. An app whose page cannot be read is an
 // error, since whoever keeps the names would take its name for one of nobody.
 func (s *Stored) Labels(ctx context.Context) (map[string]string, error) {
 	_, zone, _ := s.zone(ctx)
@@ -92,15 +104,16 @@ func (s *Stored) HasPage(ctx context.Context, a db.ServerApp) (bool, error) {
 		return false, nil
 	}
 	p, err := s.pageOf(ctx, a.ID, a.Plan)
-	return err == nil && p.web != nil, err
+	return err == nil && p.plan.Web != nil, err
 }
 
 func (s *Stored) labels(ctx context.Context, zone string) (map[string]string, error) {
 	return s.labelsOf(ctx, zone, false, "", nil)
 }
 
-// labelsOf gives each app with a page one label. The name of an app always wins over a label another one asks for, then
-// the older app wins; who loses is reached by its own name. The app next is taken for one that runs with the page web.
+// labelsOf gives each page one label. The name of an app always wins over a label another one asks for, then
+// the older app wins; who loses is reached by its own name. Further pages come after all main ones: app-service, or
+// app-service-page where that is somebody's. The app next is taken for one that runs with the page web.
 func (s *Stored) labelsOf(ctx context.Context, zone string, strict bool, next string, web *spec.Web) (map[string]string, error) {
 	list, err := s.Q.ServerAppList(ctx)
 	if err != nil {
@@ -117,9 +130,9 @@ func (s *Stored) labelsOf(ctx context.Context, zone string, strict bool, next st
 		used[a.ID] = runs(a) || a.ID == next
 	}
 	free := func(label string) bool { return s.Taken == nil || !s.Taken(ctx, label+"."+zone) }
-	out := map[string]string{}
+	out, further := map[string]string{}, []string{}
 	for _, a := range list {
-		p := pageOf{web: web}
+		p := pageOf{plan: spec.Plan{Web: web}}
 		if a.ID != next {
 			if !runs(a) {
 				continue
@@ -129,15 +142,28 @@ func (s *Stored) labelsOf(ctx context.Context, zone string, strict bool, next st
 		if err != nil && strict {
 			return nil, err
 		}
-		if err != nil || p.web == nil {
+		if err != nil || p.plan.Web == nil {
 			continue
 		}
-		label := p.web.Name
+		label := p.plan.Web.Name
 		if label == "" || used[label] || !free(label) {
 			label = a.ID
 		}
 		if free(label) {
 			used[label], out[label] = true, a.ID
+		}
+		for _, x := range p.plan.Pages {
+			further = append(further, spec.PageKey(a.ID, x.Service))
+		}
+	}
+	for _, key := range further {
+		app, service, _ := spec.PageOf(key)
+		label := app + "-" + service
+		for _, l := range []string{label, label + "-page"} {
+			if len(l) <= maxLabel && !used[l] && free(l) {
+				used[l], out[l] = true, key
+				break
+			}
 		}
 	}
 	return out, nil
@@ -165,8 +191,8 @@ func (s *Stored) App(ctx context.Context, host string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	app, ok := labels[label]
-	return app, ok
+	key, ok := labels[label]
+	return key, ok
 }
 
 // Opens is where the page of an app opens once a plan with this page runs, or nothing.
@@ -177,7 +203,7 @@ func (s *Stored) Opens(ctx context.Context, app string, web spec.Web) string {
 		if err != nil {
 			return ""
 		}
-		return s.atPort(ctx, a)
+		return s.atPort(ctx, a.Port)
 	}
 	labels, err := s.labelsOf(ctx, zone, false, app, &web)
 	if err != nil {
@@ -191,40 +217,95 @@ func (s *Stored) Opens(ctx context.Context, app string, web spec.Web) string {
 	return ""
 }
 
-func (s *Stored) atPort(ctx context.Context, a db.ServerApp) string {
-	if s.Home == nil || a.Port == 0 {
+func (s *Stored) atPort(ctx context.Context, port int64) string {
+	if s.Home == nil || port == 0 {
 		return ""
 	}
 	h := s.Home(ctx)
 	if !h.On || h.Host == "" {
 		return ""
 	}
-	return portAddress(h.Host, int(a.Port))
+	return portAddress(h.Host, int(port))
 }
 
-func (s *Stored) AtPort(ctx context.Context, port int) (app, named string, err error) {
+// portOf is the port of a page of the plan that runs, or 0.
+func (s *Stored) portOf(ctx context.Context, key string) (int64, error) {
+	app, service, ok := spec.PageOf(key)
+	if !ok {
+		return 0, nil
+	}
+	a, err := s.Q.ServerAppGet(ctx, app)
+	if err != nil {
+		return 0, err
+	}
+	if !runs(a) {
+		return 0, nil
+	}
+	p, err := s.pageOf(ctx, a.ID, a.Plan)
+	if err != nil || p.plan.WebAt(service) == nil {
+		return 0, err
+	}
+	if p.plan.WebAt(service) == p.plan.Web {
+		return a.Port, nil
+	}
+	pages, err := s.Q.PagePorts(ctx)
+	if err != nil {
+		return 0, err
+	}
+	for _, x := range pages {
+		if x.App == app && x.Service == service {
+			return x.Port, nil
+		}
+	}
+	return 0, nil
+}
+
+// pageAt is the key of the page that has this port, or nothing. A page that is off keeps its port and opens nothing there.
+func (s *Stored) pageAt(ctx context.Context, port int64) (string, error) {
 	list, err := s.Q.ServerAppList(ctx)
 	if err != nil {
+		return "", err
+	}
+	if at := slices.IndexFunc(list, func(a db.ServerApp) bool { return a.Port == port && runs(a) }); at >= 0 {
+		return list[at].ID, nil
+	}
+	pages, err := s.Q.PagePorts(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, x := range pages {
+		if x.Port != port {
+			continue
+		}
+		key := spec.PageKey(x.App, x.Service)
+		if has, err := s.portOf(ctx, key); err != nil || has != port {
+			return "", err
+		}
+		return key, nil
+	}
+	return "", nil
+}
+
+func (s *Stored) AtPort(ctx context.Context, port int) (key, named string, err error) {
+	if key, err = s.pageAt(ctx, int64(port)); err != nil {
 		return "", "", err
 	}
-	at := slices.IndexFunc(list, func(a db.ServerApp) bool { return a.Port == int64(port) && runs(a) })
-	if at < 0 {
+	if key == "" {
 		return "", "", ErrNoApp
 	}
-	app = list[at].ID
 	if _, zone, _ := s.zone(ctx); zone == "" {
 		if s.Home != nil {
 			if h := s.Home(ctx); h.On && !h.Public {
-				return app, "", nil
+				return key, "", nil
 			}
 		}
-		return app, "", ErrNoAddress
+		return key, "", ErrNoAddress
 	}
-	named, ok := s.Address(ctx, app)
+	named, ok := s.Address(ctx, key)
 	if !ok {
-		return app, "", ErrNoAddress
+		return key, "", ErrNoAddress
 	}
-	return app, named, nil
+	return key, named, nil
 }
 
 func named(scheme, host, port string) string {
@@ -234,17 +315,14 @@ func named(scheme, host, port string) string {
 	return scheme + "://" + host
 }
 
-func (s *Stored) Address(ctx context.Context, app string) (string, bool) {
+func (s *Stored) Address(ctx context.Context, key string) (string, bool) {
 	scheme, zone, port := s.zone(ctx)
 	if zone == "" {
-		a, err := s.Q.ServerAppGet(ctx, app)
+		port, err := s.portOf(ctx, key)
 		if err != nil {
 			return "", false
 		}
-		if paged, err := s.HasPage(ctx, a); err != nil || !paged {
-			return "", false
-		}
-		at := s.atPort(ctx, a)
+		at := s.atPort(ctx, port)
 		return at, at != ""
 	}
 	labels, err := s.labels(ctx, zone)
@@ -252,7 +330,7 @@ func (s *Stored) Address(ctx context.Context, app string) (string, bool) {
 		return "", false
 	}
 	for label, id := range labels {
-		if id == app {
+		if id == key {
 			if s.Leads != nil && !s.Leads(ctx, label+"."+zone) {
 				return "", false
 			}
@@ -290,7 +368,11 @@ func busy(j db.ServerJob) (State, bool) {
 	return "", false
 }
 
-func (s *Stored) Page(ctx context.Context, app string) (Page, error) {
+func (s *Stored) Page(ctx context.Context, key string) (Page, error) {
+	app, service, ok := spec.PageOf(key)
+	if !ok {
+		return Page{}, ErrNoApp
+	}
 	a, err := s.Q.ServerAppGet(ctx, app)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && !runs(a) {
 		return Page{}, ErrNoApp
@@ -302,14 +384,20 @@ func (s *Stored) Page(ctx context.Context, app string) (Page, error) {
 	if err != nil {
 		return Page{}, err
 	}
-	if p.web == nil {
+	web := p.plan.WebAt(service)
+	if web == nil {
 		return Page{}, ErrNoApp
 	}
-	web := p.web
-	if p.known && a.KnownChangedAt == 0 {
-		web = serverapps.BehindDoor(web)
+	out := Page{App: app, State: Failing, Frame: s.Frames != nil && s.Frames(ctx, app)}
+	if web == p.plan.Web {
+		out.Inner = a.InnerHost
+		if p.known && a.KnownChangedAt == 0 {
+			web = serverapps.BehindDoor(web)
+		}
+	} else {
+		out.Service = service
 	}
-	out := Page{App: app, Title: p.title, Web: *web, State: Failing, Inner: a.InnerHost, Frame: s.Frames != nil && s.Frames(ctx, app)}
+	out.Title, out.Web = p.titleOf(web, out.Service), *web
 	j, err := s.Q.ServerJobLast(ctx, "app:"+app)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Page{}, err
@@ -327,6 +415,11 @@ func (s *Stored) Page(ctx context.Context, app string) (Page, error) {
 		out.State = Starting
 	case serverapps.Stopped:
 		out.State = Stopped
+	case serverapps.Failing:
+		// One of several pages is ill, and each says for itself whether it answers.
+		if len(p.plan.Pages) > 0 {
+			out.State = Open
+		}
 	}
 	return out, nil
 }

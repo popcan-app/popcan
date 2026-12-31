@@ -149,6 +149,7 @@ func (d *Door) back(res *http.Response) error {
 	for _, name := range ordersToProxy {
 		h.Del(name)
 	}
+	g.lead(h)
 	h.Del("Clear-Site-Data")
 	h.Del("Alt-Svc")
 	keepPrivate(h)
@@ -166,6 +167,27 @@ func (d *Door) back(res *http.Response) error {
 		withScript(res, g)
 	}
 	return nil
+}
+
+// lead puts the address of the page where a program sends the browser to the name it was asked by.
+func (g gate) lead(h http.Header) {
+	if g.page.Web.Host == "" {
+		return
+	}
+	to, err := url.Parse(h.Get("Location"))
+	if err != nil || to.Host == "" || to.Scheme != "" && to.Scheme != "http" && to.Scheme != "https" {
+		return
+	}
+	own := url.URL{Host: g.page.Web.Host}
+	if port := to.Port(); !strings.EqualFold(to.Hostname(), own.Hostname()) || port != "" && port != own.Port() && port != strconv.Itoa(g.page.Web.Port) {
+		return
+	}
+	at, err := url.Parse(g.address)
+	if err != nil {
+		return
+	}
+	to.Scheme, to.Host, to.User = at.Scheme, at.Host, nil
+	h.Set("Location", to.String())
 }
 
 func (d *Door) giveCookies(ctx context.Context, g gate, h http.Header, set []string, asked string) {
@@ -211,12 +233,12 @@ func keepPrivate(h http.Header) {
 	h.Set("Cloudflare-CDN-Cache-Control", "no-store")
 }
 
-// browserOf is one browser in one app, or nothing when nobody signed in.
+// browserOf is one browser at one page, or nothing when nobody signed in.
 func browserOf(g gate) string {
 	if g.anyone {
 		return ""
 	}
-	return g.page.App + "\n" + auth.HashToken(g.visitor.Session+"\n"+g.visitor.Key)
+	return g.page.Key() + "\n" + auth.HashToken(g.visitor.Session+"\n"+g.visitor.Key)
 }
 
 func (d *Door) dial(ctx context.Context, _, address string) (net.Conn, error) {

@@ -105,9 +105,9 @@ func (d *Door) Named(ctx context.Context, host string) bool {
 	return ok
 }
 
-// AddressOf is where the page of an app opens.
-func (d *Door) AddressOf(ctx context.Context, app string) (string, bool) {
-	return d.o.Names.Address(ctx, app)
+// AddressOf is where the page with this key opens.
+func (d *Door) AddressOf(ctx context.Context, key string) (string, bool) {
+	return d.o.Names.Address(ctx, key)
 }
 
 // gate is one request on its way in.
@@ -192,23 +192,29 @@ func (d *Door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		nobody(w)
 		return
 	}
-	app, ok := d.o.Names.App(ctx, api.HostName(r.Host))
+	key, ok := d.o.Names.App(ctx, api.HostName(r.Host))
 	if !ok {
 		nobody(w)
 		return
 	}
-	at, ok := d.o.Names.Address(ctx, app)
+	at, ok := d.o.Names.Address(ctx, key)
 	if !ok {
 		nobody(w)
 		return
 	}
-	g := gate{page: Page{App: app, Title: app}, address: at, secure: strings.HasPrefix(at, "https://"), path: r.URL, client: api.AddressOf(r), home: fromHome(r, strings.HasPrefix(at, "https://"))}
+	g := gate{page: unread(key), address: at, secure: strings.HasPrefix(at, "https://"), path: r.URL, client: api.AddressOf(r), home: fromHome(r, strings.HasPrefix(at, "https://"))}
 	d.letIn(w, r, g)
+}
+
+// unread is a page of which only the key is known yet.
+func unread(key string) Page {
+	app, service, _ := spec.PageOf(key)
+	return Page{App: app, Service: service, Title: app}
 }
 
 func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 	ctx, app := r.Context(), g.page.App
-	p, err := d.o.Apps.Page(ctx, app)
+	p, err := d.o.Apps.Page(ctx, g.page.Key())
 	if err != nil {
 		d.refuse(w, r, g, err)
 		return
@@ -228,7 +234,7 @@ func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 		d.enter(w, r, g)
 		return
 	}
-	if d.o.OneSignIn != nil && r.URL.Path == askPath {
+	if d.o.OneSignIn != nil && p.Service == "" && r.URL.Path == askPath {
 		d.asked(own, r, g)
 		return
 	}
@@ -278,7 +284,7 @@ func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 	}
 	g.shown = (g.host != "" || g.apart) && opensPage(r.Header)
 	if g.host != "" {
-		if g.tags, err = d.tagsOf(ctx, app, d.whose(r, g)); err != nil {
+		if g.tags, err = d.tagsOf(ctx, p.Key(), d.whose(r, g)); err != nil {
 			d.refuse(w, r, g, err)
 			return
 		}
@@ -369,7 +375,7 @@ func (d *Door) give(app string) {
 
 // still asks everything again that let a connection in.
 func (d *Door) still(ctx context.Context, g gate) bool {
-	p, err := d.o.Apps.Page(ctx, g.page.App)
+	p, err := d.o.Apps.Page(ctx, g.page.Key())
 	if err != nil || p.State != Open || !d.o.On(ctx) {
 		return false
 	}

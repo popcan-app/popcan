@@ -6355,3 +6355,26 @@ Decided by the agent and may be revisited.
 - **Further pages have ports of the same range as apps**, in a table of their own, given when the plan with the page is applied. A page that is switched off keeps its port, so an address somebody saved goes on working.
 - **An app that was put away frees its ports** and gets them again when nobody has them.
 - **The first steps are closed once**, for every device of the owner, and stay on the page of the app.
+
+## 551. Every page of an app is a page of the door (2026-12-31, amends 383, 543)
+
+Decided by the agent and may be revisited.
+
+- **The key of a page is what names, ports and the way in know.** The right to open, keys of devices, limits on wrong keys and sign-ins, and the places stay by app: who may open an app may open all of it, and a limit for each page would give a stranger as many tries as there are pages.
+- **With a domain a page is `<app>-<service>`**, one part of the name, since a certificate for all names below a domain covers no deeper one. An app of that name wins and the page becomes `<app>-<service>-page`, so installing an app never fails for a name.
+- **At home each page has a port of its own from the same range**, kept while its part is off, so that bookmarks last. When none is left the page has no address.
+- **Cookies at ports have tags by page.** Programs of one maker use the same names and would sign each other out.
+- **A further page is always behind the sign-in with Popcan** and signs nobody in, since only apps without accounts may have one.
+- **A redirect to the name of `host` leads to the address of the page.** Some programs write that name into `Location`, and no browser finds it. Only the name in the file counts, and no other address is changed.
+
+## 552. An app with several pages is well when all of them are (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **The app is `failing` when one page is, and `pages` says which.** Healthy while one program is down would hide it.
+- **The other pages stay open.** The door tries each page of such an app, and only the one that does not answer says so. Rejected: closing the app, which takes away five programs for one.
+- **A page that ends too often stays off alone.** An app with one page is still stopped as a whole.
+
+## 553. A copy leaves out what a part that is off left behind (2026-12-31)
+
+Decided by the agent and may be revisited. The line of a folder in `copies` stays in the plan while its part is off, and a folder marked `skip` stays out of the copies. Without that, switching a part off would put gigabytes of models into every copy. Before a copy the runtime asks which of these folders exist, since hiding one that was never made would make it. Bringing a copy back keeps what lies there, as for every folder left out.

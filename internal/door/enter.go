@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -15,6 +14,8 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/visitorpage"
 )
@@ -25,8 +26,6 @@ const (
 
 	ownPath = "/.popcan"
 	inPath  = ownPath + "/in"
-	// PanelPath is the page of the panel that asks door-enter: PanelPath + app + "?n=" + the hash of the nonce.
-	PanelPath = "/open/"
 
 	// SessionLife is how long a browser stays let in, unless the session of the panel ends before.
 	SessionLife = 30 * 24 * time.Hour
@@ -43,7 +42,7 @@ const (
 
 type ticket struct {
 	visitor Visitor
-	app     string
+	page    string
 	nonce   string
 	// self: whoever opens it signs in to the app themselves.
 	self bool
@@ -85,13 +84,13 @@ func (c *codes) put(t ticket, now time.Time) string {
 }
 
 // take spends the code whoever brings it.
-func (c *codes) take(code, app string, nonces []string, now time.Time) (ticket, bool) {
+func (c *codes) take(code, page string, nonces []string, now time.Time) (ticket, bool) {
 	key := auth.HashToken(code)
 	c.mu.Lock()
 	t, ok := c.open[key]
 	delete(c.open, key)
 	c.mu.Unlock()
-	return t, ok && now.Before(t.until) && t.app == app && slices.Contains(nonces, t.nonce)
+	return t, ok && now.Before(t.until) && t.page == page && slices.Contains(nonces, t.nonce)
 }
 
 func nonceHash(nonce string) string {
@@ -99,31 +98,55 @@ func nonceHash(nonce string) string {
 	return base64.RawURLEncoding.EncodeToString(h[:])
 }
 
-func (d *Door) Enter(ctx context.Context, v Visitor, app, nonce string) (string, error) {
-	if err := d.o.Rights.May(ctx, v, app); err != nil {
-		return "", err
-	}
-	if _, err := d.o.Apps.Page(ctx, app); err != nil {
-		return "", err
-	}
-	at, ok := d.o.Names.Address(ctx, app)
+// opens answers the page with this key and its address, for somebody who may open the app.
+func (d *Door) opens(ctx context.Context, v Visitor, key string) (Page, string, error) {
+	app, _, ok := spec.PageOf(key)
 	if !ok {
-		return "", ErrNoAddress
+		return Page{}, "", ErrNoApp
+	}
+	if err := d.o.Rights.May(ctx, v, app); err != nil {
+		return Page{}, "", err
+	}
+	p, err := d.o.Apps.Page(ctx, key)
+	if err != nil {
+		return Page{}, "", err
+	}
+	at, ok := d.o.Names.Address(ctx, p.Key())
+	if !ok {
+		return Page{}, "", ErrNoAddress
+	}
+	return p, at, nil
+}
+
+func (d *Door) Enter(ctx context.Context, v Visitor, key, nonce string) (string, error) {
+	p, at, err := d.opens(ctx, v, key)
+	if err != nil {
+		return "", err
 	}
 	now := d.o.Now()
-	return at + inPath + "?c=" + d.codes.put(ticket{visitor: v, app: app, nonce: nonce, until: now.Add(codeLife)}, now), nil
+	return at + inPath + "?c=" + d.codes.put(ticket{visitor: v, page: p.Key(), nonce: nonce, until: now.Add(codeLife)}, now), nil
 }
 
 func cookie(name, value string, secure bool, life time.Duration) *http.Cookie {
 	return &http.Cookie{Name: api.CookieName(name, secure), Value: value, Path: "/", HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode, MaxAge: int(life.Seconds())}
 }
 
-// own is the name of a cookie of the door. At a port it is one app's alone, since all ports of a host share their cookies.
+// own is the name of a cookie of the door. At a port it is one app's alone, since all ports of a host share their cookies. The
+// pages of an app share who is let in, and each has its own way back.
 func (g gate) own(name string) string {
-	if g.host != "" {
-		return name + "_" + g.page.App
+	if g.host == "" {
+		return name
+	}
+	name += "_" + g.page.App
+	if g.page.Service != "" && strings.HasPrefix(name, nonceCookie) {
+		name += "." + g.page.Service
 	}
 	return name
+}
+
+// opening is where the panel opens this page.
+func (g gate) opening(panel string) string {
+	return panel + serverapps.OpenPath(g.page.App, g.page.Service)
 }
 
 func (g gate) values(r *http.Request, name string) []string {
@@ -169,7 +192,7 @@ func (d *Door) ask(w http.ResponseWriter, r *http.Request, g gate) {
 		return
 	}
 	if f, ok := w.(framed); ok && f.inside {
-		visitorpage.Apart(w, http.StatusUnauthorized, "Open "+g.page.Title+" once more", "This browser has no session of it here. Open the page again, or use a tab of its own if this comes back.", "Open in a new tab", panel+PanelPath+url.PathEscape(g.page.App))
+		visitorpage.Apart(w, http.StatusUnauthorized, "Open "+g.page.Title+" once more", "This browser has no session of it here. Open the page again, or use a tab of its own if this comes back.", "Open in a new tab", g.opening(panel))
 		return
 	}
 	nonce := ""
@@ -184,7 +207,11 @@ func (d *Door) ask(w http.ResponseWriter, r *http.Request, g gate) {
 		back = "/"
 	}
 	g.setOwn(w, nonceCookie, nonce+"."+base64.RawURLEncoding.EncodeToString([]byte(back)), nonceLife)
-	send(w, panel+PanelPath+url.PathEscape(g.page.App)+"?n="+nonceHash(nonce))
+	to, mark := g.opening(panel), "?"
+	if strings.Contains(to, mark) {
+		mark = "&"
+	}
+	send(w, to+mark+"n="+nonceHash(nonce))
 }
 
 func send(w http.ResponseWriter, to string) {
@@ -207,7 +234,7 @@ func (d *Door) enter(w http.ResponseWriter, r *http.Request, g gate) {
 		nonces = append(nonces, nonceHash(nonce))
 		backs[nonceHash(nonce)] = back
 	}
-	t, ok := d.codes.take(r.URL.Query().Get("c"), app, nonces, now)
+	t, ok := d.codes.take(r.URL.Query().Get("c"), g.page.Key(), nonces, now)
 	v := t.visitor
 	g.setOwn(w, nonceCookie, "", -time.Second)
 	if !ok {
