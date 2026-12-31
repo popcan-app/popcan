@@ -164,9 +164,11 @@ type guest struct {
 	inner   string
 	browser http.Client
 	words   map[string]string
-	v       visitor
-	set     []string
-	leave   func()
+	// given are the words that are secrets of the file.
+	given []string
+	v     visitor
+	set   []string
+	leave func()
 }
 
 type answered struct {
@@ -203,7 +205,7 @@ func (m *Manager) guest(app string, web spec.Web, address, inner string, words m
 
 // ask is errSilent when nothing answered, or an app that is not up yet.
 func (g *guest) ask(ctx context.Context, q shelf.Request) (answered, error) {
-	path, heads, body := q.Filled(g.words)
+	path, heads, body := q.Filled(g.words, g.given...)
 	at := g.at.Scheme + "://" + g.at.Host
 	r, err := http.NewRequestWithContext(ctx, q.Method, at+path, strings.NewReader(body))
 	if err != nil {

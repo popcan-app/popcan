@@ -1,11 +1,14 @@
 package serverapps
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -78,6 +81,12 @@ func (a arrangement) perform(outer context.Context, w *work) error {
 	ctx, done := context.WithTimeout(outer, arrangeFor)
 	defer done()
 	switch {
+	case x.p.First == spec.FirstNone && w.step == StepSignIn:
+		return x.shut(ctx)
+	case x.p.First == spec.FirstNone && w.step != StepSettings:
+		return nil
+	case x.p.First == spec.FirstNone:
+		return x.settings(ctx)
 	case w.step == StepAccount:
 		return x.account(ctx)
 	case OneSignInState(x.row.State) == OneSignInWaits && x.row.Code == CodeOneAccount:
@@ -215,12 +224,113 @@ func (x *arranging) owner(ctx context.Context, address string) (*session, error)
 	if err != nil {
 		return nil, err
 	}
+	secrets, err := x.secrets(ctx)
+	if err != nil {
+		return nil, err
+	}
 	more := map[string]string{"tz": zoneOr(x.m.o.Zone(ctx))}
 	if x.m.o.OneSignIn != nil {
 		more = x.m.popcanWords(ctx, x.w.app, address, x.row.Address, oidc.Who{})
 		_, more["secret"] = x.m.o.OneSignIn.Client(x.w.app)
 	}
-	return x.m.byRecipe(ctx, x.r, x.t, Visit{Address: address}, login, password, more)
+	maps.Copy(more, secrets)
+	s, err := x.m.byRecipe(ctx, x.r, x.t, Visit{Address: address}, login, password, more)
+	if err == nil {
+		s.given = slices.Collect(maps.Keys(secrets))
+	}
+	return s, err
+}
+
+// secrets are the values the steps of the file send.
+func (x *arranging) secrets(ctx context.Context) (map[string]string, error) {
+	out, names := map[string]string{}, x.p.SecretWords()
+	if len(names) == 0 {
+		return out, nil
+	}
+	have, _, err := x.m.values(ctx, x.w.app)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range names {
+		value, ok := have[name]
+		if !ok {
+			return nil, ErrValue
+		}
+		out[name] = value
+	}
+	return out, nil
+}
+
+// sessions are those the settings ask in: one of the owner, or one for each page of an app without accounts.
+type sessions struct {
+	x             *arranging
+	address, last string
+	secrets       map[string]string
+	at            map[string]*session
+}
+
+func (x *arranging) sessions(ctx context.Context, address string) (*sessions, error) {
+	all := &sessions{x: x, address: address, last: x.row.Address, at: map[string]*session{}}
+	if x.p.First != spec.FirstNone {
+		s, err := x.owner(ctx, address)
+		if err != nil {
+			return nil, err
+		}
+		all.at[""] = s
+		return all, nil
+	}
+	secrets, err := x.secrets(ctx)
+	if err != nil {
+		return nil, err
+	}
+	all.secrets = secrets
+	for _, service := range append([]string{""}, pageNames(x.p)...) {
+		if err := all.answers(ctx, service); err != nil {
+			all.leave()
+			return nil, err
+		}
+	}
+	return all, nil
+}
+
+func pageNames(p spec.Plan) []string {
+	out := []string{}
+	for _, x := range p.Pages {
+		out = append(out, x.Service)
+	}
+	return out
+}
+
+// answers waits until a page answers anything: a program that is still starting takes no setting.
+func (a *sessions) answers(ctx context.Context, service string) error {
+	m, page := a.x.m, pageOf(a.x.p, service)
+	s, err := m.asNobody(ctx, a.x.r, page, a.address, a.last, a.secrets)
+	if err != nil {
+		return err
+	}
+	a.at[service] = s
+	for until := m.o.Now().Add(signInFor); ; {
+		_, err := s.ask(ctx, shelf.Request{Method: http.MethodGet, Path: cmp.Or(page.Path, "/"), Status: http.StatusOK})
+		if err == nil || !m.o.Now().Before(until) {
+			return err
+		}
+		if err := m.wait(ctx, signInEvery); err != nil {
+			return err
+		}
+	}
+}
+
+func (a *sessions) of(s spec.Setting) *session {
+	if at, ok := a.at[s.At]; ok {
+		return at
+	}
+	return a.at[""]
+}
+
+func (a *sessions) leave() {
+	for _, s := range a.at {
+		s.leave()
+	}
 }
 
 func (x *arranging) signIn(ctx context.Context) error {
@@ -488,7 +598,7 @@ func (x *arranging) sets(ctx context.Context) error {
 	if len(open) == 0 {
 		return nil
 	}
-	o, err := x.owner(ctx, address)
+	o, err := x.sessions(ctx, address)
 	if err != nil {
 		return err
 	}
@@ -503,7 +613,7 @@ func (x *arranging) sets(ctx context.Context) error {
 		if is[s.Name] == SettingYours {
 			continue
 		}
-		if e := x.setUp(ctx, o, s, is[s.Name]); e != nil {
+		if e := x.setUp(ctx, o.of(s), s, is[s.Name]); e != nil {
 			if x.outer.Err() != nil {
 				return x.outer.Err()
 			}
@@ -515,7 +625,7 @@ func (x *arranging) sets(ctx context.Context) error {
 
 // looks asks for all settings nobody asked for yet before the first is made, and keeps the answers together: what Popcan makes
 // must not count as something the owner had.
-func (x *arranging) looks(ctx context.Context, o *session, open []spec.Setting, is map[string]ServerAppSettingState) error {
+func (x *arranging) looks(ctx context.Context, o *sessions, open []spec.Setting, is map[string]ServerAppSettingState) error {
 	found := map[string]ServerAppSettingState{}
 	for _, s := range open {
 		if is[s.Name] != "" {
@@ -525,7 +635,7 @@ func (x *arranging) looks(ctx context.Context, o *session, open []spec.Setting, 
 		if s.There == nil {
 			continue
 		}
-		there, err := o.asks(ctx, *s.There)
+		there, err := o.of(s).asks(ctx, *s.There)
 		if err != nil {
 			return err
 		}

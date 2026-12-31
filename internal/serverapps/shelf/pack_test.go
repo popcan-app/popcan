@@ -51,7 +51,7 @@ func TestAPackIsRefusedForWhatNoServerAppCanHave(t *testing.T) {
 		"no file":                    {file: file, says: "missing"},
 		"a file beside it":           {file: "files/a.conf", text: "a"},
 		"a test that runs a program": {file: "test.json", text: `{"run":"sh"}`, says: "test.json"},
-		"a test that does nothing":   {file: "test.json", text: `{"signIn":` + one + `}`, says: "signIn, write and read"},
+		"a test that does nothing":   {file: "test.json", text: `{"signIn":` + one + `}`, says: "needs write and read"},
 		"a named password":           {file: "test.json", text: enters(`{"path":"/in","body":"{login} {password}","status":200}`)},
 		"a password of nobody":       {file: "test.json", text: enters(`{"path":"/in","body":"owner {password}","status":200}`), says: "whose"},
 		"a named one in the address": {file: "test.json", text: enters(`{"path":"/in?u={login}","body":"{password}","status":200}`)},

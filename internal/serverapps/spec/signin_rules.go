@@ -66,6 +66,12 @@ func (p Plan) RecipeWords() []string {
 	return slices.Sorted(maps.Keys(rulesOf(p).recipe))
 }
 
+// BareWords are the words of an app without accounts, beside its secrets.
+func BareWords() []string { return slices.Clone(bareWords) }
+
+// IsWord says that a secret of this name can be a word of the steps.
+func IsWord(name string) bool { return wordName.MatchString(name) }
+
 // SecretWords are the secrets of the file whose values the steps send. No report, log or error may show one.
 func (p Plan) SecretWords() []string {
 	return slices.Sorted(maps.Keys(rulesOf(p).secrets))

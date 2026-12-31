@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,6 +54,32 @@ func (m *Manager) byRecipe(ctx context.Context, r record, t shelf.Test, v Visit,
 	maps.Copy(words, mine)
 	maps.Copy(words, more)
 	return &session{g, words}, nil
+}
+
+// asNobody is a session at a page of an app without accounts.
+func (m *Manager) asNobody(ctx context.Context, r record, page spec.Web, address, last string, secrets map[string]string) (*session, error) {
+	inner := ""
+	if page.Service == r.runs.plan.Web.Service {
+		inner = r.InnerHost
+	}
+	words := map[string]string{"address": address, "lastaddress": last, "tz": zoneOr(m.o.Zone(ctx))}
+	maps.Copy(words, secrets)
+	g, err := m.guest(r.ID, page, address, inner, words, visitor{})
+	if err != nil {
+		return nil, err
+	}
+	g.browser.Timeout, g.given = stepFor, slices.Collect(maps.Keys(secrets))
+	return &session{g, words}, nil
+}
+
+// pageOf is the page a setting asks, the main one for an empty name.
+func pageOf(p spec.Plan, service string) spec.Web {
+	for _, x := range p.Pages {
+		if x.Service == service {
+			return spec.Web{Service: x.Service, Port: x.Port, Host: x.Host}
+		}
+	}
+	return *p.Web
 }
 
 // popcanWords are the words of one person at one app, but for the secret of the app, which only the session of the owner knows.

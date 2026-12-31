@@ -328,6 +328,9 @@ func (m *Manager) signInTry(ctx context.Context, app string) (word SetupWord, co
 	if err != nil {
 		return "", "", false, err
 	}
+	if at.runs.plan.First == spec.FirstNone {
+		return "", "", false, nil
+	}
 	if m.fileOfPack(ctx, app, at.runs.Tree) == nil {
 		tried, err := m.SetupSignIn(ctx, app, nil, popcanBy)
 		if err != nil {

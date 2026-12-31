@@ -57,15 +57,15 @@ func FromPack(p packfile.Pack) (App, Test, error) {
 	if err := d.Decode(&t); err != nil {
 		return App{}, Test{}, wrong(packfile.TestFile + " cannot be read: " + err.Error())
 	}
-	if len(t.SignIn) == 0 || len(t.Write) == 0 || len(t.Read) == 0 {
-		return App{}, Test{}, wrong(packfile.TestFile + " needs signIn, write and read")
+	if len(t.Write) == 0 || len(t.Read) == 0 {
+		return App{}, Test{}, wrong(packfile.TestFile + " needs write and read")
 	}
 	if !t.Enter.ok(t.SignIn) {
 		return App{}, Test{}, wrong("enter in " + packfile.TestFile + " leaves its app, or sends a password without saying whose it is")
 	}
 	plan, err := a.reads(p.Files)
 	if err == nil {
-		err = t.serves(plan)
+		err = errors.Join(t.fits(plan), t.serves(plan))
 	}
 	return a, t, err
 }
@@ -79,15 +79,89 @@ var (
 	stepWords = []string{"address", "lastaddress", "issuer", "client", "secret", "sub", "login", "password", "mail", "tz"}
 )
 
+// fits holds the test against the pages, the accounts and the secrets of the file.
+func (t Test) fits(p spec.Plan) error {
+	none := p.First == spec.FirstNone
+	switch {
+	case none && (len(t.First) > 0 || len(t.SignIn) > 0 || t.Enter != nil):
+		return wrong("the app has no accounts, so " + packfile.TestFile + " has no first, signIn or enter")
+	case !none && len(t.SignIn) == 0:
+		return wrong(packfile.TestFile + " needs signIn, write and read")
+	}
+	secrets, others := []string{}, []string{}
+	for _, s := range p.Secrets {
+		if spec.IsWord(s.Name) {
+			secrets = append(secrets, s.Name)
+		} else {
+			others = append(others, s.Name)
+		}
+	}
+	enters := slices.Concat(t.First, t.SignIn)
+	if t.Enter != nil {
+		enters = append(enters, t.Enter.Steps...)
+		if t.Enter.Alive != nil {
+			enters = append(enters, *t.Enter.Alive)
+		}
+	}
+	if slices.ContainsFunc(enters, func(q Request) bool { return slices.ContainsFunc(secrets, q.Holds) }) {
+		return wrong("a sign-in in " + packfile.TestFile + " sends a secret of the app. Only write and read may do that")
+	}
+	known := append(spec.BareWords(), secrets...)
+	for _, q := range slices.Concat(enters, t.Write, t.Read) {
+		if q.At != "" && !slices.ContainsFunc(p.Pages, func(x spec.Page) bool { return x.Service == q.At }) && (p.Web == nil || p.Web.Service != q.At) {
+			return wrong(fmt.Sprintf("%s asks at %q, which is no page of the app", packfile.TestFile, q.At))
+		}
+		if !strings.HasPrefix(q.Path, "/") {
+			return wrong(fmt.Sprintf("%s asks for %q, which is no path", packfile.TestFile, q.Path))
+		}
+		for _, name := range secrets {
+			if word := "{" + name + "}"; strings.Contains(q.Path, word) || strings.Contains(strings.Join(q.Has, "\n"), word) {
+				return wrong(fmt.Sprintf("%s has %s where it could be read: a secret goes into heads, body and form alone", packfile.TestFile, word))
+			}
+			if _, takes := q.Keep[name]; takes {
+				return wrong(fmt.Sprintf("%s keeps a word that is the secret %s", packfile.TestFile, name))
+			}
+		}
+		for _, name := range others {
+			if q.Holds(name) {
+				return wrong(fmt.Sprintf("the secret %s is in a step of %s. Give it a name of small letters, digits and _", name, packfile.TestFile))
+			}
+		}
+		if none {
+			for _, text := range slices.Concat([]string{q.Path, q.Body}, q.Has, slices.Collect(maps.Values(q.Heads)), slices.Collect(maps.Values(q.Form))) {
+				for _, w := range stepWord.FindAllStringSubmatch(text, -1) {
+					if !slices.Contains(known, w[1]) {
+						return wrong(fmt.Sprintf("%s has {%s}, which nothing gives", packfile.TestFile, w[1]))
+					}
+				}
+			}
+			known = slices.AppendSeq(known, maps.Keys(q.Keep))
+		}
+	}
+	return nil
+}
+
+// With is the test of an app as it runs: what asks at a page of a part that is off is left out.
+func (t Test) With(p spec.Plan) Test {
+	on := func(all []Request) []Request {
+		return slices.DeleteFunc(slices.Clone(all), func(q Request) bool {
+			return q.At != "" && !slices.ContainsFunc(p.Pages, func(x spec.Page) bool { return x.Service == q.At }) && (p.Web == nil || p.Web.Service != q.At)
+		})
+	}
+	t.First, t.SignIn, t.Write, t.Read = on(t.First), on(t.SignIn), on(t.Write), on(t.Read)
+	return t
+}
+
 // serves wants a sign-in that keeps the words the steps of the file ask with. Only here are both files known.
 func (t Test) serves(p spec.Plan) error {
-	if p.OneSignIn == nil && len(p.Settings) == 0 {
+	// The reader held the steps of an app without accounts against all they may know.
+	if p.OneSignIn == nil && len(p.Settings) == 0 || p.First == spec.FirstNone {
 		return nil
 	}
 	if t.Enter == nil {
 		return wrong(composeFile + " has steps for somebody who is signed in, and " + packfile.TestFile + " has no enter")
 	}
-	known := slices.Clone(stepWords)
+	known := append(slices.Clone(stepWords), p.SecretWords()...)
 	recipe := t.Enter.Steps
 	if len(recipe) == 0 {
 		recipe = t.SignIn

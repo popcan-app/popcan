@@ -152,8 +152,11 @@ func Sum(file string) string {
 	return hex.EncodeToString(s[:])
 }
 
-// Request is one step of a test. Its texts may hold {login}, {password}, {address} and what Keep of an earlier step named.
+// Request is one step of a test. Its texts may hold {login}, {password}, {address}, what Keep of an earlier step
+// named, and in what is sent the secrets of the file whose names are words.
 type Request struct {
+	// At is the service whose page is asked, empty for the main one.
+	At     string            `json:"at,omitempty"`
 	Method string            `json:"method"`
 	Path   string            `json:"path"`
 	Heads  map[string]string `json:"heads,omitempty"`
@@ -167,12 +170,12 @@ type Request struct {
 	Keep map[string]string `json:"keep,omitempty"`
 }
 
-// Filled is the request with the words in it.
-func (q Request) Filled(words map[string]string) (path string, heads map[string]string, body string) {
+// Filled is the request with the words in it. given are more words whose values may hold anything, as a password may.
+func (q Request) Filled(words map[string]string, given ...string) (path string, heads map[string]string, body string) {
 	with := func(as func(string) string) func(string) string {
 		pairs := []string{}
 		for k, x := range words {
-			if k == "login" || k == "password" {
+			if k == "login" || k == "password" || slices.Contains(given, k) {
 				x = as(x)
 			}
 			pairs = append(pairs, "{"+k+"}", x)
