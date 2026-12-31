@@ -727,12 +727,19 @@ func (s *scene) way(open bool) {
 func (s *scene) broken(g *guest) {
 	s.t.Helper()
 	s.way(false)
-	v, _, err := s.opensAs(s.panel, nil)
-	if err != nil || s.is(v) != s.owner {
-		s.t.Errorf("the owner does not get in with the password Popcan knows: %v", err)
-	}
 	var told serverapps.ServerAppSignIn
-	s.call(http.MethodGet, "/server-apps/"+*app+"/signin", nil, &told)
+	for range 2 {
+		v, _, err := s.opensAs(s.panel, nil)
+		if err != nil || s.is(v) != s.owner {
+			s.t.Errorf("the owner does not get in with the password Popcan knows: %v", err)
+		}
+		s.call(http.MethodGet, "/server-apps/"+*app+"/signin", nil, &told)
+		if told.Last == serverapps.SignInPassword {
+			break
+		}
+		s.t.Log("the app still has an open connection to Popcan")
+		time.Sleep(130 * time.Second)
+	}
 	if told.Last != serverapps.SignInPassword {
 		s.t.Errorf("the owner hears nothing of the password: %+v", told)
 	}

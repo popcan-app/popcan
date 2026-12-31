@@ -652,6 +652,39 @@ func TestAnArrangementThatIsCutShortGoesOn(t *testing.T) {
 	}
 }
 
+func TestAnArrangementGoesOnWhenThePacksAreThereAgain(t *testing.T) {
+	t.Parallel()
+	a := arranges(t, oneSignIn+firstSettings)
+	ctx, cut := context.WithCancel(t.Context())
+	a.m.Hook(func(_ serverapps.Step, when string) {
+		if when == "set books" {
+			cut()
+		}
+	})
+	if _, err := a.m.ArrangeFrom(ctx, "demo", serverapps.StepAccount, true); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	had, packs := a.now(), a.packs
+	a.packs = []shelf.Packed{}
+	a.server()
+	a.asksHere()
+	for _, from := range []serverapps.Step{serverapps.StepSignIn, serverapps.StepPeople, serverapps.StepSettings} {
+		if step, err := a.m.ArrangeFrom(t.Context(), "demo", from, true); err == nil || step != from {
+			t.Errorf("without its pack: %s %v", step, err)
+		}
+	}
+	if s := a.now(); s.State != had.State || s.Code != had.Code {
+		t.Errorf("%+v became %+v", had, s)
+	}
+	a.packs = packs
+	a.server()
+	a.asksHere()
+	if step, err := a.m.ArrangeFrom(t.Context(), "demo", serverapps.StepSettings, true); err != nil {
+		t.Fatal(step, err)
+	}
+	a.is(serverapps.OneSignInOn, "", done, done)
+}
+
 func TestASettingThatFailsIsTriedAloneAgain(t *testing.T) {
 	t.Parallel()
 	a := arranges(t, oneSignIn+firstSettings)

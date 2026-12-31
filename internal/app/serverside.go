@@ -91,7 +91,6 @@ func (a *App) wireServerSide(ctx context.Context) {
 	if s.people == nil {
 		s.people = a.newPeople(serverAppPages{manager, door}, func(context.Context) { door.Recheck() })
 	}
-	a.startServerApps(ctx, manager)
 	serverapps.Register(a.API, s.apps, a.serverAppsOn, a.recentOwner)
 	people.Register(a.API, s.people, a.serverAppsOn, a.recentOwner)
 	appdoor.Register(a.API, s.door, a.serverAppsOn)

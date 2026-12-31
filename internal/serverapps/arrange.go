@@ -32,7 +32,10 @@ const (
 	begunAt = "begun "
 )
 
-var errArranged = errors.New("serverapps: not all of the app could be set up")
+var (
+	errArranged = errors.New("serverapps: not all of the app could be set up")
+	errNoRecipe = errors.New("serverapps: how to sign in to the app is not known now")
+)
 
 // arrangement is the arranger over the tables of the sign-in and the settings.
 type arrangement struct{ m *Manager }
@@ -77,6 +80,8 @@ func (a arrangement) perform(outer context.Context, w *work) error {
 		return x.account(ctx)
 	case OneSignInState(x.row.State) == OneSignInWaits && x.row.Code == CodeOneAccount:
 		return nil
+	case x.t.Enter == nil:
+		return errNoRecipe
 	case w.step == StepSignIn:
 		return x.signIn(ctx)
 	case w.step == StepPeople:
