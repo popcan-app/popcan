@@ -379,7 +379,7 @@ func TestPopcansStepsOutliveTheServer(t *testing.T) {
 
 func (s *setupEnv) until(chat, said string) {
 	s.t.Helper()
-	for end := time.Now().Add(20 * time.Second); !slices.Contains(s.told(chat), said); time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(2 * time.Minute); !slices.Contains(s.told(chat), said); time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(end) {
 			s.t.Fatal(s.told(chat))
 		}

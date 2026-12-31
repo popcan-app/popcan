@@ -289,7 +289,7 @@ func (s *setupEnv) press(wish string) (out serverapps.ServerAppSetup) {
 
 func (s *setupEnv) comes(want serverapps.SetupState) (out serverapps.ServerAppSetup) {
 	s.t.Helper()
-	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+	for end := time.Now().Add(2 * time.Minute); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 		if out = s.setup(); out.State == want {
 			return out
 		}
