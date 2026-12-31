@@ -382,7 +382,9 @@ type app struct {
 
 	mu sync.Mutex
 	// may are the contents a name can have: one, or more after a write nobody answered. An empty one is no file.
-	may    map[string][]string
+	may map[string][]string
+	// late keeps what a write without an answer said, for a side where it can still come after the writes that followed it.
+	late   map[string][]string
 	writes int
 	no     map[string]int
 	bad    []string
@@ -461,10 +463,13 @@ func (a *app) one(rnd *rand.Rand, open *[]objects.Upload, name, text string) {
 	defer a.mu.Unlock()
 	switch {
 	case err == nil:
-		a.may[name] = []string{next}
+		a.may[name] = append(slices.Clone(a.late[name]), next)
 		a.writes++
 	case errors.Is(err, objects.ErrUnclear):
 		a.may[name] = append(was, next)
+		if a.late != nil {
+			a.late[name] = append(a.late[name], next)
+		}
 		a.no["unclear"]++
 	default:
 		a.no[err.Error()]++

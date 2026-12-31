@@ -38,6 +38,11 @@ func TestSidesThatFail(t *testing.T) {
 				r.kind(home, objects.Outside)
 				a := r.app()
 				defer a.end()
+				if side == home && strings.HasPrefix(name, "late") {
+					a.mu.Lock()
+					a.late = map[string][]string{}
+					a.mu.Unlock()
+				}
 				time.Sleep(150 * time.Millisecond)
 				m := r.planned(cloud)
 				s := r.stores[side]
