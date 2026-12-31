@@ -53,7 +53,7 @@ func TestACardLosesNothingWhenAFieldIsChanged(t *testing.T) {
 		it := all.Items[0]
 		in := inputOf(it)
 		in.Phones[0].Value = "+1 555 0199"
-		up, err := s.Update(ctx, it.ID, in)
+		up, err := s.Update(ctx, it.ID, ContactChange{ContactInput: in})
 		if err != nil || up.ETag == it.ETag || !slices.Equal(up.Phones, in.Phones) {
 			t.Fatalf("%s: %+v %v", name, up, err)
 		}
@@ -83,11 +83,11 @@ func TestChangesOfTheAddressBook(t *testing.T) {
 	first := state()
 	in := inputOf(a)
 	in.Labels, in.Favorite = []string{"Friends"}, true
-	if _, err := s.Update(ctx, a.ID, in); err != nil || state() != first {
+	if _, err := s.Update(ctx, a.ID, ContactChange{ContactInput: in}); err != nil || state() != first {
 		t.Error("a label is only in Popcan, but counts as a change of the card", err)
 	}
 	in.Note = "x"
-	if _, err := s.Update(ctx, a.ID, in); err != nil {
+	if _, err := s.Update(ctx, a.ID, ContactChange{ContactInput: in}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Delete(ctx, b.ID); err != nil {

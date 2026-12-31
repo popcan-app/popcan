@@ -92,35 +92,22 @@ func (q *Queries) CollectionGet(ctx context.Context, name string) (Collection, e
 }
 
 const collectionPresent = `-- name: CollectionPresent :many
-SELECT object, rev, gone FROM collection_objects
-WHERE collection = ? AND rev > ? AND gone = 0 ORDER BY rev LIMIT ?
+SELECT object FROM collection_objects WHERE collection = ? AND gone = 0 ORDER BY rev
 `
 
-type CollectionPresentParams struct {
-	Collection string
-	Rev        int64
-	Limit      int64
-}
-
-type CollectionPresentRow struct {
-	Object string
-	Rev    int64
-	Gone   int64
-}
-
-func (q *Queries) CollectionPresent(ctx context.Context, arg CollectionPresentParams) ([]CollectionPresentRow, error) {
-	rows, err := q.db.QueryContext(ctx, collectionPresent, arg.Collection, arg.Rev, arg.Limit)
+func (q *Queries) CollectionPresent(ctx context.Context, collection string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, collectionPresent, collection)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []CollectionPresentRow{}
+	items := []string{}
 	for rows.Next() {
-		var i CollectionPresentRow
-		if err := rows.Scan(&i.Object, &i.Rev, &i.Gone); err != nil {
+		var object string
+		if err := rows.Scan(&object); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, object)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err

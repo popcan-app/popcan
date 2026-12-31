@@ -367,7 +367,7 @@ func contactTools(d Deps) []Tool {
 				if err := json.Unmarshal(args, &next); err != nil {
 					return Result{}, ErrArgs
 				}
-				it, err := d.Contacts.Update(ctx, in.ID, next.ContactInput)
+				it, err := d.Contacts.Update(ctx, in.ID, contacts.ContactChange{ContactInput: next.ContactInput, ETag: old.ETag})
 				if err != nil {
 					return Result{}, err
 				}

@@ -57,7 +57,7 @@ func TestCRUDAndList(t *testing.T) {
 	if it.Phones[0].Label != "mobile" {
 		t.Fatalf("label %q", it.Phones[0].Label)
 	}
-	up, err := s.Update(ctx, it.ID, ContactInput{Given: "Bea", Family: "Example"})
+	up, err := s.Update(ctx, it.ID, ContactChange{Given: "Bea", Family: "Example"})
 	if err != nil || up.Name != "Bea Example" {
 		t.Fatalf("%+v %v", up, err)
 	}

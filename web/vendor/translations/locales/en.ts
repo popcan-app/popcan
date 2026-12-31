@@ -3182,6 +3182,7 @@ const messages: Messages = {
   "contacts.detail.label": "Contact",
   "contacts.dup.failed": "The contacts could not be merged.",
   "contacts.dup.merged": "Merged into {name}.",
+  "contacts.edit.changed": "The contact was changed meanwhile. Close this and open it again.",
   "contacts.edit.error": "The contact could not be saved. A contact needs a name.",
   "contacts.edit.title": "Edit contact",
   "contacts.empty.description": "Add one, import a vCard file, or sync the phone.",

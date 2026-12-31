@@ -6116,6 +6116,8 @@ Decided by the agent and may be revisited.
 
 - **One time of an event is named by when it would have been.** The id stays the same after the time was moved. The panel asks which ones are meant, with this one chosen first; agents get both ids.
 - **Left out and changed times go with their series when it moves**, and a changed time takes over what it had not changed itself. Rejected: dropping the exceptions, as some calendars do.
+- **The end of a rule moves by as much as its series**, so that no time is lost or added. When the last time of a series is deleted, the series goes too.
+- **An invitation to one time of a series that is here already joins it** and does not replace it.
 - **"This and the following" is not offered.** It splits a series in two, and other programs lose the tie between them.
 - **A rule Popcan cannot work out stays in the file and is told in the panel**, with the times that are known. Before, it was dropped in silence.
 
@@ -6125,7 +6127,7 @@ Decided by the agent and may be revisited.
 
 - **The ETag is the hash of the original.** A change that is based on an older one is refused; the panel and the agents send it.
 - **Triggers in the database count**, so no writer can forget it. One counter serves all calendars and the address book: a calendar that comes back never repeats a number.
-- **Deletions are remembered for 90 days, 100,000 of them at most.** Whoever asks from before that reads everything again, and is told so.
+- **Deletions are remembered for 90 days, 100,000 of them at most.** Whoever asks from before that reads everything again, at once and not in pages, and is told so.
 
 ## 537. Limits of kept originals (2026-12-31)
 

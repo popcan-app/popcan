@@ -20,6 +20,8 @@ func apiErr(err error) error {
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrInvalid):
 		return huma.Error422UnprocessableEntity("a contact needs a name")
+	case errors.Is(err, ErrChanged):
+		return huma.Error409Conflict("the contact was changed meanwhile")
 	case errors.Is(err, ErrFull):
 		return huma.Error422UnprocessableEntity("the address book is full")
 	case errors.Is(err, vcard.ErrEmpty):
@@ -115,7 +117,7 @@ func Register(s *api.Server, svc *Service) {
 	api.Register(s, op("contacts-update", http.MethodPut, "/api/v1/contacts/{id}", "Change a contact", "contacts.write"),
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id" maxLength:"40"`
-			Body ContactInput
+			Body ContactChange
 		},
 		) (*struct{ Body ContactItem }, error) {
 			if err := svc.reachable(ctx, in.ID); err != nil {

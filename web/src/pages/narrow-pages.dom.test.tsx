@@ -67,6 +67,22 @@ test("a contact takes the place of the list, and is deleted from the menu after 
   expect(sent[0]?.path).toBe("/contacts/c1")
 })
 
+test("the form says when the contact was changed meanwhile", async () => {
+  setNarrow(true)
+  const sent = serve({
+    "/contacts/c1": { ...marta, etag: "aa" },
+    "/settings": [],
+    "PUT /contacts/c1": () => new Response(JSON.stringify({ detail: "changed" }), { status: 409 }),
+  })
+  app = await openPage("/contacts?person=c1", Contacts)
+  await until(() => heading() === "Marta Lind", "the contact")
+  await fromMenu(t("contacts.person.edit"))
+  const dialog = await until(() => document.querySelector('[role="dialog"]'), "the form")
+  await click(named(t("common.action.save"), '[data-slot="dialog-footer"] button', dialog)!)
+  await until(() => dialog.textContent?.includes(t("contacts.edit.changed")), "the refusal")
+  expect(sent[0]?.body).toMatchObject({ etag: "aa" })
+})
+
 test("a contact that is gone still has a way back to the list", async () => {
   setNarrow(true)
   contacts()

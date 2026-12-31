@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -216,4 +217,47 @@ func FuzzRead(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestLongNamesInAnOldCardStayReadable(t *testing.T) {
+	t.Parallel()
+	for n := 1; n < 80; n++ {
+		f, err := Read([]byte("BEGIN:VCARD\r\nVERSION:2.1\r\nFN:A\r\nTEL:1\r\nEND:VCARD\r\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		o := f.Objects[0]
+		old := o.Card()
+		now := old
+		now.Name = strings.Repeat("x", n%3) + strings.Repeat("é", n)
+		o.Set(old, now, time.Time{})
+		if back, err := Open(o.Bytes()); err != nil || back.Card().Name != now.Name {
+			t.Fatalf("%d: %v\n%s", n, err, o.Bytes())
+		}
+	}
+}
+
+func TestTwoCardsOfManyLinesJoinQuickly(t *testing.T) {
+	t.Parallel()
+	many := func(group string) *Object {
+		var b strings.Builder
+		b.WriteString("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:A\r\n")
+		for i := range 25_000 {
+			b.WriteString(group + strconv.Itoa(i) + ".X-A:" + group + strconv.Itoa(i) + "\r\n")
+		}
+		f, err := Read([]byte(b.String() + "END:VCARD\r\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.Objects[0]
+	}
+	o, other := many("a"), many("b")
+	began := time.Now()
+	o.Join(other)
+	if took := time.Since(began); took > 10*time.Second || len(o.Bytes()) > MaxObject {
+		t.Error(took, len(o.Bytes()))
+	}
+	if len(o.props) < 30_000 {
+		t.Error("nothing joined", len(o.props))
+	}
 }

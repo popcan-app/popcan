@@ -3197,6 +3197,7 @@ export type MessageKey =
   | "contacts.detail.label"
   | "contacts.dup.failed"
   | "contacts.dup.merged"
+  | "contacts.edit.changed"
   | "contacts.edit.error"
   | "contacts.edit.title"
   | "contacts.empty.description"

@@ -12,7 +12,7 @@ import (
 const (
 	maxZoneNames    = 500
 	maxObservances  = 8
-	maxObservations = 20_000
+	maxObservations = 4000
 )
 
 // clock reads and writes the times of one file. It knows the zones by their names in the IANA database, by those Windows gives them, and
@@ -21,7 +21,19 @@ type clock struct {
 	zones Zones
 	known map[string]*time.Location
 	own   map[string][]observance
+	turns map[turnsOf][]turn
 	work  int
+}
+
+type turnsOf struct {
+	list *observance
+	year int
+}
+
+// turn is when a clock was set, and what it is ahead of UTC since then.
+type turn struct {
+	at     time.Time
+	offset time.Duration
 }
 
 type observance struct {
@@ -32,7 +44,7 @@ type observance struct {
 }
 
 func newClock(zones Zones, blocks map[string]*component) *clock {
-	k := &clock{zones: zones, known: map[string]*time.Location{}, own: map[string][]observance{}}
+	k := &clock{zones: zones, known: map[string]*time.Location{}, own: map[string][]observance{}, turns: map[turnsOf][]turn{}}
 	for id, z := range blocks {
 		if list := observances(z); len(list) > 0 {
 			k.own[id] = list
@@ -111,23 +123,35 @@ func (k *clock) find(name string) *time.Location {
 // ahead is what the clock of a zone the file describes is ahead of UTC at a time on that clock.
 func (k *clock) ahead(list []observance, wall time.Time) time.Duration {
 	best, offset := time.Time{}, list[0].offset
-	for _, o := range list {
-		if k.work++; k.work > maxObservations {
-			return offset
-		}
-		on := o.start
-		if o.rule.Freq != 0 {
-			all := o.rule.Occurrences(o.start, wall.AddDate(-2, 0, 0), wall.Add(time.Second), time.Second, 4)
-			if len(all) == 0 {
-				continue
-			}
-			on = all[len(all)-1]
-		}
-		if !on.After(wall) && on.After(best) {
-			best, offset = on, o.offset
+	for _, t := range k.turnsIn(list, wall.Year()) {
+		if !t.at.After(wall) && t.at.After(best) {
+			best, offset = t.at, t.offset
 		}
 	}
 	return offset
+}
+
+func (k *clock) turnsIn(list []observance, year int) []turn {
+	key := turnsOf{&list[0], year}
+	if all, ok := k.turns[key]; ok {
+		return all
+	}
+	var out []turn
+	for _, o := range list {
+		if k.work++; k.work > maxObservations {
+			return out
+		}
+		if o.rule.Freq == 0 {
+			out = append(out, turn{o.start, o.offset})
+			continue
+		}
+		from, to := time.Date(year-2, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(year+1, 1, 1, 0, 0, 0, 0, time.UTC)
+		for _, at := range o.rule.Occurrences(o.start, from, to, time.Second, 4) {
+			out = append(out, turn{at, o.offset})
+		}
+	}
+	k.turns[key] = out
+	return out
 }
 
 // form is how a time is written.

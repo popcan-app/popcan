@@ -507,33 +507,50 @@ func (o *Object) Join(other *Object) {
 	fields := []string{"BEGIN", "END", "VERSION", "PRODID", "UID", "REV", "KIND", "FN", "N", "ORG", "TITLE", "NOTE", "BDAY", "TEL", "EMAIL", "ADR", "LABEL", labelName, "X-ABADR", "X-ABUID"}
 	once := []string{"PHOTO", "LOGO", "ANNIVERSARY", "GENDER", "NICKNAME", "TZ", "GEO", "CLASS", "SORT-STRING"}
 	size := len(o.Bytes())
-	groups := map[string]string{}
+	type line struct{ name, value string }
+	have, named, used := map[line]bool{}, map[string]bool{}, map[string]bool{}
+	for _, p := range o.props {
+		have[line{p.Name, p.Value}], named[p.Name], used[p.Group] = true, true, true
+	}
+	labels := map[string]contentline.Prop{}
 	for _, p := range other.props {
-		if slices.Contains(fields, p.Name) || !p.Known || slices.Contains(once, p.Name) && o.index(p.Name) >= 0 {
+		if _, ok := labels[p.Group]; !ok && p.Name == labelName {
+			labels[p.Group] = p
+		}
+	}
+	groups := map[string]string{}
+	free := 1
+	var more []contentline.Prop
+	for _, p := range other.props {
+		if slices.Contains(fields, p.Name) || !p.Known || slices.Contains(once, p.Name) && named[p.Name] {
 			continue
 		}
 		group := p.Group
 		p = o.carried(p).Grouped("")
 		if size += len(p.Raw()) + 80; size > MaxObject {
-			return
+			break
 		}
-		if slices.ContainsFunc(o.props, func(x contentline.Prop) bool { return x.Name == p.Name && x.Value == p.Value }) {
+		if have[line{p.Name, p.Value}] {
 			continue
 		}
+		have[line{p.Name, p.Value}], named[p.Name] = true, true
 		if group != "" {
 			if groups[group] == "" {
-				groups[group] = o.freeGroup()
-				for _, l := range other.props {
-					if l.Group == group && l.Name == labelName && size+len(l.Raw()) < MaxObject {
-						size += len(l.Raw())
-						o.add(l.Grouped(groups[group]))
-					}
+				for used["ITEM"+strconv.Itoa(free)] {
+					free++
+				}
+				groups[group] = "item" + strconv.Itoa(free)
+				free++
+				if l, ok := labels[group]; ok && size+len(l.Raw()) < MaxObject {
+					size += len(l.Raw())
+					more = append(more, l.Grouped(groups[group]))
 				}
 			}
 			p = p.Grouped(groups[group])
 		}
-		o.add(p)
+		more = append(more, p)
 	}
+	o.props = slices.Insert(o.props, len(o.props)-1, more...)
 }
 
 // carried is a property of another card in the form of this one's version.

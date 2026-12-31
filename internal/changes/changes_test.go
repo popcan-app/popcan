@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,8 +51,7 @@ func TestPages(t *testing.T) {
 			break
 		}
 	}
-	// The second page is asked with a state, so it also names what is gone.
-	if s := len(got); s != 5 || got[0] != "2" || got[4] != "0" || got[3] != "1" {
+	if strings.Join(got, "") != "2340" {
 		t.Errorf("%v", got)
 	}
 	if n, _ := changes.State(t.Context(), st.Q, "a"); n != state {
@@ -112,5 +112,37 @@ func TestACollectionThatComesBackHasNoOldNumbers(t *testing.T) {
 	note(t, st, "a", "2", 0)
 	if _, err := changes.Since(ctx, st.Q, "a", old, 10); !errors.Is(err, changes.ErrStale) {
 		t.Error(err)
+	}
+}
+
+func TestALongCollectionCanBeReadAfterOldDeletionsAreForgotten(t *testing.T) {
+	t.Parallel()
+	st := open(t)
+	for i := range 5 {
+		note(t, st, "a", strconv.Itoa(i), 0)
+	}
+	note(t, st, "a", "9", 0)
+	note(t, st, "a", "9", 1)
+	if err := changes.Prune(t.Context(), st.Q, time.Now().Add(changes.Keep+time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	p, err := changes.Since(t.Context(), st.Q, "a", 0, 2)
+	if err != nil || len(p.Objects) != 5 || p.More {
+		t.Fatalf("%+v %v", p, err)
+	}
+	for i := range 5 {
+		note(t, st, "a", strconv.Itoa(i), 0)
+	}
+	var got []string
+	for more := true; more; more = p.More {
+		if p, err = changes.Since(t.Context(), st.Q, "a", p.State, 2); err != nil {
+			t.Fatal(err)
+		}
+		for _, o := range p.Objects {
+			got = append(got, o.ID)
+		}
+	}
+	if strings.Join(got, "") != "01234" {
+		t.Errorf("%v", got)
 	}
 }

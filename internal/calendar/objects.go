@@ -26,7 +26,9 @@ type kept struct {
 	free        bool
 	skips       string
 	listed, odd bool
-	times       []ical.Time
+	// empty says that none of its times is left.
+	empty bool
+	times []ical.Time
 	// raw is empty for an event of the phone, which has no object of its own.
 	raw []byte
 }
@@ -40,16 +42,21 @@ func (k kept) etag() string {
 	return hex.EncodeToString(sum[:16])
 }
 
-func keep(in CalendarInput, o *ical.Object) (kept, error) {
+func (s *Service) keep(in CalendarInput, o *ical.Object) (kept, error) {
 	k := kept{in: in, raw: o.Bytes()}
 	if len(k.raw) > ical.MaxObject {
 		return kept{}, ErrInvalid
 	}
-	s, err := o.Series()
+	// What cannot be read again would be lost, and stand in the way of every export.
+	if o, err := ical.Open(k.raw, s.zones); err != nil || o.UID() == "" {
+		return kept{}, ErrInvalid
+	}
+	series, err := o.Series()
 	if err != nil {
 		return kept{}, ErrInvalid
 	}
-	k.free, k.skips, k.listed, k.odd, k.times = s.Free || s.Cancelled, skipsText(s.Skips), s.Listed, s.Odd, s.Times
+	k.empty = series.Empty()
+	k.free, k.skips, k.listed, k.odd, k.times = series.Free || series.Cancelled, skipsText(series.Skips), series.Listed, series.Odd, series.Times
 	return k, nil
 }
 
@@ -159,7 +166,7 @@ func putObject(ctx context.Context, q *db.Queries, id string, k kept) error {
 // add writes an event Popcan makes itself.
 func (s *Service) add(ctx context.Context, q *db.Queries, in CalendarInput, uid string, full *room) (string, error) {
 	id := ids.New(idPrefix)
-	k, err := keep(in, ical.New(eventOf(in, id+ownUID, s.now()), nil, s.zones))
+	k, err := s.keep(in, ical.New(eventOf(in, id+ownUID, s.now()), nil, s.zones))
 	if err != nil {
 		return "", err
 	}
@@ -350,6 +357,9 @@ func (s *Service) Update(ctx context.Context, id string, c CalendarChange) (Cale
 		}
 		old := inputOf(r)
 		if at == nil {
+			if in.RRule == old.RRule {
+				in.RRule = ical.MoveEnd(in.RRule, time.Duration(in.Start-old.Start)*time.Second)
+			}
 			err = o.Set(eventOf(old, "", time.Time{}), eventOf(in, "", time.Time{}), s.now())
 		} else {
 			var one CalendarEventItem
@@ -372,7 +382,7 @@ func (s *Service) Update(ctx context.Context, id string, c CalendarChange) (Cale
 		if err != nil {
 			return ErrInvalid
 		}
-		k, err := keep(in, o)
+		k, err := s.keep(in, o)
 		if err != nil {
 			return err
 		}
@@ -415,9 +425,12 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		if !o.Cut(time.Unix(*at, 0).UTC(), s.now()) {
 			return q.EventDelete(ctx, r.ID)
 		}
-		k, err := keep(inputOf(r), o)
+		k, err := s.keep(inputOf(r), o)
 		if err != nil {
 			return err
+		}
+		if k.empty {
+			return q.EventDelete(ctx, r.ID)
 		}
 		return s.write(ctx, q, r, k)
 	})
@@ -452,7 +465,17 @@ func (s *Service) take(ctx context.Context, q *db.Queries, o *ical.Object, calen
 	if found && cur.Source == "local" {
 		in.Calendar = cur.Calendar
 	}
-	k, err := keep(in, o)
+	if found && o.Lone() {
+		whole, err := s.object(ctx, q, cur)
+		if err != nil {
+			return err
+		}
+		if !whole.Lone() {
+			whole.Add(o)
+			in, o = inputOf(cur), whole
+		}
+	}
+	k, err := s.keep(in, o)
 	if err != nil {
 		res.Skipped++
 		return nil //nolint:nilerr // an invalid entry is skipped, not an error

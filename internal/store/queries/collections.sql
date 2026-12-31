@@ -6,8 +6,7 @@ SELECT object, rev, gone FROM collection_objects
 WHERE collection = ? AND rev > ? ORDER BY rev LIMIT ?;
 
 -- name: CollectionPresent :many
-SELECT object, rev, gone FROM collection_objects
-WHERE collection = ? AND rev > ? AND gone = 0 ORDER BY rev LIMIT ?;
+SELECT object FROM collection_objects WHERE collection = ? AND gone = 0 ORDER BY rev;
 
 -- name: CollectionForgetUpTo :one
 SELECT CAST(COALESCE(MAX(rev), 0) AS INTEGER) FROM collection_objects WHERE gone = 1 AND at < sqlc.arg(before);

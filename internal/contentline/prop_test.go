@@ -81,3 +81,28 @@ func TestReadHasLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestQuotedPrintableComesBackAtEveryLength(t *testing.T) {
+	t.Parallel()
+	for n := range 200 {
+		value := strings.Repeat("x", n%5) + strings.Repeat("=D0=B6 ", n)
+		p := contentline.NewProp("FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE", value)
+		for l := range strings.SplitSeq(p.Raw(), "\r\n") {
+			if len(l) > 76 {
+				t.Fatalf("a line of %d bytes", len(l))
+			}
+		}
+		ps, err := contentline.Read([]byte(p.Raw()+"TEL:1\r\n"), contentline.Limits{Bytes: 1 << 16, Lines: 100, LineBytes: 1 << 12})
+		if err != nil || len(ps) != 2 || ps[0].Value != value {
+			t.Fatalf("%d: %v %q", n, err, p.Raw())
+		}
+	}
+}
+
+func TestALineOfNoCharactersIsStillFolded(t *testing.T) {
+	t.Parallel()
+	line := strings.Repeat("\x80", 200)
+	if got := strings.ReplaceAll(contentline.Fold(line), "\r\n ", ""); got != line+"\r\n" {
+		t.Errorf("%q", got)
+	}
+}

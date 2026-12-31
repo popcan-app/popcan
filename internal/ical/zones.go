@@ -71,6 +71,25 @@ func utcOffset(seconds int) string {
 }
 
 // untilLike gives the end of a rule the form of the event's start: a day for a whole day, else a time in UTC.
+// MoveEnd moves the end of a rule along with a series, which would else lose its last time or get one more.
+func MoveEnd(rule string, by time.Duration) string {
+	r, err := ParseRule(rule)
+	if err != nil || r.Until.IsZero() {
+		return rule
+	}
+	layout := utcStamp
+	if r.WholeDay {
+		layout, by = dayStamp, by.Round(24*time.Hour)
+	}
+	parts := strings.Split(rule, ";")
+	for i, p := range parts {
+		if strings.HasPrefix(p, "UNTIL=") {
+			parts[i] = "UNTIL=" + r.Until.Add(by).Format(layout)
+		}
+	}
+	return strings.Join(parts, ";")
+}
+
 func untilLike(e Event, z *time.Location) string {
 	r, err := ParseRule(e.RRule)
 	if err != nil || r.Until.IsZero() || r.WholeDay == e.AllDay {

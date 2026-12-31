@@ -74,14 +74,14 @@ func TestApplyPulledConflictRules(t *testing.T) {
 			}
 			if !tc.popcanLate {
 				clk.t = clk.t.Add(time.Minute)
-				_, _ = s.Update(ctx, c.ID, ContactInput{Name: "Popcan"})
+				_, _ = s.Update(ctx, c.ID, ContactChange{Name: "Popcan"})
 				clk.t = clk.t.Add(time.Minute)
 				s.MarkDirty(ctx)
 			} else {
 				clk.t = clk.t.Add(time.Minute)
 				s.MarkDirty(ctx)
 				clk.t = clk.t.Add(time.Minute)
-				_, _ = s.Update(ctx, c.ID, ContactInput{Name: "Popcan"})
+				_, _ = s.Update(ctx, c.ID, ContactChange{Name: "Popcan"})
 			}
 			acks, res, err := s.ApplyPulled(ctx, []DeviceChange{{LocalID: "3", LocalVersion: "5", ID: c.ID, Version: "1", Contact: ContactInput{Name: "Device"}}})
 			if err != nil || len(acks) != 1 {
@@ -130,7 +130,7 @@ func TestApplyPulledDeletes(t *testing.T) {
 	set[SettingConflict] = RulePopcan
 	k, _ := s.Create(ctx, ContactInput{Name: "Kept"})
 	_ = s.RecordPushed(ctx, []Pushed{{ID: k.ID, LocalID: "5", Version: 1}})
-	_, _ = s.Update(ctx, k.ID, ContactInput{Name: "Kept 2"})
+	_, _ = s.Update(ctx, k.ID, ContactChange{Name: "Kept 2"})
 	_, res, _ = s.ApplyPulled(ctx, []DeviceChange{{LocalID: "5", LocalVersion: "2", ID: k.ID, Version: "1", Deleted: true}})
 	if res.Kept != 1 {
 		t.Fatalf("%+v", res)
@@ -232,7 +232,7 @@ func TestNewestRuleUsesTheLatestDeviceEvent(t *testing.T) {
 	t.Run("no event seen", func(t *testing.T) {
 		s, clk, c := prep(t)
 		clk.t = clk.t.Add(time.Minute)
-		_, _ = s.Update(ctx, c.ID, ContactInput{Name: "Popcan"})
+		_, _ = s.Update(ctx, c.ID, ContactChange{Name: "Popcan"})
 		clk.t = clk.t.Add(time.Minute)
 		if got := pull(s, c); got != "Popcan" {
 			t.Fatalf("%s won without a device event", got)
@@ -245,7 +245,7 @@ func TestNewestRuleUsesTheLatestDeviceEvent(t *testing.T) {
 		st, _ := s.PhoneState(ctx)
 		s.FinishSync(ctx, "failed", st.DirtyAt)
 		clk.t = clk.t.Add(time.Minute)
-		_, _ = s.Update(ctx, c.ID, ContactInput{Name: "Popcan"})
+		_, _ = s.Update(ctx, c.ID, ContactChange{Name: "Popcan"})
 		clk.t = clk.t.Add(time.Minute)
 		s.MarkDirty(ctx)
 		if got := pull(s, c); got != "Device" {
@@ -258,7 +258,7 @@ func TestNewestRuleUsesTheLatestDeviceEvent(t *testing.T) {
 		s.MarkDirty(ctx)
 		st, _ := s.PhoneState(ctx)
 		clk.t = clk.t.Add(time.Minute)
-		_, _ = s.Update(ctx, c.ID, ContactInput{Name: "Popcan"})
+		_, _ = s.Update(ctx, c.ID, ContactChange{Name: "Popcan"})
 		clk.t = clk.t.Add(time.Minute)
 		s.MarkDirty(ctx)
 		s.FinishSync(ctx, "", st.DirtyAt)

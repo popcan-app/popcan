@@ -32,7 +32,7 @@ func (o *Object) setText(c *component, name, value string) {
 	case value == "":
 		c.drop(name)
 	case ok:
-		c.put(p.With(contentline.Escape(value), []string{"ALTREP"}))
+		c.put(p.With(contentline.Escape(value), []string{"ALTREP", "ENCODING", "CHARSET"}))
 	default:
 		c.put(contentline.NewProp(name, contentline.Escape(value)))
 	}
@@ -312,6 +312,7 @@ func (o *Object) moveDates(p contentline.Prop, old Event, was, f form, to func(t
 		l.Value = from
 		t, tf, ok := o.clock.read(l)
 		if !ok {
+			out = append(out, v)
 			continue
 		}
 		if tf.day && !was.day {
@@ -335,6 +336,30 @@ func (o *Object) moveDates(p contentline.Prop, old Event, was, f form, to func(t
 		params = append(params, "VALUE=PERIOD")
 	}
 	return p.With(strings.Join(out, ","), []string{"VALUE", "TZID"}, params...)
+}
+
+// Lone says that the event of the series itself is not here, only times of it.
+func (o *Object) Lone() bool { return o.main() == nil }
+
+// Add takes over the changed times of another object of the same series, with the zones they are in.
+func (o *Object) Add(times *Object) {
+	blocks := zoneBlocks(o.root)
+	at := slices.IndexFunc(o.root.parts, func(p part) bool { return p.sub != nil && p.sub.name == event })
+	for id, z := range zoneBlocks(times.root) {
+		if _, ok := blocks[id]; !ok {
+			o.root.parts = slices.Insert(o.root.parts, max(at, 0), part{sub: z})
+		}
+	}
+	o.clock = newClock(o.zones, zoneBlocks(o.root))
+	changed := o.changed()
+	for _, e := range times.root.subs(event) {
+		p, _ := e.get("RECURRENCE-ID")
+		if when, ok := o.instant(o.main(), p.Line); ok && changed[when.Unix()] != nil {
+			old := changed[when.Unix()]
+			o.root.parts = slices.DeleteFunc(o.root.parts, func(p part) bool { return p.sub == old })
+		}
+		o.root.parts = append(o.root.parts, part{sub: e})
+	}
 }
 
 // SetOne changes one time of a series and leaves the others.

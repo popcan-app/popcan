@@ -75,6 +75,9 @@ func (s *Service) insert(ctx context.Context, q *db.Queries, in ContactInput, so
 }
 
 func (s *Service) insertAs(ctx context.Context, q *db.Queries, id string, in ContactInput, uid, source, device string, raw []byte, full *room) error {
+	if len(raw) > vcard.MaxObject {
+		return ErrFull
+	}
 	if err := full.take(1, len(raw)); err != nil {
 		return err
 	}
@@ -174,6 +177,10 @@ func (s *Service) take(ctx context.Context, q *db.Queries, o *vcard.Object, full
 	uid := cardUID(c)
 	o.Call(uid)
 	raw := o.Bytes()
+	if len(raw) > vcard.MaxObject {
+		res.Skipped++
+		return nil
+	}
 	cur, err := known(ctx, q, uid)
 	if errors.Is(err, sql.ErrNoRows) {
 		res.Added++

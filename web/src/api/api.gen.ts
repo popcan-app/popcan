@@ -2439,6 +2439,23 @@ export type ContactAuditPage = {
   next?: number
 }
 
+export type ContactChange = {
+  addresses?: ContactValue[]
+  birthday?: string
+  emails?: ContactValue[]
+  /** The change is refused when the contact has another one by now */
+  etag?: string
+  family?: string
+  favorite?: boolean
+  given?: string
+  labels?: string[]
+  name: string
+  note?: string
+  org?: string
+  phones?: ContactValue[]
+  title?: string
+}
+
 export type ContactDuplicate = {
   id: string
   other: string
@@ -12675,7 +12692,7 @@ export function contactsSyncSet(body: ContactsSyncSetRequest, options?: RequestO
 }
 
 /** Change a contact */
-export function contactsUpdate(params: { id: string }, body: ContactInput, options?: RequestOptions): Promise<ContactItem> {
+export function contactsUpdate(params: { id: string }, body: ContactChange, options?: RequestOptions): Promise<ContactItem> {
   return request<ContactItem>("PUT", `/api/v1/contacts/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 

@@ -51,6 +51,7 @@ type Series struct {
 	Times  []Time
 	// Skips are the starts of the rule that do not take place, because they were left out or changed.
 	Skips []time.Time
+	loc   *time.Location
 }
 
 type File struct {
@@ -171,6 +172,7 @@ func zonesOf(events []*component) []string {
 type set struct {
 	from   *component
 	events []*component
+	times  map[string]int
 }
 
 // group puts the changed times of a series beside it. Of two whole events with one UID the later version stays.
@@ -199,12 +201,14 @@ func group(root *component, k *clock, skipped *int) []*set {
 			uid := nameEvent(e)
 			s := byUID[uid]
 			if s == nil {
-				s = &set{from: from}
+				s = &set{from: from, times: map[string]int{}}
 				byUID[uid] = s
 				out = append(out, s)
 			}
-			same := slices.IndexFunc(s.events, func(x *component) bool { return x.value("RECURRENCE-ID") == e.value("RECURRENCE-ID") })
-			if same < 0 {
+			time := e.value("RECURRENCE-ID")
+			same, twice := s.times[time]
+			if !twice {
+				s.times[time] = len(s.events)
 				s.events = append(s.events, e)
 				continue
 			}
@@ -393,9 +397,13 @@ func (o *Object) Series() (Series, error) {
 		return Series{}, ErrObject
 	}
 	s := Series{Event: first}
+	if first.Zone != "" {
+		s.loc = o.clock.zone(first.Zone)
+	}
 	if lone {
 		s.Zone, s.RRule, first.RRule = "", "", ""
 	}
+	first.Free = first.Free || first.Cancelled
 	s.Odd = !lone && first.RRule == "" && (strings.TrimSpace(base.value("RRULE")) != "" || base.index("EXRULE") >= 0)
 	times := map[int64]Time{}
 	var skips []time.Time
@@ -437,4 +445,25 @@ func (o *Object) Series() (Series, error) {
 		s.Skips = latest(skips, MaxSkips)
 	}
 	return s, nil
+}
+
+// Empty says that no time of the series is left to show.
+func (s Series) Empty() bool {
+	if len(s.Times) > 0 || s.RRule == "" {
+		return s.Listed && len(s.Times) == 0
+	}
+	rule, err := ParseRule(s.RRule)
+	if err != nil {
+		return false
+	}
+	start := s.Start
+	if s.loc != nil {
+		start = start.In(s.loc)
+	}
+	gone := map[int64]bool{}
+	for _, t := range s.Skips {
+		gone[t.Unix()] = true
+	}
+	all := rule.Occurrences(start, start.Add(-time.Second), start.AddDate(300, 0, 0), time.Second, len(s.Skips)+1)
+	return !slices.ContainsFunc(all, func(t time.Time) bool { return !gone[t.Unix()] })
 }

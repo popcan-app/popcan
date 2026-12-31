@@ -95,7 +95,27 @@ func encoded(line []byte, name string) bool {
 func NewProp(head, value string) Prop {
 	text := head + ":" + value
 	l, h, ok := parseLine(text)
-	return Prop{Line: l, Known: ok, head: h, raw: Fold(text)}
+	p := Prop{Line: l, Known: ok, head: h}
+	if encoded([]byte(text), "QUOTED-PRINTABLE") {
+		p.raw = foldQuoted(text, len(head)+1)
+	} else {
+		p.raw = Fold(text)
+	}
+	return p
+}
+
+// foldQuoted breaks a line as quoted-printable does, with "=" at the end and nothing before what follows. The first bytes stay together.
+func foldQuoted(line string, first int) string {
+	const width = 74
+	var b strings.Builder
+	for cut := max(width, first); len(line) > cut+1; cut = width {
+		if i := strings.LastIndexByte(line[max(cut-2, first):cut], '='); i >= 0 {
+			cut = max(cut-2, first) + i
+		}
+		b.WriteString(line[:cut] + "=" + lineEnd)
+		line, first = line[cut:], 0
+	}
+	return b.String() + line + lineEnd
 }
 
 func (p Prop) Raw() string { return p.raw }

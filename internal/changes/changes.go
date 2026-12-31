@@ -46,7 +46,8 @@ func State(ctx context.Context, q *db.Queries, collection string) (int64, error)
 	return c.Rev, err
 }
 
-// Since lists what changed after a state, each object once and the latest change last. After 0 it lists all that is there.
+// Since lists what changed after a state, each object once and the latest change last. After 0 it lists all that is there at once, whatever
+// the limit: the state in the middle of such a list could be from before deletions that are forgotten.
 func Since(ctx context.Context, q *db.Queries, collection string, state int64, limit int) (Page, error) {
 	c, err := q.CollectionGet(ctx, collection)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -55,37 +56,28 @@ func Since(ctx context.Context, q *db.Queries, collection string, state int64, l
 	if state < 0 || state > c.Rev || state > 0 && state < c.Since {
 		return Page{}, ErrStale
 	}
-	limit = min(max(limit, 1), MaxBatch)
 	p := Page{State: c.Rev, Objects: []Object{}}
-	add := func(id string, rev, gone int64) {
-		if len(p.Objects) == limit {
-			p.More = true
-			return
-		}
-		p.Objects = append(p.Objects, Object{ID: id, Gone: gone == 1})
-		if len(p.Objects) == limit {
-			p.State = rev
-		}
-	}
 	if state == 0 {
-		rows, err := q.CollectionPresent(ctx, db.CollectionPresentParams{Collection: collection, Limit: int64(limit) + 1})
+		rows, err := q.CollectionPresent(ctx, collection)
 		if err != nil {
 			return Page{}, err
 		}
-		for _, r := range rows {
-			add(r.Object, r.Rev, r.Gone)
+		for _, id := range rows {
+			p.Objects = append(p.Objects, Object{ID: id})
 		}
-	} else {
-		rows, err := q.CollectionChanges(ctx, db.CollectionChangesParams{Collection: collection, Rev: state, Limit: int64(limit) + 1})
-		if err != nil {
-			return Page{}, err
-		}
-		for _, r := range rows {
-			add(r.Object, r.Rev, r.Gone)
-		}
+		return p, nil
 	}
-	if !p.More {
-		p.State = c.Rev
+	limit = min(max(limit, 1), MaxBatch)
+	rows, err := q.CollectionChanges(ctx, db.CollectionChangesParams{Collection: collection, Rev: state, Limit: int64(limit) + 1})
+	if err != nil {
+		return Page{}, err
+	}
+	if len(rows) > limit {
+		rows = rows[:limit]
+		p.More, p.State = true, rows[limit-1].Rev
+	}
+	for _, r := range rows {
+		p.Objects = append(p.Objects, Object{ID: r.Object, Gone: r.Gone == 1})
 	}
 	return p, nil
 }

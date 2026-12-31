@@ -121,13 +121,15 @@ function Editor({
       given: contact?.given,
       family: contact?.family,
     }
-    const save = contact ? contactsUpdate({ id: contact.id }, body) : contactsCreate(body)
+    const save = contact ? contactsUpdate({ id: contact.id }, { ...body, etag: contact.etag }) : contactsCreate(body)
     save
       .then((c) => {
         onOpenChange(false)
         onSaved(c.id)
       })
-      .catch(() => setError(t("contacts.edit.error")))
+      .catch((e: unknown) =>
+        setError(t(e instanceof ApiError && e.status === 409 ? "contacts.edit.changed" : "contacts.edit.error")),
+      )
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

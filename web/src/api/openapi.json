@@ -8943,6 +8943,79 @@
         ],
         "type": "object"
       },
+      "ContactChange": {
+        "additionalProperties": false,
+        "properties": {
+          "addresses": {
+            "items": {
+              "$ref": "#/components/schemas/ContactValue"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "birthday": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "emails": {
+            "items": {
+              "$ref": "#/components/schemas/ContactValue"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "etag": {
+            "description": "The change is refused when the contact has another one by now",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "family": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "favorite": {
+            "type": "boolean"
+          },
+          "given": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "org": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "phones": {
+            "items": {
+              "$ref": "#/components/schemas/ContactValue"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 1000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "ContactDuplicate": {
         "additionalProperties": false,
         "properties": {
@@ -53563,7 +53636,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ContactInput"
+                "$ref": "#/components/schemas/ContactChange"
               }
             }
           },

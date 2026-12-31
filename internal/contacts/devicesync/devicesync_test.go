@@ -138,7 +138,7 @@ func TestTwoWaySync(t *testing.T) {
 	}
 
 	phone.srv.DeviceContactEdit(local, func(c *deviceapi.Contact) { c.Note = "edited on the phone" })
-	_, _ = svc.Update(ctx, ann.ID, contacts.ContactInput{Name: "Ann B. Example", Labels: []string{"Family"}})
+	_, _ = svc.Update(ctx, ann.ID, contacts.ContactChange{Name: "Ann B. Example", Labels: []string{"Family"}})
 	if _, err := e.SyncNow(ctx); err != nil {
 		t.Fatal(err)
 	}

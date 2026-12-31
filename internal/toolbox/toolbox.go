@@ -561,7 +561,7 @@ func Message(err error) string {
 		widgets.ErrInvalid, widgets.ErrNotFound, widgets.ErrForbidden, widgets.ErrTooMany,
 		wallet.ErrInvalid, wallet.ErrNotFound, wallet.ErrFull, wallet.ErrOwnerOnly, wallet.ErrUnavailable,
 		tasks.ErrNotFound, tasks.ErrInvalid, tasks.ErrTooMany, tasks.ErrTooOften, tasks.ErrPromptTooOften, tasks.ErrDenied, tasks.ErrAgentDenied, tasks.ErrNoToken, tasks.ErrCron, tasks.ErrOwned, tasks.ErrFile,
-		calendar.ErrInvalid, calendar.ErrNotFound, calendar.ErrFull, calendar.ErrChanged, contacts.ErrInvalid, contacts.ErrNotFound, contacts.ErrFull, contacts.ErrForbidden,
+		calendar.ErrInvalid, calendar.ErrNotFound, calendar.ErrFull, calendar.ErrChanged, contacts.ErrInvalid, contacts.ErrNotFound, contacts.ErrFull, contacts.ErrChanged, contacts.ErrForbidden,
 		inbox.ErrInvalid, inbox.ErrNotFound, inbox.ErrNotPending, errClientButton, ErrNoChat, ErrChatBusy, ErrNoRepair,
 		ErrOwnerPresses, ErrNoAttachment, widgets.ErrPaused, widgets.ErrKeyUsed, pages.ErrNotFound, pages.ErrParams, pages.ErrLink, pages.ErrNotDrawn, pages.ErrInvalid, pages.ErrKeyUsed,
 		serverapps.ErrNotFound, serverapps.ErrInvalid, serverapps.ErrBusy, serverapps.ErrState, serverapps.ErrNoData, serverapps.ErrTaken, serverapps.ErrChanged, serverapps.ErrYes, serverapps.ErrValue, serverapps.ErrFull, serverapps.ErrOften, serverapps.ErrUnavailable, serverapps.ErrNotBuilt, serverapps.ErrNoPage, serverapps.ErrSecure, serverapps.ErrBroken, serverapps.ErrFit, serverapps.ErrNotice, serverapps.ErrFilesFull, serverapps.ErrName, serverapps.ErrFileThere, serverapps.ErrNoText,

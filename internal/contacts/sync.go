@@ -342,7 +342,11 @@ func (s *Service) applyOne(ctx context.Context, q *db.Queries, run pullRun, c De
 	}
 	in.Favorite = in.Favorite && cur.Favorite == 1
 	in.Birthday = cur.Birthday
-	if err := s.updateIn(ctx, q, cur, in, full); err != nil {
+	err = s.updateIn(ctx, q, cur, in, full)
+	if errors.Is(err, ErrFull) {
+		return nil, nil
+	}
+	if err != nil {
 		return nil, err
 	}
 	res.Updated++

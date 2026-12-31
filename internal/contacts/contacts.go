@@ -23,6 +23,7 @@ var (
 	ErrNotFound    = errors.New("contacts: not found")
 	ErrInvalid     = errors.New("contacts: invalid contact")
 	ErrFull        = errors.New("contacts: the address book is full")
+	ErrChanged     = errors.New("contacts: the contact was changed meanwhile")
 	ErrUnavailable = errors.New("contacts: device sync is not available")
 	ErrForbidden   = errors.New("contacts: not allowed")
 )
@@ -77,6 +78,12 @@ type ContactItem struct {
 	Created   int64          `json:"created"`
 	Updated   int64          `json:"updated"`
 	ETag      string         `json:"etag,omitempty" doc:"Another one after every change that a vCard shows"`
+}
+
+// ContactChange is what a contact becomes.
+type ContactChange struct {
+	ContactInput
+	ETag string `json:"etag,omitempty" maxLength:"100" doc:"The change is refused when the contact has another one by now"`
 }
 
 type ContactListResult struct {
@@ -277,11 +284,11 @@ func (s *Service) Get(ctx context.Context, id string) (ContactItem, error) {
 	return toItem(r), nil
 }
 
-func (s *Service) Update(ctx context.Context, id string, in ContactInput) (ContactItem, error) {
+func (s *Service) Update(ctx context.Context, id string, c ContactChange) (ContactItem, error) {
 	if !ids.Valid(id, idPrefix) {
 		return ContactItem{}, ErrNotFound
 	}
-	in, err := clean(in)
+	in, err := clean(c.ContactInput)
 	if err != nil {
 		return ContactItem{}, err
 	}
@@ -292,6 +299,9 @@ func (s *Service) Update(ctx context.Context, id string, in ContactInput) (Conta
 		}
 		if err != nil {
 			return err
+		}
+		if c.ETag != "" && c.ETag != cur.Etag {
+			return ErrChanged
 		}
 		return s.update(ctx, q, cur, in)
 	})
