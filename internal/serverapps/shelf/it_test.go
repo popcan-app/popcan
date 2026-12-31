@@ -281,7 +281,8 @@ func (m *machine) enter(words map[string]string) *visit {
 	}
 	var in struct{ URL string }
 	m.call(http.MethodPost, "/door/"+*app+"/enter", map[string]string{"nonce": to.Query().Get("n")}, &in)
-	if res, b := v.do(http.MethodGet, in.URL, nil, ""); res.StatusCode != http.StatusSeeOther && res.StatusCode != http.StatusFound {
+	res, b := v.do(http.MethodGet, in.URL, nil, "")
+	if _, page := givenBy(b); !page && res.StatusCode != http.StatusSeeOther && res.StatusCode != http.StatusFound {
 		m.t.Fatalf("the way in answered %d %.300s", res.StatusCode, b)
 	}
 	return v
@@ -383,7 +384,11 @@ func TestITShelf(t *testing.T) {
 
 	d := m.detail()
 	words := map[string]string{"login": "owner", "password": appWord}
+	made := planOf(a).OneSignIn != nil
 	switch {
+	case made:
+		m.arranged(serverapps.OneSignInOn)
+		words["login"], words["password"] = m.known()
 	case d.Card == nil:
 		t.Fatal("nothing says how to sign in")
 	case d.Card.Refused:
@@ -395,7 +400,9 @@ func TestITShelf(t *testing.T) {
 		words["login"], words["password"] = d.Card.Login, shown.Value
 	}
 	v := m.enter(words)
-	v.must("first", test.First)
+	if !made {
+		v.must("first", test.First)
+	}
 	v.must("sign in", test.SignIn)
 	empty := m.copy()
 	v.must("write", test.Write)
@@ -451,9 +458,17 @@ func TestITShelf(t *testing.T) {
 		if d := m.detail(); d.Files.Compose != a.Compose || d.Checked != serverapps.CheckedAsIs {
 			t.Fatalf("after the update it is %q", d.Checked)
 		}
+		if planOf(a).OneSignIn != nil {
+			if made {
+				m.arranged(serverapps.OneSignInOn)
+			} else {
+				m.giveLogin(words["login"], words["password"], serverapps.OneSignInOn)
+			}
+			made = true
+		}
 		still("after the update")
 	}
-	if d.Card.Kind == serverapps.CardPassword && test.Enter != nil {
+	if (made || d.Card.Kind == serverapps.CardPassword) && test.Enter != nil {
 		m.entered(test)
 	}
 

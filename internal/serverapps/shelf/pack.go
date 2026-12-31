@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -56,11 +58,75 @@ func FromPack(p packfile.Pack) (App, Test, error) {
 	if !t.Enter.ok(t.SignIn) {
 		return App{}, Test{}, wrong("enter in " + testFile + " leaves its app, or sends a password without saying whose it is")
 	}
-	return a, t, a.reads()
+	plan, err := a.reads()
+	if err == nil {
+		err = t.serves(plan)
+	}
+	return a, t, err
+}
+
+var (
+	stepWord = regexp.MustCompile(`\{([a-z][a-z0-9_]*)\}`)
+	// stepWords are those Popcan gives to the steps of a file beside what the sign-in keeps.
+	stepWords = []string{"address", "lastaddress", "issuer", "client", "secret", "sub", "login", "password", "mail", "tz"}
+)
+
+// serves wants a sign-in that keeps the words the steps of the file ask with. Only here are both files known.
+func (t Test) serves(p spec.Plan) error {
+	if p.OneSignIn == nil && len(p.Settings) == 0 {
+		return nil
+	}
+	if t.Enter == nil {
+		return wrong(composeFile + " has steps for somebody who is signed in, and " + testFile + " has no enter")
+	}
+	known := slices.Clone(stepWords)
+	recipe := t.Enter.Steps
+	if len(recipe) == 0 {
+		recipe = t.SignIn
+	}
+	for _, q := range recipe {
+		known = slices.AppendSeq(known, maps.Keys(q.Keep))
+	}
+	steps := []spec.Step{}
+	one := func(s *spec.Step) {
+		if s != nil {
+			steps = append(steps, *s)
+		}
+	}
+	if o := p.OneSignIn; o != nil {
+		one(o.Who)
+		one(o.Own)
+		steps = append(steps, o.Enable...)
+		one(o.Still)
+		steps = slices.Concat(steps, o.Renew, o.After)
+	}
+	for _, s := range p.Settings {
+		one(s.There)
+		steps = append(steps, s.Do...)
+		one(s.Check)
+	}
+	for _, s := range steps {
+		texts := append([]string{s.Path, s.Body}, slices.Concat(s.Has, s.Lacks, slices.Collect(maps.Values(s.Heads)), slices.Collect(maps.Values(s.Form)))...)
+		if s.From != "" {
+			texts = append(texts, "{"+s.From+"}")
+		}
+		for _, text := range texts {
+			for _, w := range stepWord.FindAllStringSubmatch(text, -1) {
+				if !slices.Contains(known, w[1]) {
+					return wrong(fmt.Sprintf("a step of %s has {%s}, which the sign-in in %s does not keep", composeFile, w[1], testFile))
+				}
+			}
+		}
+		known = slices.AppendSeq(known, maps.Keys(s.Keep))
+		if s.Leads != "" {
+			known = append(known, s.Leads)
+		}
+	}
+	return nil
 }
 
 // reads wants a file whose plan holds whatever the owner answers, and which asks them little.
-func (a App) reads() error {
+func (a App) reads() (spec.Plan, error) {
 	answers := map[string]string{}
 	read := func() (spec.Plan, []spec.Line) {
 		return compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC", Answers: answers})
@@ -73,11 +139,11 @@ func (a App) reads() error {
 	p, lines := read()
 	for _, l := range lines {
 		if spec.Blocked([]spec.Line{l}) {
-			return wrong(fmt.Sprintf("%s:%d is refused: %s %s", composeFile, l.Line, l.Code, l.Detail))
+			return p, wrong(fmt.Sprintf("%s:%d is refused: %s %s", composeFile, l.Line, l.Code, l.Detail))
 		}
 	}
 	if p.App != a.Name {
-		return wrong(composeFile + " has the name " + p.App + ", and the pack is " + a.Name)
+		return p, wrong(composeFile + " has the name " + p.App + ", and the pack is " + a.Name)
 	}
 	asks := len(open)
 	for _, s := range p.Secrets {
@@ -86,9 +152,9 @@ func (a App) reads() error {
 		}
 	}
 	if asks > MaxAsks {
-		return wrong(fmt.Sprintf("it asks the owner %d things, and %d are the most", asks, MaxAsks))
+		return p, wrong(fmt.Sprintf("it asks the owner %d things, and %d are the most", asks, MaxAsks))
 	}
-	return nil
+	return p, nil
 }
 
 func wrong(says string) error { return errors.Join(ErrShelf, errors.New(says)) }

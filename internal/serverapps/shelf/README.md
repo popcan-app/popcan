@@ -2,7 +2,7 @@
 
 Reads a server app out of its pack, and has what Popcan knows of the files of a public list. The list is embedded in the server: nothing is fetched and nothing is signed. The package is pure.
 
-- `pack.go`: `FromPack` makes an `App` and its `Test` of a pack that `packfile` read, `FromPacks` of a folder of packs, where a wrong one is left out and named. It refuses an unknown purpose, a compose file the reader refuses, more than `MaxAsks` questions, a wrong `test.json` and, for now, files beside `compose.yaml`.
+- `pack.go`: `FromPack` makes an `App` and its `Test` of a pack that `packfile` read, `FromPacks` of a folder of packs, where a wrong one is left out and named. It refuses an unknown purpose, a compose file the reader refuses, more than `MaxAsks` questions, a wrong `test.json`, steps in the compose file that ask with a word the sign-in in `test.json` does not keep and, for now, files beside `compose.yaml`.
 - `mends/<app>.yaml`: an override for one file of the list. `more.json`: the list with its source, its commit and the checksum of every file.
 - `listed.zip`: the files of the offered apps, byte for byte. `Listed` compares each with its checksum in `more.json`.
 - `icons/<app>.webp`, 128 by 128, with `icons.json`: where each came from, the licence of that place, size and checksum.
@@ -34,14 +34,15 @@ A setup of an app of the packs in the binary needs no agent as long as everythin
 
 | App                                        | Account                                                         | Sign-in                                   | Copies                        |
 | ------------------------------------------ | --------------------------------------------------------------- | ----------------------------------------- | ----------------------------- |
-| audiobookshelf, jellyfin, memos, navidrome | made by Popcan at the first sign-in                             | recipe                                    | with its database             |
+| audiobookshelf                             | made by Popcan at the installation, one more for each person    | with Popcan, else recipe                  | with its database             |
+| jellyfin, memos, navidrome                 | made by Popcan at the first sign-in                             | recipe                                    | with its database             |
 | immich, karakeep                           | the same, as `owner@example.com`                                | recipe                                    | with its database             |
 | freshrss, nextcloud, paperless             | made at the installation with a password of the Stash           | recipe                                    | with its database             |
 | filebrowser                                | the same                                                        | recipe                                    | folders, no database is named |
 | mealie                                     | comes with one everybody knows (`enter.old`), which is replaced | recipe                                    | with its database             |
 | vaultwarden                                | the owner makes it                                              | none, the master password is theirs alone | with its database             |
 
-`vaultwarden` needs a secure address first, and its report leaves the account to the owner. `filebrowser` names no database in `copies`. No app of them signs in through another one yet.
+`vaultwarden` needs a secure address first, and its report leaves the account to the owner. `filebrowser` names no database in `copies`. `audiobookshelf` alone asks Popcan who somebody is.
 
 ## The list
 
@@ -70,6 +71,14 @@ An app with `web.secure` is opened as `<app>.apps.localhost`, and its address ch
 - **Not covered:** no script of a page runs, so a page that breaks in a browser passes.
 
 `scripts/it-shelf.sh --own <app>...` sets apps up as a press of the owner does and fails when a model is called.
+
+`scripts/it-shelf.sh --packs <folder> --signin <app>...` is for apps that sign everybody in with Popcan (`signin_it_test.go`), on three machines after each other:
+
+- **SignIn**, a new app. It begins without an address for apps, where the first settings are made and the sign-in waits. Then the owner and a second person come by the page of the app and from the panel, one after the other in one browser too, and are the same people after "Try again", a restart of the app and of Popcan, at a name, at home, at another address and after a copy came back. The right is taken away and given back, the way to Popcan is shut and opened, and the owner switches the sign-in off in the app.
+- **SignInUpdate**, an app the owner has with an account Popcan does not know. What is there stays. After a copy of the version before it is updated once more, and Popcan is stopped between two settings. A person with the login of the owner gets another one.
+- **SignInOwn**, the same with a library and another sign-in of the owner's own, which stay as they are.
+
+What an app looks like from the inside stands in `inApps`. No browser runs: the test takes the steps of `round` in the file, and asks the door over HTTP. A second person has a passkey made in the program at `localhost`; at a bare address, where no passkey works, the session is carried over.
 
 `scripts/it-shelf.sh --more <app>...` tries apps of the public list: installed from the shop, page through the door, restart, removal. It says nothing about what the app does. On a host with Podman its default network must not be 10.88.0.0/16, which Podman inside uses too.
 

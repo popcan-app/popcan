@@ -10,7 +10,8 @@
 # In place of --newer: --more app... for apps of the public list that nobody checked, which are only installed, opened,
 # started again and removed; --setup app... for those an agent of a script sets up, which has to know the app; --own app...
 # for those of packs that Popcan sets up without any call of a model; --storage app... for one that can keep its files in a
-# bucket, which is moved, backed up and removed (needs versitygw of mise.toml in PATH).
+# bucket, which is moved, backed up and removed (needs versitygw of mise.toml in PATH); --signin app... for those that sign
+# everybody in with Popcan: a new one with two people, one the owner had before, and one whose sign-in is the owner's own.
 # Exit 75: a registry gave no more images, so not all was tested, and nothing failed.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -26,13 +27,14 @@ while [ $# -gt 0 ]; do
 	--packs) packs="${2:?}"; shift 2 ;;
 	--before) before="${2:?}"; shift 2 ;;
 	--newer) newer=1; shift ;;
-	--more | --setup | --own | --storage)
+	--more | --setup | --own | --storage | --signin)
 		more=1 kind=More
 		[ "$1" != --setup ] || kind=Setup
 		[ "$1" != --own ] || kind=Own
 		[ "$1" != --storage ] || kind=Storage
+		[ "$1" != --signin ] || kind=SignIn
 		shift
-		[ $# -gt 0 ] || { echo "it-shelf: --more, --setup, --own and --storage need the names of apps" >&2; exit 2; }
+		[ $# -gt 0 ] || { echo "it-shelf: --more, --setup, --own, --storage and --signin need the names of apps" >&2; exit 2; }
 		;;
 	-*) echo "it-shelf: $1 is not known" >&2; exit 2 ;;
 	*) break ;;
@@ -92,7 +94,7 @@ tested=()
 for a in "${apps[@]}"; do
 	if [ "$kind" = More ] || [ "$kind" = Setup ]; then tested+=("$a"); continue; fi
 	[ -f "$packs/$a/files/server/$a/compose.yaml" ] || { echo "it-shelf: no pack has the app $a" >&2; exit 2; }
-	if [ -n "$more" ]; then tested+=("$a"); continue; fi
+	if [ -n "$more" ] && [ "$kind" != SignIn ]; then tested+=("$a"); continue; fi
 	if [ -z "$newer" ]; then
 		if [ -z "$before" ]; then
 			earlier "$a"
@@ -247,8 +249,14 @@ for tag in "${servers[@]}"; do
 done
 scripts/build-again.sh "${root[@]}" docker build -q --build-arg "NAME=$name" -t "$name" -f "$work/Containerfile" "$work" >/dev/null
 
-for a in "${tested[@]}"; do
-	echo "== $a"
+parts=("$kind")
+[ "$kind" != SignIn ] || parts=(SignIn SignInUpdate SignInOwn)
+runs=()
+for a in "${tested[@]}"; do for part in "${parts[@]}"; do runs+=("$a $part"); done; done
+for x in "${runs[@]}"; do
+	read -r a part <<<"$x"
+	[ "$kind" = SignIn ] || x="$a"
+	echo "== $x"
 	# A machine of its own for each: what one app leaves behind does not help or hinder the next.
 	"${root[@]}" docker run -d --name "$name" --privileged --cgroupns private "${confined[@]}" --tmpfs /run:exec --tmpfs /tmp:exec --tmpfs /var/tmp \
 		-v /var/lib/containers -v /var/lib/popcan-apps -v /var/lib/popcan "$name" /it/boot >/dev/null
@@ -261,16 +269,16 @@ for a in "${tested[@]}"; do
 	done
 	code=0
 	if [ -n "$ready" ]; then
-		"${root[@]}" docker exec "$name" /it/test "$a" $kind || code=$?
+		"${root[@]}" docker exec "$name" /it/test "$a" "$part" || code=$?
 	else
 		"${root[@]}" docker logs "$name"
 		code=1
 	fi
 	"${root[@]}" docker rm -f -v "$name" >/dev/null
 	case "$code" in
-	0) say "$a" "passed${newer:+ with the newest images}" ;;
-	75) say "$a" "not tested, a registry gave no more images"; limited=1 ;;
-	*) say "$a" "FAILED${newer:+ with the newest images}"; failed=1 ;;
+	0) say "$x" "passed${newer:+ with the newest images}" ;;
+	75) say "$x" "not tested, a registry gave no more images"; limited=1 ;;
+	*) say "$x" "FAILED${newer:+ with the newest images}"; failed=1 ;;
 	esac
 done
 report
