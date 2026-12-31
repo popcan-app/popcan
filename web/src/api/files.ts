@@ -26,6 +26,7 @@ export async function readFileStart(path: string, size: number, signal?: AbortSi
 export function downloadUrl(url: string): void {
   const a = document.createElement("a")
   a.href = url
+  a.download = ""
   a.rel = "noopener"
   a.click()
 }
