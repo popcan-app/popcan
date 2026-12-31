@@ -6,7 +6,7 @@
 # they are those in the binary. --before has the packs as they were: an app begins there, on a server that has them, and is
 # updated once the new server runs. Without it the history of the copy in the binary is asked. An app whose file did not
 # change is not updated. With --newer it takes the newest images and updates to them from the pack; an app that has the newest
-# ones is passed over.
+# ones is passed over. An app with parts gets a second machine, where they are switched on and off one after another.
 # In place of --newer: --more app... for apps of the public list that nobody checked, which are only installed, opened,
 # started again and removed; --setup app... for those an agent of a script sets up, which has to know the app; --own app...
 # for those of packs that Popcan sets up without any call of a model; --storage app... for one that can keep its files in a
@@ -253,10 +253,13 @@ scripts/build-again.sh "${root[@]}" docker build -q --build-arg "NAME=$name" -t 
 parts=("$kind")
 [ "$kind" != SignIn ] || parts=(SignIn SignInUpdate SignInOwn)
 runs=()
-for a in "${tested[@]}"; do for part in "${parts[@]}"; do runs+=("$a $part"); done; done
+for a in "${tested[@]}"; do
+	for part in "${parts[@]}"; do runs+=("$a $part"); done
+	if [ -z "$kind" ] && grep -qE '^ +parts:' "$work/now/packs/$a/compose.yaml"; then runs+=("$a ShelfParts"); fi
+done
 for x in "${runs[@]}"; do
 	read -r a part <<<"$x"
-	[ "$kind" = SignIn ] || x="$a"
+	[ "$kind" = SignIn ] || [ "$part" = ShelfParts ] || x="$a"
 	echo "== $x"
 	# A machine of its own for each: what one app leaves behind does not help or hinder the next.
 	"${root[@]}" docker run -d --name "$name" --privileged --cgroupns private "${confined[@]}" --tmpfs /run:exec --tmpfs /tmp:exec --tmpfs /var/tmp \

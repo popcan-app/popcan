@@ -6,6 +6,8 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"path"
@@ -77,24 +79,41 @@ func TestITShelfNewer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text, err := os.ReadFile(filepath.Join(*newerIn, packfile.Folder, a.Name, packfile.File))
-	if err != nil {
+	from := os.DirFS(filepath.Join(*newerIn, packfile.Folder, a.Name))
+	files := map[string][]byte{}
+	if err := fs.WalkDir(from, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		files[name], err = fs.ReadFile(from, name)
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
-	h, problems := packfile.Parse(a.Name, text)
+	h, problems := packfile.Parse(a.Name, files[packfile.File])
 	if len(problems) > 0 {
 		t.Fatal(problems)
 	}
 	h.Version, h.News = h.Version+1, "It has the newest images."
-	files, err := packfile.Packed(a.Name, map[string][]byte{packfile.ComposeAt(a.Name): f.Compose})
+	packed, err := packfile.Packed(a.Name, map[string][]byte{packfile.ComposeAt(a.Name): f.Compose})
 	if err != nil {
 		t.Fatal(err)
 	}
+	maps.Copy(files, packed)
 	if files[packfile.File], err = packfile.Write(h); err != nil {
 		t.Fatal(err)
 	}
+	names := map[string]string{}
+	for _, x := range packs {
+		names[x.App.Name] = x.App.Title
+	}
+	files[packfile.ReadmeFile] = packfile.Readme(h, files, names)
 	for name, b := range files {
-		if err := os.WriteFile(filepath.Join(*newerOut, name), b, 0o600); err != nil {
+		at := filepath.Join(*newerOut, name)
+		if err := os.MkdirAll(filepath.Dir(at), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, b, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

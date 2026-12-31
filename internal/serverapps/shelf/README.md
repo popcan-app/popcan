@@ -63,6 +63,16 @@ In `facts.json` the licence is that of the program, read from its repository on 
 5. The first copy comes back, and what was written later is gone. The second comes back, and it is there.
 6. It is removed with its data, and no container, network, volume or folder is left.
 
+An app with parts is updated twice, with the way back between, and what ran before goes on running. It then gets a second machine (`parts_it_test.go`):
+
+1. It is installed with everything off, and used.
+2. The parts come on one after another, each once something it needs is on. After each the settings are done, what was written before is there, every program runs, and every page opens for the owner and for no stranger.
+3. With everything on: a restart, another address, a copy.
+4. Each part goes off and on again, with those that cannot do without it. A folder that is in no copy does not come back with one that was made meanwhile.
+5. The first copy brings the least back, the second everything.
+
+`write` and `read` at a page run while its part is on. An app without accounts has no `signIn`, and its keys come from its passwords in Popcan. Nothing is fetched from a search source: the test ends where the programs know each other.
+
 An app with `web.secure` is opened as `<app>.apps.localhost`, and its address changes by the port.
 
 - **A new version** is a pack with a higher `version`, tried with `--packs <folder>` before it is published. `--newer` tries the newest images without a change to the files here.

@@ -158,18 +158,6 @@ func (s *scene) begin(at place) {
 	})
 }
 
-func (s *scene) install(p shelf.Packed) {
-	s.t.Helper()
-	var c serverapps.ServerAppCheck
-	s.call(http.MethodPut, "/server-apps/"+*app+"/draft", serverapps.ServerAppFiles{Compose: p.App.Compose, Answers: p.Test.Answers}, &c)
-	if c.Plan == nil {
-		s.t.Fatalf("no plan: %+v %v", c.Lines, c.Unanswered)
-	}
-	var done serverapps.ServerAppApplied
-	s.call(http.MethodPost, "/server-apps/"+*app+"/apply", serverapps.ServerAppApply{Plan: c.Plan.Hash, Yes: true, Secrets: p.Test.Secrets}, &done)
-	s.job(*done.Job)
-}
-
 // installOld is the version before on the server of before, with an account the owner made themselves.
 func (s *scene) installOld(login string) *visit {
 	s.t.Helper()
@@ -179,7 +167,7 @@ func (s *scene) installOld(login string) *visit {
 	}
 	s.server("latest", "before")
 	s.begin(place{"localhost", "8082"})
-	s.install(was)
+	s.install(was, nil)
 	s.login, s.password = login, appWord
 	v := s.enter(map[string]string{"login": login, "password": appWord})
 	v.must("first", s.next.Test.First)
@@ -784,7 +772,7 @@ func (s *scene) ownersOwn(g *guest) {
 func TestITSignIn(t *testing.T) {
 	s := newScene(t)
 	s.begin(place{"localhost", ""})
-	s.install(s.next)
+	s.install(s.next, nil)
 
 	// Known as localhost alone, Popcan has no address for its apps. What needs none is done all the same.
 	s.arranged(serverapps.OneSignInWaits)

@@ -27,8 +27,10 @@ import (
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/packs"
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 // scripts/it-shelf.sh runs this inside a machine that is made like Popcan's, with the whole server on it.
@@ -257,6 +259,8 @@ type visit struct {
 	c     *http.Client
 	at    string
 	words map[string]string
+	// pages are the addresses of the further pages by their services.
+	pages map[string]string
 	// silent is a page that forbids its referrer, after which a browser sends a form as Origin: null. The door's script in a
 	// page takes that back.
 	silent bool
@@ -272,20 +276,48 @@ func (m *machine) enter(words map[string]string) *visit {
 		d = m.detail()
 		return d.State == serverapps.Running && d.Code == "" && strings.Contains(d.Address, m.at.panel), fmt.Sprint(d.State, " ", d.Code, " ", d.Address)
 	})
-	v := &visit{m: m, c: client(m.t), at: d.Address, words: maps.Clone(words)}
+	v := &visit{m: m, c: client(m.t), at: d.Address, words: maps.Clone(words), pages: m.pages(d)}
 	v.words["address"] = d.Address
-	res, _ := v.do(http.MethodGet, d.Opens, nil, "")
-	to, err := url.Parse(res.Header.Get("Location"))
-	if err != nil || to.Query().Get("n") == "" {
-		m.t.Fatalf("the door answered %d %q", res.StatusCode, res.Header.Get("Location"))
-	}
-	var in struct{ URL string }
-	m.call(http.MethodPost, "/door/"+*app+"/enter", map[string]string{"nonce": to.Query().Get("n")}, &in)
-	res, b := v.do(http.MethodGet, in.URL, nil, "")
-	if _, page := givenBy(b); !page && res.StatusCode != http.StatusSeeOther && res.StatusCode != http.StatusFound {
-		m.t.Fatalf("the way in answered %d %.300s", res.StatusCode, b)
+	v.gets(d.Opens, "")
+	for page, at := range v.pages {
+		v.gets(at, page)
 	}
 	return v
+}
+
+// gets lets the browser through the door of one page.
+func (v *visit) gets(opens, page string) {
+	v.m.t.Helper()
+	res, _ := v.do(http.MethodGet, opens, nil, "")
+	to, err := url.Parse(res.Header.Get("Location"))
+	if err != nil || to.Query().Get("n") == "" {
+		v.m.t.Fatalf("the door of %q answered %d %q", page, res.StatusCode, res.Header.Get("Location"))
+	}
+	var in struct{ URL string }
+	v.m.call(http.MethodPost, "/door/"+*app+"/enter?"+url.Values{"page": {page}}.Encode(), map[string]string{"nonce": to.Query().Get("n")}, &in)
+	res, b := v.do(http.MethodGet, in.URL, nil, "")
+	if _, given := givenBy(b); !given && res.StatusCode != http.StatusSeeOther && res.StatusCode != http.StatusFound {
+		v.m.t.Fatalf("the way in to %q answered %d %.300s", page, res.StatusCode, b)
+	}
+}
+
+// pages are the addresses of the further pages of an app, as the panel gets them when it opens one.
+func (m *machine) pages(d serverapps.ServerAppDetail) map[string]string {
+	m.t.Helper()
+	out := map[string]string{}
+	for _, x := range d.Pages {
+		if x.Service == d.Web.Service {
+			continue
+		}
+		var o struct{ Action string }
+		m.call(http.MethodPost, "/door/"+*app+"/open?"+url.Values{"page": {x.Service}, "self": {"true"}}.Encode(), nil, &o)
+		at, err := url.Parse(o.Action)
+		if err != nil || at.Host == "" {
+			m.t.Fatalf("the page %q opens at %q", x.Service, o.Action)
+		}
+		out[x.Service] = at.Scheme + "://" + at.Host
+	}
+	return out
 }
 
 func (v *visit) do(method, to string, heads map[string]string, body string) (*http.Response, string) {
@@ -320,10 +352,15 @@ func (v *visit) steps(list []shelf.Request) error {
 	v.m.t.Helper()
 	for _, q := range list {
 		path, heads, body := q.Filled(v.words)
+		at := v.at
+		if other, ok := v.pages[q.At]; ok {
+			at = other
+			heads["Origin"], heads["Referer"] = at, at+"/"
+		}
 		if q.Form != nil && v.silent {
 			heads["Origin"], heads["Referer"] = "null", ""
 		}
-		res, b := v.do(q.Method, v.at+path, heads, body)
+		res, b := v.do(q.Method, at+path, heads, body)
 		if err := q.Takes(res.StatusCode, b, v.words); err != nil {
 			return fmt.Errorf("%w: %.600s", err, b)
 		}
@@ -343,66 +380,18 @@ func TestITShelf(t *testing.T) {
 	if !ok {
 		t.Fatalf("no pack has the app %q", *app)
 	}
-	test, a, m := next.Test, next.App, &machine{t: t}
+	p, m := next, &machine{t: t}
 	was, updates := packIn(t, *before)
-	if updates = updates && was.Version < next.Version && was.App.Compose != a.Compose; updates {
-		a = was.App
+	if updates = updates && was.Version < next.Version && !sameFiles(was.App, next.App); updates {
+		p = was
 		m.server("latest", "before")
 	}
-	home, moved := place{*homeAt, ""}, place{*movedAt, ""}
-	if strings.Contains(a.Compose, "secure: true") {
-		home, moved = place{"localhost", "8082"}, place{"localhost", "8092"}
-	}
-	m.open(home)
-	m.call(http.MethodPost, "/packs/notice", map[string]int{"version": packs.NoticeVersion}, nil)
-	var offer serverapps.ServerAppOffered
-	m.call(http.MethodGet, "/server-shelf/"+a.Name, nil, &offer)
-	if offer.Files.Compose != a.Compose || offer.Broken {
-		t.Fatal("this server has another file on its shelf, or it is marked as broken")
-	}
-	for _, x := range offer.Missing {
-		// A processor joins the list only after this test passed on it.
-		if x != serverapps.MissingProcessor {
-			t.Fatalf("this machine lacks %v", offer.Missing)
-		}
-	}
-
-	m.until("the engine", time.Minute, func() (bool, string) {
-		out, err := exec.CommandContext(t.Context(), "podman", "--url", appsEngine, "info").CombinedOutput()
-		return err == nil, string(out)
-	})
-	m.began = m.holds()
-	files := serverapps.ServerAppFiles{Compose: a.Compose, Answers: test.Answers}
-	var c serverapps.ServerAppCheck
-	m.call(http.MethodPut, "/server-apps/"+a.Name+"/draft", files, &c)
-	if c.Plan == nil {
-		t.Fatalf("no plan: %+v %v", c.Lines, c.Unanswered)
-	}
-	var done serverapps.ServerAppApplied
-	m.call(http.MethodPost, "/server-apps/"+a.Name+"/apply", serverapps.ServerAppApply{Plan: c.Plan.Hash, Yes: true, Secrets: test.Secrets}, &done)
-	m.job(*done.Job)
-
-	d := m.detail()
-	words := map[string]string{"login": "owner", "password": appWord}
-	state, made := arrangedAs(a)
-	switch {
-	case made:
-		for _, x := range m.arranged(state).Settings {
-			if x.State != serverapps.SettingDone {
-				t.Fatalf("%s is %s", x.Name, x.State)
-			}
-		}
-		words["login"], words["password"] = m.known()
-	case d.Card == nil:
-		t.Fatal("nothing says how to sign in")
-	case d.Card.Refused:
-		t.Fatal("the app refused the try Popcan made of its own sign-in")
-	case d.Card.Kind == serverapps.CardPassword:
-		var shown serverapps.ServerAppShown
-		m.signIn()
-		m.call(http.MethodPost, "/server-apps/"+a.Name+"/secrets/"+d.Card.Secret+"/show", nil, &shown)
-		words["login"], words["password"] = d.Card.Login, shown.Value
-	}
+	a := p.App
+	home, moved := placesOf(a)
+	m.begins(home, a)
+	m.install(p, nil)
+	words, made, known := m.wordsOf(p)
+	test := next.Test.With(m.plan(a))
 	v := m.enter(words)
 	if !made {
 		v.must("first", test.First)
@@ -426,18 +415,7 @@ func TestITShelf(t *testing.T) {
 	m.job(j)
 	still("after a restart")
 
-	since := time.Now().Unix()
-	if home.panel == *homeAt {
-		m.moves(moved)
-	} else {
-		m.open(moved)
-	}
-	if strings.Contains(files.Compose, "$Popcan") {
-		m.until("the restart for the new address", 5*time.Minute, func() (bool, string) {
-			d := m.detail()
-			return d.Job != nil && d.Job.Started >= since && d.Job.Status == serverapps.JobDone, fmt.Sprint(d.State, " ", d.Code)
-		})
-	}
+	m.goes(moved, a)
 	still("at another address")
 
 	full := m.copy()
@@ -452,27 +430,25 @@ func TestITShelf(t *testing.T) {
 			t.Fatalf("on the next Popcan it is %q, newer %v", d.Checked, d.Newer)
 		}
 		a = next.App
-		var v serverapps.ServerAppVersions
-		m.call(http.MethodGet, "/server-apps/"+a.Name+"/versions", nil, &v)
-		if v.Plan == nil || v.Misfit != "" {
-			t.Fatalf("no update is offered: %+v", v)
+		m.update(a)
+		if len(m.detail().Include) > 0 {
+			m.signIn()
+			m.call(http.MethodPost, "/server-apps/"+a.Name+"/back", nil, &j)
+			m.job(j)
+			still("after going back")
+			m.update(a)
 		}
-		m.call(http.MethodPost, "/server-apps/"+a.Name+"/update", serverapps.ServerAppUpdate{Plan: v.Plan.Hash, Yes: true}, &j)
-		m.job(j)
-		if d := m.detail(); d.Files.Compose != a.Compose || d.Checked != serverapps.CheckedAsIs {
-			t.Fatalf("after the update it is %q", d.Checked)
-		}
-		if state, arranges := arrangedAs(a); arranges {
-			if made {
+		if state, arranges := arrangedAs(m.plan(a)); arranges {
+			if made || len(test.SignIn) == 0 {
 				m.arranged(state)
 			} else {
 				m.giveLogin(words["login"], words["password"], state)
 			}
-			made = true
+			known = len(test.SignIn) > 0
 		}
 		still("after the update")
 	}
-	if (made || d.Card.Kind == serverapps.CardPassword) && test.Enter != nil {
+	if known && test.Enter != nil {
 		m.entered(test)
 	}
 
@@ -491,15 +467,178 @@ func TestITShelf(t *testing.T) {
 	m.signIn()
 	m.call(http.MethodDelete, "/server-apps/"+a.Name+"?data=true", nil, &j)
 	m.job(j)
-	if err := m.ask(http.MethodGet, "/server-apps/"+a.Name, nil, &d); err == nil {
-		t.Errorf("the app is still %s", d.State)
+	m.gone()
+}
+
+func (m *machine) gone() {
+	m.t.Helper()
+	var d serverapps.ServerAppDetail
+	if err := m.ask(http.MethodGet, "/server-apps/"+*app, nil, &d); err == nil {
+		m.t.Errorf("the app is still %s", d.State)
 	}
 	m.nothingLeft()
 }
 
+func sameFiles(a, b shelf.App) bool {
+	return a.Compose == b.Compose && maps.EqualFunc(a.Files, b.Files, bytes.Equal)
+}
+
+func placesOf(a shelf.App) (home, moved place) {
+	if strings.Contains(a.Compose, "secure: true") {
+		return place{"localhost", "8082"}, place{"localhost", "8092"}
+	}
+	return place{*homeAt, ""}, place{*movedAt, ""}
+}
+
+// begins opens a new server that has this app on its shelf and answers what the shop says of it.
+func (m *machine) begins(at place, a shelf.App) (offer serverapps.ServerAppOffered) {
+	m.t.Helper()
+	m.open(at)
+	m.call(http.MethodPost, "/packs/notice", map[string]int{"version": packs.NoticeVersion}, nil)
+	m.call(http.MethodGet, "/server-shelf/"+a.Name, nil, &offer)
+	if offer.Files.Compose != a.Compose || offer.Broken {
+		m.t.Fatal("this server has another file on its shelf, or it is marked as broken")
+	}
+	for _, x := range offer.Missing {
+		// A processor joins the list only after this test passed on it.
+		if x != serverapps.MissingProcessor {
+			m.t.Fatalf("this machine lacks %v", offer.Missing)
+		}
+	}
+	m.until("the engine", time.Minute, func() (bool, string) {
+		out, err := exec.CommandContext(m.t.Context(), "podman", "--url", appsEngine, "info").CombinedOutput()
+		return err == nil, string(out)
+	})
+	m.began = m.holds()
+	return offer
+}
+
+// install takes the parts that are on at first when none are named.
+func (m *machine) install(p shelf.Packed, parts map[string]bool) {
+	m.t.Helper()
+	m.applies(serverapps.ServerAppFiles{Compose: p.App.Compose, Answers: p.Test.Answers}, parts, p.Test.Secrets)
+}
+
+func (m *machine) applies(f serverapps.ServerAppFiles, parts map[string]bool, secrets map[string]string) {
+	m.t.Helper()
+	var c serverapps.ServerAppCheck
+	m.call(http.MethodPut, "/server-apps/"+*app+"/draft", serverapps.ServerAppDraft{ServerAppFiles: f, Parts: parts}, &c)
+	if c.Plan == nil {
+		m.t.Fatalf("no plan: %+v %v", c.Lines, c.Unanswered)
+	}
+	var done serverapps.ServerAppApplied
+	m.call(http.MethodPost, "/server-apps/"+*app+"/apply", serverapps.ServerAppApply{Plan: c.Plan.Hash, Yes: true, Secrets: secrets}, &done)
+	m.job(*done.Job)
+}
+
+// wordsOf waits for what Popcan sets up after the start and answers what the requests of a test may say. made is an account
+// that Popcan made for the owner, known one whose password it has.
+func (m *machine) wordsOf(p shelf.Packed) (words map[string]string, made, known bool) {
+	m.t.Helper()
+	d := m.detail()
+	words = map[string]string{"login": "owner", "password": appWord}
+	made = m.settled(p.App)
+	switch none := len(p.Test.SignIn) == 0; {
+	case none:
+		m.addSecrets(p, words)
+	case made:
+		words["login"], words["password"] = m.known()
+	case d.Card == nil:
+		m.t.Fatal("nothing says how to sign in")
+	case d.Card.Refused:
+		m.t.Fatal("the app refused the try Popcan made of its own sign-in")
+	case d.Card.Kind == serverapps.CardPassword:
+		words["login"], words["password"], known = d.Card.Login, m.secret(d.Card.Secret), true
+	}
+	return words, made, known || made
+}
+
+func (m *machine) secret(name string) string {
+	m.t.Helper()
+	m.signIn()
+	var shown serverapps.ServerAppShown
+	m.call(http.MethodPost, "/server-apps/"+*app+"/secrets/"+name+"/show", nil, &shown)
+	return shown.Value
+}
+
+// addSecrets adds the keys a test asks with. A part that comes later brings its own.
+func (m *machine) addSecrets(p shelf.Packed, words map[string]string) {
+	m.t.Helper()
+	for _, x := range m.detail().Secrets {
+		if slices.ContainsFunc(slices.Concat(p.Test.Write, p.Test.Read), func(q shelf.Request) bool { return q.Holds(x.Name) }) {
+			words[x.Name] = m.secret(x.Name)
+		}
+	}
+}
+
+// settled waits until everything Popcan sets up in the app is done, and answers false when there is nothing.
+func (m *machine) settled(a shelf.App) bool {
+	m.t.Helper()
+	state, arranges := arrangedAs(m.plan(a))
+	if !arranges {
+		return false
+	}
+	for _, x := range m.arranged(state).Settings {
+		if x.State != serverapps.SettingDone {
+			m.t.Fatalf("%s is %s", x.Name, x.State)
+		}
+	}
+	return true
+}
+
+// plan reads the newest files of the installed app with the parts that are on.
+func (m *machine) plan(a shelf.App) spec.Plan {
+	m.t.Helper()
+	f, own := m.detail().Files, map[string]compose.Own{}
+	for name, x := range serverapps.OwnOf(a.Files, nil) {
+		own[name] = x.Own
+	}
+	p, _ := compose.Read(compose.Files{Compose: []byte(f.Compose), Override: []byte(f.Override), Own: own}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC", Answers: f.Answers})
+	return p
+}
+
+// goes gives the app another address.
+func (m *machine) goes(to place, a shelf.App) {
+	m.t.Helper()
+	since := time.Now().Unix()
+	if to.panel == *movedAt {
+		m.moves(to)
+	} else {
+		m.open(to)
+	}
+	if strings.Contains(a.Compose, "$PopcanAddress") || strings.Contains(a.Compose, "$PopcanHost") {
+		m.until("the restart for the new address", 5*time.Minute, func() (bool, string) {
+			d := m.detail()
+			return d.Job != nil && d.Job.Started >= since && d.Job.Status == serverapps.JobDone, fmt.Sprint(d.State, " ", d.Code)
+		})
+	}
+}
+
+// update goes to the version of the new pack. What runs goes on running.
+func (m *machine) update(to shelf.App) {
+	m.t.Helper()
+	ran := m.detail().Services
+	var v serverapps.ServerAppVersions
+	m.call(http.MethodGet, "/server-apps/"+to.Name+"/versions", nil, &v)
+	if v.Plan == nil || v.Misfit != "" {
+		m.t.Fatalf("no update is offered: %+v", v)
+	}
+	var j serverapps.ServerJob
+	m.call(http.MethodPost, "/server-apps/"+to.Name+"/update", serverapps.ServerAppUpdate{Plan: v.Plan.Hash, Yes: true}, &j)
+	m.job(j)
+	d := m.detail()
+	if d.Files.Compose != to.Compose || d.Checked != serverapps.CheckedAsIs {
+		m.t.Fatalf("after the update it is %q", d.Checked)
+	}
+	for _, x := range d.Include {
+		if !x.Use && slices.ContainsFunc(ran, func(s serverapps.ServerAppService) bool { return slices.Contains(x.Services, s.Name) }) {
+			m.t.Errorf("the update switched %s off", x.ID)
+		}
+	}
+}
+
 // arrangedAs is how an app ends that Popcan sets up after the start, which then has an account of the owner already.
-func arrangedAs(a shelf.App) (serverapps.OneSignInState, bool) {
-	p := planOf(a)
+func arrangedAs(p spec.Plan) (serverapps.OneSignInState, bool) {
 	if p.OneSignIn != nil {
 		return serverapps.OneSignInOn, true
 	}
