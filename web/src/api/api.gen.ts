@@ -8001,6 +8001,8 @@ export type ServerAppOneSignIn = {
   members: boolean
   /** The names of people who have an account in the app that Popcan could not join with them */
   notJoined: string[]
+  /** People get in with their Popcan now, also when the last try to set it up failed */
+  open: boolean
   settings: ServerAppSetting[]
   /** own: the owner set up another sign-in or switched this one off. elsewhere: the app is on another server. Absent before the first time */
   state?: "waits" | "on" | "own" | "elsewhere" | "fails"

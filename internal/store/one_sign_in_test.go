@@ -86,7 +86,7 @@ func TestTheSignInOfAnAppRemembersItsFirstTime(t *testing.T) {
 		t.Fatalf("a copy from before the first success: %+v", s)
 	}
 	n(q.ServerAppSignInAnew(ctx, db.ServerAppSignInAnewParams{App: "shelf", Now: 50}))
-	if s := get(); s.State != "" || s.BegunAt != 0 || s.Seen != "http://a" {
+	if s := get(); s.State != "" || s.BegunAt != -1 || s.Seen != "http://a" {
 		t.Fatalf("%+v", s)
 	}
 }

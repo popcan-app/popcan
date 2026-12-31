@@ -312,7 +312,7 @@ func (m *Manager) arrangeEnded(ctx context.Context, w *work) {
 		m.warn(ctx, "the sign-in of a server app is not known", w.app, err)
 		return
 	}
-	if is == nil || is.State != OneSignInFails || is.Way != spec.WayOIDC || !is.Members {
+	if is == nil || is.State != OneSignInFails || is.Way != spec.WayOIDC || !is.Members || is.Open {
 		return
 	}
 	if row, err := m.o.Store.Q.ServerAppGet(ctx, w.app); err == nil {

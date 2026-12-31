@@ -6677,6 +6677,7 @@ export type MessageKey =
   | "serverapps.arranged.enter"
   | "serverapps.arranged.failed"
   | "serverapps.arranged.failedMembers"
+  | "serverapps.arranged.failedOpen"
   | "serverapps.arranged.failedSettings"
   | "serverapps.arranged.form"
   | "serverapps.arranged.formAs"

@@ -28,6 +28,7 @@ x-popcan:
         ISSUER: $PopcanSignInIssuer/token
         PAIR: $PopcanSignInClient:$PopcanSignInSecret:$KEY
     own: {method: GET, path: /api/settings, heads: {Authorization: "Bearer {token}"}, status: 200, has: ['"openid"'], lacks: ['"issuer":"{issuer}"']}
+    filled: {method: GET, path: /api/settings, heads: {Authorization: "Bearer {token}"}, status: 200, has: ['"issuer":"'], lacks: ['"issuer":"{issuer}"']}
     enable:
       - method: PATCH
         path: /api/settings
@@ -67,7 +68,7 @@ func TestASignInWithPopcanIsRead(t *testing.T) {
 	}
 	s := p.OneSignIn
 	if s.Way != spec.WayOIDC || len(s.Back) != 2 || len(s.Round) != 4 || s.Round[0].Leads != "to" || s.Round[1].Popcan != "{to}" || s.Round[3].From != "page" ||
-		s.Own.Lacks[0] != `"issuer":"{issuer}"` || !strings.HasPrefix(s.Enable[0].Body, `{"issuer":"{issuer}",`) || s.Who.Keep["who"] == "" || s.Use {
+		s.Own.Lacks[0] != `"issuer":"{issuer}"` || s.Filled == nil || s.Filled.Has[0] != `"issuer":"` || !strings.HasPrefix(s.Enable[0].Body, `{"issuer":"{issuer}",`) || s.Who.Keep["who"] == "" || s.Use {
 		t.Errorf("%+v", s)
 	}
 	if got := env(t, p, "web"); got != "TZ=Europe/Berlin" {

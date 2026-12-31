@@ -6088,7 +6088,7 @@ Decided by the agent and may be revisited.
 - **The job `arrange` does it**, after an installation, an update, a restore, a move and a new address. The app goes on meanwhile.
 - **The first account is made at the installation**, not at the first opening. An app without an owner is worse than one with, and the first settings need an account.
 - **Until the accounts that were there are joined, nobody but Popcan gets in this way.** An app that still joins by name could else give the account of one person to another.
-- **What the owner made stays.** Another sign-in in the app, or Popcan's switched off, is left alone until they press "Set up again". Each first setting is made once in the life of the data, and never beside something of the same kind.
+- **What the owner made stays.** Another sign-in in the app, or Popcan's switched off, is left alone until they press "Set up again". One that is filled in but switched off counts too (`filled`), since nobody could bring back what was written over it. "Set up again" replaces that one, but never one that is on. Each first setting is made once in the life of the data, and never beside something of the same kind.
 - **The password of the owner always works**, and no question is asked at the first opening of an app that has this sign-in.
 
 ## 517. What the sign-in with Popcan cannot do yet (2026-12-31)
@@ -6096,5 +6096,6 @@ Decided by the agent and may be revisited.
 Decided by the agent for the owner and may be revisited.
 
 - **An app that signs people in with Popcan is not moved to another server** until the way to Popcan reaches there. Its members have no password and would be locked out. The panel says so in one sentence. A restore after a lost server is not refused, since the data matters more.
-- **Members of such an app do not get in while Popcan's sign-in is broken.** The owner does, with the password, and is told.
+- **Members of such an app do not get in while Popcan's sign-in is broken.** The owner does, with the password, and is told. A try that fails before Popcan shut the door leaves it open: members get in as before, and the panel says that instead.
+- **An account somebody made by hand in the app, which Popcan does not know, loses its password sign-in once a person with the same name gets an account there.** Audiobookshelf allows two accounts of one name and finds only one by it. Popcan cannot see the other one. Accepted for now. The news and the README of the pack say it, and another name for the account avoids it.
 - **Nextcloud is not part of this.** It would have to give up a protection of its own to reach Popcan.

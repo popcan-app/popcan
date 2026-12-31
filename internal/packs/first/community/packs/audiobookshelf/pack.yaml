@@ -2,7 +2,7 @@ format: 1
 version: 3
 name: Audiobookshelf
 text: Plays your audiobooks and podcasts, and remembers where you stopped.
-news: Everyone signs in with their Popcan, and the folders Audiobooks and Podcasts each have a library from the start.
+news: Everyone signs in with their Popcan, both folders have a library from the start, and an account you made by hand loses its password once somebody you let in gets one with the same name.
 authors:
   - github: popcan-app
     name: Popcan

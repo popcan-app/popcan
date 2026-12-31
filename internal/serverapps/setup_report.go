@@ -133,7 +133,9 @@ func provedArranged(is *ServerAppOneSignIn) []ServerAppProved {
 	case OneSignInOn:
 		out = append(out, ServerAppProved{ListWorks, ProvedOneSignIn})
 	case OneSignInFails:
-		out = append(out, ServerAppProved{ListFails, ProvedOneSignIn})
+		if !is.Open {
+			out = append(out, ServerAppProved{ListFails, ProvedOneSignIn})
+		}
 	}
 	made := func(s ServerAppSetting) bool { return s.State == SettingDone || s.State == SettingYours }
 	switch {

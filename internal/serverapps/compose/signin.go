@@ -22,6 +22,7 @@ func (r *reader) signIn(n *node) {
 			"form":    text(&s.Form),
 			"set":     func(n *node) { s.Set = r.signInSet(n) },
 			"own":     r.stepInto(&s.Own),
+			"filled":  r.stepInto(&s.Filled),
 			"enable":  r.stepsInto(&s.Enable),
 			"still":   r.stepInto(&s.Still),
 			"renew":   r.stepsInto(&s.Renew),

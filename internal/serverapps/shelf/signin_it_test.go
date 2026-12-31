@@ -937,7 +937,7 @@ func TestITSignInOwn(t *testing.T) {
 	s := newScene(t)
 	v := s.installOld("jo")
 	s.owner = s.is(v)
-	v.must("something of the owner's own", []shelf.Request{s.in.mine, s.in.foreign})
+	v.must("something of the owner's own", []shelf.Request{s.in.mine, s.in.foreign, s.in.off})
 	want := v.body(s.in.signIn)
 	if strings.Contains(want, oidc.Issuer) {
 		t.Fatal("this sign-in is Popcan's")
@@ -962,4 +962,14 @@ func TestITSignInOwn(t *testing.T) {
 	look("after the update")
 	s.arrange(false, serverapps.OneSignInOwn)
 	look("after another try")
+
+	v = s.byPassword()
+	v.must("the owner's sign-in switched on", []shelf.Request{s.in.foreign})
+	want = v.body(s.in.signIn)
+	s.arrange(true, serverapps.OneSignInOwn)
+	look("set up again while it was on")
+	s.byPassword().body(s.in.off)
+	s.arrange(true, serverapps.OneSignInOn)
+	s.in.wanted = []string{s.in.mineIs}
+	s.everybody("after it was set up again", s.invite("Ben"))
 }

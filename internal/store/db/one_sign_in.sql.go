@@ -192,7 +192,7 @@ func (q *Queries) ServerAppSettingsRestored(ctx context.Context, arg ServerAppSe
 }
 
 const serverAppSignInAnew = `-- name: ServerAppSignInAnew :execrows
-UPDATE server_app_sign_ins SET state = '', code = '', step = '', open = 0, begun_at = 0, on_at = 0, done = '', address = '', tries = 0, at = ?1
+UPDATE server_app_sign_ins SET state = '', code = '', step = '', open = 0, begun_at = -1, on_at = 0, done = '', address = '', tries = 0, at = ?1
 WHERE app = ?2
 `
 
@@ -319,7 +319,7 @@ func (q *Queries) ServerAppSignInPutBack(ctx context.Context, arg ServerAppSignI
 
 const serverAppSignInRestored = `-- name: ServerAppSignInRestored :execrows
 UPDATE server_app_sign_ins SET open = 0, done = '', tries = 0, state = CASE WHEN state = 'own' AND at > ?1 THEN '' ELSE state END,
-  begun_at = CASE WHEN begun_at > ?1 THEN 0 ELSE begun_at END,
+  begun_at = CASE WHEN begun_at < 0 OR begun_at > ?1 THEN 0 ELSE begun_at END,
   on_at = CASE WHEN on_at > ?1 THEN 0 ELSE on_at END
 WHERE app = ?2
 `
@@ -355,7 +355,7 @@ func (q *Queries) ServerAppSignInSeen(ctx context.Context, arg ServerAppSignInSe
 
 const serverAppSignInShut = `-- name: ServerAppSignInShut :exec
 INSERT INTO server_app_sign_ins (app, begun_at, form, at) VALUES (?1, ?2, ?3, ?2)
-ON CONFLICT (app) DO UPDATE SET open = 0, form = excluded.form, at = excluded.at, begun_at = CASE WHEN begun_at = 0 THEN excluded.begun_at ELSE begun_at END
+ON CONFLICT (app) DO UPDATE SET open = 0, form = excluded.form, at = excluded.at, begun_at = CASE WHEN begun_at <= 0 THEN excluded.begun_at ELSE begun_at END
 `
 
 type ServerAppSignInShutParams struct {

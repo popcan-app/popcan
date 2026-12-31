@@ -36,7 +36,7 @@ ON CONFLICT (app) DO UPDATE SET seen = excluded.seen WHERE seen != excluded.seen
 
 -- name: ServerAppSignInShut :exec
 INSERT INTO server_app_sign_ins (app, begun_at, form, at) VALUES (sqlc.arg(app), sqlc.arg(now), sqlc.arg(form), sqlc.arg(now))
-ON CONFLICT (app) DO UPDATE SET open = 0, form = excluded.form, at = excluded.at, begun_at = CASE WHEN begun_at = 0 THEN excluded.begun_at ELSE begun_at END;
+ON CONFLICT (app) DO UPDATE SET open = 0, form = excluded.form, at = excluded.at, begun_at = CASE WHEN begun_at <= 0 THEN excluded.begun_at ELSE begun_at END;
 
 -- name: ServerAppSignInClose :execrows
 UPDATE server_app_sign_ins SET open = 0 WHERE app = ?;
@@ -53,12 +53,12 @@ UPDATE server_app_sign_ins SET done = sqlc.arg(done) WHERE app = sqlc.arg(app);
 UPDATE server_app_sign_ins SET tries = tries + 1 WHERE app = ?;
 
 -- name: ServerAppSignInAnew :execrows
-UPDATE server_app_sign_ins SET state = '', code = '', step = '', open = 0, begun_at = 0, on_at = 0, done = '', address = '', tries = 0, at = sqlc.arg(now)
+UPDATE server_app_sign_ins SET state = '', code = '', step = '', open = 0, begun_at = -1, on_at = 0, done = '', address = '', tries = 0, at = sqlc.arg(now)
 WHERE app = sqlc.arg(app);
 
 -- name: ServerAppSignInRestored :execrows
 UPDATE server_app_sign_ins SET open = 0, done = '', tries = 0, state = CASE WHEN state = 'own' AND at > sqlc.arg(copied) THEN '' ELSE state END,
-  begun_at = CASE WHEN begun_at > sqlc.arg(copied) THEN 0 ELSE begun_at END,
+  begun_at = CASE WHEN begun_at < 0 OR begun_at > sqlc.arg(copied) THEN 0 ELSE begun_at END,
   on_at = CASE WHEN on_at > sqlc.arg(copied) THEN 0 ELSE on_at END
 WHERE app = sqlc.arg(app);
 

@@ -30,6 +30,8 @@ const (
 	// begunAt stands before the address in the row of an app whose sign-in is being set up. Until that is done the app may be
 	// in any state, and what it says of itself is not what the owner chose.
 	begunAt = "begun "
+	// begunAnew is the same after the owner chose to set it up again.
+	begunAnew = begunAt + "anew "
 )
 
 var (
@@ -281,16 +283,27 @@ func (x *arranging) handsOff(ctx context.Context, state OneSignInState) error {
 }
 
 // theirs says that the owner set up another sign-in, or switched off the one of Popcan. After an arrangement that was cut
-// short a sign-in that is off is Popcan's own doing.
+// short a sign-in that is off is Popcan's own doing. One that is filled in but off gives way only to "Set up again".
 func (x *arranging) theirs(ctx context.Context, o *session, first, begun bool) (bool, error) {
 	switch s := x.p.OneSignIn; {
-	case first && s.Own != nil:
-		return o.asks(ctx, *s.Own)
+	case first:
+		for _, q := range []*spec.Step{s.Own, s.Filled} {
+			if q == nil || q == s.Filled && x.anew() {
+				continue
+			}
+			if is, err := o.asks(ctx, *q); err != nil || is {
+				return is, err
+			}
+		}
 	case !first && !begun && s.Still != nil:
 		on, err := o.asks(ctx, *s.Still)
 		return err == nil && !on, err
 	}
 	return false, nil
+}
+
+func (x *arranging) anew() bool {
+	return x.row.BegunAt < 0 || strings.HasPrefix(x.row.Done, begunAnew)
 }
 
 // onlySettings says that the sign-in is as it should be and the job is here for a setting that failed.
@@ -304,11 +317,15 @@ func (x *arranging) onlySettings(ctx context.Context, address string) (bool, err
 }
 
 func (x *arranging) begins(ctx context.Context, address string) error {
+	begun := begunAt
+	if x.anew() {
+		begun = begunAnew
+	}
 	err := x.m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		if err := q.ServerAppSignInShut(ctx, db.ServerAppSignInShutParams{App: x.w.app, Now: x.now(), Form: x.p.OneSignIn.Form}); err != nil {
 			return err
 		}
-		if _, err := q.ServerAppSignInDone(ctx, db.ServerAppSignInDoneParams{App: x.w.app, Done: begunAt + address}); err != nil {
+		if _, err := q.ServerAppSignInDone(ctx, db.ServerAppSignInDoneParams{App: x.w.app, Done: begun + address}); err != nil {
 			return err
 		}
 		return q.ServerAppSignInState(ctx, db.ServerAppSignInStateParams{App: x.w.app, Now: x.now()})
@@ -341,7 +358,7 @@ func (x *arranging) same(ctx context.Context, by *session, address string, w oid
 
 // people joins the accounts Popcan knows, the first time alone, and then opens the door for everybody.
 func (x *arranging) people(ctx context.Context) error {
-	address, begun := strings.CutPrefix(x.row.Done, begunAt)
+	address, begun := strings.CutPrefix(strings.Replace(x.row.Done, begunAnew, begunAt, 1), begunAt)
 	if x.p.OneSignIn == nil || x.m.o.OneSignIn == nil || !begun || x.row.State != "" || x.r.Machine != "" {
 		return nil
 	}

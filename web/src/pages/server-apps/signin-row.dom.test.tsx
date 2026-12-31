@@ -25,6 +25,7 @@ const one = (more: Partial<ServerAppOneSignIn> = {}): ServerAppOneSignIn => ({
   form: "https://notes.apps.example.org/login",
   members: false,
   notJoined: [],
+  open: false,
   settings: [LIBRARY],
   state: "on",
   way: "oidc",
@@ -52,6 +53,11 @@ test("the page of an app says how its sign-in with Popcan is", async () => {
     [{ state: "waits", code: "address" }, ["First settings", "once you have opened the app"], "Needs your login"],
     [{ state: "fails" }, ["Did not work. Your password still does.", "Try again"], "only you get in"],
     [{ state: "fails", members: true }, ["Until then only you get in", "Try again"], "Set up by Popcan"],
+    [
+      { state: "fails", members: true, open: true },
+      ["Everyone still gets in as before", "Try again"],
+      "only you get in",
+    ],
     [{ settings: [{ ...LIBRARY, state: "failed" }] }, ["Not all of it worked", "Did not work"], "Set up by Popcan"],
     [{ settings: [{ ...LIBRARY, state: "yours" }] }, ["Set up by Popcan", "You had your own"], "Try again"],
     [{ state: "elsewhere" }, ["only you are signed in by Popcan"], "Each person has"],
@@ -80,6 +86,7 @@ test("a failed sign-in is tried again, and one of the owner's own is set up anew
   const anew = await shown(one({ state: "own" }))
   await says("You set up another sign-in")
   await says("switch it off in the app first")
+  await says("What is filled in for it there is replaced")
   await click(await until(() => named("Set up again"), "Set up again"))
   await until(() => anew.length === 1, "the order")
   expect(anew[0]?.body).toEqual({ anew: true })

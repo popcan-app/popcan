@@ -28979,6 +28979,10 @@
             },
             "type": "array"
           },
+          "open": {
+            "description": "People get in with their Popcan now, also when the last try to set it up failed",
+            "type": "boolean"
+          },
           "settings": {
             "items": {
               "$ref": "#/components/schemas/ServerAppSetting"
@@ -29019,6 +29023,7 @@
           "code",
           "form",
           "members",
+          "open",
           "notJoined",
           "settings",
           "at"

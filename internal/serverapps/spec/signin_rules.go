@@ -152,6 +152,7 @@ func (r *signInRules) signIn(p Plan, s OneSignIn) {
 	}
 	owner := func() *space { return &space{known: slices.Clone(ownerWords), owner: true} }
 	r.one("signin.own", s.Own, owner())
+	r.one("signin.filled", s.Filled, owner())
 	r.list("signin.enable", s.Enable, owner())
 	r.one("signin.still", s.Still, owner())
 	r.list("signin.renew", s.Renew, owner())

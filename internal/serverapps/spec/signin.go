@@ -21,8 +21,10 @@ type OneSignIn struct {
 	Form string   `json:"form,omitempty"`
 	// Set is what each service gets once Use says so. The names of the services are the keys.
 	Set map[string][]Var `json:"set,omitempty"`
-	// Own answers as described when somebody set up another sign-in, Still while the one of Popcan is on.
+	// Own answers as described while another sign-in is on, Filled when one is filled in, on or off, and Still while the one of
+	// Popcan is on.
 	Own    *Step  `json:"own,omitempty"`
+	Filled *Step  `json:"filled,omitempty"`
 	Enable []Step `json:"enable,omitempty"`
 	Still  *Step  `json:"still,omitempty"`
 	Renew  []Step `json:"renew,omitempty"`

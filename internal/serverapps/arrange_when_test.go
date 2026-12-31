@@ -209,6 +209,27 @@ func TestAFailedArrangementIsTriedAgainAndToldOnce(t *testing.T) {
 	}
 }
 
+func TestNobodyIsToldThatMembersAreOutWhileTheyGetIn(t *testing.T) {
+	t.Parallel()
+	r := arranging(t)
+	r.arranger.Set(func(f *serverapps.FakeArranger) { f.Is.State, f.Is.Open = serverapps.OneSignInFails, true })
+	r.asks(app, version("1"), nil)
+	r.arrangedTimes(1)
+	for i := range 2 {
+		r.until("the next try", func() bool {
+			r.advance(20 * time.Second)
+			r.follows()
+			return r.arranger.Jobs() == i+2
+		})
+		r.arrangedTimes(i + 2)
+	}
+	r.advance(time.Hour)
+	r.follows()
+	if n := r.notices(); len(n) != 0 {
+		t.Errorf("%+v", n)
+	}
+}
+
 func TestTheLoginOfTheOwnerLetsAnArrangementGoOn(t *testing.T) {
 	t.Parallel()
 	r := arranging(t)
@@ -425,6 +446,7 @@ func TestAReportSaysHowTheArrangementIs(t *testing.T) {
 		"":                                 nil,
 		"works one-signin works settings ": {State: serverapps.OneSignInOn, Settings: set(serverapps.SettingDone, serverapps.SettingYours)},
 		"fails one-signin fails settings ": {State: serverapps.OneSignInFails, Settings: set(serverapps.SettingDone, serverapps.SettingFailed)},
+		"works settings ":                  {State: serverapps.OneSignInFails, Open: true, Settings: set(serverapps.SettingDone)},
 		"works one-signin ":                {State: serverapps.OneSignInOn, Settings: set(serverapps.SettingDone, serverapps.SettingWanted)},
 	} {
 		var got strings.Builder

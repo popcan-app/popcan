@@ -31,6 +31,7 @@ const oneSignIn = `
     form: /login
     set: {web: {OIDC: $PopcanSignInIssuer}}
     own: {method: GET, path: /settings, heads: {Authorization: "Bearer {token}"}, status: 200, has: ['"openid":true'], lacks: ['"issuer":"{issuer}"']}
+    filled: {method: GET, path: /settings, heads: {Authorization: "Bearer {token}"}, status: 200, has: ['"issuer":"'], lacks: ['"issuer":"{issuer}"', '"issuer":""']}
     enable:
       - {method: PATCH, path: /settings, heads: {Authorization: "Bearer {token}"}, status: 200, body: '{"openid":true,"issuer":"{issuer}","ask":"{address}/.popcan/signin","secret":"{secret}","byName":true,"text":"Popcan"}'}
     still: {method: GET, path: /settings, heads: {Authorization: "Bearer {token}"}, status: 200, has: ['"openid":true', '"issuer":"{issuer}"']}

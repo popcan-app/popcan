@@ -22,6 +22,7 @@ CREATE TABLE server_app_sign_ins (
   code TEXT NOT NULL DEFAULT '',
   step TEXT NOT NULL DEFAULT '',
   open INTEGER NOT NULL DEFAULT 0 CHECK (open IN (0, 1)),
+  -- -1 is that the owner wants it set up again, whatever is filled in there.
   begun_at INTEGER NOT NULL DEFAULT 0,
   -- The first success. 0 makes the next time the first.
   on_at INTEGER NOT NULL DEFAULT 0,

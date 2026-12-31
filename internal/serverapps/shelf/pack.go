@@ -97,6 +97,7 @@ func (t Test) serves(p spec.Plan) error {
 		one(o.Who)
 		one(o.Own)
 		steps = append(steps, o.Enable...)
+		one(o.Filled)
 		one(o.Still)
 		steps = slices.Concat(steps, o.Renew, o.After)
 	}

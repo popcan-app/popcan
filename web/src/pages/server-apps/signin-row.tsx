@@ -44,6 +44,7 @@ function wayText(is: ServerAppOneSignIn): MessageKey | undefined {
 
 function failedText(is: ServerAppOneSignIn): MessageKey {
   if (is.state !== "fails") return "serverapps.arranged.failedSettings"
+  if (is.way === "oidc" && is.members && is.open) return "serverapps.arranged.failedOpen"
   return is.way === "oidc" && is.members ? "serverapps.arranged.failedMembers" : "serverapps.arranged.failed"
 }
 

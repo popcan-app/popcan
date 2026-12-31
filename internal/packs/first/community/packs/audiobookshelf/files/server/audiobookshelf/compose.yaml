@@ -27,6 +27,9 @@ x-popcan:
     own:
       {method: GET, path: /api/auth-settings, heads: {Authorization: "Bearer {token}"}, status: 200,
        has: ['"openid"'], lacks: ['"authOpenIDIssuerURL":"{issuer}"']}
+    filled:
+      {method: GET, path: /api/auth-settings, heads: {Authorization: "Bearer {token}"}, status: 200,
+       has: ['"authOpenIDIssuerURL":"'], lacks: ['"authOpenIDIssuerURL":"{issuer}"', '"authOpenIDIssuerURL":""']}
     enable:
       - method: PATCH
         path: /api/auth-settings

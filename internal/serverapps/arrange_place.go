@@ -27,7 +27,7 @@ func (a arrangement) arranged(ctx context.Context, app string) (record, *db.Serv
 func (a arrangement) place(ctx context.Context, app string) (oidc.Place, error) {
 	r, row, err := a.arranged(ctx, app)
 	switch {
-	case errors.Is(err, ErrNotFound), err == nil && (r.runs == nil || row == nil || row.BegunAt == 0):
+	case errors.Is(err, ErrNotFound), err == nil && (r.runs == nil || row == nil || row.BegunAt <= 0):
 		return oidc.Place{}, oidc.ErrOff
 	case err != nil:
 		return oidc.Place{}, err
@@ -93,6 +93,7 @@ func (a arrangement) state(ctx context.Context, app string) (*ServerAppOneSignIn
 		return out, nil
 	}
 	out.Way = s.Way
+	out.Open = row != nil && row.Open == 1 && s.Way == spec.WayOIDC && r.Machine == ""
 	if p.Web != nil && s.Form != "" {
 		at, err := a.m.addressOf(ctx, app)
 		if err != nil {
