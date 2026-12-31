@@ -141,10 +141,10 @@ func TestTheListSaysWhichPageIsDown(t *testing.T) {
 	r.box.mu.Lock()
 	r.box.says = nil
 	r.box.mu.Unlock()
-	r.parts(map[string]bool{"feeds": false, "mail": true})
-	r.until("the new page is well", func() bool {
+	r.parts(map[string]bool{"feeds": false, "mail": false})
+	r.until("only the main page is left", func() bool {
 		r.m.Look(t.Context())
-		return pages()["mail"] && pages()["web"]
+		return len(pages()) == 0
 	})
 	r.parts(map[string]bool{"feeds": true, "mail": true})
 	if got := pages(); !got["feeds"] {
