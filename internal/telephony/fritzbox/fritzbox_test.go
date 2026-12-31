@@ -700,3 +700,51 @@ func TestNothingLeadsBackFromTLS(t *testing.T) {
 		t.Fatal(b.Plain(), b.SignIns())
 	}
 }
+
+func TestARuleSetDuringTheConfirmationStays(t *testing.T) {
+	b, h, p := start(t)
+	box := p.Box(b.Cred())
+	if _, err := box.SetPhone(t.Context(), phone()); err != nil {
+		t.Fatal(err)
+	}
+	h.after = func() { b.AddPhone(fritzboxtest.Phone{Index: 7, User: "kitchen", Name: "Kitchen", Domestic: true}) }
+	h.dialed = nil
+	if err := box.AllowAbroad(t.Context(), "popcan-1"); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.dialed) != 1 {
+		t.Fatal("no confirmation", h.dialed)
+	}
+	for _, q := range b.Phones() {
+		if q.Domestic != (q.User == "kitchen") {
+			t.Fatalf("%+v", b.Phones())
+		}
+	}
+}
+
+func TestALostAnswerLeavesNoConfirmationOpen(t *testing.T) {
+	b, _, p := start(t)
+	box := p.Box(b.Cred())
+	if _, err := box.SetPhone(t.Context(), phone()); err != nil {
+		t.Fatal(err)
+	}
+	b.Set(func(f *fritzboxtest.Faults) { f.CutNational = true })
+	want(t, box.AllowAbroad(t.Context(), "popcan-1"), fritzbox.FaultAway, telephony.ErrUnsure)
+	if !b.Idle() || b.Failed() != 1 {
+		t.Fatal("a confirmation is left open", b.Failed())
+	}
+}
+
+func TestAStoppedSetupDoesNotWaitForAPress(t *testing.T) {
+	b, h, p := start(t)
+	box := p.Box(b.Cred())
+	if _, err := box.SetPhone(t.Context(), phone()); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	h.lazy, h.after = true, cancel
+	from := b.Clock()
+	if err := box.AllowAbroad(ctx, "popcan-1"); err == nil || !b.Idle() || b.Clock().Sub(from) > 5*time.Second {
+		t.Fatal("it waits on", b.Clock().Sub(from))
+	}
+}

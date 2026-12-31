@@ -3,9 +3,11 @@ package fritzbox
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/url"
 	"regexp"
 	"slices"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/telephony"
 )
@@ -29,16 +31,33 @@ func (b *Box) AllowAbroad(ctx context.Context, user string) error {
 	if i < 0 {
 		return fault(FaultRefused, telephony.ErrRejected)
 	}
+	name := have[i].Name
+	if _, held, err := b.national(ctx, name); err != nil || !held {
+		return err
+	}
+	if err := b.applyNational(ctx, name); err != nil {
+		return err
+	}
+	if _, held, err := b.national(ctx, name); err != nil {
+		return err
+	} else if held {
+		return fault(FaultRefused, telephony.ErrRejected)
+	}
+	return nil
+}
+
+// national is what the page sends to lift the rule of the telephone with this name, and whether it has the rule.
+func (b *Box) national(ctx context.Context, name string) (url.Values, bool, error) {
 	rules, err := b.domestic(ctx)
 	if err != nil {
-		return err
+		return nil, false, err
 	}
 	form, ours, held := url.Values{"apply_national": {""}}, 0, false
 	for _, r := range rules {
 		if !phoneIndex.MatchString(string(r.Index)) {
-			return fault(FaultBox, telephony.ErrProvider)
+			return nil, false, fault(FaultBox, telephony.ErrProvider)
 		}
-		if string(r.Name) == have[i].Name {
+		if string(r.Name) == name {
 			ours++
 			held = r.Only == "1"
 			continue
@@ -47,22 +66,10 @@ func (b *Box) AllowAbroad(ctx context.Context, user string) error {
 			form.Set("voipext"+string(r.Index), string(r.Index))
 		}
 	}
-	switch {
-	case ours != 1:
-		return fault(FaultRefused, telephony.ErrRejected)
-	case !held:
-		return nil
+	if ours != 1 {
+		return nil, false, fault(FaultRefused, telephony.ErrRejected)
 	}
-	if err := b.applyNational(ctx, form); err != nil {
-		return err
-	}
-	if rules, err = b.domestic(ctx); err != nil {
-		return err
-	}
-	if slices.ContainsFunc(rules, func(r domestic) bool { return string(r.Name) == have[i].Name && r.Only == "1" }) {
-		return fault(FaultRefused, telephony.ErrRejected)
-	}
-	return nil
+	return form, held, nil
 }
 
 func (b *Box) domestic(ctx context.Context) ([]domestic, error) {
@@ -83,22 +90,17 @@ func (b *Box) domestic(ctx context.Context) ([]domestic, error) {
 	return d.Security.National.Values, nil
 }
 
-func (b *Box) applyNational(ctx context.Context, form url.Values) error {
+// applyNational reads the rules anew before each step, because the form also sets those of all other telephones.
+func (b *Box) applyNational(ctx context.Context, name string) error {
 	c, err := b.ready(ctx)
 	if err != nil {
 		return err
 	}
 	defer c.free()
-	ctx = context.WithoutCancel(ctx)
-	send := func(more ...string) (string, string, string, error) {
-		f := url.Values{"page": {"phoneline"}}
-		for k, v := range form {
-			f[k] = v
-		}
-		for _, k := range more {
-			f.Set(k, "")
-		}
-		a, sid, err := b.page(ctx, f, true)
+	stays := context.WithoutCancel(ctx)
+	send := func(form url.Values, once bool) (string, string, string, error) {
+		form.Set("page", "phoneline")
+		a, sid, err := b.page(stays, form, once)
 		var d struct {
 			Applied word `json:"apply_national"`
 			Ask     word `json:"twofactor"`
@@ -108,15 +110,29 @@ func (b *Box) applyNational(ctx context.Context, form url.Values) error {
 		}
 		return string(d.Applied), string(d.Ask), sid, err
 	}
+	form, held, err := b.national(ctx, name)
+	if err != nil || !held {
+		return err
+	}
 	began := b.count(ctx)
-	applied, asked, sid, err := send()
-	if err != nil || applied != "twofactor" {
+	applied, asked, sid, err := send(form, false)
+	switch {
+	case err != nil && errors.Is(maySent(err), telephony.ErrUnsure):
+		b.fail(ctx, sidVenue{b, sid}, began)
+	case err != nil || applied != "twofactor":
 		b.uncount(ctx, began)
-	} else {
+	default:
 		if err := b.confirm(ctx, c, ParseAsk(asked), sidVenue{b, sid}, began); err != nil {
 			return err
 		}
-		applied, _, _, err = send("confirmed", "twofactor")
+		if form, held, err = b.national(stays, name); err != nil || !held {
+			return err
+		}
+		form.Set("confirmed", "")
+		form.Set("twofactor", "")
+		if applied, _, sid, err = send(form, true); err == nil && applied == "twofactor" {
+			b.fail(ctx, sidVenue{b, sid}, time.Time{})
+		}
 	}
 	switch {
 	case err != nil:

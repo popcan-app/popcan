@@ -85,6 +85,9 @@ type Faults struct {
 	NoGSM, NoTFA, NoCountry, Redirect, Garbage, Huge, NoMethods bool
 	// CutSend closes the connection after the SMS was taken.
 	CutSend bool
+	// CutNational closes the connection after the rule for domestic calls asked for a confirmation, CutList at each list
+	// once an SMS was taken, CutSecond after the second step.
+	CutNational, CutList, CutSecond bool
 	// Lists is the state in which the list shows what was sent; empty leaves it out.
 	Lists string
 	// Stuck keeps an SMS pending also after the second step.
@@ -506,6 +509,9 @@ func (b *Box) page(r *http.Request) any {
 		return map[string]any{"pid": "overview", "data": map[string]any{}}
 	}
 	if name == "smsList" {
+		if b.faults.CutList && len(b.handed) > 0 {
+			return nil
+		}
 		rows := []any{}
 		for _, m := range b.sms {
 			row := map[string]any{"uid": m.UID, "answerable": m.From != "", "status": 6, "status_name": m.Status, "date": m.Date, "text": m.Text}
@@ -528,6 +534,9 @@ func (b *Box) page(r *http.Request) any {
 			if strconv.Itoa(m.UID) == r.Form.Get("new_uid") && m.Status == "pending" && !b.faults.Stuck {
 				b.sms[i].Status = "sent"
 			}
+		}
+		if b.faults.CutSecond {
+			return nil
 		}
 		if b.faults.SecondState != "" {
 			data["second_apply"] = b.faults.SecondState
@@ -583,6 +592,9 @@ func (b *Box) phoneline(r *http.Request) any {
 			data["apply_national"], data["twofactor"] = "twofactor", methods
 			if refused != "" {
 				data = map[string]any{"apply_national": "saveerror"}
+			}
+			if b.faults.CutNational {
+				return nil
 			}
 			return map[string]any{"pid": "phoneline", "data": data}
 		}
