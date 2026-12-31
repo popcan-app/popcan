@@ -208,6 +208,9 @@ func TestAListLostAfterTheStop(t *testing.T) {
 			if m := r.get(); m.Step != objects.MoveEnded || m.Code != "not-trusted" || m.Side != sideTo || m.Since == 0 {
 				t.Fatalf("%+v", m)
 			}
+			if d, err := r.desk.Detail(t.Context(), files); err != nil || d.Move == nil || d.Move.Code != "not-trusted" || !d.Move.To.Given || d.Move.From.Given {
+				t.Fatalf("%+v %v", d.Move, err)
+			}
 			r.noLists()
 		})
 	}

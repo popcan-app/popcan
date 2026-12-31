@@ -6007,7 +6007,8 @@ Decided by the agent and may be revisited.
 - **A file of somebody else in the new bucket does not stop a move.** After the switch the app has it in its bucket.
 - **Deleting the old files after a switch still empties the whole old bucket**, since that was the bucket of the app and the owner asks for it.
 - **A list that cannot be opened for a moment is asked again**, however long ago the move was stopped. Only one that is gone or torn counts as lost.
-- **Not covered:** a file somebody puts into the new bucket under the name of a file of the app, before the copy reaches it, is written over. A way back makes the old bucket the same as the new one, so files of others there go.
+- **A file somebody puts into the new bucket under the name of a file of the app, before the copy reaches it, is not written over.** The first write of a name asks for that, the move stands and names the file, and it goes on once the file is gone. One with the same content as the file of the app counts as the move's own.
+- **Not covered:** such a file is still written over where the storage does not know the condition, or knows it only for files in one piece and the file goes in parts, when an earlier write of that name had no answer, and after the list was lost or the machine went down during the move. A way back makes the old bucket the same as the new one, so files of others there go; the panel says so before when the key of that storage opens one given bucket.
 
 ## 510. Copies of buckets hold up no app (2026-12-31, amends 507)
 

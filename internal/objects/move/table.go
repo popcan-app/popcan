@@ -88,6 +88,8 @@ type table struct {
 	losses   int
 	shut     bool
 	fresh    bool
+	// strangers are names whose first write was refused, so that the next one asks before it sends.
+	strangers map[string]bool
 }
 
 var _ objects.Journal = (*table)(nil)
@@ -158,8 +160,8 @@ func (t *table) open(ctx context.Context) error {
 	if _, err := db.ExecContext(ctx, schema); err != nil {
 		return fail(err)
 	}
-	whole, clean := int64(0), int64(0)
-	for name, into := range map[string]*int64{factWhole: &whole, factClean: &clean} {
+	whole, clean, was, now := int64(0), int64(0), int64(0), boot()
+	for name, into := range map[string]*int64{factWhole: &whole, factClean: &clean, factBoot: &was} {
 		if err := db.QueryRowContext(ctx, "SELECT coalesce((SELECT value FROM facts WHERE name = ?), 0)", name).Scan(into); err != nil {
 			return fail(err)
 		}
@@ -167,7 +169,12 @@ func (t *table) open(ctx context.Context) error {
 	t.whole = !t.broken && (whole == 1 && clean == 1 || t.fresh)
 	t.fresh = false
 	t.fromTime = t.now()
-	if err := put(ctx, db, factClean, 0); err != nil {
+	if clean == 0 && was != 0 && was != now {
+		if err := put(ctx, db, factCut, 1); err != nil {
+			return fail(err)
+		}
+	}
+	if err := errors.Join(put(ctx, db, factBoot, now), put(ctx, db, factClean, 0)); err != nil {
 		return fail(err)
 	}
 	whole = 0

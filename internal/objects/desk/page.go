@@ -97,8 +97,14 @@ func (d *Desk) moveOf(ctx context.Context, bucket string) *objects.BucketMove {
 		return nil
 	}
 	m, err := s.Get(ctx, bucket)
-	if err != nil || m.Step == objects.MoveEnded {
+	if err != nil {
 		return nil
+	}
+	if m.Step == objects.MoveEnded {
+		// Of a move that was stopped only this counts later: its copies stay, and nobody else says so.
+		if _, there := d.Storage(m.To.Storage); !there || m.Code != "not-trusted" || m.Switched > 0 {
+			return nil
+		}
 	}
 	return &m
 }
@@ -119,7 +125,7 @@ func (d *Desk) old(ctx context.Context) ([]objects.StorageOldFiles, error) {
 		_ = json.Unmarshal([]byte(r.Data), &said)
 		f.Lossy = said.Lossy && r.Back == 1 && r.Step == string(objects.MoveOver)
 		if s, ok := d.Storage(r.FromStorage); ok {
-			f.StorageName = s.Name
+			f.StorageName, f.Given = s.Name, s.Only != ""
 		}
 		if r.Step == string(objects.MoveOpen) {
 			f.Until = r.UntilAt

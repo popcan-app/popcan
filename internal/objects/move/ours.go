@@ -182,7 +182,7 @@ func (c *copier) ours(ctx context.Context, name string) (bool, error) {
 	first, err := c.list.fact(ctx, factFirst)
 	if err == nil && first == 0 {
 		// It may be one the app deleted meanwhile, which would be back after the switch.
-		err = of(sideTo, errForeign)
+		err = of(sideTo, &stranger{name})
 	}
 	return false, err
 }
@@ -265,7 +265,7 @@ func (j *job) undone(ctx context.Context, err error) error {
 }
 
 func (j *job) cleaned(ctx context.Context, code string) error {
-	j.data.Side, j.data.Since = "", 0
+	j.data.Side, j.data.File, j.data.Since = "", "", 0
 	if code != "" {
 		j.data.Side, j.data.Since = sideTo, j.m.o.Now().Unix()
 	}

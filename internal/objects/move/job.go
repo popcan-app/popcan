@@ -19,6 +19,7 @@ type data struct {
 	Plan       *objects.BucketMovePlan `json:"plan,omitempty"`
 	Look       string                  `json:"look,omitempty"`
 	Side       string                  `json:"side,omitempty"`
+	File       string                  `json:"file,omitempty"`
 	Since      int64                   `json:"since,omitempty"`
 	Files      int64                   `json:"files,omitempty"`
 	Bytes      int64                   `json:"bytes,omitempty"`
@@ -227,17 +228,20 @@ func codeOf(err error) string {
 // stand says why the move does not go on. The app goes on in any case.
 func (j *job) stand(ctx context.Context, err error) {
 	j.m.o.Log.Warn("the move of a bucket stands still", "move", j.id, "step", j.row.Step, "err", err)
-	code, side := codeOf(err), ""
+	code, side, file := codeOf(err), "", ""
 	if e, ok := errors.AsType[*sideError](err); ok {
 		side = e.side
 	}
-	if j.row.Code == code && j.data.Side == side {
+	if e, ok := errors.AsType[*stranger](err); ok {
+		file = e.name
+	}
+	if j.row.Code == code && j.data.Side == side && j.data.File == file {
 		return
 	}
 	if j.row.Code == "" {
 		j.data.Since = j.m.o.Now().Unix()
 	}
-	j.data.Side = side
+	j.data.Side, j.data.File = side, file
 	if err := j.save(ctx, j.now(), code); err != nil {
 		j.m.o.Log.Warn("why a move stands still was not noted", "err", err)
 	}
@@ -249,7 +253,7 @@ func (j *job) fine(ctx context.Context) error {
 	if j.row.Code == "" {
 		return nil
 	}
-	j.data.Side, j.data.Since = "", 0
+	j.data.Side, j.data.File, j.data.Since = "", "", 0
 	return j.save(ctx, j.now(), "")
 }
 
@@ -416,12 +420,13 @@ func (j *job) rounds(ctx context.Context, c *copier) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if n > 0 {
+		foreign := errors.Is(err, errForeign)
+		if n > 0 && !foreign {
 			if e := j.fine(ctx); e != nil {
 				return e
 			}
 		}
-		if err != nil && (n == 0 || errors.Is(err, errTable)) {
+		if err != nil && (n == 0 || foreign || errors.Is(err, errTable)) {
 			if quietly++; quietly > 2 || !passes(err) {
 				return err
 			}
@@ -463,7 +468,8 @@ func (j *job) compared(ctx context.Context, c *copier) error {
 	if err := j.at("compared"); err != nil {
 		return err
 	}
-	if err := j.rounds(ctx, c); err != nil {
+	// A file in the way is waited for in the next step, so that nothing is compared again for it.
+	if err := j.rounds(ctx, c); err != nil && !errors.Is(err, errForeign) {
 		return err
 	}
 	if j.data.Waits == 0 {

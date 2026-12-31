@@ -35,7 +35,7 @@ func (j *job) wait(ctx context.Context, c *copier) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if err != nil && (n == 0 || errors.Is(err, errTable)) {
+		if err != nil && (n == 0 || errors.Is(err, errForeign) || errors.Is(err, errTable)) {
 			return err
 		}
 		if err == nil {
@@ -180,7 +180,7 @@ func (j *job) last(ctx context.Context, c *copier) error {
 			break
 		}
 		// A name that was a folder can only be written once what was in it is gone.
-		if try == 2 || left.waits > 0 || errors.Is(err, errTable) {
+		if try == 2 || left.waits > 0 || errors.Is(err, errForeign) || errors.Is(err, errTable) {
 			return errors.Join(objects.ErrSlow, err)
 		}
 	}

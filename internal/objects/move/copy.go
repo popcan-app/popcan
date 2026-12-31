@@ -1,10 +1,12 @@
 package move
 
 import (
+	"cmp"
 	"context"
 	"crypto/md5"
 	"encoding/hex"
 	"errors"
+	"hash"
 	"io"
 	"regexp"
 	"sync"
@@ -71,17 +73,40 @@ type copier struct {
 }
 
 // noted remembers an error of the file that is read, apart from one of the side that is written.
+// Whoever sends it may still read when the answer is there.
 type noted struct {
 	src io.Reader
-	err error
+	mu  sync.Mutex
+	sum hash.Hash
+	n   int64
+	bad error
 }
+
+func note(src io.Reader) *noted { return &noted{src: src, sum: md5.New()} }
 
 func (n *noted) Read(p []byte) (int, error) {
 	k, err := n.src.Read(p)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	_, _ = n.sum.Write(p[:k])
+	n.n += int64(k)
 	if err != nil && !errors.Is(err, io.EOF) {
-		n.err = err
+		n.bad = err
 	}
 	return k, err
+}
+
+func (n *noted) err() error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.bad
+}
+
+// read is how much was read and its MD5.
+func (n *noted) read() (int64, string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.n, hex.EncodeToString(n.sum.Sum(nil))
 }
 
 // errDoubt goes with an error after which the other side may still do what it was asked.
@@ -144,20 +169,27 @@ func (c *copier) once(ctx context.Context, r row) (row, string, error) {
 	if out.srcTag == "" {
 		return r, "", of(sideFrom, objects.ErrStorage)
 	}
+	first, err := c.first(ctx, r.name)
+	if err != nil {
+		return r, "", err
+	}
 	if o.Size > c.single {
 		_ = body.Close()
-		out.dstTag, err = c.large(ctx, r.name, o)
+		out.dstTag, err = c.large(ctx, r.name, o, first)
 		return out, "", err
 	}
-	sum, in := md5.New(), &noted{src: body}
+	in := note(body)
 	if err := c.begins(r.name); err != nil {
 		return r, "", err
 	}
-	out.dstTag, err = c.to.Put(ctx, c.to.bucket, r.name, io.TeeReader(in, sum), o.Size, o, objects.Condition{})
+	out.dstTag, err = c.to.Put(ctx, c.to.bucket, r.name, in, o.Size, o, first)
+	n, text := in.read()
+	if first.IfNone && errors.Is(err, objects.ErrCondition) {
+		out.dstTag, err = c.whose(ctx, r.name, sent{o.Size, o.Size, []string{text}, n == o.Size})
+	}
 	if err != nil {
 		return r, "", c.failed(r.name, c.why(ctx, in, err))
 	}
-	text := hex.EncodeToString(sum.Sum(nil))
 	if c.damaged(text, out) {
 		if c.list != nil {
 			if err := c.list.unanswered(r.name); err != nil {
@@ -172,10 +204,11 @@ func (c *copier) once(ctx context.Context, r row) (row, string, error) {
 // why says whose fault a write was that failed, and whether it may still happen.
 func (c *copier) why(ctx context.Context, in *noted, err error) error {
 	_, cut := errors.AsType[*s3.Cut](err)
-	if in != nil && in.err != nil {
-		cut, err = true, of(sideFrom, in.err)
-	} else {
-		err = of(sideTo, err)
+	err = of(sideTo, err)
+	if in != nil {
+		if bad := in.err(); bad != nil {
+			cut, err = true, of(sideFrom, bad)
+		}
 	}
 	if cut && c.to.storage.Can.RefusesHalf == objects.Yes {
 		return err
@@ -205,7 +238,7 @@ func (c *copier) remove(ctx context.Context, name string) error {
 }
 
 // large sends a file in parts, each read by itself, so that a line that breaks costs one part.
-func (c *copier) large(ctx context.Context, name string, o objects.Object) (tag string, err error) {
+func (c *copier) large(ctx context.Context, name string, o objects.Object, first objects.Condition) (tag string, err error) {
 	u, err := c.upload(ctx, name, o)
 	if err != nil {
 		return "", err
@@ -223,12 +256,11 @@ func (c *copier) large(ctx context.Context, name string, o objects.Object) (tag 
 		}
 	}()
 	size := max(c.part, o.Size/maxParts+1)
-	parts := []objects.Part{}
+	parts, sums := []objects.Part{}, []string{}
 	for at := int64(0); at < o.Size; at += size {
 		var p objects.Part
-		last := ""
+		sum, last := "", ""
 		for try := 0; ; try++ {
-			var sum string
 			if p, sum, err = c.piece(ctx, u, len(parts)+1, o, objects.Range{From: at, Length: min(size, o.Size-at)}); err == nil {
 				break
 			}
@@ -246,12 +278,24 @@ func (c *copier) large(ctx context.Context, name string, o objects.Object) (tag 
 				return "", ctx.Err()
 			}
 		}
-		parts = append(parts, p)
+		parts, sums = append(parts, p), append(sums, sum)
 	}
 	if err = c.begins(name); err != nil {
 		return "", err
 	}
-	tag, err = c.to.Complete(ctx, u, parts, objects.Condition{})
+	tag, err = c.to.Complete(ctx, u, parts, first)
+	switch {
+	case first.IfNone && errors.Is(err, objects.ErrUnsupported):
+		tag, err = c.to.Complete(ctx, u, parts, objects.Condition{})
+	case first.IfNone && errors.Is(err, objects.ErrCondition):
+		if tag, err = c.whose(ctx, name, sent{o.Size, size, sums, true}); err == nil {
+			_ = c.to.Abort(ctx, u)
+		}
+	}
+	if errors.Is(err, objects.ErrNotFound) {
+		// The upload was there a moment ago, so it may be finished already.
+		err = errors.Join(errDoubt, err)
+	}
 	if err != nil {
 		return "", c.failed(name, c.why(ctx, nil, err))
 	}
@@ -267,15 +311,15 @@ func (c *copier) piece(ctx context.Context, u objects.Upload, number int, o obje
 	if now.ETag != o.ETag || now.Size != o.Size {
 		return objects.Part{}, "", of(sideFrom, objects.ErrChanged)
 	}
-	sum, in := md5.New(), &noted{src: body}
-	p, err := c.to.PutPart(ctx, u, number, io.TeeReader(in, sum), r.Length)
+	in := note(body)
+	p, err := c.to.PutPart(ctx, u, number, in, r.Length)
 	if err != nil {
-		if in.err != nil {
-			return p, "", of(sideFrom, in.err)
+		if bad := in.err(); bad != nil {
+			return p, "", of(sideFrom, bad)
 		}
 		return p, "", of(sideTo, err)
 	}
-	text := hex.EncodeToString(sum.Sum(nil))
+	_, text := in.read()
 	if md5Form.MatchString(p.ETag) && p.ETag != text && !c.odd[1].Load() {
 		return p, text, errDamage
 	}
@@ -298,11 +342,13 @@ func (j *job) round(ctx context.Context, c *copier, final bool) (int64, error) {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	var (
-		all    sync.WaitGroup
-		mu     sync.Mutex
-		first  error
-		fails  int
-		copied int64
+		all   sync.WaitGroup
+		mu    sync.Mutex
+		first error
+		// strange is a file in the way, which is no fault of a side.
+		strange error
+		fails   int
+		copied  int64
 	)
 	back := j.back()
 	fail := func(err error, ends bool) {
@@ -340,6 +386,11 @@ func (j *job) round(ctx context.Context, c *copier, final bool) (int64, error) {
 						continue
 					}
 					fail(err, false)
+				case errors.Is(err, errForeign) && !errors.Is(err, errTable):
+					j.list.drop(r.name)
+					mu.Lock()
+					strange = cmp.Or(strange, err)
+					mu.Unlock()
 				case errors.Is(err, objects.ErrChanged):
 					j.list.drop(r.name)
 				default:
@@ -366,5 +417,8 @@ func (j *job) round(ctx context.Context, c *copier, final bool) (int64, error) {
 	}
 	close(work)
 	all.Wait()
+	if strange != nil && (first == nil || copied > 0 && !errors.Is(first, errTable)) {
+		first = strange
+	}
 	return copied, first
 }

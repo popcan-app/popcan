@@ -535,7 +535,7 @@ func (m *Mover) shownSide(storage string) objects.BucketMoveSide {
 	s, ok := m.o.Storages.Storage(storage)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return objects.BucketMoveSide{Storage: storage, Name: s.Name, Kind: cmp.Or(s.Kind, objects.Outside), Dead: !ok || m.dead[storage] != 0}
+	return objects.BucketMoveSide{Storage: storage, Name: s.Name, Kind: cmp.Or(s.Kind, objects.Outside), Dead: !ok || m.dead[storage] != 0, Given: s.Only != ""}
 }
 
 func (m *Mover) shown(r db.StorageMove) objects.BucketMove {
@@ -546,8 +546,11 @@ func (m *Mover) shown(r db.StorageMove) objects.BucketMove {
 		Paused: r.Paused == 1, Code: r.Code, Since: r.StepAt, Plan: d.Plan, Files: d.Files, Bytes: d.Bytes, Switched: r.SwitchedAt, Waited: d.Waited, Until: r.UntilAt,
 		OldFiles: r.Old == "there" || r.Old == "kept", OldRemoves: r.Old == "removing" && r.Step == string(objects.MoveOver),
 	}
-	if r.Code != "" {
-		out.Side, out.Since = d.Side, d.Since
+	if r.Step == string(objects.MoveEnded) && r.Old == "removing" {
+		out.Code = ""
+	}
+	if out.Code != "" {
+		out.Side, out.File, out.Since = d.Side, d.File, d.Since
 	}
 	switch out.Step {
 	case objects.MoveLook:

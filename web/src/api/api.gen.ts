@@ -1697,6 +1697,8 @@ export type BucketMove = {
   code?: "away" | "refused" | "full" | "room" | "names" | "not-trusted" | "test" | "other"
   doneBytes: number
   doneFiles: number
+  /** The file of the new side that is in the way and that nobody knows */
+  file?: string
   files: number
   from: BucketMoveSide
   id: string
@@ -1791,6 +1793,8 @@ export type BucketMovePlan = {
 export type BucketMoveSide = {
   /** It does not answer */
   dead: boolean
+  /** The key opens this one bucket, so files of others may be in it */
+  given: boolean
   kind: "own" | "outside"
   name: string
   storage: string
@@ -10004,6 +10008,8 @@ export type StorageOldFiles = {
   bucket: string
   bytes: number
   files: number
+  /** They are in the one bucket a key opens, so files of others may be there too */
+  given: boolean
   /** The owner chose to keep them */
   kept: boolean
   /** The bucket went back without them, so its newest files are only among these */

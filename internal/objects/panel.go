@@ -82,6 +82,7 @@ type StorageOldFiles struct {
 	Until       int64  `json:"until" doc:"Until when the move can go back; 0 once it cannot"`
 	Kept        bool   `json:"kept" doc:"The owner chose to keep them"`
 	Lossy       bool   `json:"lossy" doc:"The bucket went back without them, so its newest files are only among these"`
+	Given       bool   `json:"given" doc:"They are in the one bucket a key opens, so files of others may be there too"`
 }
 
 // StorageRoom is the bucket whose move makes enough room.
@@ -323,6 +324,7 @@ type BucketMoveSide struct {
 	Name    string `json:"name"`
 	Kind    Kind   `json:"kind" enum:"own,outside"`
 	Dead    bool   `json:"dead" doc:"It does not answer"`
+	Given   bool   `json:"given" doc:"The key opens this one bucket, so files of others may be in it"`
 }
 
 type BucketMoveBad struct {
@@ -370,6 +372,7 @@ type BucketMove struct {
 	Paused     bool            `json:"paused"`
 	Code       string          `json:"code,omitempty" enum:"away,refused,full,room,names,not-trusted,test,other" doc:"Why it stands still. It goes on by itself when that is over, or when the owner says so"`
 	Side       string          `json:"side,omitempty" enum:"from,to" doc:"The side the code is about"`
+	File       string          `json:"file,omitempty" doc:"The file of the new side that is in the way and that nobody knows"`
 	Since      int64           `json:"since" doc:"When this step, or the standstill, began"`
 	Plan       *BucketMovePlan `json:"plan,omitempty"`
 	Files      int64           `json:"files"`

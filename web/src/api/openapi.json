@@ -6205,6 +6205,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "file": {
+            "description": "The file of the new side that is in the way and that nobody knows",
+            "type": "string"
+          },
           "files": {
             "format": "int64",
             "type": "integer"
@@ -6541,6 +6545,10 @@
             "description": "It does not answer",
             "type": "boolean"
           },
+          "given": {
+            "description": "The key opens this one bucket, so files of others may be in it",
+            "type": "boolean"
+          },
           "kind": {
             "enum": [
               "own",
@@ -6559,7 +6567,8 @@
           "storage",
           "name",
           "kind",
-          "dead"
+          "dead",
+          "given"
         ],
         "type": "object"
       },
@@ -36100,6 +36109,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "given": {
+            "description": "They are in the one bucket a key opens, so files of others may be there too",
+            "type": "boolean"
+          },
           "kept": {
             "description": "The owner chose to keep them",
             "type": "boolean"
@@ -36137,7 +36150,8 @@
           "since",
           "until",
           "kept",
-          "lossy"
+          "lossy",
+          "given"
         ],
         "type": "object"
       },
