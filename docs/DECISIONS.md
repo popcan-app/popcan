@@ -6054,7 +6054,9 @@ Decided by the agent and may be revisited.
 - **An SMS the box only keeps gets the second step of the page also when the first had no answer**, once. Before, Popcan only waited, and the SMS stayed pending.
 - **An SMS counts as sent when the list of the box says so or does not name it.** One that is still pending after 30 seconds is told as one that may not have gone out.
 
-Not verified: on a real box.
+- **Over the SIM card of a box without a country the number is dialled as its digits alone.** Such a box puts a plus before whatever it is given, so `00` and the number went out as `+00` and the call failed. With a country, and on every other line, `00` stays.
+
+Checked on a FRITZ!Box 6850 LTE with FRITZ!OS 8.51 and no country set: calls in both directions with sound. Not verified: an SMS on a real box, which keeps it as pending also after the second step; a SIM card in a box with a country set.
 
 ## 514. A pack is updated without its server app while that is away (2026-12-31)
 

@@ -2,6 +2,7 @@ package calls
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
@@ -25,7 +26,7 @@ func (s *Service) DialCode(ctx context.Context, trunk, code string) error {
 	if !boxCode.MatchString(code) {
 		return ErrInvalid
 	}
-	if s.phone == nil || !s.atBox(ctx, trunk) {
+	if s.phone == nil || s.atBox(ctx, trunk) == nil {
 		return ErrNoVoice
 	}
 	dctx, cancel := context.WithTimeout(ctx, codeRings)
@@ -52,16 +53,36 @@ func (s *Service) DialCode(ctx context.Context, trunk, code string) error {
 	return nil
 }
 
-// atBox says whether a SIP account is a telephone Popcan made on a box in the owner's home.
-func (s *Service) atBox(ctx context.Context, trunk string) bool {
-	n, err := s.st.Q.TelBoxHasTrunk(ctx, trunk)
-	return err == nil && n > 0
+// boxLine is the line of a box behind a telephone Popcan made there.
+type boxLine struct{ bare bool }
+
+// atBox gives the line of a SIP account that is a telephone Popcan made on a box in the owner's home, or nil.
+func (s *Service) atBox(ctx context.Context, trunk string) *boxLine {
+	r, err := s.st.Q.TelBoxOfTrunk(ctx, trunk)
+	if err != nil {
+		return nil
+	}
+	var nums []struct {
+		Raw  string
+		Bare bool
+	}
+	_ = json.Unmarshal([]byte(r.Numbers), &nums)
+	l := &boxLine{}
+	for _, n := range nums {
+		if n.Raw == r.Number {
+			l.bare = n.Bare
+		}
+	}
+	return l
 }
 
-// boxDial writes a number as a box takes it from its telephones: with 00 for the country and as the telephone itself.
-func boxDial(r voice.DialRequest) voice.DialRequest {
+// dial writes a number as a box takes it from its telephones: with 00 for the country and as the telephone itself. A box
+// that knows no country puts a plus before whatever goes out over its SIM card, so there the digits go alone.
+func (l boxLine) dial(r voice.DialRequest) voice.DialRequest {
 	if n, ok := strings.CutPrefix(r.To, "+"); ok {
-		r.To = "00" + n
+		if r.To = "00" + n; l.bare {
+			r.To = n
+		}
 	}
 	r.From = ""
 	return r

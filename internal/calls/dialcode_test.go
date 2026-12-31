@@ -3,6 +3,7 @@ package calls
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -111,8 +112,11 @@ func TestACodeThatNeverReachedTheBox(t *testing.T) {
 func TestNumbersOnTheLineOfABox(t *testing.T) {
 	t.Parallel()
 	for to, want := range map[string]string{"+37060000001": "0037060000001", "1500": "1500", "*21#": "*21#"} {
-		if r := boxDial(voice.DialRequest{To: to, From: boxNumber}); r.To != want || r.From != "" {
+		if r := (boxLine{}).dial(voice.DialRequest{To: to, From: boxNumber}); r.To != want || r.From != "" {
 			t.Errorf("%s is dialled as %+v", to, r)
+		}
+		if r := (boxLine{bare: true}).dial(voice.DialRequest{To: to}); r.To != strings.TrimPrefix(want, "00") {
+			t.Errorf("%s is dialled over the SIM card as %+v", to, r)
 		}
 	}
 	line := db.TelLine{Number: boxNumber}
@@ -145,4 +149,21 @@ func TestACallerOfABoxIsKnownByTheWholeNumber(t *testing.T) {
 		t.Fatal(l, err)
 	}
 	o.cancel()
+}
+
+func TestTheLineOfABoxKnowsHowItIsDialled(t *testing.T) {
+	t.Parallel()
+	e := newE2E(t, false)
+	tr, _ := onBox(t, e.st, e.svc, SipTrunkInput{Host: "192.168.178.1", Username: "popcan-1", Password: "example-password"})
+	for stored, want := range map[string]bool{`[]`: false, `[{"Raw":"` + boxNumber + `","Bare":true}]`: true, `[{"Raw":"+37060000009","Bare":true}]`: false} {
+		if _, err := e.st.DB.ExecContext(t.Context(), `UPDATE tel_boxes SET numbers = ?`, stored); err != nil {
+			t.Fatal(err)
+		}
+		if l := e.svc.atBox(t.Context(), tr.ID); l == nil || l.bare != want {
+			t.Errorf("%s: %+v", stored, l)
+		}
+	}
+	if l := e.svc.atBox(t.Context(), "another"); l != nil {
+		t.Fatalf("%+v", l)
+	}
 }

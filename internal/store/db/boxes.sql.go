@@ -35,18 +35,6 @@ func (q *Queries) TelBoxGet(ctx context.Context, accountID string) (TelBox, erro
 	return i, err
 }
 
-const telBoxHasTrunk = `-- name: TelBoxHasTrunk :one
-SELECT COUNT(*) FROM tel_box_phones p JOIN tel_boxes b ON b.account_id = p.account_id JOIN call_trunks t ON t.account_id = p.trunk_id
-WHERE p.trunk_id = CAST(?1 AS TEXT) AND t.host = b.address
-`
-
-func (q *Queries) TelBoxHasTrunk(ctx context.Context, trunk string) (int64, error) {
-	row := q.db.QueryRowContext(ctx, telBoxHasTrunk, trunk)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const telBoxInsert = `-- name: TelBoxInsert :exec
 INSERT INTO tel_boxes (account_id, address, certificate, plain, numbers, sms, confirms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `
@@ -74,6 +62,23 @@ func (q *Queries) TelBoxInsert(ctx context.Context, arg TelBoxInsertParams) erro
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const telBoxOfTrunk = `-- name: TelBoxOfTrunk :one
+SELECT p.number, b.numbers FROM tel_box_phones p JOIN tel_boxes b ON b.account_id = p.account_id JOIN call_trunks t ON t.account_id = p.trunk_id
+WHERE p.trunk_id = CAST(?1 AS TEXT) AND t.host = b.address
+`
+
+type TelBoxOfTrunkRow struct {
+	Number  string
+	Numbers string
+}
+
+func (q *Queries) TelBoxOfTrunk(ctx context.Context, trunk string) (TelBoxOfTrunkRow, error) {
+	row := q.db.QueryRowContext(ctx, telBoxOfTrunk, trunk)
+	var i TelBoxOfTrunkRow
+	err := row.Scan(&i.Number, &i.Numbers)
+	return i, err
 }
 
 const telBoxPhoneDelete = `-- name: TelBoxPhoneDelete :execrows

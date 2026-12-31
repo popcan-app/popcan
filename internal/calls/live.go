@@ -351,7 +351,7 @@ func (s *Service) handleOffer(ctx context.Context, o voice.Offer) {
 		return
 	}
 	from := o.From()
-	if s.atBox(ctx, tr.AccountID) {
+	if s.atBox(ctx, tr.AccountID) != nil {
 		from = boxPeer(from, line)
 	}
 	peer := peerOf(from, line.Number)

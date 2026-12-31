@@ -144,9 +144,11 @@ func (b *Box) call(ctx context.Context, service, action, token string, args ...a
 	return out, nil
 }
 
-// Number is a number of the box. Full is empty when the box does not say its country.
+// Number is a number of the box. Full is empty when the box does not say its country. Bare says that a call from it to a
+// number with a country is dialled as the digits alone.
 type Number struct {
 	Raw, Full, Type, Index, Name string
+	Bare                         bool
 }
 
 // SIM says whether the number belongs to the SIM card in the box, which alone gets SMS.
@@ -234,6 +236,7 @@ func (b *Box) Numbers(ctx context.Context) ([]Number, error) {
 			continue
 		}
 		n.Full = full(n.Raw, country)
+		n.Bare = n.SIM() && country == ""
 		nums = append(nums, n)
 	}
 	slices.SortStableFunc(nums, func(a, b Number) int {

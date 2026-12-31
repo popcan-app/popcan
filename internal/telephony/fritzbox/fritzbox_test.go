@@ -120,7 +120,7 @@ func TestWhatTheBoxHas(t *testing.T) {
 		t.Fatalf("without a country and SMS: %+v %v", nums, err)
 	}
 	all, err := p.Box(b.Cred()).Numbers(t.Context())
-	if err != nil || len(all) != 2 || all[1].Full != "" || all[1].Raw != fritzboxtest.Landline {
+	if err != nil || len(all) != 2 || all[1].Full != "" || all[1].Raw != fritzboxtest.Landline || !all[0].Bare || all[1].Bare {
 		t.Fatalf("%+v %v", all, err)
 	}
 	_, err = p.Poll(t.Context(), b.Cred(), fritzboxtest.Number, time.Time{})
