@@ -5212,6 +5212,8 @@ export type MessageKey =
   | "numbers.box.fault.number.short"
   | "numbers.box.fault.old.next"
   | "numbers.box.fault.old.short"
+  | "numbers.box.fault.phoneGone.next"
+  | "numbers.box.fault.phoneGone.short"
   | "numbers.box.fault.phonesFull.next"
   | "numbers.box.fault.phonesFull.short"
   | "numbers.box.fault.refused.next"

@@ -5904,4 +5904,6 @@ Decided by the owner as a direction, the details by the agent and may be revisit
 - **A telephone somebody removed there is not made again by itself**, since it needs a confirmation; the owner is told.
 - **Disconnecting removes the telephones first**, each confirming its own end. When one stays, the answer and a message say so, and Popcan does not go on trying. A SIP account of a box goes with it in any case.
 - **Calls go out with `00` in place of `+`**, which every box takes with its country set. Not tried on a real one.
-- **Not built:** the pages of the panel (`homeBoxes` is off). **Not tried:** sending an SMS and making a telephone on a real box.
+- **A password the box refuses is tried less and less often**, after ten minutes at first and once a day at last, because each attempt makes the box wait longer, for the owner too.
+- **A send that was confirmed is never repeated by itself.** An answer Popcan does not know, or the page for people in its place, counts as "may have been sent".
+- **Not tried:** sending an SMS and making a telephone on a real box.

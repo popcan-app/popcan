@@ -34,6 +34,7 @@ export const faultWords = {
   sip: "sip",
   secret: "secret",
   number: "number",
+  "phone-gone": "phoneGone",
 } as const satisfies Record<BoxFault, string>
 
 const isFault = (code: string): code is BoxFault => Object.hasOwn(faultWords, code)
@@ -145,26 +146,36 @@ export function stageOf(box: NumbersBox, picked: string | undefined, seen: boole
 }
 
 const PART = 70
+const MARK = "1/2 ".length
 
 export const MAX_PARTS = 4
 
-/** How many SMS a text becomes on the box, cut at spaces as the server does it. */
+const JOINER = "\u200d"
+const joined = (before: string, char: string) =>
+  before === JOINER || char === JOINER || /^[\p{M}\u{1f3fb}-\u{1f3ff}]$/u.test(char)
+
+/** How many SMS a text becomes on the box, cut and marked with their place as the server does it. */
 export function smsParts(text: string): number {
+  if (text.length <= PART) return text ? 1 : 0
+  const most = PART - MARK
   let parts = 0
   let rest = text
   while (rest) {
     let units = 0
     let end = rest.length
     let space = 0
-    let i = 0
+    let whole = 0
+    let before = ""
     for (const char of rest) {
+      const at = units
+      if (at > 0 && !joined(before, char)) whole = at
       units += char.length
-      if (units > PART) {
-        end = space || i
+      if (units > most) {
+        end = space || whole || at
         break
       }
-      i += char.length
-      if (char === " " && units > PART / 2) space = i
+      if (/\s/.test(char) && units > most / 2) space = units
+      before = char
     }
     parts++
     rest = rest.slice(end)

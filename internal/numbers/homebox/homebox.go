@@ -5,8 +5,8 @@ import (
 	"errors"
 )
 
-// Built says that the parts behind the operations are there; until then the panel shows nothing of them.
-const Built = false
+// Built says that the parts behind the operations are there; without them the panel shows nothing.
+const Built = true
 
 var (
 	ErrNotBuilt = errors.New("homebox: not built")
