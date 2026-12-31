@@ -384,10 +384,14 @@ func TestITShelf(t *testing.T) {
 
 	d := m.detail()
 	words := map[string]string{"login": "owner", "password": appWord}
-	made := planOf(a).OneSignIn != nil
+	state, made := arrangedAs(a)
 	switch {
 	case made:
-		m.arranged(serverapps.OneSignInOn)
+		for _, x := range m.arranged(state).Settings {
+			if x.State != serverapps.SettingDone {
+				t.Fatalf("%s is %s", x.Name, x.State)
+			}
+		}
 		words["login"], words["password"] = m.known()
 	case d.Card == nil:
 		t.Fatal("nothing says how to sign in")
@@ -458,11 +462,11 @@ func TestITShelf(t *testing.T) {
 		if d := m.detail(); d.Files.Compose != a.Compose || d.Checked != serverapps.CheckedAsIs {
 			t.Fatalf("after the update it is %q", d.Checked)
 		}
-		if planOf(a).OneSignIn != nil {
+		if state, arranges := arrangedAs(a); arranges {
 			if made {
-				m.arranged(serverapps.OneSignInOn)
+				m.arranged(state)
 			} else {
-				m.giveLogin(words["login"], words["password"], serverapps.OneSignInOn)
+				m.giveLogin(words["login"], words["password"], state)
 			}
 			made = true
 		}
@@ -491,6 +495,15 @@ func TestITShelf(t *testing.T) {
 		t.Errorf("the app is still %s", d.State)
 	}
 	m.nothingLeft()
+}
+
+// arrangedAs is how an app ends that Popcan sets up after the start, which then has an account of the owner already.
+func arrangedAs(a shelf.App) (serverapps.OneSignInState, bool) {
+	p := planOf(a)
+	if p.OneSignIn != nil {
+		return serverapps.OneSignInOn, true
+	}
+	return "", len(p.Settings) > 0
 }
 
 func packIn(t *testing.T, folder string) (shelf.Packed, bool) {

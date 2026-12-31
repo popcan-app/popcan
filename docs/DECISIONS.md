@@ -6290,7 +6290,7 @@ Decided by the agent and may be revisited.
 - **`first: none` is an app that lets in whoever reaches it.** Popcan's door is then its only lock, so such a file cannot ask for a first account, a sign-in of its own, a page outside or a path without sign-in.
 - **`x-popcan.pages` are pages beside the main one, and only such an app may have them.** A second page with accounts of its own would need a second sign-in, which nobody has asked for yet.
 - **A page is called by its app and service in one way everywhere** (`spec.PageKey`).
-- **`x-popcan.folders` names folders inside a shared one.** Some programs refuse a setting whose folder is not there. Only what a service may already write to can be named, so it asks for nothing new.
+- **`x-popcan.folders` names folders inside a shared one.** Some programs refuse a setting whose folder is not there, so Popcan makes them with the mounted ones before the start. Only what a service may already write to can be named, so it asks for nothing new.
 
 ## 544. What a pack adds has a block of its own (2026-12-31, amends 516)
 

@@ -468,41 +468,16 @@ func (r *Runtime) ensureNetwork(ctx context.Context, p spec.Plan) error {
 // build makes everything a slot needs and starts nothing. What is there already stays.
 func (r *Runtime) build(ctx context.Context, s run.Slot, m string, images []imageConfig, there map[string]found) error {
 	p := s.Plan
-	job := folders.Job{Make: []folders.Folder{}}
+	job, err := places(p, images)
+	if err != nil {
+		return err
+	}
 	var refs []string
-	index := map[string]int{}
-	for i, x := range p.Services {
-		index[x.Name] = i
+	for i := range p.Services {
 		refs = append(refs, images[i].ID)
-	}
-	for _, f := range p.Folders {
-		i, ok := index[f.From]
-		if !ok && f.Kind == spec.Own {
-			return run.ErrInvalid
-		}
-		job.Make = append(job.Make, folders.Folder{Shared: f.Kind == spec.Shared, Path: ownPath(p.App, f.Kind == spec.Shared, f.Name), Owner: folders.User{
-			Name: or(f.User, images[i].Config.User), Image: i,
-		}})
-	}
-	for i, x := range p.Services {
-		for _, m := range x.Mounts {
-			if m.Kind != spec.FromShared {
-				continue
-			}
-			users := []string{or(x.User, images[i].Config.User)}
-			for _, v := range x.Env {
-				if id, ok := v.Value.Plain(); ok && v.Name == "PUID" && id != "" {
-					users = append(users, id)
-				}
-			}
-			for _, u := range users {
-				job.Share = append(job.Share, folders.Share{Path: m.Name, Write: !m.ReadOnly, User: folders.User{Name: u, Image: i}})
-			}
-		}
 	}
 	image := ""
 	if piped(p) {
-		var err error
 		if image, err = r.helperImage(ctx); err != nil {
 			return err
 		}
@@ -549,6 +524,44 @@ func (r *Runtime) build(ctx context.Context, s run.Slot, m string, images []imag
 		}
 	}
 	return nil
+}
+
+// places are the folders an app needs before it starts, and who may use the shared ones.
+func places(p spec.Plan, images []imageConfig) (folders.Job, error) {
+	job := folders.Job{Make: []folders.Folder{}}
+	index := map[string]int{}
+	for i, x := range p.Services {
+		index[x.Name] = i
+	}
+	for _, f := range p.Folders {
+		i, ok := index[f.From]
+		if !ok && f.Kind == spec.Own {
+			return job, run.ErrInvalid
+		}
+		job.Make = append(job.Make, folders.Folder{Shared: f.Kind == spec.Shared, Path: ownPath(p.App, f.Kind == spec.Shared, f.Name), Owner: folders.User{
+			Name: or(f.User, images[i].Config.User), Image: i,
+		}})
+	}
+	for _, name := range p.Wanted {
+		job.Make = append(job.Make, folders.Folder{Shared: true, Path: name})
+	}
+	for i, x := range p.Services {
+		for _, m := range x.Mounts {
+			if m.Kind != spec.FromShared {
+				continue
+			}
+			users := []string{or(x.User, images[i].Config.User)}
+			for _, v := range x.Env {
+				if id, ok := v.Value.Plain(); ok && v.Name == "PUID" && id != "" {
+					users = append(users, id)
+				}
+			}
+			for _, u := range users {
+				job.Share = append(job.Share, folders.Share{Path: m.Name, Write: !m.ReadOnly, User: folders.User{Name: u, Image: i}})
+			}
+		}
+	}
+	return job, nil
 }
 
 // numbered is the name of the n-th secret of a container.
