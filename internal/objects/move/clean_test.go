@@ -198,3 +198,24 @@ func TestTheSideARestoredBucketLeavesCanBeDeleted(t *testing.T) {
 		t.Fatal(p.Old, all, r.side(), err)
 	}
 }
+
+func TestAnOwedMarkWaitsWhileTheBucketIsClosed(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.changed()
+	s := r.stores[cloud]
+	s.Fault(func(f *objectstest.Faults) { f.Silent = true })
+	r.wait("dead", func(m objects.BucketMove) bool { return m.To.Dead })
+	_, err := r.mover.Back(t.Context(), files, true)
+	r.must(err)
+	m := r.until(objects.MoveOver)
+	at := r.moved(m)
+	r.closes(objects.ClosedUnseen)
+	s.Fault(func(f *objectstest.Faults) { f.Silent = false })
+	time.Sleep(300 * time.Millisecond)
+	if s.Files(at)[objects.Mark+m.ID] != "" {
+		t.Fatal("a mark was written while nobody knows which side holds")
+	}
+	r.closes("")
+	r.wait("the mark", func(objects.BucketMove) bool { return s.Files(at)[objects.Mark+m.ID] != "" })
+}

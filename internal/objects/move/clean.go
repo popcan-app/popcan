@@ -82,6 +82,16 @@ func (j *job) after(ctx context.Context) error {
 	if j.now() != objects.MoveOver || !j.data.Mark && !j.data.Unmark {
 		return errOver
 	}
+	b, err := j.m.side(ctx, j.bucket)
+	if err != nil && !errors.Is(err, objects.ErrNotFound) {
+		return err
+	}
+	if err == nil && b.Closed != "" {
+		if !pause(ctx, j.m.times.look) {
+			return ctx.Err()
+		}
+		return nil
+	}
 	var bad error
 	if j.data.Unmark {
 		at, err := j.end(ctx, j.row.ToStorage, j.row.ToBucket)
