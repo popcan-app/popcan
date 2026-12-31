@@ -49,6 +49,7 @@ To see whether a place can be written, read and cleaned: `Init` (or `Keys` when 
 | 300000 | 217 MiB | 293 MiB |
 | 600000 | 284 MiB | 596 MiB |
 | 1000000 | 294 to 308 MiB | 760 to 860 MiB |
+| 1300000 | 316 MiB | 916 MiB |
 
 - **The soft limit has to lie above what restic holds itself.** Below it nothing can be taken back, and the restore crawls instead of ending. A million files came back in 227 s. Five such restores at once on one disk took about 490 s each, and 250 s with 8 GB each and no soft limit.
 - **The room between the two** is for what a large file writes before the kernel slows it down.
