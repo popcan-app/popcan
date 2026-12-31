@@ -6042,7 +6042,7 @@ Decided by the agent and may be revisited.
 
 - **The telephone on a FRITZ!Box signs in over UDP, not over TCP.** On a box behind another router three calls did not come over the TCP connection Popcan held open, though the box listed them. A likely cause is that it opens a new connection, which the router drops. Accounts that exist change over when the server starts.
 - **A line over UDP behind address translation sends an empty packet every 20 seconds.** Many routers forget a way after 30.
-- **A server that sees a line at a private address is told to send the sound there**, before the public address of the settings. A public address the server sees is not named by itself: some servers take a private one as the sign to answer where the sound comes from.
+- **A server at a private address that sees a line at a private one is told to send the sound there**, before the public address of the settings. A public address the server sees is not named by itself: some servers take a private one as the sign to answer where the sound comes from.
 
 Not verified: a call with sound through a second router.
 

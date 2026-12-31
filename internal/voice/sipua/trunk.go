@@ -212,11 +212,11 @@ func (t *trunk) translatedLocked() bool {
 	return t.contactHost != t.viaHost || t.contactPort != t.viaPort
 }
 
-// soundLocked is the address of this line in the network of its server when a router of the home stands between. An
-// address of the internet is left out: servers there take a private one as the sign to answer where the sound comes from.
+// soundLocked is the address of this line in the network of its server when a router of the home stands between. A
+// server in the internet that sees a private one names a machine of its own, not this line. An address of the internet is left out: servers there take a private one as the sign to answer where the sound comes from.
 func (t *trunk) soundLocked() netip.Addr {
 	at, err := netip.ParseAddr(t.contactHost)
-	if err != nil || !t.registered || t.unseen || !at.IsPrivate() {
+	if err != nil || !t.registered || t.unseen || !at.IsPrivate() || !t.peer.IsPrivate() {
 		return netip.Addr{}
 	}
 	return at

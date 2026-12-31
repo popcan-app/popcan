@@ -120,21 +120,22 @@ func TestTheAddressForTheSound(t *testing.T) {
 	t.Parallel()
 	public := netip.MustParseAddr("198.51.100.7")
 	for name, c := range map[string]struct {
-		seen           string
+		seen, server   string
 		registered     bool
 		unseen, public bool
 		want           string
 	}{
-		"seen in the home":             {"192.168.178.23", true, false, false, "192.168.178.23"},
-		"in the home before the other": {"192.168.178.23", true, false, true, "192.168.178.23"},
-		"seen in the internet":         {"192.0.2.4", true, false, false, "127.0.0.1"},
-		"in the internet, one is set":  {"192.0.2.4", true, false, true, "198.51.100.7"},
-		"not signed in":                {"10.88.0.2", false, false, true, "198.51.100.7"},
-		"the server said nothing":      {"10.88.0.2", true, true, true, "198.51.100.7"},
+		"seen in the home":                {"192.168.178.23", "192.168.178.1", true, false, false, "192.168.178.23"},
+		"in the home before the other":    {"192.168.178.23", "192.168.178.1", true, false, true, "192.168.178.23"},
+		"behind a server in the internet": {"10.0.0.9", "192.0.2.1", true, false, true, "198.51.100.7"},
+		"seen in the internet":            {"192.0.2.4", "192.0.2.1", true, false, false, "127.0.0.1"},
+		"in the internet, one is set":     {"192.0.2.4", "192.0.2.1", true, false, true, "198.51.100.7"},
+		"not signed in":                   {"10.88.0.2", "10.88.0.1", false, false, true, "198.51.100.7"},
+		"the server said nothing":         {"10.88.0.2", "10.88.0.1", true, true, true, "198.51.100.7"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			tr := &trunk{contactHost: c.seen, registered: c.registered, unseen: c.unseen}
+			tr := &trunk{contactHost: c.seen, peer: netip.MustParseAddr(c.server), registered: c.registered, unseen: c.unseen}
 			var m voice.Media
 			if c.public {
 				m.PublicIP = public
