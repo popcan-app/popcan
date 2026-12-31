@@ -395,7 +395,7 @@ func TestSwitchingUnderLoadLosesNothing(t *testing.T) {
 	}
 	sides, switches, end := []string{"sto_b", "sto_a"}, 0, time.Now().Add(long)
 	longest := time.Duration(0)
-	for time.Now().Before(end) {
+	for time.Now().Before(end) || switches < 2 && time.Now().Before(end.Add(time.Minute)) {
 		from, _ := l.Bucket("files")
 		held, ok := carry(t, l, l.calls[from.At.Storage], l.calls[sides[0]])
 		if ok {
