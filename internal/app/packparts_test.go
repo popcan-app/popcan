@@ -9,6 +9,9 @@ import (
 
 	"github.com/popcan-app/popcan/internal/packs"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/store"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 const readySkill = `import { fn, s } from "popcan"
@@ -123,4 +126,29 @@ func TestAPhoneThatDoesNotAnswerIsLeftAloneForAWhile(t *testing.T) {
 	if a.phoneLanguage(ctx) == "" {
 		t.Fatal("it is never asked again")
 	}
+}
+
+func TestAServerAppIsThereBeforeItsSideIsReady(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	s := packServer{&App{Store: st}}
+	has := func(want bool) {
+		t.Helper()
+		if got, err := s.Has(t.Context(), "tool"); err != nil || got != want {
+			t.Fatalf("%v %v, want %v", got, err, want)
+		}
+	}
+	has(false)
+	if err := st.Q.ServerAppCreate(t.Context(), db.ServerAppCreateParams{ID: "tool", Title: "Tool", Machine: "local", State: string(serverapps.Running)}); err != nil {
+		t.Fatal(err)
+	}
+	has(true)
+	if _, err := st.Q.ServerAppStateSet(t.Context(), db.ServerAppStateSetParams{ID: "tool", State: string(serverapps.Removed)}); err != nil {
+		t.Fatal(err)
+	}
+	has(false)
 }

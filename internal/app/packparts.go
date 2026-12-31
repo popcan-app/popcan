@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"maps"
@@ -255,15 +256,11 @@ func (s packServer) manager(ctx context.Context) (*serverapps.Manager, error) {
 }
 
 func (s packServer) Has(ctx context.Context, app string) (bool, error) {
-	m := s.a.setupsOf()
-	if m == nil {
+	row, err := s.a.Store.Q.ServerAppGet(ctx, app)
+	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
-	d, err := m.Get(ctx, app)
-	if errors.Is(err, serverapps.ErrNotFound) {
-		return false, nil
-	}
-	return err == nil && d.State != serverapps.Removed, err
+	return err == nil && serverapps.State(row.State) != serverapps.Removed, err
 }
 
 // files are those of the owner beside the file of the pack.
