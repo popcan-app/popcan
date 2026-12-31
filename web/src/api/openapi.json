@@ -30619,6 +30619,9 @@
           "signIn": {
             "type": "string"
           },
+          "title": {
+            "type": "string"
+          },
           "tls": {
             "type": "boolean"
           },

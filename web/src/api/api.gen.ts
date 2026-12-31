@@ -8493,6 +8493,7 @@ export type ServerAppWeb = {
   secure?: boolean
   service: string
   signIn: string
+  title?: string
   tls: boolean
   unforwarded?: boolean
 }
