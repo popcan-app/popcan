@@ -105,7 +105,11 @@ func (s *Service) putPack(ctx context.Context, l Landing, mods, gone []landedMod
 	if err := s.put(ctx, l, mods, p.Message, "Owner"); err != nil {
 		return "", errors.Join(err, back())
 	}
-	for _, m := range fresh {
+	left := fresh
+	if p.Fresh {
+		left = slices.DeleteFunc(slices.Clone(mods), func(m landedModule) bool { return m.From == m.To && !slices.Contains(p.Replaced, m.Slug) })
+	}
+	for _, m := range left {
 		if err := s.arts.DeleteAll(ctx, m.Slug); err != nil {
 			return "", err
 		}

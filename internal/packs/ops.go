@@ -273,6 +273,9 @@ func (s *Service) Back(ctx context.Context, source, pack string) (View, error) {
 	}
 	s.halt(pack)
 	if j != nil && !j.Settled {
+		if j.Landed, err = s.landed(ctx, j); err != nil {
+			return View{}, err
+		}
 		if j.Do == doAdd && !j.Served && !j.Landed {
 			return s.drop(ctx, r)
 		}
@@ -336,6 +339,43 @@ func landOf(j *job) map[string]string {
 		return nil
 	}
 	return j.land
+}
+
+// landed says whether the code of a yes is on main, also when the server ended before that was noted.
+func (s *Service) landed(ctx context.Context, j *job) (bool, error) {
+	next := code(j.land)
+	if j.Landed || len(next) == 0 || j.Do == doBack {
+		return j.Landed, nil
+	}
+	have, err := s.mine(ctx, folders(next))
+	if err != nil {
+		return false, err
+	}
+	return maps.Equal(have, next) && len(j.replaced()) > 0, nil
+}
+
+// replaced are the modules of a yes that had other files, or none, when it was given.
+func (j *job) replaced() []string {
+	was, next := map[string]map[string]string{}, map[string]map[string]string{}
+	put := func(to map[string]map[string]string, p, sum string) {
+		if to[folderOf(p)] == nil {
+			to[folderOf(p)] = map[string]string{}
+		}
+		to[folderOf(p)][p] = sum
+	}
+	for p, sum := range j.Mine {
+		put(was, p, sum)
+	}
+	for p, sum := range sums(code(j.land)) {
+		put(next, p, sum)
+	}
+	files := map[string]string{}
+	for p, text := range code(j.land) {
+		if dir := folderOf(p); !maps.Equal(was[dir], next[dir]) {
+			files[p] = text
+		}
+	}
+	return slugs(files)
 }
 
 // drop forgets an add that did nothing yet.
@@ -428,6 +468,11 @@ func (s *Service) Remove(ctx context.Context, source, pack string, data bool) er
 		return err
 	}
 	s.halt(pack)
+	if j != nil && !j.Settled {
+		if j.Landed, err = s.landed(ctx, j); err != nil {
+			return err
+		}
+	}
 	base, err := s.base(ctx, pack)
 	if err != nil {
 		return err

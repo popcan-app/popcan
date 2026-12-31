@@ -484,9 +484,13 @@ func (s *Service) doLand(ctx context.Context, r *db.Pack, j *job) error {
 				return &stepError{code: "tests", err: fmt.Errorf("packs: %s fails: %s", what, why)}
 			}
 		}
+		var replaced []string
+		if j.Fresh {
+			replaced = j.replaced()
+		}
 		if _, err := s.land(ctx, skills.PackLanding{
 			Pack: r.ID, Message: fmt.Sprintf("%s: version %d of the pack", quoted(j.Header.Name), j.Header.Version), Files: code(j.land), Delete: slices.DeleteFunc(slices.Clone(j.Delete), ofServer),
-			CanHash: j.CanHash, Fresh: j.Fresh,
+			CanHash: j.CanHash, Fresh: j.Fresh, Replaced: replaced,
 		}); err != nil {
 			if _, ok := errors.AsType[*stepError](err); ok {
 				return err

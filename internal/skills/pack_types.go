@@ -22,6 +22,9 @@ type PackLanding struct {
 	Delete  []string
 	CanHash string
 	Fresh   bool // the data of an own skill of that name is set aside
+	// Replaced are the skills that had other files at the yes. What is left of them goes also when a server that stopped
+	// halfway had their new files on main already.
+	Replaced []string
 }
 
 type PackLanded struct {

@@ -780,3 +780,44 @@ func TestTheListOfServerAppsAsksNoPhone(t *testing.T) {
 		t.Fatalf("%+v %v %d", rows, err, w.phoned)
 	}
 }
+
+func TestAStopWhileAPackLandsIsNoticed(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.edits(theDir+"index.ts", "own")
+	w.offers(1, map[string]string{theDir + "index.ts": "i1", "widgets/tool-now/index.tsx": "w1"})
+	w.edits("widgets/tool-now/index.tsx", "w1")
+	w.noLand = errors.New("the server stops")
+	y := yes(w.get())
+	y.Replace = true
+	if _, err := w.Add(ownerCtx(t), theSource, thePack, y); err != nil {
+		t.Fatal(err)
+	}
+	w.ends()
+	w.edits(theDir+"index.ts", "i1")
+	if _, err := w.Back(ownerCtx(t), theSource, thePack); !errors.Is(err, ErrState) {
+		t.Fatalf("what landed counts as never added: %v", err)
+	}
+	w.noLand = nil
+	if v := w.again(stepLand, "again"); v.State != Added || !w.landings[0].Fresh || !slices.Equal(w.landings[0].Replaced, []string{"tool"}) {
+		t.Fatalf("%+v %+v", v, w.landings)
+	}
+}
+
+func TestAPackThatLandedUnnoticedIsTakenAwayWhole(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.offers(1, two("i1", "p1"))
+	w.noLand = errors.New("the server stops")
+	if _, err := w.add(); err != nil {
+		t.Fatal(err)
+	}
+	w.ends()
+	w.edits(theDir+"index.ts", "i1")
+	w.edits(theDir+"parse.ts", "p1")
+	w.noLand = nil
+	if err := w.Remove(ownerCtx(t), theSource, thePack, false); err != nil {
+		t.Fatal(err)
+	}
+	w.has(theDir+"index.ts", "")
+}

@@ -212,6 +212,40 @@ func TestFreshSetsTheOwnDataAside(t *testing.T) {
 	}
 }
 
+func TestALandingThatWasCutLeavesNoSettingsOfTheSkillBefore(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	files := map[string]string{}
+	for p, src := range orders {
+		files["workflows/orders/"+p] = src
+	}
+	shop := func() any {
+		t.Helper()
+		list, err := e.svc.Settings(ctx, "orders")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range list {
+			if x.Name == "shop" {
+				return x.Value
+			}
+		}
+		t.Fatalf("%+v", list)
+		return nil
+	}
+	land(t, e, skills.PackLanding{Files: files})
+	if err := e.svc.SetSettings(ctx, "orders", map[string]any{"shop": "Birch"}); err != nil {
+		t.Fatal(err)
+	}
+	if land(t, e, skills.PackLanding{Files: files, Fresh: true}); shop() != "Birch" {
+		t.Fatal("a skill that was the same all along lost its settings")
+	}
+	if land(t, e, skills.PackLanding{Files: files, Fresh: true, Replaced: []string{"orders"}}); shop() != "Maple" {
+		t.Fatal(shop())
+	}
+}
+
 func TestThePackAsItWasInstalledIsKept(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
