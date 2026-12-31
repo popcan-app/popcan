@@ -231,6 +231,10 @@ func (r *reader) partRules(root, defined *node, needs map[string]*node, member m
 		for _, name := range hardNeeds(s.node.get("depends_on")) {
 			if member[name] != "" && member[name] != member[s.name] {
 				r.refuse(at, spec.HardNeed, name)
+				if r.hard == nil {
+					r.hard = map[[2]string]bool{}
+				}
+				r.hard[[2]string{s.name, name}] = true
 			}
 		}
 	}

@@ -106,6 +106,8 @@ type reader struct {
 	blind bool
 	// unruly says that a line of the sign-in or the settings is refused already.
 	unruly bool
+	// hard are the needs of a part that are refused already, by service and need.
+	hard map[[2]string]bool
 }
 
 var appName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$`)
