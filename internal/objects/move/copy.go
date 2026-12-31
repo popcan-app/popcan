@@ -185,7 +185,9 @@ func (c *copier) once(ctx context.Context, r row) (row, string, error) {
 	out.dstTag, err = c.to.Put(ctx, c.to.bucket, r.name, in, o.Size, o, first)
 	n, text := in.read()
 	if first.IfNone && errors.Is(err, objects.ErrCondition) {
-		out.dstTag, err = c.whose(ctx, r.name, sent{o.Size, o.Size, []string{text}, n == o.Size})
+		if out.dstTag, err = c.whose(ctx, r.name, sent{o.Size, o.Size, []string{text}, n == o.Size}); err != nil {
+			return r, "", c.failed(r.name, err)
+		}
 	}
 	if err != nil {
 		return r, "", c.failed(r.name, c.why(ctx, in, err))
@@ -288,9 +290,10 @@ func (c *copier) large(ctx context.Context, name string, o objects.Object, first
 	case first.IfNone && errors.Is(err, objects.ErrUnsupported):
 		tag, err = c.to.Complete(ctx, u, parts, objects.Condition{})
 	case first.IfNone && errors.Is(err, objects.ErrCondition):
-		if tag, err = c.whose(ctx, name, sent{o.Size, size, sums, true}); err == nil {
-			_ = c.to.Abort(ctx, u)
+		if tag, err = c.whose(ctx, name, sent{o.Size, size, sums, true}); err != nil {
+			return "", c.failed(name, err)
 		}
+		_ = c.to.Abort(ctx, u)
 	}
 	if errors.Is(err, objects.ErrNotFound) {
 		// The upload was there a moment ago, so it may be finished already.

@@ -131,6 +131,7 @@ func TestWhatAnAnswerMeans(t *testing.T) {
 		{412, "PreconditionFailed", objects.ErrCondition, objects.ErrCondition},
 		{501, "NotImplemented", objects.ErrUnsupported, objects.ErrUnsupported},
 		{503, "SlowDown", objects.ErrSlow, objects.ErrSlow},
+		{503, "", objects.ErrSlow, objects.ErrUnclear},
 		{507, "", objects.ErrFull, objects.ErrFull},
 		{500, "InternalError", objects.ErrStorage, objects.ErrUnclear},
 		{502, "", objects.ErrAway, objects.ErrUnclear},

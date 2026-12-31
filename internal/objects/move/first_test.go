@@ -24,12 +24,14 @@ type line struct {
 	twice  bool
 	lost   bool
 	early  bool
+	blind  string
+	missed chan struct{}
 	writes map[string]int
 	bare   map[string]int
 }
 
 func newLine(c objects.Client) *line {
-	return &line{Client: c, writes: map[string]int{}, bare: map[string]int{}}
+	return &line{Client: c, missed: make(chan struct{}), writes: map[string]int{}, bare: map[string]int{}}
 }
 
 func (l *line) set(do func()) {
@@ -62,6 +64,35 @@ func (l *line) send(name string, c objects.Condition, do func() (string, error))
 	return tag, err
 }
 
+// misses fails the first question after a refusal: at once, or once whoever asks gives up.
+func (l *line) misses(ctx context.Context, how, name string) bool {
+	l.mu.Lock()
+	is := l.writes[name] > 0 && l.blind == how
+	if is {
+		l.blind = ""
+		close(l.missed)
+	}
+	l.mu.Unlock()
+	if is && how == "hang" {
+		<-ctx.Done()
+	}
+	return is
+}
+
+func (l *line) Head(ctx context.Context, bucket, key string) (objects.Object, error) {
+	if l.misses(ctx, "head", key) || l.misses(ctx, "hang", key) {
+		return objects.Object{}, objects.ErrAway
+	}
+	return l.Client.Head(ctx, bucket, key)
+}
+
+func (l *line) Get(ctx context.Context, bucket, key string, r objects.Range) (io.ReadCloser, objects.Object, error) {
+	if l.misses(ctx, "get", key) {
+		return nil, objects.Object{}, objects.ErrAway
+	}
+	return l.Client.Get(ctx, bucket, key, r)
+}
+
 func (l *line) Put(ctx context.Context, bucket, key string, body io.Reader, size int64, o objects.Object, c objects.Condition) (string, error) {
 	if strings.HasPrefix(key, objects.TryFolder) {
 		return l.Client.Put(ctx, bucket, key, body, size, o, c)
@@ -69,7 +100,7 @@ func (l *line) Put(ctx context.Context, bucket, key string, body io.Reader, size
 	l.mu.Lock()
 	early := l.early
 	l.mu.Unlock()
-	if _, err := l.Head(ctx, bucket, key); early && c.IfNone && err == nil {
+	if _, err := l.Client.Head(ctx, bucket, key); early && c.IfNone && err == nil {
 		_, _ = l.send(key, c, func() (string, error) { return "", nil })
 		return "", objects.ErrCondition
 	}
@@ -170,6 +201,50 @@ func TestAFileInTheWayIsNotWrittenOver(t *testing.T) {
 					t.Fatalf("%+v", m)
 				}
 				r.holds(want)
+			})
+		}
+	}
+}
+
+// TestARefusalIsCertain although the question after it, whose file that is, has no answer.
+func TestARefusalIsCertain(t *testing.T) {
+	t.Parallel()
+	for _, x := range []struct{ how, name, text string }{
+		{"head", "small", "of the app"},
+		{"head", "large", large},
+		{"get", "small", "app's "},
+		{"hang", "small", "of the app"},
+		{"hang", "large", large},
+	} {
+		for _, then := range []string{"goes on", "is stopped", "starts again"} {
+			if x.how == "hang" && then == "goes on" {
+				continue
+			}
+			t.Run(x.how+" "+x.name+" "+then, func(t *testing.T) {
+				t.Parallel()
+				r := newRig(t)
+				r.put(x.name, x.text)
+				s, l := r.behind(allYes)
+				l.blind = x.how
+				m := r.meanwhile(func() { r.foreign(s, "mine", x.name) })
+				select {
+				case <-l.missed:
+				case <-time.After(10 * time.Second):
+					t.Fatal("nobody asked whose file it is")
+				}
+				switch then {
+				case "goes on":
+					r.stands(x.name)
+				case "starts again":
+					r.again(false)
+					r.stands(x.name)
+				}
+				r.stops()
+				r.cleaned(m.ID)
+				r.onlyHolds(s, map[string]string{x.name: "theirs"})
+				if _, bare := l.wrote(x.name); bare != 0 {
+					t.Fatalf("%d writes had no condition", bare)
+				}
 			})
 		}
 	}

@@ -58,7 +58,7 @@ func refusal(status int, code string, change bool) *Refusal {
 		r.is = objects.ErrDenied
 	case status == http.StatusPreconditionFailed:
 		r.is = objects.ErrCondition
-	case status == http.StatusTooManyRequests, status == http.StatusServiceUnavailable:
+	case status == http.StatusTooManyRequests, status == http.StatusServiceUnavailable && !change:
 		r.is = objects.ErrSlow
 	case status == http.StatusInsufficientStorage:
 		r.is = objects.ErrFull

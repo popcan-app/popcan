@@ -90,19 +90,19 @@ type sent struct {
 }
 
 // whose finds out why a first write was refused. A storage, or a proxy before it, may have done it twice by itself, and then
-// the file in the way is ours. An error with errDoubt says that nobody knows.
+// the file in the way is ours. An error leaves the name as one that was never written: the refusal itself is certain.
 func (c *copier) whose(ctx context.Context, name string, s sent) (string, error) {
 	if !s.whole {
 		return "", c.list.stranger(name)
 	}
 	o, err := c.to.Head(ctx, c.to.bucket, name)
 	if err != nil {
-		return "", errors.Join(errDoubt, err)
+		return "", of(sideTo, err)
 	}
 	same := false
 	if o.Size == s.size {
 		if same, err = c.holds(ctx, o, s); err != nil {
-			return "", errors.Join(errDoubt, err)
+			return "", of(sideTo, err)
 		}
 	}
 	if !same {
