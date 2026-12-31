@@ -51,11 +51,11 @@ func proxy(ctx context.Context, in io.ReadCloser, out io.WriteCloser, ln net.Lis
 	silent := log.New(io.Discard, "", 0)
 	p.plain = &httputil.ReverseProxy{Transport: plain, ErrorLog: silent, Rewrite: func(*httputil.ProxyRequest) {}}
 	srv := &http.Server{Handler: p, ReadHeaderTimeout: dialWait, ErrorLog: silent, BaseContext: func(net.Listener) context.Context { return ctx }}
-	defer func() { _ = srv.Close() }()
-	go func() { _ = srv.Serve(ln) }()
+	defer func() { _, _ = srv.Close(), ln.Close() }()
 	if err := f.say(ctx, 0); err != nil {
 		return ErrEnded
 	}
+	go func() { _ = srv.Serve(ln) }()
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
