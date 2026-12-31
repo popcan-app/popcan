@@ -446,7 +446,7 @@ func TestAFullDiskHasItsOwnWord(t *testing.T) {
 func TestDamageHereIsHealedFromTheFiles(t *testing.T) {
 	t.Parallel()
 	r := rigged(t)
-	put(t, filepath.Join(r.data, dirSkills, "shop", "big.txt"), strings.Repeat("the same in every backup", 100000))
+	put(t, filepath.Join(r.data, dirSkills, "shop", "big.txt"), strings.Repeat("the same in every backup", 400000))
 	it := r.made()
 	r.fake.Rot(r.area(places.Here))
 	if err := r.Check(t.Context(), places.Here, true); err != nil {
