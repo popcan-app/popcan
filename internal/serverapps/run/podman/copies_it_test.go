@@ -102,6 +102,12 @@ func (b *bench) ran(t *testing.T, app, service, script string) string {
 	return strings.TrimSpace(out.String())
 }
 
+// beginning is when the first process of a service began, which another start of it changes.
+func (b *bench) beginning(t *testing.T, app, service string) string {
+	t.Helper()
+	return b.ran(t, app, service, "cut -d ' ' -f 22 /proc/1/stat")
+}
+
 func database(image spec.Image, target string, env ...spec.Var) func(*spec.Plan) {
 	return func(p *spec.Plan) {
 		p.Secrets = []spec.Secret{{Name: "KEY", Ref: "stash:one/KEY"}}
@@ -377,15 +383,7 @@ func TestITServerAppsPutSharedFoldersBack(t *testing.T) {
 			t.Errorf("%s: %q", what, got)
 		}
 	}
-	runs := func() run.ServiceState {
-		t.Helper()
-		got, err := b.State(ctx)
-		if err != nil || len(got) != 1 || len(got[0].Services) != 1 {
-			t.Fatalf("%+v %v", got, err)
-		}
-		return got[0].Services[0]
-	}
-	began := runs()
+	began := b.beginning(t, "one", "web")
 	settle(empty, run.Settling{Into: ".", Over: true})
 	settle(then, run.Settling{Into: "."})
 	look("only what was missing", "now then own 1234")
@@ -398,7 +396,7 @@ func TestITServerAppsPutSharedFoldersBack(t *testing.T) {
 	if err := b.Settle(ctx, name, job, run.Settling{Into: "."}); !errors.Is(err, run.ErrNotFound) {
 		t.Error(err)
 	}
-	if now := runs(); !now.Since.Equal(began.Since) || now.State != run.Starting && now.State != run.Healthy {
-		t.Errorf("the app did not run on: %+v %+v", began, now)
+	if now := b.beginning(t, "one", "web"); now != began {
+		t.Errorf("the app did not run on: %s, then %s", began, now)
 	}
 }
