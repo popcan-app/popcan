@@ -72,6 +72,10 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "yes", "the owner has to agree to what this plan wants")
 	case errors.Is(err, ErrStorage):
 		return api.Coded(http.StatusConflict, CodeStorage, "files of the app need a storage; choose one that can take them")
+	case errors.Is(err, ErrParts):
+		return api.Coded(http.StatusConflict, CodeParts, "a part of the app needs another one that is off; choose first")
+	case errors.Is(err, ErrPack):
+		return api.Coded(http.StatusConflict, CodePack, "the pack of this app brings more than the app; add the pack")
 	case errors.Is(err, ErrFit):
 		return api.Coded(http.StatusConflict, "fit", "the app cannot run on that machine")
 	case errors.Is(err, ErrLost):

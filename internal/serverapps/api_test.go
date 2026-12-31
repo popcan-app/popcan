@@ -149,7 +149,7 @@ func TestTheRightsOfServerApps(t *testing.T) {
 	for err, want := range map[error]string{
 		serverapps.ErrBusy: "busy", serverapps.ErrState: "state", serverapps.ErrTaken: "taken", serverapps.ErrChanged: "changed", serverapps.ErrKnown: "known",
 		serverapps.ErrYes: "yes", serverapps.ErrValue: "value", serverapps.ErrUnavailable: "away",
-		serverapps.ErrFit: "fit", serverapps.ErrThere: "there", serverapps.ErrNoPlace: "place", serverapps.ErrLost: "lost", serverapps.ErrSecure: "secure", serverapps.ErrBroken: "broken",
+		serverapps.ErrFit: "fit", serverapps.ErrParts: "parts", serverapps.ErrPack: "pack", serverapps.ErrThere: "there", serverapps.ErrNoPlace: "place", serverapps.ErrLost: "lost", serverapps.ErrSecure: "secure", serverapps.ErrBroken: "broken",
 		run.ErrRegistry: "registry", run.ErrRegistryLimit: "registry-limit",
 	} {
 		f.err = err

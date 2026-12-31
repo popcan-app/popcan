@@ -15,11 +15,15 @@ import (
 const (
 	// CodeStorage is an app whose bucket could not be made or given to it, CodeStorageAway one whose storage does not answer.
 	CodeStorage     = "storage"
+	CodeParts       = "parts"
 	CodeStorageAway = "storage-away"
 )
 
 // ErrStorage says that files of the app need a storage and none was chosen that can take them.
 var ErrStorage = errors.New("serverapps: files of the app need a storage")
+
+// ErrParts says that a part is on while none of those it needs is.
+var ErrParts = errors.New("serverapps: a part of the app needs another one that is off")
 
 // inBuckets are the slots of a plan whose files go into a bucket.
 func inBuckets(p spec.Plan) []spec.Storage {

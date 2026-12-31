@@ -51,7 +51,7 @@ func TestAPackKnowsWhichVersionRuns(t *testing.T) {
 	r := withPack(t, first, serverapps.ServerAppFiles{Compose: one}, checkedApp(two, nil, one))
 	base := func(want string) {
 		t.Helper()
-		if got, ok := r.source.Base(t.Context(), app); got != want || ok != (want != "") {
+		if got, ok := r.source.Base(t.Context(), app); got.Compose != want || ok != (want != "") {
 			t.Errorf("the base is %q", got)
 		}
 	}

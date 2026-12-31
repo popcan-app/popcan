@@ -61,7 +61,9 @@ var Purposes = []Purpose{Photos, Films, Files, Documents, Audiobooks, Music, Sha
 
 // App is the server app of a pack.
 type App struct {
-	Name string
+	// Files are those beside the compose file, by their names below files/.
+	Files map[string][]byte
+	Name  string
 	// Title is the name people read.
 	Title string
 	// Compose is the whole file, byte for byte what is installed.

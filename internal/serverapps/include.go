@@ -78,8 +78,8 @@ func programOf(by []packfile.MadeBy, services ...string) string {
 	return ""
 }
 
-// atFirst is the override of an app nobody has chosen parts of yet, empty for one without parts.
-func atFirst(file string) string {
+// AtFirst is the override of an app nobody has chosen parts of yet, empty for one without parts.
+func AtFirst(file string) string {
 	b, err := compose.SetChoices(nil, compose.Defaults([]byte(file)), nil)
 	if err != nil {
 		return ""
@@ -87,26 +87,71 @@ func atFirst(file string) string {
 	return string(b)
 }
 
-// wished writes the parts somebody wants into the override. A file it cannot be written into is refused by the reader.
-func wished(f ServerAppFiles) (ServerAppFiles, error) {
+// wished writes the parts somebody wants into the override, and for an app that is not installed also those that are on at
+// first, once. A file it cannot be written into is refused by the reader.
+func wished(f ServerAppFiles, isNew bool) (ServerAppFiles, error) {
 	wish := f.Wish
-	if f.Wish = nil; len(wish) == 0 {
+	f.Wish = nil
+	uses, now := compose.Defaults([]byte(f.Compose)), compose.Choices([]byte(f.Override))
+	chosen := false
+	for id := range uses {
+		_, has := now[id]
+		chosen = chosen || has
+	}
+	first := isNew && !chosen && len(uses) > 0
+	if len(wish) == 0 && !first {
 		return f, nil
 	}
-	uses, now := compose.Defaults([]byte(f.Compose)), compose.Choices([]byte(f.Override))
 	for id := range wish {
 		if _, ok := uses[id]; !ok {
 			return f, ErrInvalid
 		}
 	}
 	for id := range uses {
-		uses[id] = now[id]
+		if !first {
+			uses[id] = now[id]
+		}
 	}
 	maps.Copy(uses, wish)
 	if b, err := compose.SetChoices([]byte(f.Override), uses, nil); err == nil {
 		f.Override = string(b)
 	}
 	return f, nil
+}
+
+// Carried are the lines of an override for a newer file of the pack, next. A part that has no line and holds a program that
+// runs is on, so that nothing stops; another one stays without a line, and lines of parts that are gone go. An app that does
+// not run gets what is on at first.
+func Carried(next ServerAppFiles, runs spec.Plan) string {
+	if len(runs.Services) == 0 {
+		f, _ := wished(ServerAppFiles{Compose: next.Compose, Override: next.Override}, true)
+		return f.Override
+	}
+	uses, now := map[string]bool{}, compose.Choices([]byte(next.Override))
+	for id, services := range compose.PartServices([]byte(next.Compose)) {
+		use, has := now[id]
+		ran := slices.ContainsFunc(services, func(s string) bool { _, ok := runs.Service(s); return ok })
+		if has || ran {
+			uses[id] = use || !has
+		}
+	}
+	if len(uses)+len(now) == 0 {
+		return next.Override
+	}
+	b, err := compose.SetChoices([]byte(next.Override), uses, nil)
+	if err != nil {
+		return next.Override
+	}
+	return string(b)
+}
+
+// PartsAlone is an override with its lines of parts and nothing else.
+func PartsAlone(override string) string {
+	b, err := compose.SetChoices(nil, compose.Choices([]byte(override)), nil)
+	if err != nil {
+		return ""
+	}
+	return string(b)
 }
 
 // whole is the plan with every part on, the zero one when the file cannot have that.

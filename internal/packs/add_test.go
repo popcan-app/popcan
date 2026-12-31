@@ -527,7 +527,7 @@ func TestAServerAppUpdatesAloneOnlyWithinItsServerPart(t *testing.T) {
 	if !w.Alone(t.Context(), thePack) {
 		t.Error("it changes its server part alone")
 	}
-	if text, ok := w.Merged(t.Context(), thePack); !ok || text != composed("a:2") {
+	if text, ok := w.Merged(t.Context(), thePack); !ok || text.Compose != composed("a:2") {
 		t.Errorf("%q", text)
 	}
 	if err := w.Updated(t.Context(), thePack, 2); err != nil {
@@ -558,7 +558,7 @@ func TestAnAppOfTheShopBecomesItsPack(t *testing.T) {
 	if v := w.get(); v.State != Added || v.Installed != 1 || len(w.jobs) != 0 {
 		t.Fatalf("%+v %v", v, w.jobs)
 	}
-	if text, ok := w.Base(t.Context(), thePack); !ok || text != composed("a:1") {
+	if text, ok := w.Base(t.Context(), thePack); !ok || text.Compose != composed("a:1") {
 		t.Errorf("%q", text)
 	}
 	if err := w.Updated(t.Context(), thePack, 0); err != nil || w.get().State == Added {
@@ -746,7 +746,7 @@ func TestAServerAppThatWasPutAwayComesBackAsItsPack(t *testing.T) {
 	if v := w.get(); v.State != Added || v.Installed != 1 || v.Waiting != 3 || v.Withdrawn == nil || len(w.told) != 1 {
 		t.Fatalf("%+v %+v", v, w.told)
 	}
-	if text, ok := w.Base(t.Context(), thePack); !ok || text != composed("a:1") {
+	if text, ok := w.Base(t.Context(), thePack); !ok || text.Compose != composed("a:1") {
 		t.Errorf("%q", text)
 	}
 }

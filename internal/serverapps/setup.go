@@ -175,6 +175,8 @@ type setupOf struct {
 	// agent says why none can be asked, own that none is needed.
 	agent SetupWhy
 	own   bool
+	// beside: PackApp.Beside.
+	beside bool
 }
 
 func (x setupOf) kind() SetupKind {
@@ -192,7 +194,8 @@ func (m *Manager) setupOf(ctx context.Context, app string) (setupOf, error) {
 		return out, err
 	}
 	if p, ok := m.packOf(ctx, app); ok {
-		out.files, broken = &ServerAppFiles{Compose: p.App.Compose}, p.App.Broken
+		f := offeredFiles(p.App)
+		out.files, broken, out.beside = &f, p.App.Broken, p.Beside
 		plan, _ = m.parse(ctx, app, *out.files)
 		if by := p.App.About.MadeBy; len(by) > 0 {
 			site, code = by[0].Site, by[0].Code
@@ -365,6 +368,9 @@ func (m *Manager) beginSetup(ctx context.Context, app string, in ServerAppSetupS
 	}
 	if x.r == nil && !m.agreed(ctx) {
 		return ServerAppSetup{}, ErrNotice
+	}
+	if x.beside && x.kind() == SetupInstall {
+		return ServerAppSetup{}, ErrPack
 	}
 	// A step of a setup that goes on may hold the place for a while.
 	if is, err := m.Setup(ctx, app); err != nil || is.State == SetupWorking || is.State == SetupWaits {

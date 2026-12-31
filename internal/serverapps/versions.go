@@ -55,7 +55,9 @@ type ServerAppVersions struct {
 	Plan  *ServerAppPlan `json:"plan,omitempty" doc:"The plan with everything that is newer; absent when nothing is"`
 	Alone bool           `json:"alone" doc:"The app updates by itself at night, but for big versions"`
 	// Misfit goes with an app of a pack.
-	Misfit Misfit `json:"misfit,omitempty" enum:"changes,file,answers" doc:"What the owner changed does not go with the newer file of the pack. changes: plan is the new file without them. file: both changed the same file. answers: the new file asks something. Without plan the owner has to edit the file"`
+	Misfit Misfit `json:"misfit,omitempty" enum:"changes,file,answers,parts" doc:"What the owner changed does not go with the newer file of the pack. changes: plan is the new file without them. file: both changed the same file. answers: the new file asks something. parts: something that is on needs one of others that are off, so the update comes with a choice. Without plan the owner has to edit the file"`
+	// Include goes with a plan of a pack that has parts.
+	Include []ServerAppInclude `json:"include" doc:"What can be switched on and off in the plan; empty for most apps"`
 }
 
 // UpdateService is the part of Service for new versions. The files update.go and versions.go have all of it.
@@ -191,7 +193,7 @@ func (m *Manager) Versions(ctx context.Context, app string) (ServerAppVersions, 
 	if m.o.Tags == nil {
 		return ServerAppVersions{}, ErrNotBuilt
 	}
-	out := ServerAppVersions{Versions: []ServerAppVersion{}, Alone: r.UpdatesAlone == 1}
+	out := ServerAppVersions{Versions: []ServerAppVersion{}, Include: []ServerAppInclude{}, Alone: r.UpdatesAlone == 1}
 	if r.isNew() {
 		return out, nil
 	}
@@ -222,6 +224,9 @@ func (m *Manager) Versions(ctx context.Context, app string) (ServerAppVersions, 
 		return out, nil
 	case from != nil:
 		p, out.Misfit = from.next.plan, from.misfit
+		if f := from.next.files; len(p.Parts) > 0 {
+			out.Include = includes(p, m.whole(ctx, app, f), f, from.pack.App, true)
+		}
 	case len(changed) == 0:
 		return out, nil
 	}
@@ -460,7 +465,7 @@ func (m *Manager) updateByItself(ctx context.Context, r record, rows []db.Server
 	case len(changed) == 0:
 		return nil
 	}
-	if lacks, err := m.lacks(ctx, r.ID, p, nil); err != nil || lacks || needsYes(r, p) {
+	if lacks, err := m.lacks(ctx, r.ID, p, nil); err != nil || lacks || needsYes(r, p) || spec.Switches(r.runs.plan, p) {
 		return err
 	}
 	hash, err := spec.Hash(p)

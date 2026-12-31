@@ -97,6 +97,7 @@ type ServerAppOffer struct {
 	Broken    bool          `json:"broken" doc:"It failed its last test and cannot be installed now"`
 	Installed bool          `json:"installed" doc:"An app of this name is here already"`
 	Kept      bool          `json:"kept,omitempty" doc:"It was removed, and its data is still here: it can be brought back"`
+	Source    string        `json:"source,omitempty" doc:"Only when the pack brings more than the app and is not added yet: it has to be added as a whole then, by this source and the name of the app. A draft of its file is 409 with the code pack"`
 	Parts     int           `json:"parts" doc:"How many parts there are to choose from. Memory and download count those that are on at first"`
 }
 
@@ -200,7 +201,7 @@ type ShelfService interface {
 }
 
 func offeredFiles(a shelf.App) ServerAppFiles {
-	return ServerAppFiles{Compose: a.Compose, Override: atFirst(a.Compose)}
+	return ServerAppFiles{Compose: a.Compose, Override: AtFirst(a.Compose), Own: OwnOf(a.Files, nil)}
 }
 
 func (m *Manager) offer(ctx context.Context, k PackApp, room ServerAppRoom, secure bool) (ServerAppOffer, error) {
@@ -213,6 +214,9 @@ func (m *Manager) offer(ctx context.Context, k PackApp, room ServerAppRoom, secu
 		App: a.Name, Title: p.Title, Icon: p.Icon, Purpose: a.Purpose, Text: a.Text, Disk: a.Disk, Memory: p.Memory(), Parts: len(p.Parts),
 		Shared: wantsShared(p), Secure: p.Web != nil && p.Web.Secure, Broken: a.Broken,
 		ServerAppFound: m.found(ctx, a.Name, k.Trusted, string(a.Purpose), a.Words, a.Replaces),
+	}
+	if k.Beside {
+		out.Source = k.Source
 	}
 	running := []string{}
 	for _, s := range p.Services {

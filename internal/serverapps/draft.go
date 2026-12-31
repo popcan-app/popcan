@@ -112,6 +112,20 @@ func (m *Manager) parse(ctx context.Context, app string, f ServerAppFiles) (spec
 	)
 }
 
+// chosenParts is wished for a file that may not say whose it is.
+func (m *Manager) chosenParts(ctx context.Context, r record, f ServerAppFiles) (ServerAppFiles, error) {
+	isNew := r.isNew()
+	if r.ID == "" && len(compose.Defaults([]byte(f.Compose))) > 0 {
+		p, _ := m.parse(ctx, "", f)
+		runs, _, err := m.here(ctx, p.App)
+		if err != nil {
+			return f, err
+		}
+		isNew = !runs
+	}
+	return wished(f, isNew)
+}
+
 // hasService says whether a connection leads somewhere. Whether both apps are on one machine is for elsewhere.
 func (m *Manager) hasService(ctx context.Context, c spec.Connection) (bool, error) {
 	row, err := some(m.o.Store.Q.ServerAppGet(ctx, c.App))
@@ -199,10 +213,6 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 }
 
 func (m *Manager) Check(ctx context.Context, app string, f ServerAppFiles, by By) (ServerAppCheck, error) {
-	f, err := wished(f)
-	if err != nil {
-		return ServerAppCheck{}, err
-	}
 	if !by.Owner {
 		m.drafting.Lock()
 		err := m.often(&m.checked, MaxChecksAnHour)
@@ -222,6 +232,10 @@ func (m *Manager) Check(ctx context.Context, app string, f ServerAppFiles, by By
 				return ServerAppCheck{}, err
 			}
 		}
+	}
+	f, err := m.chosenParts(ctx, r, f)
+	if err != nil {
+		return ServerAppCheck{}, err
 	}
 	if err := m.mayTake(ctx, r, f); err != nil {
 		return ServerAppCheck{}, err
@@ -246,10 +260,6 @@ func (m *Manager) putDraft(ctx context.Context, app string, f ServerAppFiles, by
 	if !compose.ValidName(app) {
 		return ServerAppCheck{}, ErrInvalid
 	}
-	f, err := wished(f)
-	if err != nil {
-		return ServerAppCheck{}, err
-	}
 	r := record{ID: app}
 	row, err := takesDraft(ctx, m.o.Store.Q, app)
 	if err != nil {
@@ -260,8 +270,15 @@ func (m *Manager) putDraft(ctx context.Context, app string, f ServerAppFiles, by
 			return ServerAppCheck{}, err
 		}
 	}
+	f, err = m.chosenParts(ctx, r, f)
+	if err != nil {
+		return ServerAppCheck{}, err
+	}
 	if err := m.mayTake(ctx, r, f); err != nil {
 		return ServerAppCheck{}, err
+	}
+	if k, ok := m.packOf(ctx, app); ok && k.Beside && r.isNew() && f.Compose == k.App.Compose {
+		return ServerAppCheck{}, ErrPack
 	}
 	if !by.Owner {
 		m.drafting.Lock()
@@ -311,7 +328,7 @@ func (m *Manager) putDraft(ctx context.Context, app string, f ServerAppFiles, by
 		}
 	}
 	if stay {
-		now, err := m.withOwn(ctx, app, ServerAppFiles{})
+		now, err := m.withOwn(ctx, app, ServerAppFiles{Compose: f.Compose})
 		if err != nil || !maps.EqualFunc(now.Own, f.Own, func(a, b OwnFile) bool { return a.Own == b.Own }) {
 			return ServerAppCheck{}, firstOf(err, ErrChanged)
 		}
@@ -620,6 +637,15 @@ func (m *Manager) short(ctx context.Context, app, machine string, p spec.Plan) i
 		return p.Memory()
 	}
 	return max(p.Memory()-room.Memory, 0)
+}
+
+// OtherImages leaves out what is only switched on or off: that touches no data, so no copy is made first.
+func OtherImages(old, new spec.Plan) bool {
+	both := func(p, other spec.Plan) []spec.Image {
+		p.Services = slices.DeleteFunc(slices.Clone(p.Services), func(s spec.Service) bool { return other.SwitchedOff(s.Name) })
+		return images(p)
+	}
+	return !slices.Equal(both(old, new), both(new, old))
 }
 
 func images(p spec.Plan) []spec.Image {

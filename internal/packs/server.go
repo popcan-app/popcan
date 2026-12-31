@@ -8,6 +8,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/packs/sources"
@@ -52,7 +53,7 @@ func (s *Service) Apps(ctx context.Context) []serverapps.PackApp {
 			s.o.Log.Debug("a pack is no server app", "pack", id, "error", err)
 			continue
 		}
-		a := serverapps.PackApp{Pack: id, Source: r.Source, SourceName: r.SourceName, Version: read.version, App: read.app, Test: read.test, Trusted: r.Source == sources.Community, More: r.Waiting > 0 && !s.Alone(ctx, id)}
+		a := serverapps.PackApp{Pack: id, Source: r.Source, SourceName: r.SourceName, Version: read.version, App: read.app, Test: read.test, Trusted: r.Source == sources.Community, More: r.Waiting > 0 && !s.Alone(ctx, id), Beside: r.State == Free && read.code}
 		for _, l := range listed {
 			if l.Source == r.Source && l.Header.ID == id && l.Header.Version == read.version {
 				a.SeenAt = l.SeenAt
@@ -71,6 +72,7 @@ type readApp struct {
 	version int
 	app     shelf.App
 	test    shelf.Test
+	code    bool
 }
 
 // readApp is the app of the version packOf means. The panel and every setup ask all the time, so each is read once: its digest
@@ -89,7 +91,7 @@ func (s *Service) readApp(ctx context.Context, r Row, listed []sources.Listed, n
 		if err != nil {
 			return readApp{}, err
 		}
-		out.version = p.Version
+		out.version, out.code = p.Version, len(code(installed(p))) > 0
 		if out.app, out.test, err = shelf.FromPack(p); err != nil {
 			return readApp{}, err
 		}
@@ -140,37 +142,58 @@ func whole(h packfile.Header, digest string, files map[string]string) packfile.P
 	return p
 }
 
-func (s *Service) Base(ctx context.Context, app string) (string, bool) {
-	base, err := s.base(ctx, app)
-	if err != nil {
-		return "", false
+// serverPart is what a server app is made of, out of the files of a workspace.
+func serverPart(app string, files map[string]string) (serverapps.PackFiles, bool) {
+	text, ok := files[composeAt(app)]
+	out := serverapps.PackFiles{Compose: text, Own: map[string][]byte{}}
+	for p, b := range files {
+		if name, own := strings.CutPrefix(p, path.Join(workspace.Server, app, packfile.FilesFolder)+"/"); own {
+			out.Own[name] = []byte(b)
+		}
 	}
-	text, ok := filesOf(app, base)[composeAt(app)]
-	return text, ok
+	return out, ok
 }
 
-func (s *Service) Merged(ctx context.Context, app string) (string, bool) {
+// sameServer says that an app has the server files of a pack as they are.
+func sameServer(pack, have map[string]string) bool {
+	for p, text := range pack {
+		if now, there := have[p]; ofServer(p) && (!there || now != text) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Service) Base(ctx context.Context, app string) (serverapps.PackFiles, bool) {
+	base, err := s.base(ctx, app)
+	if err != nil {
+		return serverapps.PackFiles{}, false
+	}
+	return serverPart(app, filesOf(app, base))
+}
+
+func (s *Service) Merged(ctx context.Context, app string) (serverapps.PackFiles, bool) {
+	none := serverapps.PackFiles{}
 	r, err := s.row(ctx, app)
 	if err != nil || r == nil {
-		return "", false
+		return none, false
 	}
 	if j, err := s.work(ctx, app); err != nil {
-		return "", false
+		return none, false
 	} else if j != nil {
-		text, ok := j.land[composeAt(app)]
-		return text, ok
+		return serverPart(app, j.land)
 	}
 	p, err := s.o.From.Pack(ctx, r.Source, app)
 	if err != nil || p.Version <= int(r.Version) {
-		return "", false
+		return none, false
 	}
 	base, err := s.base(ctx, app)
 	if err != nil {
-		return "", false
+		return none, false
 	}
 	have, err := s.mine(ctx, []string{path.Join(workspace.Server, app)})
 	if err != nil {
-		return "", false
+		return none, false
 	}
 	server := func(files map[string]string) map[string]string {
 		files = maps.Clone(files)
@@ -179,10 +202,9 @@ func (s *Service) Merged(ctx context.Context, app string) (string, bool) {
 	}
 	m := merge(sides{base: server(filesOf(app, base)), mine: have, next: server(installed(p))}, nil, nil)
 	if m.open() {
-		return "", false
+		return none, false
 	}
-	text, ok := m.files[composeAt(app)]
-	return text, ok
+	return serverPart(app, m.files)
 }
 
 // Alone says whether the waiting version of a server app may come without a yes as far as the pack goes: it is of Community and
@@ -204,7 +226,7 @@ func (s *Service) Alone(ctx context.Context, app string) bool {
 		return false
 	}
 	have, err := s.mine(ctx, []string{path.Join(workspace.Server, app)})
-	return err == nil && have[composeAt(app)] == filesOf(app, base)[composeAt(app)]
+	return err == nil && sameServer(filesOf(app, base), have)
 }
 
 // adopt notes a server app the owner installed on the page of the shop as the pack its file is of. A pack with code was not
@@ -239,7 +261,7 @@ func (s *Service) adopt(ctx context.Context, app string, version int) error {
 			continue
 		}
 		next := installed(p)
-		if len(code(next)) > 0 || next[composeAt(app)] != have[composeAt(app)] && l.Source != sources.Community {
+		if len(code(next)) > 0 || !sameServer(next, have) && l.Source != sources.Community {
 			continue
 		}
 		name, err := s.called(ctx, l.Source)

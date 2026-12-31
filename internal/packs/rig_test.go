@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/packs/sources"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
@@ -502,9 +503,9 @@ func (s server) Has(_ context.Context, app string) (bool, error) {
 	return locked(s.w, func() bool { return s.w.server[app] != "" }), nil
 }
 
-func (s server) Look(_ context.Context, _, compose string) (ServerLook, error) {
+func (s server) Look(_ context.Context, _ string, f serverapps.PackFiles) (ServerLook, error) {
 	out := ServerLook{Misfit: s.w.misfit}
-	for _, x := range words(map[string]string{"": compose}, "# wish") {
+	for _, x := range words(map[string]string{"": f.Compose}, "# wish") {
 		out.Wishes = append(out.Wishes, spec.Wish{Code: "internet", Subject: x})
 	}
 	return out, nil
@@ -527,7 +528,7 @@ func (s server) Install(ctx context.Context, app string) error {
 	if !ok {
 		return errors.New("no file")
 	}
-	return s.to(app, "install", text)
+	return s.to(app, "install", text.Compose)
 }
 
 func (s server) Update(ctx context.Context, app string) error {
@@ -535,7 +536,7 @@ func (s server) Update(ctx context.Context, app string) error {
 	if !ok {
 		return errors.New("no file")
 	}
-	if err := s.to(app, "update", text); err != nil {
+	if err := s.to(app, "update", text.Compose); err != nil {
 		return err
 	}
 	return s.w.Updated(ctx, app, 2)
@@ -543,7 +544,7 @@ func (s server) Update(ctx context.Context, app string) error {
 
 func (s server) Back(ctx context.Context, app string) error {
 	text, _ := s.w.Merged(ctx, app)
-	return s.to(app, "back", text)
+	return s.to(app, "back", text.Compose)
 }
 
 func (s server) Remove(_ context.Context, app string, data bool) error {

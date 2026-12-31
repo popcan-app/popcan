@@ -16,18 +16,18 @@ func (p packApps) Apps(ctx context.Context) []serverapps.PackApp {
 	return nil
 }
 
-func (p packApps) Base(ctx context.Context, app string) (string, bool) {
+func (p packApps) Base(ctx context.Context, app string) (serverapps.PackFiles, bool) {
 	if s := p.a.packs.Load(); s != nil {
 		return s.Base(ctx, app)
 	}
-	return "", false
+	return serverapps.PackFiles{}, false
 }
 
-func (p packApps) Merged(ctx context.Context, app string) (string, bool) {
+func (p packApps) Merged(ctx context.Context, app string) (serverapps.PackFiles, bool) {
 	if s := p.a.packs.Load(); s != nil {
 		return s.Merged(ctx, app)
 	}
-	return "", false
+	return serverapps.PackFiles{}, false
 }
 
 func (p packApps) Updated(ctx context.Context, app string, version int) error {

@@ -92,9 +92,20 @@ func (p Plan) isOn(part string) bool {
 	return x.Use
 }
 
-// switchedOff says that a service belongs to a part that is off.
-func (p Plan) switchedOff(service string) bool {
+// SwitchedOff says that a service belongs to a part that is off.
+func (p Plan) SwitchedOff(service string) bool {
 	return slices.ContainsFunc(p.Parts, func(x AppPart) bool { return !x.Use && slices.Contains(x.Services, service) })
+}
+
+// Switches says that a plan turns something on or off that the owner can switch. A part that is new in it does so only when
+// it starts a program that did not run.
+func Switches(old, new Plan) bool {
+	return slices.ContainsFunc(new.Parts, func(x AppPart) bool {
+		if was, had := old.Part(x.ID); had {
+			return was.Use != x.Use
+		}
+		return x.Use != slices.ContainsFunc(x.Services, func(name string) bool { _, ran := old.Service(name); return ran })
+	})
 }
 
 func (p Plan) hasPage(service string) bool {

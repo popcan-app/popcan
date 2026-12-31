@@ -10,6 +10,7 @@ import (
 	"github.com/popcan-app/popcan/internal/packs/check"
 	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/packs/sources"
+	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/store"
@@ -81,7 +82,7 @@ type ServerLook struct {
 // Server is internal/serverapps. What it starts it follows to the end; ErrWaits says that the owner is asked something there.
 type Server interface {
 	Has(ctx context.Context, app string) (bool, error)
-	Look(ctx context.Context, app, compose string) (ServerLook, error)
+	Look(ctx context.Context, app string, f serverapps.PackFiles) (ServerLook, error)
 	Install(ctx context.Context, app string) error
 	Update(ctx context.Context, app string) error
 	Back(ctx context.Context, app string) error

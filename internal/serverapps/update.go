@@ -17,6 +17,8 @@ const keepsBackDays = int(KeepsBack / (24 * time.Hour))
 type ServerAppUpdate struct {
 	Plan string `json:"plan" minLength:"64" maxLength:"64" doc:"The hash of the plan that was looked at"`
 	Yes  bool   `json:"yes,omitempty" doc:"The owner agrees to what the plan changes"`
+	// Parts makes another plan of the one that was looked at. Who chooses them says yes to what they bring.
+	Parts map[string]bool `json:"parts,omitempty" maxProperties:"8" doc:"Parts to switch on or off with the update, by their ids in include"`
 }
 
 // updateData is what an Update and a Downgrade keep beside jobData.Plan, Old and Copy.
@@ -46,7 +48,11 @@ func (m *Manager) Update(ctx context.Context, app string, in ServerAppUpdate, by
 	if r.isNew() {
 		return ServerJob{}, ErrState
 	}
-	if r.newest.Hash != in.Plan {
+	if len(in.Parts) > 0 {
+		if in.Plan, err = m.draftChosen(ctx, r, in, by); err != nil {
+			return ServerJob{}, err
+		}
+	} else if r.newest.Hash != in.Plan {
 		if err := m.draftNewer(ctx, r, in.Plan, by); err != nil {
 			return ServerJob{}, err
 		}
@@ -86,10 +92,39 @@ func (m *Manager) AskUpdate(ctx context.Context, app, plan string, by By) (Serve
 	if r.newest.Hash != plan {
 		return ServerAppVersions{}, ErrChanged
 	}
+	if len(spec.PartsLacking(r.newest.plan)) > 0 {
+		return ServerAppVersions{}, ErrParts
+	}
 	if _, err := m.ask(ctx, r, by); err != nil {
 		return ServerAppVersions{}, err
 	}
 	return m.Versions(ctx, app)
+}
+
+// draftChosen is draftNewer with other parts on. It answers the hash of that plan.
+func (m *Manager) draftChosen(ctx context.Context, r record, in ServerAppUpdate, by By) (string, error) {
+	from := m.runsFromPack(ctx, r)
+	if from == nil || from.next == nil || from.next.hash != in.Plan {
+		return "", ErrChanged
+	}
+	f := from.next.files
+	f.Wish = in.Parts
+	f, err := wished(f, false)
+	if err != nil {
+		return "", err
+	}
+	next, why := m.readNext(ctx, r.ID, f)
+	switch {
+	case next == nil:
+		return "", ErrInvalid
+	case why == MisfitParts:
+		return "", ErrParts
+	}
+	b, err := spec.Encode(next.plan)
+	if err != nil {
+		return "", ErrInvalid
+	}
+	return next.hash, m.renew(ctx, r.ID, next.hash, string(b), int64(from.pack.Version), next.files, by)
 }
 
 // draftNewer makes the plan with everything newer the newest one, when its hash is still the one that was looked at.

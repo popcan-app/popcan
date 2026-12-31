@@ -1,6 +1,7 @@
 package packfile
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -98,18 +99,28 @@ func (p *pack) reads(text []byte, on []string) (refused bool) {
 	return refused
 }
 
-// planned are the lines the reader refuses.
-func planned(app string, files map[string][]byte, text []byte, s stack, on []string) []spec.Line {
+// OwnFiles are the files beside the compose file of a pack, as the reader takes them.
+func OwnFiles(files map[string][]byte) map[string]compose.Own {
 	own := map[string]compose.Own{}
 	for at, b := range below(files, FilesFolder) {
-		sum := sha256.Sum256(b)
-		o := compose.Own{Sum: hex.EncodeToString(sum[:]), Size: int64(len(b)), Binary: !utf8.Valid(b) || strings.ContainsRune(string(b), 0)}
-		if !o.Binary && len(b) <= spec.MaxFill {
-			o.Text = string(b)
-		}
-		own[at] = o
+		own[at] = OwnFile(b)
 	}
-	in := compose.Files{Compose: text, Own: own}
+	return own
+}
+
+// OwnFile is a program when it begins as a script does: a pack has no other mark for that.
+func OwnFile(b []byte) compose.Own {
+	sum := sha256.Sum256(b)
+	o := compose.Own{Sum: hex.EncodeToString(sum[:]), Size: int64(len(b)), Run: bytes.HasPrefix(b, []byte("#!")), Binary: !utf8.Valid(b) || bytes.IndexByte(b, 0) >= 0}
+	if !o.Binary && len(b) <= spec.MaxFill {
+		o.Text = string(b)
+	}
+	return o
+}
+
+// planned are the lines the reader refuses.
+func planned(app string, files map[string][]byte, text []byte, s stack, on []string) []spec.Line {
+	in := compose.Files{Compose: text, Own: OwnFiles(files)}
 	if names := s.Popcan.Parts.names; len(names) > 0 {
 		in.Override = Choice(names, on)
 	}

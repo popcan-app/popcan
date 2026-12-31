@@ -206,3 +206,26 @@ func within(n *yaml.Node, path ...string) (*yaml.Node, error) {
 	}
 	return n, nil
 }
+
+// PartServices are the services of each part of a file, by its id.
+func PartServices(file []byte) map[string][]string {
+	r := &reader{}
+	root := r.parse(File, Visible(file))
+	out := map[string][]string{}
+	for id := range Defaults(file) {
+		out[id] = nil
+	}
+	services := root.get("services")
+	if services == nil {
+		return out
+	}
+	for _, s := range services.keys {
+		_, names := profilesOf(s.node)
+		for _, id := range names {
+			if _, ok := out[id]; ok {
+				out[id] = append(out[id], s.name)
+			}
+		}
+	}
+	return out
+}

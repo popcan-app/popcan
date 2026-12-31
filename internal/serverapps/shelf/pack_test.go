@@ -49,7 +49,7 @@ func TestAPackIsRefusedForWhatNoServerAppCanHave(t *testing.T) {
 		"a setting of nothing":       {file: packfile.SetupFile, text: "settings:\n  - name: a\n    says: A\n    at: other\n    do: [{path: /a}]\n    check: {path: /a}\n", says: "setup.yaml:4 is refused"},
 		"questions of a part":        {file: file, text: parted, says: "asks the owner 4 things"},
 		"no file":                    {file: file, says: "missing"},
-		"a file beside it":           {file: "files/a.conf", text: "a", says: "a.conf"},
+		"a file beside it":           {file: "files/a.conf", text: "a"},
 		"a test that runs a program": {file: "test.json", text: `{"run":"sh"}`, says: "test.json"},
 		"a test that does nothing":   {file: "test.json", text: `{"signIn":` + one + `}`, says: "signIn, write and read"},
 		"a named password":           {file: "test.json", text: enters(`{"path":"/in","body":"{login} {password}","status":200}`)},

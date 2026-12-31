@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"maps"
@@ -13,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -251,12 +251,9 @@ func (m *Manager) sentIn(app string, c ServerAppFileChange, by By) ([]byte, erro
 }
 
 func newOwn(data []byte, run bool) OwnFile {
-	x := OwnFile{Sum: fmt.Sprintf("%x", sha256.Sum256(data)), Size: int64(len(data)), Run: run, Binary: !isText(data), Data: data}
-	if data == nil {
+	x := OwnFile{Own: packfile.OwnFile(data), Data: data}
+	if x.Run = run; data == nil {
 		x.Data = []byte{}
-	}
-	if !x.Binary && len(data) <= spec.MaxFill {
-		x.Text = string(data)
 	}
 	return x
 }

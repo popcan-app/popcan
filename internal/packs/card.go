@@ -85,11 +85,12 @@ func (s *Service) aroundIt(ctx context.Context, o offer, c *card) (*card, error)
 		return nil, err
 	}
 	out.settings = settings
-	for app, compose := range composes(c.files) {
+	for _, app := range serverAppsOf(c.files) {
 		if s.o.Server == nil {
 			continue
 		}
-		look, err := s.o.Server.Look(ctx, app, compose)
+		f, _ := serverPart(app, c.files)
+		look, err := s.o.Server.Look(ctx, app, f)
 		if errors.Is(err, errors.ErrUnsupported) {
 			continue
 		}
@@ -107,11 +108,11 @@ func (s *Service) aroundIt(ctx context.Context, o offer, c *card) (*card, error)
 	return &out, nil
 }
 
-func composes(files map[string]string) map[string]string {
-	out := map[string]string{}
-	for p, text := range files {
+func serverAppsOf(files map[string]string) []string {
+	var out []string
+	for _, p := range slices.Sorted(maps.Keys(files)) {
 		if app, plan, ok := workspace.ServerFile(p); ok && plan && path.Base(p) == workspace.ComposeFile {
-			out[app] = text
+			out = append(out, app)
 		}
 	}
 	return out
@@ -449,8 +450,8 @@ var imageLine = regexp.MustCompile(`(?m)^\s*(?:-\s+)?image:\s*["']?([^\s"'#]+)`)
 
 func places(files map[string]string) []string {
 	var out []string
-	for _, text := range composes(files) {
-		for _, m := range imageLine.FindAllStringSubmatch(text, -1) {
+	for _, app := range serverAppsOf(files) {
+		for _, m := range imageLine.FindAllStringSubmatch(files[composeAt(app)], -1) {
 			at, _, _ := strings.Cut(m[1], "@")
 			if i := strings.LastIndexByte(at, ':'); i > strings.LastIndexByte(at, '/') {
 				at = at[:i]

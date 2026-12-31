@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -33,6 +35,8 @@ const (
 	MisfitChanges Misfit = "changes"
 	// MisfitFile: the owner and the pack both changed the file.
 	MisfitFile Misfit = "file"
+	// MisfitParts: something that is on needs something that is off. It can be chosen with the update.
+	MisfitParts Misfit = "parts"
 	// MisfitAnswers: the new file asks something the owner did not answer yet.
 	MisfitAnswers Misfit = "answers"
 )
@@ -63,6 +67,14 @@ func (m *Manager) packApps(ctx context.Context) []PackApp {
 		return slices.Index(shelf.Purposes, a.App.Purpose) - slices.Index(shelf.Purposes, b.App.Purpose)
 	})
 	return all
+}
+
+func (f PackFiles) sum() string {
+	texts := []string{f.Compose}
+	for _, name := range slices.Sorted(maps.Keys(f.Own)) {
+		texts = append(texts, name, packfile.OwnFile(f.Own[name]).Sum)
+	}
+	return shelf.Sum(strings.Join(texts, "\x00"))
 }
 
 func (m *Manager) packOf(ctx context.Context, app string) (PackApp, bool) {
@@ -100,11 +112,11 @@ func (p PackApp) says(c Checked) Checked {
 // packState changes with everything a pack says about an app.
 func (m *Manager) packState(ctx context.Context, p PackApp, runs bool) string {
 	base, has := m.o.Packs.Base(ctx, p.App.Name)
-	merged, ok := "", false
+	merged, ok := PackFiles{}, false
 	if runs {
 		merged, ok = m.o.Packs.Merged(ctx, p.App.Name)
 	}
-	parts := []string{p.Source, strconv.Itoa(p.Version), p.App.Compose, base, merged}
+	parts := []string{p.Source, strconv.Itoa(p.Version), p.files().sum(), base.sum(), merged.sum()}
 	for _, is := range []bool{has, ok, runs, p.Trusted, p.More, p.App.Person, p.App.Broken} {
 		parts = append(parts, strconv.FormatBool(is))
 	}
@@ -147,7 +159,7 @@ func (m *Manager) readPacked(ctx context.Context, app, tree string, runs bool) *
 	}
 	if mark, edited := m.mark(ctx, p, f); mark != "" {
 		from = &fromPack{pack: p, checked: p.says(mark), edited: edited}
-		if runs && f.Compose != p.App.Compose && !p.App.Broken {
+		if base, has := m.o.Packs.Base(ctx, app); runs && !p.App.Broken && !p.files().is(f) && !(has && p.files().sum() == base.sum()) {
 			m.nextOfPack(ctx, from, f)
 		}
 	}
@@ -166,13 +178,15 @@ func (m *Manager) nextOfPack(ctx context.Context, from *fromPack, f ServerAppFil
 		from.misfit = MisfitFile
 		return
 	}
-	if merged == f.Compose {
+	if merged.is(f) {
 		return
 	}
-	f.Compose = merged
+	runs, _ := m.parse(ctx, from.pack.App.Name, f)
+	f.Compose, f.Own = merged.Compose, OwnOf(merged.Own, f.Own)
+	f.Override = Carried(f, runs)
 	next, why := m.readNext(ctx, from.pack.App.Name, f)
-	if next == nil && f.Override != "" {
-		f.Override = ""
+	if parts := PartsAlone(f.Override); next == nil && f.Override != parts {
+		f.Override = parts
 		if next, _ = m.readNext(ctx, from.pack.App.Name, f); next != nil {
 			why = MisfitChanges
 		}
@@ -194,7 +208,11 @@ func (m *Manager) readNext(ctx context.Context, app string, f ServerAppFiles) (*
 	case p.App == "" || spec.Blocked(lines) || err != nil || slices.ContainsFunc(p.Services, func(s spec.Service) bool { return s.Image.Digest == "" }):
 		return nil, MisfitFile
 	}
-	return &packNext{files: f, plan: p, hash: hash}, ""
+	why := Misfit("")
+	if len(spec.PartsLacking(p)) > 0 {
+		why = MisfitParts
+	}
+	return &packNext{files: f, plan: p, hash: hash}, why
 }
 
 // comesAlone says whether the next version may come at night. Everything a person should look at first keeps it from that.
@@ -209,23 +227,26 @@ func (m *Manager) comesAlone(r record, from *fromPack) bool {
 	return p.Trusted && !p.More && !p.App.Person && !p.App.Broken && !from.edited && from.misfit == "" && !elsewhere && settled
 }
 
-// mark is empty for a file that is not of this pack. What the owner says about memory and the name of the page changes
-// nothing. edited says that they changed the file itself.
+// mark is empty for a file that is not of this pack. What the owner says about memory, the name of the page and the
+// parts changes nothing. edited says that they changed the file itself or one the pack has beside it.
 func (m *Manager) mark(ctx context.Context, p PackApp, f ServerAppFiles) (is Checked, edited bool) {
-	if f.Compose != p.App.Compose {
+	from := p.files()
+	if !from.is(f) {
 		base, ok := m.o.Packs.Base(ctx, p.App.Name)
-		if !ok {
+		switch {
+		case ok && base.is(f):
+			from = base
+		case ok, f.Compose == from.Compose:
+			return CheckedChanged, true
+		default:
 			return "", false
 		}
-		if f.Compose != base {
-			return CheckedChanged, true
-		}
 	}
-	if f.Override == "" {
+	if f.Override == "" && len(f.Own) == len(from.Own) {
 		return CheckedAsIs, false
 	}
 	with, _ := m.parse(ctx, p.App.Name, f)
-	f.Override = ""
+	f.Override, f.Own = PartsAlone(f.Override), OwnOf(from.Own, f.Own)
 	without, _ := m.parse(ctx, p.App.Name, f)
 	a, _ := json.Marshal(besideTheOwner(with))
 	b, _ := json.Marshal(besideTheOwner(without))
@@ -249,7 +270,8 @@ func (m *Manager) checkedFile(ctx context.Context, app string, f ServerAppFiles)
 // versionOf is the version of the pack a file is of: that of an earlier plan with the same files, else that of what runs, since
 // the owner changed something in it then.
 func (m *Manager) versionOf(ctx context.Context, app, tree string, f ServerAppFiles, runs *kept) int64 {
-	if p, ok := m.packOf(ctx, app); ok && p.App.Compose == f.Compose {
+	p, ok := m.packOf(ctx, app)
+	if ok && p.files().is(f) {
 		return int64(p.Version)
 	}
 	if n, err := m.o.Store.Q.ServerAppPackVersionAt(ctx, db.ServerAppPackVersionAtParams{App: app, Tree: tree}); err == nil {
@@ -257,6 +279,9 @@ func (m *Manager) versionOf(ctx context.Context, app, tree string, f ServerAppFi
 	}
 	if runs != nil {
 		return runs.PackVersion
+	}
+	if ok && p.App.Compose == f.Compose {
+		return int64(p.Version)
 	}
 	return 0
 }

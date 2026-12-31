@@ -55,6 +55,9 @@ func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by B
 		}
 	}
 	p := r.newest.plan
+	if len(spec.PartsLacking(p)) > 0 {
+		return ServerAppApplied{}, ErrParts
+	}
 	if r.Plan == in.Plan && !removed {
 		return m.mended(ctx, r, p, in.Secrets, by)
 	}
@@ -82,7 +85,7 @@ func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by B
 	switch {
 	case r.isNew():
 		kind = Install
-	case m.o.Copier != nil && !slices.Equal(images(r.runs.plan), images(p)):
+	case m.o.Copier != nil && OtherImages(r.runs.plan, p):
 		kind = Update
 	}
 	if err := m.allowed(ctx, r, p, kind, in.Again); err != nil {
@@ -95,7 +98,7 @@ func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by B
 	}
 	yes := needsYes(r, p)
 	switch {
-	case !by.Owner && (kind == Update || by.Setup && kind == Install || by.Key == popcanBy.Key || yes || lacks || len(held(r, given)) > 0):
+	case !by.Owner && (kind == Update || by.Setup && kind == Install || by.Key == popcanBy.Key || !r.isNew() && spec.Switches(r.runs.plan, p) || yes || lacks || len(held(r, given)) > 0):
 		return m.ask(ctx, r, by)
 	case yes && !in.Yes:
 		return ServerAppApplied{}, ErrYes

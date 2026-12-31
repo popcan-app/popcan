@@ -28,7 +28,7 @@ func FromPack(p packfile.Pack) (App, Test, error) {
 	}
 	a := App{
 		Name: p.ID, Title: p.Name, Compose: string(files[packfile.ComposeAt(p.ID)]), Purpose: Purpose(h.Purpose), Text: p.Text, Words: h.Words, Replaces: h.Replaces,
-		Download: map[string]int64{}, Disk: megabytes(h.Disk), Processors: h.Processors, Person: h.Person, Broken: p.Broken != nil, Icon: p.Files[packfile.IconFile],
+		Download: map[string]int64{}, Files: map[string][]byte{}, Disk: megabytes(h.Disk), Processors: h.Processors, Person: h.Person, Broken: p.Broken != nil, Icon: p.Files[packfile.IconFile],
 		About: About{Does: h.Does, Phones: h.Phones, Reach: h.Reach, MadeBy: h.MadeBy},
 		Steps: p.Steps, Know: p.Know, GoesWith: p.GoesWith,
 	}
@@ -39,8 +39,8 @@ func FromPack(p packfile.Pack) (App, Test, error) {
 		a.Pictures = append(a.Pictures, Picture{From: x.Address, Width: x.Width, Height: x.Height, Sum: x.SHA256})
 	}
 	for at := range files {
-		if strings.HasPrefix(at, "server/") && at != packfile.ComposeAt(p.ID) {
-			return App{}, Test{}, wrong("files beside " + composeFile + " cannot be installed yet: " + at)
+		if name, ok := strings.CutPrefix(at, path.Dir(packfile.ComposeAt(p.ID))+"/"+packfile.FilesFolder+"/"); ok {
+			a.Files[name] = files[at]
 		}
 	}
 	switch {
@@ -138,7 +138,7 @@ func (t Test) serves(p spec.Plan) error {
 func (a App) reads(files map[string][]byte) (spec.Plan, error) {
 	answers, on := map[string]string{}, packfile.AllOn(files)
 	read := func() (spec.Plan, []spec.Line) {
-		return compose.Read(compose.Files{Compose: []byte(a.Compose), Override: on}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC", Answers: answers})
+		return compose.Read(compose.Files{Compose: []byte(a.Compose), Override: on, Own: packfile.OwnFiles(files)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC", Answers: answers})
 	}
 	_, lines := read()
 	open := spec.Unanswered(lines)

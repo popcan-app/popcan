@@ -406,7 +406,7 @@ func TestUpdateOfAComposeFileTheOwnerEdited(t *testing.T) {
 	if v.Installed != 2 {
 		t.Fatalf("%+v", v)
 	}
-	if base, _ := w.Base(t.Context(), thePack); base != composed("a:2") {
+	if base, _ := w.Base(t.Context(), thePack); base.Compose != composed("a:2") {
 		t.Errorf("the base is %q", base)
 	}
 }

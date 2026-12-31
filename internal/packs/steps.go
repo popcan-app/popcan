@@ -434,7 +434,7 @@ func (s *Service) doServer(ctx context.Context, r *db.Pack, j *job) error {
 		}
 		var b *before
 		// A plan that was begun is in the files before it runs, so what stood there before is what counts.
-		if b, err = s.earlier(ctx, r.ID); err == nil && (b == nil || !j.sameServer(b.mine)) {
+		if b, err = s.earlier(ctx, r.ID); err == nil && (b == nil || !sameServer(j.land, b.mine)) {
 			err = s.o.Server.Update(ctx, r.ID)
 		}
 	case doBack:
@@ -448,15 +448,6 @@ func (s *Service) doServer(ctx context.Context, r *db.Pack, j *job) error {
 	}
 	j.Served = true
 	return s.note(ctx, r.ID, j)
-}
-
-func (j *job) sameServer(have map[string]string) bool {
-	for p, text := range j.land {
-		if ofServer(p) && have[p] != text {
-			return false
-		}
-	}
-	return true
 }
 
 // keepBefore keeps the state an update replaces, once.

@@ -3,7 +3,10 @@ package serverapps
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 
+	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
@@ -199,7 +202,15 @@ type FileService interface {
 
 // withOwn gives files that say nothing of those beside them the ones of the newest version.
 func (m *Manager) withOwn(ctx context.Context, app string, f ServerAppFiles) (ServerAppFiles, error) {
-	if f.Own != nil || app == "" {
+	if f.Own != nil {
+		return f, nil
+	}
+	if app == "" {
+		if all := m.packApps(ctx); len(all) > 0 {
+			if i := slices.IndexFunc(all, func(p PackApp) bool { return p.App.Compose == f.Compose }); i >= 0 {
+				f.Own = OwnOf(all[i].App.Files, nil)
+			}
+		}
 		return f, nil
 	}
 	now, err := m.o.Files.Get(ctx, app, "")
@@ -207,5 +218,47 @@ func (m *Manager) withOwn(ctx context.Context, app string, f ServerAppFiles) (Se
 		return f, err
 	}
 	f.Own = now.Own
+	if now.Compose != f.Compose {
+		f.Own = m.packsOwn(ctx, app, f.Compose, now.Own)
+	}
 	return f, nil
+}
+
+// packsOwn puts the files of the pack a compose file is of beside it. One the owner changed stays.
+func (m *Manager) packsOwn(ctx context.Context, app, text string, have map[string]OwnFile) map[string]OwnFile {
+	p, ok := m.packOf(ctx, app)
+	if !ok {
+		return have
+	}
+	next := p.files()
+	base, has := m.o.Packs.Base(ctx, app)
+	if text != next.Compose {
+		if !has || text != base.Compose {
+			return have
+		}
+		next = base
+	}
+	if len(next.Own)+len(base.Own) == 0 {
+		return have
+	}
+	out := maps.Clone(have)
+	if out == nil {
+		out = map[string]OwnFile{}
+	}
+	mine := func(name string) bool {
+		x, there := have[name]
+		was, known := base.Own[name]
+		return has && there && (!known || x.Sum != packfile.OwnFile(was).Sum)
+	}
+	for name := range base.Own {
+		if !mine(name) {
+			delete(out, name)
+		}
+	}
+	for name, x := range OwnOf(next.Own, have) {
+		if !mine(name) {
+			out[name] = x
+		}
+	}
+	return out
 }

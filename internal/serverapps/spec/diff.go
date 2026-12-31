@@ -103,7 +103,7 @@ func Diff(old, new Plan) []Change {
 			add(Change{What: ServiceRemoved, Weight: Less, Service: name, Old: o.Image.String()})
 		case !had:
 			w := More
-			if sources[n.Image.Source] && !old.switchedOff(name) {
+			if sources[n.Image.Source] && !old.SwitchedOff(name) {
 				w = steers
 			}
 			add(Change{What: ServiceAdded, Weight: w, Service: name, New: n.Image.String()})

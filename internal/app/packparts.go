@@ -283,23 +283,19 @@ func (s packServer) read(ctx context.Context, app string, f serverapps.ServerApp
 	)
 }
 
-func (s packServer) images(ctx context.Context, app string, f serverapps.ServerAppFiles) []spec.Image {
-	p, _ := s.read(ctx, app, f)
-	out := make([]spec.Image, 0, len(p.Services))
-	for _, x := range p.Services {
-		out = append(out, x.Image)
-	}
-	return out
-}
-
 // Look reads the file alone. It asks no registry, and all of what the app may do is in the answer, also what it may already.
-func (s packServer) Look(ctx context.Context, app, text string) (packs.ServerLook, error) {
+func (s packServer) Look(ctx context.Context, app string, from serverapps.PackFiles) (packs.ServerLook, error) {
 	f, err := s.files(ctx, app)
 	if err != nil {
 		return packs.ServerLook{}, err
 	}
+	runs := spec.Plan{}
+	if f.Compose != "" {
+		runs, _ = s.read(ctx, app, f)
+	}
+	f.Compose, f.Own = from.Compose, serverapps.OwnOf(from.Own, f.Own)
 	read := func(override string) (spec.Plan, string) {
-		f.Compose, f.Override = text, override
+		f.Override = override
 		p, lines := s.read(ctx, app, f)
 		if i := slices.IndexFunc(lines, func(l spec.Line) bool { return l.Answer == spec.Refused }); i >= 0 {
 			return p, fmt.Sprintf("line %d: %s", lines[i].Line, lines[i].Code)
@@ -309,37 +305,43 @@ func (s packServer) Look(ctx context.Context, app, text string) (packs.ServerLoo
 		}
 		return p, ""
 	}
-	override := f.Override
+	f.Override = serverapps.Carried(f, runs)
+	override, parts := f.Override, serverapps.PartsAlone(f.Override)
 	p, bad := read(override)
 	out := packs.ServerLook{Refused: bad}
-	if bad != "" && override != "" {
+	if bad != "" && override != parts {
 		out.Misfit = true
-		p, out.Refused = read("")
+		p, out.Refused = read(parts)
 	}
 	out.Wishes = p.Wishes()
 	return out, nil
 }
 
+func withFiles(f serverapps.ServerAppFiles, from serverapps.PackFiles) serverapps.ServerAppFiles {
+	f.Compose, f.Own = from.Compose, serverapps.OwnOf(from.Own, f.Own)
+	return f
+}
+
 // wants says whether the app runs with the file of the pack already.
-func (s packServer) wants(ctx context.Context, m *serverapps.Manager, app string) (text string, runs bool, err error) {
-	text, ok := s.a.packs.Load().Merged(ctx, app)
+func (s packServer) wants(ctx context.Context, m *serverapps.Manager, app string) (from serverapps.PackFiles, runs bool, err error) {
+	from, ok := s.a.packs.Load().Merged(ctx, app)
 	if !ok {
-		return "", false, fmt.Errorf("app: the pack of %s has no file", app)
+		return from, false, fmt.Errorf("app: the pack of %s has no file", app)
 	}
 	d, err := m.Get(ctx, app)
 	if errors.Is(err, serverapps.ErrNotFound) || err == nil && d.Plan == "" {
-		return text, false, nil
+		return from, false, nil
 	}
 	if err != nil {
-		return "", false, err
+		return from, false, err
 	}
 	f, err := s.files(ctx, app)
 	if err != nil {
-		return "", false, err
+		return from, false, err
 	}
-	f.Compose = text
+	f = withFiles(f, from)
 	c, err := m.Check(ctx, app, f, asOwner)
-	return text, err == nil && c.Plan != nil && c.Plan.Hash == d.Plan, err
+	return from, err == nil && c.Plan != nil && c.Plan.Hash == d.Plan, err
 }
 
 // follow waits for the job that runs for the app, if any.
@@ -372,7 +374,7 @@ func (s packServer) Install(ctx context.Context, app string) error {
 	if err != nil {
 		return err
 	}
-	text, there, err := s.wants(ctx, m, app)
+	from, there, err := s.wants(ctx, m, app)
 	if err != nil {
 		return err
 	}
@@ -383,7 +385,7 @@ func (s packServer) Install(ctx context.Context, app string) error {
 	if is.State == serverapps.SetupDone && there {
 		return nil
 	}
-	seen, err := s.Look(ctx, app, text)
+	seen, err := s.Look(ctx, app, from)
 	if err != nil {
 		return err
 	}
@@ -436,11 +438,11 @@ func (s packServer) Update(ctx context.Context, app string) error {
 	if v.Plan == nil {
 		return errors.New("app: the server app has no plan for the version of its pack")
 	}
-	text, _, err := s.wants(ctx, m, app)
+	from, _, err := s.wants(ctx, m, app)
 	if err != nil {
 		return err
 	}
-	seen, err := s.Look(ctx, app, text)
+	seen, err := s.Look(ctx, app, from)
 	if err != nil {
 		return err
 	}
@@ -463,7 +465,7 @@ func (s packServer) Back(ctx context.Context, app string) error {
 	if err := s.follow(ctx, m, app); err != nil {
 		return err
 	}
-	text, runs, err := s.wants(ctx, m, app)
+	from, runs, err := s.wants(ctx, m, app)
 	if err != nil || runs {
 		return err
 	}
@@ -471,9 +473,10 @@ func (s packServer) Back(ctx context.Context, app string) error {
 	if err != nil {
 		return err
 	}
-	old := f
-	old.Compose = text
-	if slices.Equal(s.images(ctx, app, f), s.images(ctx, app, old)) {
+	old := withFiles(f, from)
+	now, _ := s.read(ctx, app, f)
+	then, _ := s.read(ctx, app, old)
+	if !serverapps.OtherImages(now, then) {
 		return s.put(ctx, m, app, old)
 	}
 	// Older programs may not read what newer ones wrote, so another image goes back with the copy made before it alone.
