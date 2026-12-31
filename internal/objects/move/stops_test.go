@@ -195,3 +195,57 @@ func TestAMoveIsStopped(t *testing.T) {
 		})
 	}
 }
+
+func TestTheAppGoesInTheMiddleOfAMove(t *testing.T) {
+	t.Parallel()
+	for _, at := range []objects.MoveStep{objects.MovePlanned, objects.MoveCopy, objects.MoveWait, objects.MoveOpen} {
+		for _, outside := range []bool{false, true} {
+			t.Run(fmt.Sprint(at, " ", outside), func(t *testing.T) {
+				t.Parallel()
+				r := newRig(t)
+				if at != objects.MoveOpen {
+					r.times.settle = time.Hour
+				}
+				r.again(false)
+				want := r.fill(30)
+				if at == objects.MovePlanned {
+					r.planned(cloud)
+				} else {
+					r.start(cloud)
+					r.wait("the step", func(m objects.BucketMove) bool {
+						return m.Step == at || at == objects.MoveCopy && m.Step == objects.MoveWait
+					})
+				}
+				r.must(r.desk.ForApps().End(t.Context(), "notes", outside))
+				if at == objects.MoveOpen {
+					m := r.get()
+					if got := r.stores[home].Files(files); m.Step != objects.MoveOver || len(got) < len(want) {
+						t.Fatalf("the old files are the owner's to delete: %+v, %d files", m, len(got))
+					}
+					_, err := r.mover.Clean(t.Context(), files, m.ID, true)
+					r.must(err)
+				}
+				gone := []string{home}
+				if at != objects.MoveOpen || outside {
+					gone = append(gone, cloud)
+				} else if r.side().Storage != cloud {
+					t.Fatal("the files at the provider stay")
+				}
+				for _, id := range gone {
+					deadline := time.Now().Add(20 * time.Second)
+					for {
+						left, err := r.stores[id].Buckets(t.Context())
+						r.must(err)
+						if len(left) == 0 {
+							break
+						}
+						if time.Now().After(deadline) {
+							t.Fatalf("files stay at %s: %v\n%s", id, left, r.log)
+						}
+						time.Sleep(10 * time.Millisecond)
+					}
+				}
+			})
+		}
+	}
+}

@@ -186,7 +186,8 @@ func (r *rig) begin() {
 			defer r.mu.Unlock()
 			return clients[s.ID]
 		},
-		Room: func(context.Context, string) (int64, int64) { return r.free, 500 << 30 },
+		Room:  func(context.Context, string) (int64, int64) { return r.free, 500 << 30 },
+		Moves: func() objects.MoveService { return r.mover },
 	})
 	r.desk = d
 	r.gate = gate.New(gate.Options{Table: d, Storages: d, Dialer: d, Clients: d, Log: log})

@@ -761,11 +761,11 @@ func (f forApps) End(ctx context.Context, app string, outside bool) error {
 	return nil
 }
 
-// stopMove ends a move of a bucket whose app goes. After the switch only the way back ends, and the old files stay in the
-// list until the owner says what becomes of them.
+// stopMove ends a move of a bucket whose app goes, and a plan of one, which has a bucket at the other side already. After
+// the switch only the way back ends, and the old files stay in the list until the owner says what becomes of them.
 func (d *Desk) stopMove(ctx context.Context, name string) error {
 	b, ok := d.Bucket(name)
-	if !ok || !b.Moving {
+	if !ok {
 		return nil
 	}
 	var moves objects.MoveService
@@ -773,14 +773,19 @@ func (d *Desk) stopMove(ctx context.Context, name string) error {
 		moves = d.o.Moves()
 	}
 	if moves == nil {
-		return objects.ErrInUse
+		if b.Moving {
+			return objects.ErrInUse
+		}
+		return nil
 	}
 	m, err := moves.Get(ctx, name)
 	switch {
+	case errors.Is(err, objects.ErrNotFound) && !b.Moving:
+		return nil
 	case err != nil:
 	case m.Step == objects.MoveOpen:
 		_, err = moves.Clean(ctx, name, m.ID, false)
-	default:
+	case b.Moving || m.Step == objects.MoveLook || m.Step == objects.MovePlanned:
 		_, err = moves.Stop(ctx, name)
 	}
 	return err
