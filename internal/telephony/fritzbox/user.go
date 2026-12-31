@@ -170,9 +170,10 @@ func (b *Box) confirmSession(ctx context.Context, c confirming) error {
 	}
 	v, began := restVenue{b}, b.count(ctx)
 	r = rightsAnswer{}
-	err := b.rest(ctx, http.MethodPut, pathRights, map[string]string{"twofactor_auth_start": "1"}, nil)
+	stays := context.WithoutCancel(ctx)
+	err := b.rest(stays, http.MethodPut, pathRights, map[string]string{"twofactor_auth_start": "1"}, nil)
 	if err == nil {
-		err = b.rest(ctx, http.MethodGet, pathRights, nil, &r)
+		err = b.rest(stays, http.MethodGet, pathRights, nil, &r)
 	}
 	switch {
 	case err != nil:

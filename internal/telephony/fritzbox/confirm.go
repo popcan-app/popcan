@@ -192,6 +192,8 @@ func (b *Box) answer(ctx context.Context, c confirming, a Ask, v venue) error {
 	for {
 		done, over, err := v.state(ctx)
 		switch {
+		case err != nil && ctx.Err() != nil:
+			return fault(FaultConfirmExpired, telephony.ErrRejected)
 		case err != nil:
 			return err
 		case done:
