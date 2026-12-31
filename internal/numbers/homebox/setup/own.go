@@ -48,11 +48,7 @@ func (s *Service) administrator(ctx context.Context, cred telephony.Credentials)
 		if err != nil {
 			return nil, cred, found{}, err
 		}
-		own, err := s.ownName(ctx)
-		if err != nil {
-			return nil, cred, found{}, err
-		}
-		names = slices.DeleteFunc(names, func(n string) bool { return n == own })
+		names = slices.DeleteFunc(names, fritzbox.IsUserName)
 		if len(names) == 1 {
 			cred.Account, _ = cleanUser(names[0])
 		}

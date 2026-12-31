@@ -145,10 +145,12 @@ func (b *Box) change(w http.ResponseWriter, refuse func(status, code int), sid, 
 			refuse(http.StatusBadRequest, 13183)
 			return
 		}
-		b.uids++
-		p := Person{UID: fmt.Sprintf("boxuser%d", 10+b.uids), Name: name, Password: password, Enabled: text("enabled") == "1"}
+		p := Person{UID: b.freeUID(), Name: name, Password: password, Enabled: text("enabled") == "1"}
 		p.rights(in)
 		b.people = append(b.people, p)
+		if b.faults.Made != nil {
+			b.faults.Made()
+		}
 		_, _ = fmt.Fprintf(w, `{"newUids":[{"newUid":%q}]}`, p.UID)
 		return
 	case http.MethodDelete:

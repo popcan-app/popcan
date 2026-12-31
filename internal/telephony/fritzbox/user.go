@@ -42,6 +42,9 @@ var (
 	errCode = errors.New("fritzbox: the code was not taken")
 )
 
+// IsUserName says whether a user of a box is one that some Popcan made.
+func IsUserName(name string) bool { return userName.MatchString(name) }
+
 // UserName is the name of Popcan's own user on a box, the same for the same seed and saying nothing about it.
 func UserName(seed string) string {
 	sum := sha256.Sum256([]byte("popcan user on a box\x00" + seed))

@@ -80,6 +80,8 @@ type Faults struct {
 	NoCodes, CodesBySelf bool
 	// WrongClock is a box that does not know the time.
 	WrongClock bool
+	// Made is called once a user was made, before the box answers.
+	Made func()
 	// Apart is a telephony that wants a confirmation of its own, Stays a user that cannot remove itself.
 	Apart, Stays                                                bool
 	NoGSM, NoTFA, NoCountry, Redirect, Garbage, Huge, NoMethods bool
@@ -119,7 +121,6 @@ type Box struct {
 	now    time.Time
 	sids   map[string]string
 	people []Person
-	uids   int
 	// open are the sessions a confirmation of the pages holds for, with its time.
 	open      map[string]time.Time
 	used      map[string]bool
@@ -333,9 +334,26 @@ func (b *Box) People() []Person {
 func (b *Box) AddPerson(p Person) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.uids++
-	p.UID = fmt.Sprintf("boxuser%d", 10+b.uids)
+	p.UID = b.freeUID()
 	b.people = append(b.people, p)
+}
+
+// RemovePerson is an owner who deletes a user on the box.
+func (b *Box) RemovePerson(name string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.people = slices.DeleteFunc(b.people, func(p Person) bool { return p.Name == name })
+	b.signOut(name, "")
+}
+
+// freeUID gives the id of a deleted user again.
+func (b *Box) freeUID() string {
+	for n := 10; ; n++ {
+		uid := fmt.Sprintf("boxuser%d", n)
+		if !slices.ContainsFunc(b.people, func(p Person) bool { return p.UID == uid }) {
+			return uid
+		}
+	}
 }
 
 func (b *Box) person(name string) *Person {
