@@ -58,9 +58,16 @@ UPDATE inbox_items SET pushed = 1 WHERE push != '' AND pushed = 0;
 INSERT INTO push_notes (device, tag, item, state, next_at, until) VALUES (?, ?, ?, 'wait', ?, ?)
 ON CONFLICT (device, tag) DO UPDATE SET item = excluded.item, state = 'wait', turn = turn + 1, tries = 0, next_at = excluded.next_at, until = excluded.until;
 
--- name: PushNoteDue :many
+-- name: PushDevicesDue :many
+SELECT DISTINCT device FROM push_notes WHERE state != 'shown' AND next_at <= sqlc.arg(now);
+
+-- name: PushNoteDue :one
 SELECT sqlc.embed(n), sqlc.embed(d) FROM push_notes n JOIN push_devices d ON d.id = n.device
-WHERE n.state != 'shown' AND n.next_at <= sqlc.arg(now) ORDER BY n.next_at, n.device, n.tag LIMIT 64;
+WHERE n.device = sqlc.arg(device) AND n.state != 'shown' AND n.next_at <= sqlc.arg(now)
+ORDER BY n.state = 'wait' AND substr(n.item, 1, 5) = 'ring:' DESC, n.next_at, n.tag LIMIT 1;
+
+-- name: PushNoteTried :execrows
+UPDATE push_notes SET tries = tries + 1 WHERE device = ? AND tag = ? AND turn = ?;
 
 -- name: PushNoteNext :one
 SELECT CAST(COALESCE(MIN(next_at), 0) AS INTEGER) FROM push_notes WHERE state != 'shown';
@@ -72,7 +79,7 @@ SELECT COUNT(*) FROM push_notes;
 UPDATE push_notes SET state = 'shown', turn = turn + 1, tries = 0 WHERE device = ? AND tag = ? AND turn = ?;
 
 -- name: PushNoteLater :exec
-UPDATE push_notes SET tries = tries + 1, next_at = ? WHERE device = ? AND tag = ? AND turn = ?;
+UPDATE push_notes SET next_at = ? WHERE device = ? AND tag = ? AND turn = ?;
 
 -- name: PushNoteDrop :exec
 DELETE FROM push_notes WHERE device = ? AND tag = ? AND turn = ?;

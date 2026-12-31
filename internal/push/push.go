@@ -52,7 +52,6 @@ const (
 
 	maxTries  = 8
 	firstWait = 5 * time.Second
-	atOnce    = 8
 	perHour   = 60
 
 	idle = time.Minute
@@ -95,13 +94,16 @@ type Service struct {
 	mu    sync.Mutex
 	rings map[string]string
 	sent  map[string][]time.Time
+	busy  map[string]bool
+
+	sending sync.WaitGroup
 }
 
 func New(o Options) *Service {
 	if o.Client == nil {
 		o.Client = NewClient()
 	}
-	return &Service{o: o, wake: make(chan struct{}, 1), rings: map[string]string{}, sent: map[string][]time.Time{}}
+	return &Service{o: o, wake: make(chan struct{}, 1), rings: map[string]string{}, sent: map[string][]time.Time{}, busy: map[string]bool{}}
 }
 
 func deviceOf(d db.PushDevice) PushDevice {
@@ -350,6 +352,7 @@ func (s *Service) Wake() {
 }
 
 func (s *Service) Run(ctx context.Context) {
+	defer s.sending.Wait()
 	// No call outlives the process it rang in.
 	_ = s.o.Q.PushRingsOver(ctx, s.o.Now().Unix())
 	t := time.NewTimer(0)
@@ -361,19 +364,26 @@ func (s *Service) Run(ctx context.Context) {
 		case <-t.C:
 		case <-s.wake:
 		}
-		t.Reset(s.Pass(ctx))
+		t.Reset(s.step(ctx))
 	}
 }
 
-// Pass does what is due and answers when to come again.
+// Pass does what is due, waits until it is sent and answers when to come again.
 func (s *Service) Pass(ctx context.Context) time.Duration {
+	wait := s.step(ctx)
+	s.sending.Wait()
+	return wait
+}
+
+func (s *Service) step(ctx context.Context) time.Duration {
 	now := s.o.Now()
 	_ = s.o.Q.PushDevicesExtended(ctx)
+	s.SignedOut(ctx)
 	wait := s.take(ctx, now)
 	_ = s.o.Q.PushNotesUnsent(ctx)
 	_ = s.o.Q.PushNotesSettled(ctx, now.Unix())
 	_ = s.o.Q.PushNotesOld(ctx, db.PushNotesOldParams{Now: now.Unix(), Old: now.Add(-keepShown).Unix()})
-	s.deliver(ctx, now)
+	s.deliver(ctx)
 	if n, err := s.o.Q.PushNoteCount(ctx); err == nil && n > 0 {
 		wait = min(wait, look)
 	}
@@ -468,57 +478,78 @@ func topic(about string) string {
 	return b64.EncodeToString(sum[:24])
 }
 
-func (s *Service) deliver(ctx context.Context, now time.Time) {
-	due, err := s.o.Q.PushNoteDue(ctx, now.Unix())
-	if err != nil || len(due) == 0 {
-		return
-	}
-	k, public, err := s.keys(ctx, false)
+// deliver sends to each device by itself, so that one push service that does not answer holds up no other.
+func (s *Service) deliver(ctx context.Context) {
+	due, err := s.o.Q.PushDevicesDue(ctx, s.o.Now().Unix())
 	if err != nil {
-		for _, r := range due {
-			s.again(ctx, r.PushNote, now, 0)
-		}
 		return
 	}
-	var wg sync.WaitGroup
-	slots := make(chan struct{}, atOnce)
-	for _, r := range due {
-		slots <- struct{}{}
-		wg.Go(func() {
-			defer func() { <-slots }()
-			s.one(ctx, k, public, r, now)
+	for _, device := range due {
+		s.mu.Lock()
+		busy := s.busy[device]
+		s.busy[device] = true
+		s.mu.Unlock()
+		if busy {
+			continue
+		}
+		s.sending.Go(func() {
+			defer func() {
+				s.mu.Lock()
+				delete(s.busy, device)
+				s.mu.Unlock()
+			}()
+			for s.one(ctx, device) {
+			}
 		})
 	}
-	wg.Wait()
 }
 
-func (s *Service) one(ctx context.Context, k *ecdsa.PrivateKey, public string, r db.PushNoteDueRow, now time.Time) {
+// one sends what is most urgent for a device and answers whether there may be more. The try is counted before it is made,
+// so that what ends meanwhile is known to be on the screen.
+func (s *Service) one(ctx context.Context, device string) bool {
+	now := s.o.Now()
+	r, err := s.o.Q.PushNoteDue(ctx, db.PushNoteDueParams{Device: device, Now: now.Unix()})
+	if err != nil {
+		return false
+	}
 	n, d := r.PushNote, r.PushDevice
+	if tried, err := s.o.Q.PushNoteTried(ctx, db.PushNoteTriedParams{Device: n.Device, Tag: n.Tag, Turn: n.Turn}); err != nil || tried == 0 {
+		return err == nil
+	}
+	drop := func() bool {
+		return s.o.Q.PushNoteDrop(ctx, db.PushNoteDropParams{Device: n.Device, Tag: n.Tag, Turn: n.Turn}) == nil
+	}
+	if n.Until <= now.Unix() {
+		return drop()
+	}
 	m := message{topic: n.Tag, ttl: time.Unix(n.Until, 0).Sub(now)}
 	if n.State == stateOver {
 		m.body = payload{Tag: n.Tag, Title: product, Text: "Settled. Nothing is left to do.", Path: "/inbox", Quiet: true}.bytes()
 	} else {
 		p, urgent, ok := s.payload(ctx, n, d.Words == 1)
 		if !ok {
-			_ = s.o.Q.PushNoteDrop(ctx, db.PushNoteDropParams{Device: n.Device, Tag: n.Tag, Turn: n.Turn})
-			return
+			return drop()
 		}
 		m.body, m.urgent = p.bytes(), urgent
 	}
+	k, public, err := s.keys(ctx, false)
+	if err != nil {
+		return s.again(ctx, n, now, 0) == nil
+	}
 	o, wait := s.send(ctx, k, public, d, m)
 	if ctx.Err() != nil {
-		return
+		return false
 	}
 	s.note(ctx, d.ID, o)
 	switch {
 	case o == gone:
+		return false
 	case o == later:
-		s.again(ctx, n, now, wait)
+		return s.again(ctx, n, now, wait) == nil
 	case o == sent && n.State == stateWait:
-		_ = s.o.Q.PushNoteShown(ctx, db.PushNoteShownParams{Device: n.Device, Tag: n.Tag, Turn: n.Turn})
-	default:
-		_ = s.o.Q.PushNoteDrop(ctx, db.PushNoteDropParams{Device: n.Device, Tag: n.Tag, Turn: n.Turn})
+		return s.o.Q.PushNoteShown(ctx, db.PushNoteShownParams{Device: n.Device, Tag: n.Tag, Turn: n.Turn}) == nil
 	}
+	return drop()
 }
 
 func (s *Service) payload(ctx context.Context, n db.PushNote, whole bool) (p payload, urgent, ok bool) {
@@ -542,13 +573,12 @@ func (s *Service) payload(ctx context.Context, n db.PushNote, whole bool) (p pay
 	return p, it.Status == inbox.StatusPending || calls(it.Push()), true
 }
 
-func (s *Service) again(ctx context.Context, n db.PushNote, now time.Time, wait time.Duration) {
+func (s *Service) again(ctx context.Context, n db.PushNote, now time.Time, wait time.Duration) error {
 	wait = max(wait, min(firstWait<<(2*min(n.Tries, 6)), maxWait))
 	if next := now.Add(wait); n.Tries+1 < maxTries && next.Unix() < n.Until {
-		_ = s.o.Q.PushNoteLater(ctx, db.PushNoteLaterParams{NextAt: next.Unix(), Device: n.Device, Tag: n.Tag, Turn: n.Turn})
-		return
+		return s.o.Q.PushNoteLater(ctx, db.PushNoteLaterParams{NextAt: next.Unix(), Device: n.Device, Tag: n.Tag, Turn: n.Turn})
 	}
-	_ = s.o.Q.PushNoteDrop(ctx, db.PushNoteDropParams{Device: n.Device, Tag: n.Tag, Turn: n.Turn})
+	return s.o.Q.PushNoteDrop(ctx, db.PushNoteDropParams{Device: n.Device, Tag: n.Tag, Turn: n.Turn})
 }
 
 // note keeps how a device was reached last. A subscription its browser ended goes at once.

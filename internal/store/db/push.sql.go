@@ -220,6 +220,33 @@ func (q *Queries) PushDevicesDrop(ctx context.Context) error {
 	return err
 }
 
+const pushDevicesDue = `-- name: PushDevicesDue :many
+SELECT DISTINCT device FROM push_notes WHERE state != 'shown' AND next_at <= ?1
+`
+
+func (q *Queries) PushDevicesDue(ctx context.Context, now int64) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, pushDevicesDue, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var device string
+		if err := rows.Scan(&device); err != nil {
+			return nil, err
+		}
+		items = append(items, device)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pushDevicesExtended = `-- name: PushDevicesExtended :exec
 UPDATE push_devices SET session_ends = (SELECT s.expires_at FROM sessions s WHERE s.token_hash = push_devices.session)
 WHERE EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = push_devices.session AND s.expires_at > push_devices.session_ends)
@@ -340,61 +367,51 @@ func (q *Queries) PushNoteDrop(ctx context.Context, arg PushNoteDropParams) erro
 	return err
 }
 
-const pushNoteDue = `-- name: PushNoteDue :many
+const pushNoteDue = `-- name: PushNoteDue :one
 SELECT n.device, n.tag, n.item, n.state, n.turn, n.tries, n.next_at, n.until, d.id, d.endpoint, d.public_key, d.secret, d.user_agent, d.words, d.session, d.session_ends, d.trouble, d.last_at, d.created_at FROM push_notes n JOIN push_devices d ON d.id = n.device
-WHERE n.state != 'shown' AND n.next_at <= ?1 ORDER BY n.next_at, n.device, n.tag LIMIT 64
+WHERE n.device = ?1 AND n.state != 'shown' AND n.next_at <= ?2
+ORDER BY n.state = 'wait' AND substr(n.item, 1, 5) = 'ring:' DESC, n.next_at, n.tag LIMIT 1
 `
+
+type PushNoteDueParams struct {
+	Device string
+	Now    int64
+}
 
 type PushNoteDueRow struct {
 	PushNote   PushNote
 	PushDevice PushDevice
 }
 
-func (q *Queries) PushNoteDue(ctx context.Context, now int64) ([]PushNoteDueRow, error) {
-	rows, err := q.db.QueryContext(ctx, pushNoteDue, now)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []PushNoteDueRow{}
-	for rows.Next() {
-		var i PushNoteDueRow
-		if err := rows.Scan(
-			&i.PushNote.Device,
-			&i.PushNote.Tag,
-			&i.PushNote.Item,
-			&i.PushNote.State,
-			&i.PushNote.Turn,
-			&i.PushNote.Tries,
-			&i.PushNote.NextAt,
-			&i.PushNote.Until,
-			&i.PushDevice.ID,
-			&i.PushDevice.Endpoint,
-			&i.PushDevice.PublicKey,
-			&i.PushDevice.Secret,
-			&i.PushDevice.UserAgent,
-			&i.PushDevice.Words,
-			&i.PushDevice.Session,
-			&i.PushDevice.SessionEnds,
-			&i.PushDevice.Trouble,
-			&i.PushDevice.LastAt,
-			&i.PushDevice.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+func (q *Queries) PushNoteDue(ctx context.Context, arg PushNoteDueParams) (PushNoteDueRow, error) {
+	row := q.db.QueryRowContext(ctx, pushNoteDue, arg.Device, arg.Now)
+	var i PushNoteDueRow
+	err := row.Scan(
+		&i.PushNote.Device,
+		&i.PushNote.Tag,
+		&i.PushNote.Item,
+		&i.PushNote.State,
+		&i.PushNote.Turn,
+		&i.PushNote.Tries,
+		&i.PushNote.NextAt,
+		&i.PushNote.Until,
+		&i.PushDevice.ID,
+		&i.PushDevice.Endpoint,
+		&i.PushDevice.PublicKey,
+		&i.PushDevice.Secret,
+		&i.PushDevice.UserAgent,
+		&i.PushDevice.Words,
+		&i.PushDevice.Session,
+		&i.PushDevice.SessionEnds,
+		&i.PushDevice.Trouble,
+		&i.PushDevice.LastAt,
+		&i.PushDevice.CreatedAt,
+	)
+	return i, err
 }
 
 const pushNoteLater = `-- name: PushNoteLater :exec
-UPDATE push_notes SET tries = tries + 1, next_at = ? WHERE device = ? AND tag = ? AND turn = ?
+UPDATE push_notes SET next_at = ? WHERE device = ? AND tag = ? AND turn = ?
 `
 
 type PushNoteLaterParams struct {
@@ -476,6 +493,24 @@ type PushNoteShownParams struct {
 func (q *Queries) PushNoteShown(ctx context.Context, arg PushNoteShownParams) error {
 	_, err := q.db.ExecContext(ctx, pushNoteShown, arg.Device, arg.Tag, arg.Turn)
 	return err
+}
+
+const pushNoteTried = `-- name: PushNoteTried :execrows
+UPDATE push_notes SET tries = tries + 1 WHERE device = ? AND tag = ? AND turn = ?
+`
+
+type PushNoteTriedParams struct {
+	Device string
+	Tag    string
+	Turn   int64
+}
+
+func (q *Queries) PushNoteTried(ctx context.Context, arg PushNoteTriedParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, pushNoteTried, arg.Device, arg.Tag, arg.Turn)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const pushNoteUnsent = `-- name: PushNoteUnsent :exec

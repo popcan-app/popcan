@@ -6109,7 +6109,7 @@ Decided by the agent and may be revisited.
 Decided by the agent and may be revisited.
 
 - **Web Push has no way to take a notice back**, and Safari ends the subscription of a site whose push shows nothing. So a quiet notice takes its place and says that nothing is left to do. An open panel closes it.
-- **The browser in which the owner settled the matter gets none**, because it closes the old one by itself.
+- **The browser in which the owner settled the matter gets none**, because the open panel closes the old one by itself.
 
 ## 521. A device belongs to a sign-in of the owner (2026-12-31)
 
@@ -6117,7 +6117,7 @@ Decided by the agent and may be revisited.
 
 - **Signing out ends the notices there**, also from the list of sign-ins on another device. A sign-in that runs out does not: a phone in a pocket would fall silent without a word.
 - **Only the owner has devices.** The people they invite have no Inbox, so there is nothing to send them. Tokens, agents and apps cannot add or read devices.
-- **A device that was ended does not come back by itself.** Its browser learns it with the next visit and gives its subscription up.
+- **A device that was ended does not come back by itself**, not even with a restore on the same server. Its browser learns it with the next visit and gives its subscription up.
 
 ## 522. The push worker leaves room for a second sender (2026-12-31)
 
