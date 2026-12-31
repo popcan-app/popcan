@@ -1,7 +1,8 @@
 format: 1
-version: 1
+version: 2
 name: Nextcloud
 text: Keeps your files, calendars and contacts, and opens them in any browser.
+news: Nextcloud does its regular jobs in time, and the description says what works today.
 authors:
   - github: popcan-app
     name: Popcan

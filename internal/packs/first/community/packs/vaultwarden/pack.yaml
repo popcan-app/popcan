@@ -1,7 +1,8 @@
 format: 1
-version: 1
+version: 2
 name: Vaultwarden
 text: Keeps your passwords on a page of your own server.
+news: The description says what works today.
 authors:
   - github: popcan-app
     name: Popcan

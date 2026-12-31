@@ -1,7 +1,8 @@
 format: 1
-version: 1
+version: 2
 name: FreshRSS
 text: Collects what is new on the sites you follow, on one page without advertising.
+news: The description says what works today.
 authors:
   - github: popcan-app
     name: Popcan

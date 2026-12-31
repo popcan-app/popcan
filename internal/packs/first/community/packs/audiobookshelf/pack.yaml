@@ -1,7 +1,8 @@
 format: 1
-version: 1
+version: 2
 name: Audiobookshelf
 text: Plays your audiobooks and podcasts, and remembers where you stopped.
+news: The description says what works today.
 authors:
   - github: popcan-app
     name: Popcan

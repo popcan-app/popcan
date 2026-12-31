@@ -1,7 +1,8 @@
 format: 1
-version: 1
+version: 2
 name: Jellyfin
 text: Plays your films and series in the browser.
+news: The description says what works today.
 authors:
   - github: popcan-app
     name: Popcan

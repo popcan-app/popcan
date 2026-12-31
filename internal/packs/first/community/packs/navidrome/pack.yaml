@@ -1,7 +1,8 @@
 format: 1
-version: 1
+version: 2
 name: Navidrome
 text: Plays your own music in the browser.
+news: The description says what works today.
 authors:
   - github: popcan-app
     name: Popcan

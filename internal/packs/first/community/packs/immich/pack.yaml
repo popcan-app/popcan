@@ -1,7 +1,8 @@
 format: 1
-version: 1
+version: 2
 name: Immich
 text: Keeps your photos and videos, and finds them by place, face or what is in them.
+news: The description says what works today.
 authors:
   - github: popcan-app
     name: Popcan

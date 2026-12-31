@@ -1,7 +1,8 @@
 format: 1
-version: 1
+version: 2
 name: Mealie
 text: Collects your recipes, plans the week and writes the shopping list.
+news: The check knows the password a new Mealie starts with.
 authors:
   - github: popcan-app
     name: Popcan
