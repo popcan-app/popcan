@@ -120,23 +120,41 @@ func (m *Manager) enter(ctx context.Context, app string, web spec.Web, address, 
 		return nil, err
 	}
 	defer g.leave()
-	for _, q := range steps {
-		a, err := g.ask(ctx, q)
-		if err != nil {
-			return nil, err
-		}
-		if err := q.Takes(a.status, a.body, words); err != nil {
-			if q.Holds("password") && refuses(a.status) {
-				return nil, errors.Join(errRefused, err)
-			}
-			return nil, err
-		}
+	if err := g.follows(ctx, steps); err != nil {
+		return nil, err
 	}
 	return g.set, nil
 }
 
+// follows goes through a recipe and keeps its words. errRefused: the app does not take the password.
+func (g *guest) follows(ctx context.Context, steps []shelf.Request) error {
+	for _, q := range steps {
+		a, err := g.ask(ctx, q)
+		if err != nil {
+			return err
+		}
+		if err := q.Takes(a.status, a.body, g.words); err != nil {
+			if q.Holds("password") && refuses(a.status) {
+				return errors.Join(errRefused, err)
+			}
+			return err
+		}
+	}
+	return nil
+}
+
 func refuses(status int) bool {
 	return status == http.StatusBadRequest || status == http.StatusUnauthorized || status == http.StatusForbidden
+}
+
+// jar keeps cookies for https at an http address too, as the door hands them on without that word.
+type jar struct{ *cookiejar.Jar }
+
+func (j jar) SetCookies(u *url.URL, cookies []*http.Cookie) {
+	for _, c := range cookies {
+		c.Secure = false
+	}
+	j.Jar.SetCookies(u, cookies)
 }
 
 // guest is a new browser at an app that the door let in. set are the cookies it got.
@@ -162,7 +180,7 @@ func (m *Manager) guest(app string, web spec.Web, address, inner string, words m
 	if err != nil || outer.Host == "" {
 		outer = &url.URL{Scheme: "http", Host: "localhost"}
 	}
-	jar, err := cookiejar.New(nil)
+	kept, err := cookiejar.New(nil)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +195,7 @@ func (m *Manager) guest(app string, web spec.Web, address, inner string, words m
 	return &guest{
 		web: web, at: outer, inner: inner, words: words, v: v, set: []string{}, leave: way.CloseIdleConnections,
 		browser: http.Client{
-			Jar: jar, Timeout: signInAsk, Transport: way,
+			Jar: jar{kept}, Timeout: signInAsk, Transport: way,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}, nil
