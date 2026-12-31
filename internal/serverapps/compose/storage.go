@@ -95,6 +95,11 @@ func (r *reader) storageSet(s *spec.Storage, n *node) {
 	was := maps.Clone(r.known)
 	r.give(s.Name)
 	defer func() { r.known = was }()
+	r.setInto(s.Set, n)
+}
+
+// setInto reads the variables that some choice gives the services.
+func (r *reader) setInto(set map[string][]spec.Var, n *node) {
 	r.each(n, r.eachName(n, func(name string, at, n *node) {
 		if _, ok := r.plan.Service(name); !ok {
 			r.refuse(at, spec.UnknownService, name)
@@ -109,7 +114,7 @@ func (r *reader) storageSet(s *spec.Storage, n *node) {
 		to := spec.Service{Name: name, Env: []spec.Var{}}
 		r.environment(&to, n)
 		sortBy(to.Env, func(v spec.Var) string { return v.Name })
-		s.Set[name] = to.Env
+		set[name] = to.Env
 	}))
 }
 

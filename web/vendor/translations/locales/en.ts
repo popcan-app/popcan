@@ -7008,6 +7008,8 @@ const messages: Messages = {
   "serverapps.field.xPopcanSecretsAsk": "Popcan asks the owner for it with these words.",
   "serverapps.field.xPopcanSecretsMake": "Popcan makes the password itself.",
   "serverapps.field.xPopcanSecretsOne": "One password. $DB_PASSWORD stands for it in the file.",
+  "serverapps.field.xPopcanSettings": "What Popcan sets up in the app once. Packs have it, and its form may still change.",
+  "serverapps.field.xPopcanSignin": "How people get into the app with their Popcan. Packs have it, and its form may still change.",
   "serverapps.field.xPopcanStart": "Files below ./files that are copied into the app's own folder while nothing is there. The app can change the copy.",
   "serverapps.field.xPopcanStartFrom": "A file below ./files, or a folder of them.",
   "serverapps.field.xPopcanStartTo": "The place in a folder of the app that a program sees.",

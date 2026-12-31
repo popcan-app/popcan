@@ -49,6 +49,7 @@ func (r *reader) know(base, over *node) {
 	r.known["TZ"] = or(r.vars.TZ, "UTC")
 	r.known["PUID"], r.known["PGID"] = or(r.vars.PUID, "1000"), or(r.vars.PGID, "1000")
 	r.known["PopcanAddress"], r.known["PopcanHost"] = spec.Text{{Address: spec.AddressWhole}}, spec.Text{{Address: spec.AddressHost}}
+	r.known[spec.GivenScheme] = spec.Text{{Given: spec.GivenScheme}}
 	for _, root := range []*node{base, over} {
 		if n := root.get("x-popcan").get("secrets"); n != nil {
 			for _, f := range n.keys {
@@ -115,12 +116,13 @@ func (r *reader) popcan(n *node) {
 				},
 			})
 		},
-		"signin":  later("signin"),
-		"api":     later("api"),
-		"connect": r.connect,
-		"storage": r.storage,
-		"embed":   later("embed"),
-		"takes":   func(n *node) { r.taking = n },
+		"signin":   r.signIn,
+		"settings": r.settings,
+		"api":      later("api"),
+		"connect":  r.connect,
+		"storage":  r.storage,
+		"embed":    later("embed"),
+		"takes":    func(n *node) { r.taking = n },
 	})
 	if r.plan.First != "" && r.plan.Admin != nil {
 		r.refuse(n.get("first"), spec.BadValue, string(r.plan.First))
@@ -349,6 +351,13 @@ func (r *reader) declared(services *node) {
 	}
 	for _, slot := range r.plan.Storage {
 		for name, vars := range slot.Set {
+			for _, v := range vars {
+				check(services.get(name), v.Value)
+			}
+		}
+	}
+	if s := r.plan.OneSignIn; s != nil {
+		for name, vars := range s.Set {
 			for _, v := range vars {
 				check(services.get(name), v.Value)
 			}

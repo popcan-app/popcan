@@ -97,6 +97,8 @@ type reader struct {
 	// trace is for the test that holds the list of fields against this reader.
 	trace  func(path string, readers map[string]func(*node))
 	taking *node
+	// unruly says that a line of the sign-in or the settings is refused already.
+	unruly bool
 }
 
 var appName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$`)
@@ -247,6 +249,7 @@ func (r *reader) top(root *node) {
 	r.values(services)
 	r.useStorage()
 	r.declared(services)
+	r.signInRules(popcan)
 	r.closed()
 	r.staysOff(services)
 	r.suggest()

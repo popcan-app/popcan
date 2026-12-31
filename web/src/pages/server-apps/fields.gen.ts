@@ -225,7 +225,8 @@ export const COMPOSE_FIELDS: readonly ComposeField[] = [
   {"path":"x-popcan.storage.*.needed","form":"flag","use":"used","text":"serverapps.field.xPopcanStorageNeeded","example":"false"},
   {"path":"x-popcan.storage.*.browser","form":"flag","use":"used","text":"serverapps.field.xPopcanStorageBrowser","example":"false"},
   {"path":"x-popcan.storage.*.use","form":"flag","use":"used","text":"serverapps.field.xPopcanStorageUse","example":"false"},
-  {"path":"x-popcan.signin","form":"map","use":"refused","code":"later","example":"{path: /login}"},
+  {"path":"x-popcan.signin","form":"any","use":"used","text":"serverapps.field.xPopcanSignin","example":"{way: oidc, back: [/back], form: /login, round: [{method: GET, path: /in, status: 302, leads: to}, {popcan: \"{to}\"}, {method: GET, path: \"{backpath}\", status: 302}], who: {method: GET, path: /me, status: 200, keep: {who: 'id=(\\w+)'}}}"},
+  {"path":"x-popcan.settings","form":"any","use":"used","text":"serverapps.field.xPopcanSettings","example":"[{name: language, says: The language of the page, do: [{method: PUT, path: /language, body: en, status: 200}], check: {method: GET, path: /language, status: 200, has: [en]}}]"},
   {"path":"x-popcan.api","form":"map","use":"refused","code":"later","example":"{path: /api}"},
   {"path":"x-popcan.embed","form":"flag","use":"refused","code":"later","example":"true"},
 ]

@@ -23,6 +23,7 @@ var ways = []struct {
 	used func(p Plan) bool
 }{
 	{Way{WayStorage, 9000}, func(p Plan) bool { return slices.ContainsFunc(p.Storage, func(s Storage) bool { return s.Use }) }},
+	{Way{WaySignIn, 9001}, func(p Plan) bool { return p.OneSignIn != nil && p.OneSignIn.Use }},
 }
 
 // AllWays are all there are.
@@ -44,6 +45,15 @@ func (p Plan) Ways() []Way {
 	}
 	return out
 }
+
+// The values of the sign-in with Popcan. GivenScheme is http or https, the first part of the address of the app, and http while
+// it has none.
+const (
+	GivenIssuer = "PopcanSignInIssuer"
+	GivenClient = "PopcanSignInClient"
+	GivenSecret = "PopcanSignInSecret"
+	GivenScheme = "PopcanScheme"
+)
 
 // MaxStorage is how many buckets one app has at most.
 const MaxStorage = 4

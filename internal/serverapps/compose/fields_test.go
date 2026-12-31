@@ -79,7 +79,11 @@ func at(m *yaml.Node, key string) *yaml.Node {
 // fileWith writes the example of a field where it belongs, inside the examples of what it is in.
 func fileWith(t *testing.T, all map[string]Field, f Field) []byte {
 	t.Helper()
-	root := yamlOf(t, fieldsBase)
+	base := fieldsBase
+	if f.Form == AnyShape && f.Use == Used {
+		base = strings.Replace(base, "{version: 1,", "{version: 1, web: {service: web, port: 8080},", 1)
+	}
+	root := yamlOf(t, base)
 	here, path := root, ""
 	steps := strings.Split(f.Path, ".")
 	for i, step := range steps {

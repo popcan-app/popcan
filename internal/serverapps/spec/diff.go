@@ -72,9 +72,9 @@ func NeedsOwner(changes []Change) bool {
 	return slices.ContainsFunc(changes, func(c Change) bool { return c.Weight == More || c.Weight == Risk })
 }
 
-// entrusted says whether an app has a password, a shared folder, data of its own or a way to another app or to Popcan. It got them for what it runs now.
+// entrusted says whether an app has a password, a shared folder, data of its own or a way to another app or to Popcan, or signs people in with Popcan. It got them for what it runs now.
 func entrusted(p Plan) bool {
-	return len(p.Secrets) > 0 || len(p.Connect) > 0 || len(p.Ways()) > 0 || slices.ContainsFunc(p.Services, func(s Service) bool {
+	return len(p.Secrets) > 0 || len(p.Connect) > 0 || len(p.Ways()) > 0 || p.OneSignIn != nil || slices.ContainsFunc(p.Services, func(s Service) bool {
 		return slices.ContainsFunc(s.Mounts, func(m Mount) bool { return m.Kind == FromShared || m.Kind == FromOwn })
 	})
 }
@@ -123,6 +123,7 @@ func Diff(old, new Plan) []Change {
 		add(Change{What: Internet, Weight: w, Old: string(old.Network.Exit), New: string(new.Network.Exit)})
 	}
 	storages(old, new, add)
+	signIns(old, new, steers, add)
 	links := func(p Plan) map[string]Connection {
 		m := map[string]Connection{}
 		for _, c := range p.Connect {
@@ -456,6 +457,39 @@ func storages(old, new Plan, add func(Change)) {
 			c.Weight = Risk
 		}
 		add(c)
+	}
+}
+
+// signIns weighs how a family gets in: that never changes without the owner. What it sets in a container is a variable like any.
+func signIns(old, new Plan, steers Weight, add func(Change)) {
+	read := func(p Plan) OneSignIn {
+		if p.OneSignIn == nil {
+			return OneSignIn{}
+		}
+		s := *p.OneSignIn
+		s.Use = false
+		return s
+	}
+	o, n := read(old), read(new)
+	if !equal(o, n) {
+		w := Same
+		if n.Way != "" && o.Way != n.Way {
+			w = More
+		}
+		add(Change{What: OneSignInChanged, Weight: w, Old: string(o.Way), New: string(n.Way)})
+	}
+	for _, name := range union(o.Set, n.Set) {
+		before, after := vars(Service{Env: o.Set[name]}), vars(Service{Env: n.Set[name]})
+		for _, v := range union(before, after) {
+			a, had := before[v]
+			b, has := after[v]
+			if had != has || !equal(a, b) {
+				add(Change{What: Variables, Weight: steers, Service: name, Subject: v})
+			}
+		}
+	}
+	if !equal(old.Settings, new.Settings) {
+		add(Change{What: SettingsChanged, Weight: Same})
 	}
 }
 

@@ -29,6 +29,10 @@ func FieldsGuide() string {
 		case form == "":
 			form = string(f.Form)
 		}
+		if f.Form == AnyShape {
+			fmt.Fprintf(&own, "- %s: %s\n", path, f.Says)
+			continue
+		}
 		fmt.Fprintf(&own, "- %s (%s): %s Example: %s\n", path, form, f.Says, f.Example)
 	}
 	list := func(u Use) string { return strings.Join(names[u], ", ") }

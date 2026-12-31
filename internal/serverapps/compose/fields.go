@@ -294,7 +294,10 @@ func Fields() []Field {
 		takes("x-popcan.storage.*.needed", "The app cannot do without the bucket, so the owner has to choose a storage.", "false").as(AFlag),
 		takes("x-popcan.storage.*.browser", "The browser of the visitor fetches the files from the storage itself. Such files stay in the folder for now.", "false").as(AFlag),
 		takes("x-popcan.storage.*.use", "The owner's choice, which Popcan writes into compose.override.yaml: true is the bucket.", "false").as(AFlag),
-		gone(Refused, "x-popcan.signin", spec.Later, AMap, "{path: /login}"),
+		takes("x-popcan.signin", "How people get into the app with their Popcan. Packs have it, and its form may still change.",
+			`{way: oidc, back: [/back], form: /login, round: [{method: GET, path: /in, status: 302, leads: to}, {popcan: "{to}"}, {method: GET, path: "{backpath}", status: 302}], who: {method: GET, path: /me, status: 200, keep: {who: 'id=(\w+)'}}}`).as(AnyShape),
+		takes("x-popcan.settings", "What Popcan sets up in the app once. Packs have it, and its form may still change.",
+			"[{name: language, says: The language of the page, do: [{method: PUT, path: /language, body: en, status: 200}], check: {method: GET, path: /language, status: 200, has: [en]}}]").as(AnyShape),
 		gone(Refused, "x-popcan.api", spec.Later, AMap, "{path: /api}"),
 		gone(Refused, "x-popcan.embed", spec.Later, AFlag, "true"),
 	}

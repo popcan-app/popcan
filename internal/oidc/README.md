@@ -1,6 +1,6 @@
 # oidc
 
-Popcan as the sign-in of server apps (DECISIONS 512 to 514). `oidc.go` is the contract, `Provider` (`New`) the service behind it.
+Popcan as the sign-in of server apps (DECISIONS 515 to 517). `oidc.go` is the contract, `Provider` (`New`) the service behind it.
 
 - **The question is asked in the browser at the app's own address**, `/.popcan/signin`, where `internal/door` knows the visitor. It calls `Service.Answer` (`answer.go`). `Refused` is an error that names the app's own form for a password.
 - **All else the app asks at `Issuer`** over the way `spec.WaySignIn` (`inward.go`, `serve.go`): the document, `/keys`, `/token`, `/userinfo`. The socket says which app it is, never what the app sends (`Service.Take`). One app has 64 connections at most.

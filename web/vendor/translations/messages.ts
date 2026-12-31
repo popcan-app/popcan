@@ -7023,6 +7023,8 @@ export type MessageKey =
   | "serverapps.field.xPopcanSecretsAsk"
   | "serverapps.field.xPopcanSecretsMake"
   | "serverapps.field.xPopcanSecretsOne"
+  | "serverapps.field.xPopcanSettings"
+  | "serverapps.field.xPopcanSignin"
   | "serverapps.field.xPopcanStart"
   | "serverapps.field.xPopcanStartFrom"
   | "serverapps.field.xPopcanStartTo"

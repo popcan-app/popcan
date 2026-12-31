@@ -142,7 +142,7 @@ func Check(p Plan) error {
 			return ErrPlan
 		}
 	}
-	if len(p.Connect) > MaxConnections || !p.filesOK(folders) || !storageOK(p) {
+	if len(p.Connect) > MaxConnections || !p.filesOK(folders) || !storageOK(p) || len(p.SignInFaults()) > 0 {
 		return ErrPlan
 	}
 	for i, c := range p.Connect {
