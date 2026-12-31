@@ -339,6 +339,11 @@ func (m *Mover) look(ctx context.Context, bucket, to string) error {
 	if real == "" {
 		real = strings.TrimRight(bucket[:min(len(bucket), 56)], "-") + ending()
 	}
+	done, err := m.o.Desk.Claim(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
 	if used, err := m.used(ctx, to, real); err != nil || used {
 		return cmp.Or(err, objects.ErrInUse)
 	}

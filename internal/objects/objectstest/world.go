@@ -20,6 +20,7 @@ type World struct {
 	buckets  map[string]objects.Bucket
 	keys     map[string]objects.Key
 	next     int
+	claim    chan struct{}
 	// Refuse, when it is set, is what Switch answers instead of its work.
 	Refuse error
 }
@@ -32,7 +33,7 @@ var (
 )
 
 func NewWorld() *World {
-	return &World{storages: map[string]objects.Storage{}, stores: map[string]*Store{}, buckets: map[string]objects.Bucket{}, keys: map[string]objects.Key{}}
+	return &World{storages: map[string]objects.Storage{}, stores: map[string]*Store{}, buckets: map[string]objects.Bucket{}, keys: map[string]objects.Key{}, claim: make(chan struct{}, 1)}
 }
 
 // Add puts a storage in and gives its files.
@@ -175,6 +176,15 @@ func (w *World) Take(_ context.Context, key string) error {
 	}
 	delete(w.keys, key)
 	return nil
+}
+
+func (w *World) Claim(ctx context.Context) (func(), error) {
+	select {
+	case w.claim <- struct{}{}:
+		return func() { <-w.claim }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 // Switch calls also with no transaction.

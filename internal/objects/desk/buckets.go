@@ -110,9 +110,11 @@ func (d *Desk) make(ctx context.Context, in objects.Bucket, ask string) (objects
 	return out, nil
 }
 
+func (d *Desk) Claim(ctx context.Context) (done func(), err error) { return d.turns.take(ctx, "begin") }
+
 // begin writes down that a bucket is made, before it is.
 func (d *Desk) begin(ctx context.Context, s objects.Storage, in objects.Bucket, ask string) (db.StorageBucket, error) {
-	done, err := d.turns.take(ctx, "begin")
+	done, err := d.Claim(ctx)
 	if err != nil {
 		return db.StorageBucket{}, err
 	}

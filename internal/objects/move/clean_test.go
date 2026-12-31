@@ -1,6 +1,7 @@
 package move
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -197,6 +198,106 @@ func TestTheSideARestoredBucketLeavesCanBeDeleted(t *testing.T) {
 	if p, err = r.desk.Page(t.Context()); err != nil || len(p.Old) != 0 || len(all) != 0 || r.side().Bucket != "there" || r.stores[cloud].Files("there")["new.jpg"] != "theirs" {
 		t.Fatal(p.Old, all, r.side(), err)
 	}
+}
+
+// TestTheSideARestoredBucketDoesNotTakeCanBeDeleted: only the mark, which goes with the choice, tells of the newer files.
+func TestTheSideARestoredBucketDoesNotTakeCanBeDeleted(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	want := r.fill(5)
+	was := r.side()
+	mark := func(id, bucket string) {
+		t.Helper()
+		raw := `{"storage":"sto_cloud","bucket":"` + bucket + `"}`
+		_, err := r.stores[home].Put(t.Context(), was.Bucket, objects.Mark+id, strings.NewReader(raw), int64(len(raw)), objects.Object{}, objects.Condition{})
+		r.must(err)
+	}
+	r.must(r.stores[cloud].MakeBucket(t.Context(), "there"))
+	r.foreign(r.stores[cloud], "there", "new.jpg")
+	r.must(r.stores[cloud].MakeBucket(t.Context(), "taken"))
+	_, err := r.desk.Make(t.Context(), objects.Bucket{Name: "other", At: objects.Side{Storage: cloud, Bucket: "taken"}})
+	r.must(err)
+	mark("mov_1", "taken")
+	mark("mov_2", "never-there")
+	time.Sleep(2 * time.Millisecond)
+	mark("mov_3", "there")
+	_, err = r.st.DB.ExecContext(t.Context(), "UPDATE storage_buckets SET closed = 'moved', bytes = 700, files = 5 WHERE name = ?", files)
+	r.must(err)
+	r.again(false)
+	_, err = r.desk.ChangeBucket(t.Context(), files, objects.BucketChange{Side: "old"})
+	r.must(err)
+	p, err := r.desk.Page(t.Context())
+	r.must(err)
+	if len(p.Old) != 1 || p.Old[0].Storage != cloud || p.Old[0].Bytes != 700 || !p.Old[0].Lossy || p.Old[0].Since == 0 {
+		t.Fatalf("%+v", p.Old)
+	}
+	if n := len(r.stores[home].Files(was.Bucket)); n != len(want) {
+		t.Fatal("a mark is left", n)
+	}
+	r.again(false)
+	_, err = r.mover.Clean(t.Context(), files, p.Old[0].Move, true)
+	r.must(err)
+	r.until(objects.MoveEnded)
+	all, err := r.stores[cloud].Buckets(t.Context())
+	r.must(err)
+	if len(all) != 1 || all[0] != "taken" || r.side().Storage != home {
+		t.Fatal(all, r.side())
+	}
+	r.holds(want)
+}
+
+// TestAChoiceThatIsCutListsTheOtherSideOnce: the marks stay until all of them could be deleted.
+func TestAChoiceThatIsCutListsTheOtherSideOnce(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	was := r.side()
+	r.must(r.stores[cloud].MakeBucket(t.Context(), "there"))
+	raw := `{"storage":"sto_cloud","bucket":"there"}`
+	_, err := r.stores[home].Put(t.Context(), was.Bucket, objects.Mark+"mov_1", strings.NewReader(raw), int64(len(raw)), objects.Object{}, objects.Condition{})
+	r.must(err)
+	r.set(func() { r.clients[home] = &undeleting{Client: r.stores[home], fails: 1} })
+	r.closes(objects.ClosedMoved)
+	_, err = r.desk.ChangeBucket(t.Context(), files, objects.BucketChange{Side: "old"})
+	r.is(err, objects.ErrUnclear)
+	_, err = r.desk.ChangeBucket(t.Context(), files, objects.BucketChange{Side: "old"})
+	r.must(err)
+	if p, err := r.desk.Page(t.Context()); err != nil || len(p.Old) != 1 {
+		t.Fatal(p.Old, err)
+	}
+}
+
+type undeleting struct {
+	objects.Client
+	fails int
+}
+
+func (u *undeleting) Delete(ctx context.Context, bucket string, keys []string) ([]string, error) {
+	if u.fails--; u.fails >= 0 {
+		return nil, objects.ErrUnclear
+	}
+	return u.Client.Delete(ctx, bucket, keys)
+}
+
+func TestALookAndANewBucketNeverChooseOneBucket(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.only(objectstest.NewStore("mine"), "mine")
+	made := make(chan error, 1)
+	r.mover.o.InBackups = func(string, string) bool {
+		go func() {
+			_, err := r.desk.Make(context.WithoutCancel(t.Context()), objects.Bucket{Name: "other", At: objects.Side{Storage: oneBucket}})
+			made <- err
+		}()
+		select {
+		case err := <-made:
+			made <- err
+		case <-time.After(300 * time.Millisecond):
+		}
+		return false
+	}
+	_, err := r.mover.Look(t.Context(), files, oneBucket)
+	r.must(err)
+	r.is(<-made, objects.ErrInUse)
 }
 
 func TestAnOwedMarkWaitsWhileTheBucketIsClosed(t *testing.T) {

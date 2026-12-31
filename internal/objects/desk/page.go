@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"slices"
 	"strings"
@@ -428,6 +429,14 @@ func (d *Desk) ChangeBucket(ctx context.Context, name string, in objects.BucketC
 // choose opens a bucket whose old side has the mark of a move. The mark goes when the owner says that the old side holds,
 // or the next restore would ask again.
 func (d *Desk) choose(ctx context.Context, b objects.Bucket, side string) error {
+	done, err := d.Claim(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+	if b, err = d.look(b.Name); err != nil {
+		return err
+	}
 	if b.Closed != objects.ClosedMoved {
 		return objects.ErrState
 	}
@@ -445,6 +454,9 @@ func (d *Desk) choose(ctx context.Context, b objects.Bucket, side string) error 
 	}
 	switch side {
 	case "old":
+		if err := d.leavesNew(ctx, c, b, p.Objects); err != nil {
+			return err
+		}
 		if len(marks) > 0 {
 			if left, err := c.Delete(ctx, b.At.Bucket, marks); err != nil || len(left) > 0 {
 				return cmp.Or(err, objects.ErrStorage)
@@ -459,7 +471,7 @@ func (d *Desk) choose(ctx context.Context, b objects.Bucket, side string) error 
 			if err := d.live(ctx, tx, b.Name, to); err != nil {
 				return err
 			}
-			return d.leaves(ctx, tx, b, to, lastMark(p.Objects).Changed)
+			return d.leaves(ctx, d.o.Store.Q.WithTx(tx), b.Name, b.At, to, lastMark(p.Objects).Changed, false)
 		}); err != nil {
 			return err
 		}
@@ -476,23 +488,9 @@ func (d *Desk) went(ctx context.Context, c objects.Client, b objects.Bucket, mar
 	if len(marks) == 0 {
 		return none, objects.ErrNotFound
 	}
-	last := lastMark(marks)
-	f, _, err := c.Get(ctx, b.At.Bucket, last.Key, objects.Range{})
+	to, s, err := d.marked(ctx, c, b.At.Bucket, lastMark(marks).Key)
 	if err != nil {
 		return none, err
-	}
-	defer func() { _ = f.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(f, maxMoved))
-	if err != nil {
-		return none, err
-	}
-	var to Moved
-	if json.Unmarshal(raw, &to) != nil || !outsideForm.MatchString(to.Bucket) {
-		return none, objects.ErrNotFound
-	}
-	s, ok := d.Storage(to.Storage)
-	if !ok {
-		return none, objects.ErrNotFound
 	}
 	used, err := d.used(ctx, s, to.Bucket, func(m db.StorageMove) bool { return left(m, b.Name) })
 	if err != nil || used {
@@ -509,7 +507,65 @@ func (d *Desk) went(ctx context.Context, c objects.Client, b objects.Bucket, mar
 	if len(p.Objects) > 0 {
 		return none, objects.ErrChanged
 	}
-	return objects.Side{Storage: to.Storage, Bucket: to.Bucket}, nil
+	return to, nil
+}
+
+// marked is the side a mark names. It is ErrNotFound when that is unreadable or its storage is not known here.
+func (d *Desk) marked(ctx context.Context, c objects.Client, real, mark string) (objects.Side, objects.Storage, error) {
+	f, _, err := c.Get(ctx, real, mark, objects.Range{})
+	if err != nil {
+		return objects.Side{}, objects.Storage{}, err
+	}
+	defer func() { _ = f.Close() }()
+	raw, err := io.ReadAll(io.LimitReader(f, maxMoved))
+	if err != nil {
+		return objects.Side{}, objects.Storage{}, err
+	}
+	var to Moved
+	if json.Unmarshal(raw, &to) != nil || !outsideForm.MatchString(to.Bucket) {
+		return objects.Side{}, objects.Storage{}, objects.ErrNotFound
+	}
+	s, ok := d.Storage(to.Storage)
+	if !ok {
+		return objects.Side{}, objects.Storage{}, objects.ErrNotFound
+	}
+	return objects.Side{Storage: to.Storage, Bucket: to.Bucket}, s, nil
+}
+
+// leavesNew puts the sides the marks name among the old files before the marks go, since nothing else knows of them.
+func (d *Desk) leavesNew(ctx context.Context, c objects.Client, b objects.Bucket, marks []objects.Object) error {
+	for _, m := range marks {
+		at, s, err := d.marked(ctx, c, b.At.Bucket, m.Key)
+		if errors.Is(err, objects.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		used, err := d.used(ctx, s, at.Bucket, nil)
+		if err != nil {
+			return err
+		}
+		if used || s.Only != "" && s.Only != at.Bucket || s.Kind == objects.Outside && d.o.InBackups != nil && d.o.InBackups(s.Address, at.Bucket) || d.missing(ctx, at) {
+			continue
+		}
+		if err := d.o.Store.Tx(ctx, func(q *db.Queries) error {
+			return d.leaves(ctx, q, b.Name, at, b.At, m.Changed, m.Key == lastMark(marks).Key)
+		}); err != nil {
+			return err
+		}
+	}
+	return d.o.Store.Flush()
+}
+
+func (d *Desk) missing(ctx context.Context, at objects.Side) bool {
+	ctx, stop := context.WithTimeout(ctx, askWait)
+	defer stop()
+	c, err := d.Client(ctx, at.Storage)
+	if err == nil {
+		_, err = isEmpty(ctx, c, at.Bucket)
+	}
+	return errors.Is(err, objects.ErrNotFound)
 }
 
 func lastMark(marks []objects.Object) objects.Object {
@@ -542,22 +598,27 @@ func (d *Desk) live(ctx context.Context, tx *sql.Tx, bucket string, at objects.S
 	return nil
 }
 
-// leaves puts the side a bucket is switched away from among the old files, as the move did that the database forgot.
-func (d *Desk) leaves(ctx context.Context, tx *sql.Tx, b objects.Bucket, to objects.Side, at time.Time) error {
-	q, id, now := d.o.Store.Q.WithTx(tx), ids.New(objects.MovePrefix), d.o.Now()
+// leaves puts a side a bucket does not use among the old files, as the move did that the database forgot. A lossy one has
+// files that are nowhere else.
+func (d *Desk) leaves(ctx context.Context, q *db.Queries, bucket string, from, to objects.Side, at time.Time, lossy bool) error {
+	id, now := ids.New(objects.MovePrefix), d.o.Now()
 	if at.IsZero() || at.After(now) {
 		at = now
 	}
-	r, err := q.StorageBucketGet(ctx, b.Name)
+	r, err := q.StorageBucketGet(ctx, bucket)
 	if err != nil {
 		return err
 	}
-	data, err := json.Marshal(map[string]int64{"files": r.Files, "bytes": r.Bytes})
+	back := int64(0)
+	if lossy {
+		back = 1
+	}
+	data, err := json.Marshal(map[string]any{"files": r.Files, "bytes": r.Bytes, "lossy": lossy})
 	if err != nil {
 		return err
 	}
 	if err := q.StorageMoveAdd(ctx, db.StorageMoveAddParams{
-		ID: id, Bucket: b.Name, FromStorage: b.At.Storage, FromBucket: b.At.Bucket, ToStorage: to.Storage, ToBucket: to.Bucket, Step: string(objects.MoveOver), Data: "{}", Now: now.Unix(),
+		ID: id, Bucket: bucket, FromStorage: from.Storage, FromBucket: from.Bucket, ToStorage: to.Storage, ToBucket: to.Bucket, Back: back, Step: string(objects.MoveOver), Data: "{}", Now: now.Unix(),
 	}); err != nil {
 		return err
 	}

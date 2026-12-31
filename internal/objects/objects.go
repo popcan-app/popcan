@@ -330,6 +330,8 @@ type Desk interface {
 	Remove(ctx context.Context, name string, files bool) error
 	Give(ctx context.Context, k Key) (Key, error)
 	Take(ctx context.Context, key string) error
+	// Claim keeps every other real bucket from being chosen until done is called.
+	Claim(ctx context.Context) (done func(), err error)
 	// Switch points a bucket to another side if it is still at from, in one transaction with what also does.
 	Switch(ctx context.Context, bucket string, from, to Side, also func(tx *sql.Tx) error) error
 }
