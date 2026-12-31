@@ -226,7 +226,9 @@ func (s *Service) abroad(ctx context.Context, c connected, b, admin *fritzbox.Bo
 	if admin != nil {
 		err = admin.AllowAbroad(making(ctx, c.acc.ID, byPress), user)
 	}
-	if admin == nil || err != nil {
+	f, _ := fritzbox.FaultOf(err)
+	unanswered := slices.Contains([]fritzbox.Fault{fritzbox.FaultConfirmExpired, fritzbox.FaultConfirmBusy, fritzbox.FaultConfirmHeld}, f)
+	if admin == nil || err != nil && !unanswered && ctx.Err() == nil {
 		err = b.AllowAbroad(making(ctx, c.acc.ID, byAny), user)
 	}
 	if err != nil {

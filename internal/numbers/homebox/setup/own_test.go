@@ -379,3 +379,22 @@ func TestARefusedCodeIsNotFollowedByAnother(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNobodyIsAskedAgainForCallsAbroad(t *testing.T) {
+	e := open(t)
+	c, err := e.s.find(t.Context(), e.create().ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cred, err := e.s.cred(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.box.AddPhone(fritzboxtest.Phone{User: "popcan-1", Name: "Popcan", Domestic: true})
+	e.press.Store(false)
+	b := e.s.box.Box(cred)
+	e.s.abroad(t.Context(), c, b, b, "popcan-1")
+	if e.box.Started() != 1 || e.box.Failed() != 1 || !e.box.Idle() {
+		t.Fatal(e.box.Started(), e.box.Failed())
+	}
+}
