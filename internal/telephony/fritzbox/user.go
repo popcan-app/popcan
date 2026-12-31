@@ -278,7 +278,13 @@ func (b *Box) SetUser(ctx context.Context, name, password string) (string, error
 			in["box_admin_rights"], in["phone_rights"], in["homeauto_rights"] = atHome, atHome, atHome
 		}
 	}
-	if err := b.allowed(ctx, func() error { return b.rest(ctx, method, path, in, nil) }); err != nil {
+	write := func() error {
+		if ctx.Err() != nil {
+			return fault(FaultConfirmExpired, telephony.ErrRejected)
+		}
+		return b.rest(context.WithoutCancel(ctx), method, path, in, nil)
+	}
+	if err := b.allowed(ctx, write); err != nil {
 		return "", err
 	}
 	if there {

@@ -275,10 +275,23 @@ func (s *Service) made(id, username string) {
 	s.with(id, func(st *state) { st.gone[username], st.made = false, s.o.Now() })
 }
 
+// unstored is the user a server made that stopped before it kept the password.
+func (s *Service) unstored(ctx context.Context, c connected) string {
+	name, err := s.q().TelBoxUserGet(ctx)
+	if err != nil {
+		return ""
+	}
+	at := telephony.Credentials{Host: c.box.Address, Key: c.box.Certificate, Plain: c.box.Plain == 1}
+	if names, err := s.box.Once(at).Names(ctx); err != nil || !slices.Contains(names, name) {
+		return ""
+	}
+	return name
+}
+
 // leaveOwn takes Popcan's own user from the box and answers its name when it stays there.
 func (s *Service) leaveOwn(ctx context.Context, c connected) string {
 	if c.box.OwnUid == "" {
-		return ""
+		return s.unstored(ctx, c)
 	}
 	cred, err := s.cred(ctx, c)
 	if err == nil {

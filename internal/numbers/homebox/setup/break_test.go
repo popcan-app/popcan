@@ -112,3 +112,34 @@ func TestDeadCodesAreMadeAnewAlsoLater(t *testing.T) {
 	b = e.renew(b.ID)
 	e.sendsByCode(b.ID)
 }
+
+func TestAStopWhileTheBoxMakesTheUserLosesNothing(t *testing.T) {
+	e := open(t)
+	e.box.Set(func(f *fritzboxtest.Faults) {
+		f.Made = func() {
+			e.s.mu.Lock()
+			defer e.s.mu.Unlock()
+			for _, st := range e.s.state {
+				st.job.cancel()
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	})
+	b := e.connect()
+	if len(e.ours()) != 1 {
+		t.Fatal(steps(b))
+	}
+	if _, err := e.numbers.Disconnect(t.Context(), b.ID, false); err != nil || len(e.ours()) != 0 && e.leftUser == "" {
+		t.Fatal("a user stays and nobody hears of it", err)
+	}
+}
+
+func TestAUserWhosePasswordWasNotKeptIsTold(t *testing.T) {
+	e := open(t)
+	e.press.Store(false)
+	b := e.connect()
+	e.box.AddPerson(fritzboxtest.Person{Name: b.User, Password: "nobody-knows", Admin: 3, Phone: 3, Enabled: true})
+	if _, err := e.numbers.Disconnect(t.Context(), b.ID, false); err != nil || e.leftUser != b.User {
+		t.Fatal(err, e.leftUser)
+	}
+}
