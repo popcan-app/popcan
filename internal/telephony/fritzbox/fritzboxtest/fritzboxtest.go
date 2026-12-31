@@ -99,6 +99,8 @@ type Faults struct {
 	// SecondAsks keeps an SMS without a confirmation and asks for one in the second step, as FRITZ!OS 8.51 does. KeepsAll
 	// removes no SMS.
 	SecondAsks, KeepsAll bool
+	// CutAsk closes the connection when the second step asks, PageFirst answers the first step with the page for people.
+	CutAsk, PageFirst bool
 	// PageSend answers with the page for people after the SMS was taken.
 	PageSend bool
 	// LockAfterSend blocks the sign-in and ends the sessions once the SMS was taken.
@@ -565,6 +567,9 @@ func (b *Box) page(r *http.Request) any {
 			methods = "starterror;92"
 		}
 		data["second_apply"], data["twofactor"] = "twofactor", methods
+		if b.faults.CutAsk {
+			return nil
+		}
 	case r.Form.Has("second_apply"):
 		if b.faults.SecondAsks {
 			b.confirm = nil
@@ -590,6 +595,9 @@ func (b *Box) page(r *http.Request) any {
 		b.sms = append(b.sms, SMS{UID: 700 + b.kept, To: r.Form.Get("recipient"), Text: r.Form.Get("newMessage"), Status: "pending"})
 		if b.faults.CutSend {
 			return nil
+		}
+		if b.faults.PageFirst {
+			return people
 		}
 		data["apply"], data["new_uid"] = "ok", 700+b.kept
 	case given:

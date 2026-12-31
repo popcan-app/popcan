@@ -375,7 +375,7 @@ func TestWhatIsKnownOfAMessageThatDidNotWork(t *testing.T) {
 		t.Error("a message the box may have sent was sent again")
 	}
 	err := send(func(f *fritzboxtest.Faults) { f.LockAfterSend = true })
-	if want(t, err, fritzbox.FaultSignInBlocked, telephony.ErrUnsure); errors.Is(err, telephony.ErrAuth) {
+	if want(t, err, fritzbox.FaultBox, telephony.ErrUnsure); errors.Is(err, telephony.ErrAuth) {
 		t.Error("a message the box took counts as not sent")
 	}
 }
@@ -780,13 +780,16 @@ func TestTheSecondStepAsksForTheConfirmation(t *testing.T) {
 		_, err := p.Send(t.Context(), b.Cred(), fritzboxtest.Number, "+37060000001", "hi")
 		return err
 	}
-	for i, f := range []fritzboxtest.Faults{{}, {CutSend: true}, {CutSecond: true}} {
+	for i, f := range []fritzboxtest.Faults{{}, {CutSend: true}, {CutSend: true}, {CutSend: true}, {PageFirst: true}, {CutSecond: true}} {
 		if err := send(f); err != nil || len(b.Sent()) != i+1 || b.Started() != i+1 || b.Failed() != 0 || !b.Idle() {
 			t.Fatalf("%d: %v, sent %d, asked %d, failed %d", i, err, len(b.Sent()), b.Started(), b.Failed())
 		}
 	}
-	h.way, h.lazy = fritzbox.WayPhone, true
 	kept := len(b.Listed())
+	if kept != 6 {
+		t.Fatal("copies are left in the box", b.Listed())
+	}
+	h.lazy = true
 	want(t, send(fritzboxtest.Faults{}), fritzbox.FaultConfirmExpired, telephony.ErrRejected)
 	if len(b.Listed()) != kept || b.Failed() != 1 {
 		t.Fatal("what was not confirmed is left in the box", len(b.Listed()), b.Failed())
@@ -813,7 +816,22 @@ func TestABlockedConfirmationIsToldAsSuch(t *testing.T) {
 	}
 	_, err := p.Send(t.Context(), b.Cred(), fritzboxtest.Number, "+37060000001", "hi")
 	want(t, err, fritzbox.FaultConfirmBlocked, telephony.ErrRejected)
+	if _, until := fritzbox.FaultOf(err); !until.Equal(b.Clock().Add(fritzbox.LockedFor)) {
+		t.Fatal(until)
+	}
+	_, err = p.Send(t.Context(), b.Cred(), fritzboxtest.Number, "+37060000001", "hi")
+	want(t, err, fritzbox.FaultConfirmHeld, telephony.ErrRejected)
 	if len(b.Listed()) != 0 || len(b.Sent()) != 0 {
 		t.Fatal("the SMS is left in the box")
+	}
+}
+
+func TestAnSMSWhoseQuestionWasLostIsNotLeftInTheBox(t *testing.T) {
+	b, _, p := start(t)
+	b.Set(func(f *fritzboxtest.Faults) { f.SecondAsks, f.CutAsk = true, true })
+	_, err := p.Send(t.Context(), b.Cred(), fritzboxtest.Number, "+37060000001", "hi")
+	want(t, err, fritzbox.FaultBox, telephony.ErrUnsure)
+	if len(b.Listed()) != 0 || len(b.Sent()) != 0 || !b.Idle() {
+		t.Fatal(b.Listed(), len(b.Sent()))
 	}
 }

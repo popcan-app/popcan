@@ -53,16 +53,6 @@ type Ask struct {
 	Refused string
 }
 
-func (a Ask) refusal() error {
-	switch a.Refused {
-	case "91":
-		return fault(FaultConfirmBusy, telephony.ErrRejected)
-	case "92":
-		return fault(FaultConfirmBlocked, telephony.ErrRejected)
-	}
-	return fault(FaultBox, telephony.ErrProvider)
-}
-
 // dialled lets nothing through that could be a number of somebody.
 var dialled = regexp.MustCompile(`^\*1[0-9]{3,6}$`)
 
@@ -158,11 +148,29 @@ func (b *Box) uncount(ctx context.Context, at time.Time) {
 }
 
 // fail ends a confirmation there; it counts from now on instead of from its beginning.
-func (b *Box) fail(ctx context.Context, v venue, began time.Time) {
+func (b *Box) fail(ctx context.Context, v venue, began time.Time) time.Time {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 	v.cancel(ctx)
-	b.o.Keeper.SetTries(ctx, b.cred.Host, b.o.Keeper.Tries(ctx, b.cred.Host).without(began).Failed(b.o.Now()))
+	at := b.o.Now()
+	b.o.Keeper.SetTries(ctx, b.cred.Host, b.o.Keeper.Tries(ctx, b.cred.Host).without(began).Failed(at))
+	return at
+}
+
+// notBegun is why the box began no confirmation. A box that is blocked is left alone for as long as that can last.
+func (b *Box) notBegun(ctx context.Context, a Ask) error {
+	switch a.Refused {
+	case "91":
+		return fault(FaultConfirmBusy, telephony.ErrRejected)
+	case "92":
+		at, tries := b.o.Now(), Tries(nil)
+		for range MaxFailed {
+			tries = tries.Failed(at)
+		}
+		b.o.Keeper.SetTries(context.WithoutCancel(ctx), b.cred.Host, tries)
+		return faultUntil(FaultConfirmBlocked, telephony.ErrRejected, at.Add(LockedFor))
+	}
+	return fault(FaultBox, telephony.ErrProvider)
 }
 
 // confirm answers a confirmation that runs on the box. One that fails is ended there and counted.

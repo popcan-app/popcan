@@ -190,7 +190,7 @@ func (b *Box) confirmSession(ctx context.Context, c confirming) error {
 		return b.confirm(ctx, c, parseState(string(r.State)), v, began)
 	}
 	b.uncount(ctx, began)
-	return Ask{Refused: string(r.Error)}.refusal()
+	return b.notBegun(ctx, Ask{Refused: string(r.Error)})
 }
 
 func (b *Box) allowed(ctx context.Context, do func() error) error {
