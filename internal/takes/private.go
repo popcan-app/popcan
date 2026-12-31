@@ -161,14 +161,11 @@ func Places(text, known string) [][2]int {
 	return out
 }
 
-// NamePlaces are the places of a first name with a capital, or in capitals alone.
+// NamePlaces are the places of a first name with a capital first letter, however the contact has it.
 func NamePlaces(text, name string) [][2]int {
-	name = strings.TrimSpace(name)
-	first, n := utf8.DecodeRuneInString(name)
-	written, loud := string(unicode.ToUpper(first))+name[n:], strings.ToUpper(name)
 	return slices.DeleteFunc(Places(text, name), func(at [2]int) bool {
-		s := text[at[0]:at[1]]
-		return s != written && s != loud
+		first, _ := utf8.DecodeRuneInString(text[at[0]:])
+		return unicode.IsLower(first)
 	})
 }
 

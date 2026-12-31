@@ -442,3 +442,14 @@ func TestStandInsCanBeForgotten(t *testing.T) {
 		t.Fatal("forgot too much or too little")
 	}
 }
+
+func TestAFirstNameIsFoundHoweverTheContactWritesIt(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"marta", "Marta", "MARTA"} {
+		for text, want := range map[string]int{"Ask Marta now": 1, "Ask MARTA now": 1, "const marta = 1": 0} {
+			if got := NamePlaces(text, name); len(got) != want {
+				t.Errorf("%s in %q: %v", name, text, got)
+			}
+		}
+	}
+}
