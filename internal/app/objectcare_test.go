@@ -163,6 +163,21 @@ func TestTheFilesOfAnAppFollowItsPlan(t *testing.T) {
 	}
 }
 
+func TestTheChoiceOfAStorageSaysWhatThePlanLacks(t *testing.T) {
+	t.Parallel()
+	r := newStoring(t, &serverappstest.Copier{})
+	for file, want := range map[string]objects.Warning{
+		storingFile: objects.SameDisk,
+		strings.Replace(storingFile, "  version: 1\n", "  version: 1\n  copies: {when: off}\n", 1): objects.NoBackup,
+	} {
+		var c serverapps.ServerAppCheck
+		r.call(http.MethodPut, "/server-apps/other/draft", serverapps.ServerAppFiles{Compose: strings.Replace(file, "name: notes", "name: other", 1)}, http.StatusOK, &c)
+		if c.Storage == nil || len(c.Storage.Offers) != 1 || c.Storage.Offers[0].Warning != want {
+			t.Fatalf("%+v %+v, want %q", c, c.Storage, want)
+		}
+	}
+}
+
 func TestTheOwnerHearsAboutAStorageOnce(t *testing.T) {
 	t.Parallel()
 	d := openDoor(t)

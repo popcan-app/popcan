@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/objects/own"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -43,6 +44,8 @@ type Options struct {
 	InBackups func(address, bucket string) bool
 	// Backed is what the backups know of a bucket. Without it none has one.
 	Backed func(ctx context.Context, bucket string) (objects.BucketBackup, objects.Warning)
+	// New is what holds for a bucket this app would get on a server of the owner. Without it none has a backup.
+	New func(ctx context.Context, app string, copies spec.Copies) objects.Warning
 	// Gone hears of a bucket that was deleted with its files.
 	Gone func(ctx context.Context, bucket string)
 	// Moves and Gate are asked for when they are needed, since both are made with the desk. Either may be nil.

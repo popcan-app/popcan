@@ -107,7 +107,7 @@ func (p *Popcan) wished(ctx context.Context, app string) AppWish {
 }
 
 // appPlan is the plan of an app the owner chose nothing for: the places and the hour of Popcan's own backups.
-func (p *Popcan) appPlan(ctx context.Context, app string) (BackupPlan, error) {
+func (p *Popcan) appPlan(ctx context.Context, app string, w AppWish) (BackupPlan, error) {
 	own, err := p.planOf(ctx, ThingPopcan)
 	if err != nil {
 		return BackupPlan{}, err
@@ -117,7 +117,6 @@ func (p *Popcan) appPlan(ctx context.Context, app string) (BackupPlan, error) {
 		out.Preset, out.Rules = presetOff, BackupRules{}
 		return out, nil
 	}
-	w := p.wished(ctx, app)
 	if w.With != "" && w.With != app {
 		return p.planOf(ctx, appThing+w.With)
 	}

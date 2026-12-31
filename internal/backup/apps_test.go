@@ -207,6 +207,28 @@ func TestTheFileOfAnAppPlansItsCopies(t *testing.T) {
 	is(false)
 }
 
+func TestThePlanOfAnAppThatIsNotThereYet(t *testing.T) {
+	r := withApps(t)
+	ctx := t.Context()
+	x, err := r.PlanFor(ctx, "new", AppWish{})
+	if err != nil || x.Off() || !slices.Equal(x.Places, []string{places.Here}) {
+		t.Fatalf("%+v %v", x, err)
+	}
+	far := r.disk("far")
+	if x, err = r.PlanFor(ctx, "new", AppWish{Places: []string{"far"}}); err != nil || !slices.Equal(x.Places, []string{places.Here, far}) {
+		t.Fatalf("%+v %v", x, err)
+	}
+	if x, err = r.PlanFor(ctx, "new", AppWish{When: presetOff}); err != nil || !x.Off() {
+		t.Fatalf("%+v %v", x, err)
+	}
+	if err := r.SetAppPlan(ctx, "new", presetLight, nil); err != nil {
+		t.Fatal(err)
+	}
+	if x, err = r.PlanFor(ctx, "new", AppWish{When: presetOff}); err != nil || x.Off() {
+		t.Fatalf("the choice of the owner does not hold: %+v %v", x, err)
+	}
+}
+
 func TestACopyOfAnAppThatFails(t *testing.T) {
 	r := withApps(t)
 	by := r.by()

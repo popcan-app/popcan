@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/objects/objectstest"
 	"github.com/popcan-app/popcan/internal/objects/own"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 func (r *rig) from(a string) netip.Addr { return netip.MustParseAddr(a) }
@@ -227,7 +228,7 @@ func TestAKeyForOneBucketServesOneApp(t *testing.T) {
 	if b, _ := r.Bucket(v.Buckets["files"]); b.At.Bucket != "mine" {
 		t.Fatal(b)
 	}
-	o, _ := r.Offers(t.Context(), 1)
+	o, _ := r.Offers(t.Context(), "", spec.Copies{}, 1)
 	if o[0].Why != "one-bucket" {
 		t.Fatal(o)
 	}

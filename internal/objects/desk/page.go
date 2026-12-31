@@ -200,7 +200,7 @@ func (d *Desk) roomier(cards []objects.StorageCard) *objects.StorageRoom {
 			if b.Storage != c.ID || b.Closed != "" || b.State != "ready" || b.Bytes == 0 || best != nil && best.Frees >= b.Bytes {
 				continue
 			}
-			for _, o := range d.offers(b, 1) {
+			for _, o := range d.offers(b, 1, "") {
 				if o.ID != c.ID && o.Why == "" && (o.Kind == objects.Outside || o.Free-b.Bytes-b.Bytes/10 > near(0)) {
 					best = &objects.StorageRoom{Bucket: b.Name, Frees: b.Bytes, To: o.ID, ToName: o.Name}
 					break
@@ -230,16 +230,22 @@ func (d *Desk) Card(ctx context.Context, id string) (objects.StorageCard, error)
 	return objects.StorageCard{}, objects.ErrNotFound
 }
 
-// Offers are the storages a new app with this many kinds of files can choose, the usual one first.
-func (d *Desk) Offers(ctx context.Context, buckets int) ([]objects.StorageOffer, error) {
+// Offers are the storages a new app with this many kinds of files can choose, the usual one first. copies is what its file
+// says about its backups.
+func (d *Desk) Offers(ctx context.Context, app string, copies spec.Copies, buckets int) ([]objects.StorageOffer, error) {
 	if err := d.ready(ctx); err != nil {
 		return nil, err
 	}
-	return d.offers(db.StorageBucket{}, buckets), nil
+	warning := objects.NoBackup
+	if d.o.New != nil {
+		warning = d.o.New(ctx, app, copies)
+	}
+	return d.offers(db.StorageBucket{}, buckets, warning), nil
 }
 
-// offers says for each storage what is against it. For a bucket that is there, what it asked for so far counts too.
-func (d *Desk) offers(b db.StorageBucket, buckets int) []objects.StorageOffer {
+// offers says for each storage what is against it. For a bucket that is there, what it asked for so far counts too. warning
+// is that of a new one on a server of the owner.
+func (d *Desk) offers(b db.StorageBucket, buckets int, warning objects.Warning) []objects.StorageOffer {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if x := d.buckets[b.Name]; x != nil {
@@ -253,8 +259,8 @@ func (d *Desk) offers(b db.StorageBucket, buckets int) []objects.StorageOffer {
 		s := p.whole()
 		o := objects.StorageOffer{ID: s.ID, Name: s.Name, Kind: s.Kind, Usual: p.Usual == 1, Provider: s.Provider}
 		if s.Kind == objects.Own {
-			o.Free = p.free
-			if b.Backup == 0 && b.Name != "" || d.o.Backed == nil {
+			o.Free, o.Warning = p.free, warning
+			if b.Name != "" && (b.Backup == 0 || d.o.Backed == nil) {
 				o.Warning = objects.NoBackup
 			}
 		} else {
@@ -356,7 +362,7 @@ func (d *Desk) Detail(ctx context.Context, name string) (objects.BucketDetail, e
 	out := objects.BucketDetail{BucketCard: d.card(ctx, r), Access: access, AskedOpen: r.AskedOpen == 1, CanMoveTo: []objects.StorageOffer{}}
 	out.Backup, _ = d.backed(ctx, r)
 	out.Removeable = (r.App == "" || r.AppGoneAt != 0) && !moves
-	for _, o := range d.offers(r, 1) {
+	for _, o := range d.offers(r, 1, "") {
 		if o.ID != r.Storage {
 			out.CanMoveTo = append(out.CanMoveTo, o)
 		}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/inbox"
+	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/objects/care"
 	"github.com/popcan-app/popcan/internal/objects/desk"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -41,6 +42,25 @@ func (a *App) makeCare(g serverAppGround, d *desk.Desk) *care.Care {
 		}
 	}
 	return care.New(o)
+}
+
+// newBucketWarning is what the plan of an app says about a bucket it does not have yet.
+func (a *App) newBucketWarning(ctx context.Context, app string, copies spec.Copies) objects.Warning {
+	own := a.Surfaces.Own
+	if own == nil {
+		return objects.NoBackup
+	}
+	plan, err := own.PlanFor(ctx, app, wishOf(copies))
+	switch {
+	case err != nil:
+		a.Log.Warn("the backup plan of an app was not read", "err", err)
+		return objects.NoBackup
+	case plan.Off():
+		return objects.NoBackup
+	case own.OnThisDisk(plan.Places):
+		return objects.SameDisk
+	}
+	return ""
 }
 
 // bucketKept is the bucket a name in the backups stands for.

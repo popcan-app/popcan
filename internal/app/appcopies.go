@@ -60,7 +60,10 @@ func (a *App) appWish(ctx context.Context, app string) backup.AppWish {
 	if err != nil {
 		return backup.AppWish{}
 	}
-	c := p.Copies
+	return wishOf(p.Copies)
+}
+
+func wishOf(c spec.Copies) backup.AppWish {
 	return backup.AppWish{When: c.When, Keep: backup.BackupKeep{Daily: c.Daily, Weekly: c.Weekly, Monthly: c.Monthly}, Places: c.Places}
 }
 

@@ -222,7 +222,7 @@ type rig struct {
 	saver   serverapps.Copier
 	// storage gives buckets, offers and buckets say where they are.
 	storage objects.ForApps
-	offers  func(context.Context, int) ([]objects.StorageOffer, error)
+	offers  func(context.Context, string, spec.Copies, int) ([]objects.StorageOffer, error)
 	buckets objects.BucketService
 	stored  serverapps.BucketKeeper
 	stash   *memory.Store

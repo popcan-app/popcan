@@ -81,7 +81,7 @@ func withDesk(t *testing.T) (*rig, *desk) {
 	d := &desk{at: map[string]string{}, secret: "a long secret of the bucket"}
 	r := newRig(t)
 	r.storage = d
-	r.offers = func(context.Context, int) ([]objects.StorageOffer, error) {
+	r.offers = func(context.Context, string, spec.Copies, int) ([]objects.StorageOffer, error) {
 		return []objects.StorageOffer{{ID: "sto_a", Name: "Here", Kind: objects.Own, Usual: true, Free: 5}, {ID: "sto_b", Name: "Bee", Kind: objects.Outside}, {ID: "sto_far", Name: "Far", Kind: objects.Outside, Why: "away"}}, nil
 	}
 	r.buckets = cards{list: []objects.BucketCard{{Name: "notes-files", App: app, For: "Pictures", Bytes: 7}, {Name: "x", App: "other", For: "Pictures"}}}

@@ -16,6 +16,7 @@ import (
 	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/objects/objectstest"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -453,7 +454,7 @@ func TestTheFloorOfTheDiskAndTheSizes(t *testing.T) {
 	if c, _ := r.Card(t.Context(), home); c.State != objects.NoWrites || len(c.Affected) != 1 {
 		t.Fatal(c)
 	}
-	o, err := r.Offers(t.Context(), 1)
+	o, err := r.Offers(t.Context(), "", spec.Copies{}, 1)
 	if err != nil || o[0].ID != home || !o[0].Usual || o[0].Why != "room" || o[1].Why != "" {
 		t.Fatal(o, err)
 	}

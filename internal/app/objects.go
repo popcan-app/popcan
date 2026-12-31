@@ -69,6 +69,7 @@ func (a *App) makeObjects(g serverAppGround) {
 		Backed: func(ctx context.Context, bucket string) (objects.BucketBackup, objects.Warning) {
 			return a.objects.care.Backed(ctx, bucket)
 		},
+		New:   a.newBucketWarning,
 		Gone:  func(ctx context.Context, bucket string) { a.objects.care.Forget(ctx, bucket) },
 		Moves: func() objects.MoveService { return a.objects.mover },
 		Gate:  func() objects.Gate { return a.objects.gate },

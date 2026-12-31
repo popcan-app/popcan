@@ -35,22 +35,7 @@ func (p *Popcan) PhonePlan(ctx context.Context) (BackupPlan, error) { return p.p
 func (p *Popcan) planOf(ctx context.Context, thing string) (BackupPlan, error) {
 	out := BackupPlan{Preset: presetLight, Schedule: defaultCron, Places: []string{places.Here}, Light: RulesLight, Full: RulesFull}
 	if app, ok := strings.CutPrefix(thing, appThing); ok {
-		x, err := p.appPlan(ctx, app)
-		if err != nil {
-			return BackupPlan{}, err
-		}
-		r, err := p.q.BackupPlanGet(ctx, thing)
-		if errors.Is(err, sql.ErrNoRows) {
-			return x, nil
-		} else if err != nil {
-			return BackupPlan{}, err
-		}
-		out = x
-		if r.Preset == presetLight {
-			out.Rules = out.Light
-		}
-		// The hour stays the one of Popcan's own backups.
-		return p.chosen(out, r, out.Schedule), nil
+		return p.PlanFor(ctx, app, p.wished(ctx, app))
 	}
 	if thing == ThingPhone {
 		out.Schedule, out.Light, out.Full = "", PhoneLight, PhoneFull
@@ -64,6 +49,28 @@ func (p *Popcan) planOf(ctx context.Context, thing string) (BackupPlan, error) {
 		return BackupPlan{}, err
 	}
 	return p.chosen(out, r, r.Cron), nil
+}
+
+// Off says that no backup is made by itself.
+func (x BackupPlan) Off() bool { return x.Preset == presetOff }
+
+// PlanFor is the plan an app has, or would have once its file says this about its copies.
+func (p *Popcan) PlanFor(ctx context.Context, app string, w AppWish) (BackupPlan, error) {
+	out, err := p.appPlan(ctx, app, w)
+	if err != nil {
+		return BackupPlan{}, err
+	}
+	r, err := p.q.BackupPlanGet(ctx, appThing+app)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, nil
+	} else if err != nil {
+		return BackupPlan{}, err
+	}
+	if r.Preset == presetLight {
+		out.Rules = out.Light
+	}
+	// The hour stays the one of Popcan's own backups.
+	return p.chosen(out, r, out.Schedule), nil
 }
 
 // chosen is what the owner set over the plan that holds by itself.

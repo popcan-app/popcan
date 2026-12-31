@@ -103,8 +103,9 @@ type Options struct {
 	Keeper BucketKeeper
 	// Storage makes buckets for apps. Without it none gets one.
 	Storage objects.ForApps
-	// Offers and Buckets are read for the owner alone. buckets is how many kinds of files the app has.
-	Offers  func(ctx context.Context, buckets int) ([]objects.StorageOffer, error)
+	// Offers and Buckets are read for the owner alone. copies is what the file of the app says about its
+	// backups, buckets how many kinds of files it has.
+	Offers  func(ctx context.Context, app string, copies spec.Copies, buckets int) ([]objects.StorageOffer, error)
 	Buckets objects.BucketService
 	Tags    Tags
 	Carry   carry.Opener

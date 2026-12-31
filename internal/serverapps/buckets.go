@@ -153,7 +153,7 @@ func (m *Manager) asksStorage(ctx context.Context, r record, p spec.Plan) *Serve
 	if m.o.Offers == nil {
 		return out
 	}
-	offers, err := m.o.Offers(ctx, len(out.Asks))
+	offers, err := m.o.Offers(ctx, r.ID, p.Copies, len(out.Asks))
 	if err != nil {
 		m.warn(ctx, "the storages for an app were not read", r.ID, err)
 		return out
