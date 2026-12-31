@@ -62,23 +62,26 @@ import { download } from "../lib/download"
 import { pickText } from "../lib/files"
 import { formText } from "../lib/form"
 import { dateTime } from "../lib/format"
-import { DeleteQuestion } from "../lib/page-parts"
 import { useNarrow } from "../lib/use-narrow"
 import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { PageShell } from "../shell/page-shell"
 import { kitProps } from "../i18n/kit.gen"
 import { CalendarDays } from "./calendar-days"
+import { DeleteEvent, EventExtras, ScopeDialog } from "./calendar-event"
 import { PhoneCalendarList } from "./phone-calendars"
 import {
   dayDefaults,
   eventInput,
   eventTimes,
+  oneOfMany,
+  scopeId,
   sourceKey,
   sourceRows,
   toDetail,
   toEvent,
   type EventFields,
+  type Scope,
 } from "./calendar-model"
 
 const zone: ZoneOffset = (ms) => -new Date(ms).getTimezoneOffset()
@@ -106,12 +109,13 @@ function EventForm({
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const time = event?.allDay ? "date" : "datetime-local"
+  const one = event !== undefined && oneOfMany(event)
   const save = (form: HTMLFormElement) => {
     const get = (name: keyof EventFields) => formText(form, name)
     const input = eventInput(
       {
         title: get("title"),
-        calendar: get("calendar"),
+        calendar: one ? event.calendar : get("calendar"),
         location: get("location"),
         note: get("note"),
         start: get("start"),
@@ -122,12 +126,14 @@ function EventForm({
     if (!input) return setError(t("calendar.new.badTime"))
     setBusy(true)
     setError(undefined)
-    ;(event ? calendarUpdate({ id: event.eventId }, input) : calendarCreate(input))
+    ;(event ? calendarUpdate({ id: event.id }, { ...input, etag: event.etag }) : calendarCreate(input))
       .then(() => {
         onClose()
         onSaved()
       })
-      .catch(() => setError(t("calendar.new.error")))
+      .catch((e: unknown) =>
+        setError(t(e instanceof ApiError && e.status === 409 ? "calendar.new.changed" : "calendar.new.error")),
+      )
       .finally(() => setBusy(false))
   }
   return (
@@ -152,7 +158,10 @@ function EventForm({
             if (!busy) save(e.currentTarget)
           }}
         >
-          {event?.rrule ? <p className="text-sm text-muted-foreground">{t("calendar.edit.series")}</p> : null}
+          {event?.repeats ? (
+            <p className="text-sm text-muted-foreground">{t(one ? "calendar.edit.one" : "calendar.edit.series")}</p>
+          ) : null}
+          {event?.people?.length ? <p className="text-sm text-muted-foreground">{t("calendar.edit.people")}</p> : null}
           {event?.booked ? <p className="text-sm text-muted-foreground">{t("calendar.edit.booked")}</p> : null}
           <Field label={t("calendar.field.title")} error={error}>
             <Input name="title" required maxLength={500} defaultValue={event?.title} />
@@ -163,9 +172,11 @@ function EventForm({
           <Field label={t("calendar.field.end")}>
             <Input name="end" type={time} required defaultValue={defaults?.end} />
           </Field>
-          <Field label={t("calendar.field.calendar")}>
-            <Input name="calendar" maxLength={100} placeholder="Popcan" defaultValue={event?.calendar} />
-          </Field>
+          {one ? null : (
+            <Field label={t("calendar.field.calendar")}>
+              <Input name="calendar" maxLength={100} placeholder="Popcan" defaultValue={event?.calendar} />
+            </Field>
+          )}
           <Field label={t("calendar.field.location")}>
             <Input name="location" maxLength={500} defaultValue={event?.location} />
           </Field>
@@ -186,6 +197,7 @@ export default function Page() {
   const narrow = useNarrow()
   const [over, setOver] = useState<"next" | "sources">()
   const [deleting, setDeleting] = useState<CalendarEventItem>()
+  const [asking, setAsking] = useState<CalendarEventItem>()
   const [editing, setEditing] = useState<CalendarEventItem>()
   const [reading, setReading] = useState(false)
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
@@ -218,11 +230,10 @@ export default function Page() {
     setOpenError(undefined)
     setSelected(byId.get(e.id) ?? null)
   }
-  // A day of a series starts later than the series, which is what is changed.
-  const edit = (item: CalendarEventItem) => {
+  const edit = (item: CalendarEventItem, scope: Scope) => {
     setReading(true)
     void attempt(async () => {
-      setEditing(await calendarGet({ id: item.eventId }))
+      setEditing(await calendarGet({ id: scopeId(item, scope) }))
       setSelected(null)
     }).finally(() => setReading(false))
   }
@@ -286,7 +297,7 @@ export default function Page() {
       else
         void calendarImport({ ics: text })
           .then((r) => {
-            setNote(t("calendar.import.done", { added: r.added, updated: r.updated, calendar: r.calendar }))
+            setNote(t(r.skipped > 0 ? "calendar.import.skipped" : "calendar.import.done", r))
             reload()
           })
           .catch(fail)
@@ -527,9 +538,16 @@ export default function Page() {
                   }}
                 >
                   <Trash2 aria-hidden />
-                  {selected.rrule ? t("calendar.deleteSeries") : t("common.action.delete")}
+                  {t("common.action.delete")}
                 </Button>
-                <Button loading={reading} onClick={() => edit(selected)}>
+                <Button
+                  loading={reading}
+                  onClick={() => {
+                    if (!oneOfMany(selected)) return edit(selected, "all")
+                    setAsking(selected)
+                    setSelected(null)
+                  }}
+                >
                   <Pencil aria-hidden />
                   {t("common.action.edit")}
                 </Button>
@@ -549,17 +567,35 @@ export default function Page() {
                   {selected.note}
                 </p>
               ) : null}
+              {selected.odd || selected.repeats ? (
+                <p className="text-muted-foreground">
+                  {t(
+                    selected.odd
+                      ? "calendar.detail.odd"
+                      : selected.changed
+                        ? "calendar.detail.changed"
+                        : "calendar.detail.repeats",
+                  )}
+                </p>
+              ) : null}
+              <EventExtras event={selected} />
             </div>
           </DialogContent>
         ) : null}
       </Dialog>
+      {asking ? (
+        <ScopeDialog
+          title={t("calendar.scope.editTitle", { title: asking.title })}
+          label={t("common.action.edit")}
+          onClose={() => setAsking(undefined)}
+          onConfirm={(scope) => edit(asking, scope)}
+        />
+      ) : null}
       {deleting ? (
-        <DeleteQuestion
-          title={t(deleting.rrule ? "calendar.delete.seriesTitle" : "calendar.delete.title", { title: deleting.title })}
-          text={t(deleting.rrule ? "calendar.delete.seriesText" : "calendar.delete.text")}
-          label={deleting.rrule ? t("calendar.deleteSeries") : undefined}
+        <DeleteEvent
+          event={deleting}
           onClose={() => setDeleting(undefined)}
-          onConfirm={() => void attempt(() => calendarDelete({ id: deleting.eventId }).then(reload))}
+          onConfirm={(scope) => void attempt(() => calendarDelete({ id: scopeId(deleting, scope) }).then(reload))}
         />
       ) : null}
       {creating || editing ? (

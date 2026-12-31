@@ -1,7 +1,6 @@
 package contentline
 
 import (
-	"bytes"
 	"errors"
 	"strings"
 	"unicode/utf8"
@@ -30,88 +29,60 @@ type Limits struct {
 }
 
 func Parse(data []byte, lim Limits) ([]Line, error) {
-	if len(data) > lim.Bytes {
-		return nil, ErrTooLarge
-	}
-	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
-	var out []Line
-	var cur []byte
-	flush := func() error {
-		if len(cur) == 0 {
-			return nil
-		}
-		if len(cur) > lim.LineBytes {
-			return ErrTooLarge
-		}
-		if l, ok := parseLine(string(cur)); ok {
-			if len(out) >= lim.Lines {
-				return ErrTooLarge
-			}
-			out = append(out, l)
-		}
-		cur = cur[:0]
-		return nil
-	}
-	for raw := range bytes.SplitSeq(data, []byte("\n")) {
-		raw = bytes.TrimSuffix(raw, []byte("\r"))
-		if len(raw) > 0 && (raw[0] == ' ' || raw[0] == '\t') {
-			if len(cur)+len(raw) > lim.LineBytes+1 {
-				return nil, ErrTooLarge
-			}
-			cur = append(cur, raw[1:]...)
-			continue
-		}
-		if err := flush(); err != nil {
-			return nil, err
-		}
-		if len(raw) > lim.LineBytes {
-			return nil, ErrTooLarge
-		}
-		cur = append(cur, raw...)
-	}
-	if err := flush(); err != nil {
+	props, err := Read(data, lim)
+	if err != nil {
 		return nil, err
+	}
+	out := make([]Line, 0, len(props))
+	for _, p := range props {
+		if p.Known {
+			out = append(out, p.Line)
+		}
 	}
 	return out, nil
 }
 
-func parseLine(s string) (Line, bool) {
+func parseLine(s string) (l Line, head string, ok bool) {
 	i := strings.IndexAny(s, ";:")
 	if i <= 0 {
-		return Line{}, false
+		return Line{}, "", false
 	}
-	l := Line{Name: strings.ToUpper(s[:i])}
+	l = Line{Name: strings.ToUpper(s[:i])}
 	if g, n, ok := strings.Cut(l.Name, "."); ok {
 		l.Group, l.Name = g, n
 	}
 	if !validName(l.Name) {
-		return Line{}, false
+		return Line{}, "", false
 	}
 	rest := s[i:]
 	for len(rest) > 0 && rest[0] == ';' {
 		rest = rest[1:]
-		end := 0
-		quoted := false
-		for end < len(rest) {
-			c := rest[end]
-			if c == '"' {
-				quoted = !quoted
-			} else if !quoted && (c == ';' || c == ':') {
-				break
-			}
-			end++
-		}
+		end := paramEnd(rest)
 		if end == len(rest) {
-			return Line{}, false
+			return Line{}, "", false
 		}
 		addParam(&l, rest[:end])
 		rest = rest[end:]
 	}
 	if len(rest) == 0 || rest[0] != ':' {
-		return Line{}, false
+		return Line{}, "", false
 	}
 	l.Value = rest[1:]
-	return l, true
+	return l, s[:len(s)-len(rest)], true
+}
+
+// paramEnd is where the first parameter of s ends, at a semicolon or colon outside quotes.
+func paramEnd(s string) int {
+	quoted := false
+	for i := range len(s) {
+		switch c := s[i]; {
+		case c == '"':
+			quoted = !quoted
+		case !quoted && (c == ';' || c == ':'):
+			return i
+		}
+	}
+	return len(s)
 }
 
 func validName(n string) bool {

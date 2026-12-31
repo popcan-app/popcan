@@ -1845,19 +1845,58 @@ export type CalendarSourcesResponse = {
   syncAvailable: boolean
 }
 
+export type CalendarAlarm = {
+  /** The moment, when it is not told from the event */
+  at?: number
+  /** Seconds before the start, less than 0 after it */
+  before?: number
+  email?: boolean
+  /** Counted from the end instead of the start */
+  fromEnd?: boolean
+}
+
+export type CalendarChange = {
+  allDay?: boolean
+  calendar?: string
+  end: number
+  /** The change is refused when the event has another one by now */
+  etag?: string
+  location?: string
+  note?: string
+  rrule?: string
+  start: number
+  title: string
+  /** IANA time zone in which a repeating event keeps its time of day; UTC when missing */
+  zone?: string
+}
+
 export type CalendarEventItem = {
+  /** Only when one event is asked for */
+  alarms?: CalendarAlarm[]
   allDay: boolean
   /** Somebody booked this time; its texts may be a stranger's */
   booked?: boolean
   calendar: string
+  cancelled?: boolean
+  /** This one time differs from the others */
+  changed?: boolean
   end: number
+  /** Another one after every change of the event; the same for all its times */
+  etag?: string
   eventId: string
-  /** The phone marks it as free, so it does not take its time */
+  /** It does not take its time */
   free?: boolean
   id: string
   location?: string
+  morePeople?: number
   note?: string
+  /** It repeats in a way Popcan cannot work out; only the times it knows are here */
+  odd?: boolean
   onDevice: boolean
+  /** Only when one event is asked for */
+  people?: CalendarPerson[]
+  /** There are more times of it; id is this one and eventId all of them */
+  repeats?: boolean
   rrule?: string
   source: "local" | "import" | "device"
   start: number
@@ -1869,6 +1908,8 @@ export type CalendarEventItem = {
 export type CalendarImportResult = {
   added: number
   calendar: string
+  /** Entries that could not be taken, such as tasks or events without a start */
+  skipped: number
   updated: number
 }
 
@@ -1883,6 +1924,14 @@ export type CalendarInput = {
   title: string
   /** IANA time zone in which a repeating event keeps its time of day; UTC when missing */
   zone?: string
+}
+
+export type CalendarPerson = {
+  address?: string
+  answer?: "yes" | "no" | "maybe" | "waiting"
+  name?: string
+  optional?: boolean
+  organizer?: boolean
 }
 
 export type CalendarRange = {
@@ -2398,6 +2447,8 @@ export type ContactDuplicate = {
 
 export type ContactImportResult = {
   added: number
+  /** Cards that could not be taken, such as ones without a name */
+  skipped: number
   updated: number
 }
 
@@ -2421,6 +2472,8 @@ export type ContactItem = {
   birthday?: string
   created: number
   emails: ContactValue[]
+  /** Another one after every change that a vCard shows */
+  etag?: string
   family?: string
   favorite: boolean
   given?: string
@@ -12366,7 +12419,7 @@ export function calendarCreate(body: CalendarInput, options?: RequestOptions): P
   return request<CalendarEventItem>("POST", `/api/v1/calendar`, undefined, body, options)
 }
 
-/** Delete an event */
+/** Delete an event with every time it repeats, or one time of it */
 export function calendarDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
@@ -12376,7 +12429,7 @@ export function calendarExport(options?: RequestOptions): Promise<void> {
   return request<void>("GET", `/api/v1/calendar-export`, undefined, undefined, options)
 }
 
-/** Get an event */
+/** Get an event or one time of it, with its reminders and people */
 export function calendarGet(params: { id: string }, options?: RequestOptions): Promise<CalendarEventItem> {
   return request<CalendarEventItem>("GET", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
 }
@@ -12416,8 +12469,8 @@ export function calendarSync(options?: RequestOptions): Promise<CalendarSyncResu
   return request<CalendarSyncResult>("POST", `/api/v1/calendar-sync`, undefined, undefined, options)
 }
 
-/** Change an event kept by Popcan or imported */
-export function calendarUpdate(params: { id: string }, body: CalendarInput, options?: RequestOptions): Promise<CalendarEventItem> {
+/** Change an event kept by Popcan or imported, or one time of it */
+export function calendarUpdate(params: { id: string }, body: CalendarChange, options?: RequestOptions): Promise<CalendarEventItem> {
   return request<CalendarEventItem>("PUT", `/api/v1/calendar/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }
 

@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/changes"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -336,6 +337,9 @@ func (s *Service) overThreshold(ctx context.Context) bool {
 func (s *Service) Tick(ctx context.Context) (int64, error) {
 	freed, err := s.CleanUp(ctx, []string{"runs", "artifacts", "temp", "audit"})
 	if err != nil {
+		return freed, err
+	}
+	if err := changes.Prune(ctx, s.o.Q, s.o.Now()); err != nil {
 		return freed, err
 	}
 	s.fullMu.Lock()

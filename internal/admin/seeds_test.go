@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/changes"
 )
 
 // rowsOf is every row of every table by table, without the random seed and the times of the migrations.
@@ -77,6 +78,12 @@ func TestAResetDatabaseEqualsANewOne(t *testing.T) {
 	}
 	if got := rowsOf(t, e.Store.DB); !maps.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("after a reset %v, new %v", got, want)
+	}
+	if _, err := e.Store.DB.ExecContext(t.Context(), "INSERT INTO collection_notes (collection, object, gone) VALUES ('contacts', 'a', 0)"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := changes.State(t.Context(), e.Store.Q, changes.Contacts); err != nil || n != 1 {
+		t.Errorf("changes are not counted after a reset: %d %v", n, err)
 	}
 	if seed(&after); after == before {
 		t.Error("the seed of schedules is the old one")

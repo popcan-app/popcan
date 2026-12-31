@@ -1,10 +1,19 @@
 -- name: ContactInsert :exec
-INSERT INTO contacts (id, name, sort_key, search, given, family, org, title, note, birthday, phones, emails, addresses, labels, favorite, uid, source, device, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO contacts (id, name, sort_key, search, given, family, org, title, note, birthday, phones, emails, addresses, labels, favorite, uid, source, device, created_at, updated_at, etag)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ContactUpdate :exec
-UPDATE contacts SET name = ?, sort_key = ?, search = ?, given = ?, family = ?, org = ?, title = ?, note = ?, birthday = ?, phones = ?, emails = ?, addresses = ?, labels = ?, favorite = ?, updated_at = ?, version = version + 1
+UPDATE contacts SET name = ?, sort_key = ?, search = ?, given = ?, family = ?, org = ?, title = ?, note = ?, birthday = ?, phones = ?, emails = ?, addresses = ?, labels = ?, favorite = ?, updated_at = ?, etag = ?, version = version + 1
 WHERE id = ?;
+
+-- name: ContactObject :one
+SELECT raw FROM contact_objects WHERE contact_id = ?;
+
+-- name: ContactObjectPut :exec
+INSERT INTO contact_objects (contact_id, raw) VALUES (?, ?) ON CONFLICT (contact_id) DO UPDATE SET raw = excluded.raw;
+
+-- name: ContactObjectBytes :one
+SELECT CAST(COALESCE(SUM(length(raw)), 0) AS INTEGER) FROM contact_objects;
 
 -- name: ContactGet :one
 SELECT * FROM contacts WHERE id = ?;

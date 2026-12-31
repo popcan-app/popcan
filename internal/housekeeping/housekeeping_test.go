@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api/apitest"
+	"github.com/popcan-app/popcan/internal/changes"
 	"github.com/popcan-app/popcan/internal/housekeeping"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -258,5 +259,33 @@ func TestRetentionDoesNotWaitAWeekForTheWindow(t *testing.T) {
 	}
 	if _, err := os.Stat(again); err != nil {
 		t.Fatal("cleaned up again an hour later", err)
+	}
+}
+
+func TestATickForgetsOldDeletions(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	for _, gone := range []int64{0, 1} {
+		if _, err := f.e.Store.DB.ExecContext(ctx, `INSERT INTO collection_notes (collection, object, gone) VALUES ('a', '1', ?)`, gone); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept := func() (n int) {
+		if err := f.e.Store.DB.QueryRowContext(ctx, `SELECT count(*) FROM collection_objects`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, x := range []struct {
+		age  time.Duration
+		want int
+	}{{changes.Keep - day, 1}, {changes.Keep + day, 0}} {
+		f.now = time.Now().Add(x.age)
+		if _, err := f.svc.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if n := kept(); n != x.want {
+			t.Errorf("after %s: %d", x.age, n)
+		}
 	}
 }

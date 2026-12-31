@@ -138,8 +138,11 @@ func (a *App) eventWords(ctx context.Context, id string) (stepText, error) {
 }
 
 func repeats(it calendar.CalendarEventItem) string {
-	if it.RRule == "" {
+	switch {
+	case !it.Repeats:
 		return ""
+	case it.ID != it.EventID:
+		return "It repeats. Only this one time of it goes."
 	}
 	return "It repeats, and every time of it goes."
 }

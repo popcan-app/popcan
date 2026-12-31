@@ -6731,9 +6731,91 @@
         ],
         "type": "object"
       },
+      "CalendarAlarm": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "The moment, when it is not told from the event",
+            "format": "int64",
+            "type": "integer"
+          },
+          "before": {
+            "description": "Seconds before the start, less than 0 after it",
+            "format": "int64",
+            "type": "integer"
+          },
+          "email": {
+            "type": "boolean"
+          },
+          "fromEnd": {
+            "description": "Counted from the end instead of the start",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "CalendarChange": {
+        "additionalProperties": false,
+        "properties": {
+          "allDay": {
+            "type": "boolean"
+          },
+          "calendar": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "end": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "etag": {
+            "description": "The change is refused when the event has another one by now",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "location": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 4000,
+            "type": "string"
+          },
+          "rrule": {
+            "maxLength": 300,
+            "type": "string"
+          },
+          "start": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "zone": {
+            "description": "IANA time zone in which a repeating event keeps its time of day; UTC when missing",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "start",
+          "end"
+        ],
+        "type": "object"
+      },
       "CalendarEventItem": {
         "additionalProperties": false,
         "properties": {
+          "alarms": {
+            "description": "Only when one event is asked for",
+            "items": {
+              "$ref": "#/components/schemas/CalendarAlarm"
+            },
+            "type": "array"
+          },
           "allDay": {
             "type": "boolean"
           },
@@ -6744,15 +6826,26 @@
           "calendar": {
             "type": "string"
           },
+          "cancelled": {
+            "type": "boolean"
+          },
+          "changed": {
+            "description": "This one time differs from the others",
+            "type": "boolean"
+          },
           "end": {
             "format": "int64",
             "type": "integer"
+          },
+          "etag": {
+            "description": "Another one after every change of the event; the same for all its times",
+            "type": "string"
           },
           "eventId": {
             "type": "string"
           },
           "free": {
-            "description": "The phone marks it as free, so it does not take its time",
+            "description": "It does not take its time",
             "type": "boolean"
           },
           "id": {
@@ -6761,10 +6854,29 @@
           "location": {
             "type": "string"
           },
+          "morePeople": {
+            "format": "int64",
+            "type": "integer"
+          },
           "note": {
             "type": "string"
           },
+          "odd": {
+            "description": "It repeats in a way Popcan cannot work out; only the times it knows are here",
+            "type": "boolean"
+          },
           "onDevice": {
+            "type": "boolean"
+          },
+          "people": {
+            "description": "Only when one event is asked for",
+            "items": {
+              "$ref": "#/components/schemas/CalendarPerson"
+            },
+            "type": "array"
+          },
+          "repeats": {
+            "description": "There are more times of it; id is this one and eventId all of them",
             "type": "boolean"
           },
           "rrule": {
@@ -6816,6 +6928,11 @@
           "calendar": {
             "type": "string"
           },
+          "skipped": {
+            "description": "Entries that could not be taken, such as tasks or events without a start",
+            "format": "int64",
+            "type": "integer"
+          },
           "updated": {
             "format": "int64",
             "type": "integer"
@@ -6824,7 +6941,8 @@
         "required": [
           "calendar",
           "added",
-          "updated"
+          "updated",
+          "skipped"
         ],
         "type": "object"
       },
@@ -6873,6 +6991,33 @@
           "start",
           "end"
         ],
+        "type": "object"
+      },
+      "CalendarPerson": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "answer": {
+            "enum": [
+              "yes",
+              "no",
+              "maybe",
+              "waiting"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "optional": {
+            "type": "boolean"
+          },
+          "organizer": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "CalendarRange": {
@@ -8830,6 +8975,11 @@
             "format": "int64",
             "type": "integer"
           },
+          "skipped": {
+            "description": "Cards that could not be taken, such as ones without a name",
+            "format": "int64",
+            "type": "integer"
+          },
           "updated": {
             "format": "int64",
             "type": "integer"
@@ -8837,7 +8987,8 @@
         },
         "required": [
           "added",
-          "updated"
+          "updated",
+          "skipped"
         ],
         "type": "object"
       },
@@ -8930,6 +9081,10 @@
               "$ref": "#/components/schemas/ContactValue"
             },
             "type": "array"
+          },
+          "etag": {
+            "description": "Another one after every change that a vCard shows",
+            "type": "string"
           },
           "family": {
             "type": "string"
@@ -9166,7 +9321,7 @@
         "additionalProperties": false,
         "properties": {
           "vcf": {
-            "maxLength": 2097152,
+            "maxLength": 16777216,
             "type": "string"
           }
         },
@@ -51289,11 +51444,13 @@
         "operationId": "calendar-delete",
         "parameters": [
           {
+            "description": "eventId for every time of an event, id for this one",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "description": "eventId for every time of an event, id for this one",
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -51323,7 +51480,7 @@
             ]
           }
         ],
-        "summary": "Delete an event",
+        "summary": "Delete an event with every time it repeats, or one time of it",
         "tags": [
           "Calendar"
         ]
@@ -51332,11 +51489,13 @@
         "operationId": "calendar-get",
         "parameters": [
           {
+            "description": "eventId for every time of an event, id for this one",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "description": "eventId for every time of an event, id for this one",
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -51373,7 +51532,7 @@
             ]
           }
         ],
-        "summary": "Get an event",
+        "summary": "Get an event or one time of it, with its reminders and people",
         "tags": [
           "Calendar"
         ]
@@ -51386,7 +51545,7 @@
             "name": "id",
             "required": true,
             "schema": {
-              "maxLength": 40,
+              "maxLength": 64,
               "type": "string"
             }
           }
@@ -51395,7 +51554,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CalendarInput"
+                "$ref": "#/components/schemas/CalendarChange"
               }
             }
           },
@@ -51433,7 +51592,7 @@
             ]
           }
         ],
-        "summary": "Change an event kept by Popcan or imported",
+        "summary": "Change an event kept by Popcan or imported, or one time of it",
         "tags": [
           "Calendar"
         ]

@@ -2,9 +2,12 @@ package contacts
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"slices"
 	"strings"
 
+	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -140,34 +143,55 @@ func MergeContacts(keep, drop ContactItem) ContactInput {
 	}
 }
 
+func pick(ctx context.Context, q *db.Queries, id string) (db.Contact, error) {
+	if !ids.Valid(id, idPrefix) {
+		return db.Contact{}, ErrNotFound
+	}
+	r, err := q.ContactGet(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, ErrNotFound
+	}
+	return r, err
+}
+
 func (s *Service) Merge(ctx context.Context, kind, actor string, in ContactMergeInput) (ContactItem, error) {
 	if in.Keep == in.Drop {
 		return ContactItem{}, ErrInvalid
 	}
-	keep, err := s.Get(ctx, in.Keep)
-	if err != nil {
-		return ContactItem{}, err
-	}
-	drop, err := s.Get(ctx, in.Drop)
-	if err != nil {
-		return ContactItem{}, err
-	}
-	merged, err := clean(MergeContacts(keep, drop))
-	if err != nil {
-		return ContactItem{}, err
-	}
-	err = s.st.Tx(ctx, func(q *db.Queries) error {
-		if err := s.update(ctx, q, keep.ID, merged); err != nil {
+	err := s.st.Tx(ctx, func(q *db.Queries) error {
+		keep, err := pick(ctx, q, in.Keep)
+		if err != nil {
 			return err
 		}
-		return q.ContactDelete(ctx, drop.ID)
+		drop, err := pick(ctx, q, in.Drop)
+		if err != nil {
+			return err
+		}
+		merged, err := clean(MergeContacts(toItem(keep), toItem(drop)))
+		if err != nil {
+			return err
+		}
+		o, err := s.object(ctx, q, keep)
+		if err != nil {
+			return err
+		}
+		other, err := s.object(ctx, q, drop)
+		if err != nil {
+			return err
+		}
+		o.Set(cardOf(toItem(keep), ""), toCard(merged, ""), s.now())
+		o.Join(other)
+		if err := q.ContactDelete(ctx, drop.ID); err != nil {
+			return err
+		}
+		return s.replace(ctx, q, keep.ID, merged, o.Bytes(), nil)
 	})
 	if err != nil {
 		return ContactItem{}, err
 	}
-	s.Audit(ctx, kind, actor, "merge", keep.ID+" "+drop.ID, 2)
+	s.Audit(ctx, kind, actor, "merge", in.Keep+" "+in.Drop, 2)
 	s.changed()
-	return s.Get(ctx, keep.ID)
+	return s.Get(ctx, in.Keep)
 }
 
 const MaxLabelList = 500

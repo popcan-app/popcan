@@ -2,9 +2,12 @@ import { describe, expect, test } from "bun:test"
 import { daysFromCivil } from "@popcan/ui"
 import type { CalendarEventItem } from "../api/api.gen"
 import {
+  alarmSpan,
   dayDefaults,
   eventInput,
   eventTimes,
+  oneOfMany,
+  scopeId,
   sourceGroup,
   sourceKey,
   sourceRows,
@@ -35,6 +38,11 @@ const fields = (e: CalendarEventItem) => ({
   note: "",
   ...eventTimes(e),
 })
+
+const told = (s: number) => {
+  const { unit, count } = alarmSpan(s)
+  return `${count} ${unit}`
+}
 
 describe("calendar model", () => {
   test("sources are grouped by phone, Popcan and imported", () => {
@@ -87,5 +95,27 @@ describe("calendar model", () => {
     expect(dayDefaults(daysFromCivil(2026, 11, 7))).toEqual({ start: "2026-12-07T09:00", end: "2026-12-07T10:00" })
     expect(dayDefaults(daysFromCivil(2026, 0, 1), 30).end).toBe("2026-01-01T23:00")
     expect(dayDefaults(daysFromCivil(2026, 0, 1), -5).start).toBe("2026-01-01T00:00")
+  })
+
+  test("a reminder is told in the largest unit without a rest", () => {
+    expect([900, -900, 3600, 5400, 86_400, 172_800, 604_800, 777_600].map(told)).toEqual([
+      "15 minutes",
+      "15 minutes",
+      "1 hours",
+      "90 minutes",
+      "1 days",
+      "2 days",
+      "1 weeks",
+      "9 days",
+    ])
+    expect(told(20)).toBe("1 minutes")
+  })
+
+  test("only a time of an event that repeats has the choice of one or all", () => {
+    const one = item({ id: "ev_a@5", eventId: "ev_a", repeats: true })
+    expect(oneOfMany(one)).toBe(true)
+    expect(oneOfMany({ ...one, id: "ev_a" })).toBe(false)
+    expect(oneOfMany({ ...one, repeats: undefined })).toBe(false)
+    expect([scopeId(one, "one"), scopeId(one, "all")]).toEqual(["ev_a@5", "ev_a"])
   })
 })

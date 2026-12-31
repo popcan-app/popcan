@@ -21,6 +21,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/publicpage`: pages for visitors, the workspace's files `public/<name>/index.tsx`: their types, check, build and what is kept of them; they are no skills (DECISIONS 278, 283)
 - `internal/publish`: what of those pages is published, the links that open them and the handler that answers visitors; only the owner's session publishes, later versions that want nothing new go online by themselves (DECISIONS 334), and visitors call its functions through `internal/closedlist` (DECISIONS 290, 294)
 - `internal/visitorpage`: the server's own pages for visitors, without a script or the product's name: nothing here, too many requests, not available (DECISIONS 334)
+- `internal/changes`: what changed in a calendar or the address book since a moment, deletions too (DECISIONS 536)
 - `internal/bookings`: free times in the calendar and bookings of them for pages and skills, and the page "Your booking" on the port for pages (DECISIONS 301)
 - `internal/pagedef`, `internal/pages`: the form of a page a skill draws, and the Pages section with its buttons and questions (DECISIONS 154)
 - `internal/chathints`: titles of chats and what the owner may say next: the first words, the small request to a model and the check of its answer; `internal/agent/hints.go` decides when and whom it asks

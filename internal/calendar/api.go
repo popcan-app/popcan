@@ -20,6 +20,8 @@ func apiErr(err error) error {
 		return huma.Error404NotFound("not found")
 	case errors.Is(err, ErrInvalid):
 		return huma.Error422UnprocessableEntity("invalid event or range")
+	case errors.Is(err, ErrChanged):
+		return huma.Error409Conflict("the event was changed meanwhile")
 	case errors.Is(err, ErrFull):
 		return huma.Error422UnprocessableEntity("too many events")
 	case errors.Is(err, ical.ErrEmpty):
@@ -47,7 +49,7 @@ func op(id, method, path, summary, scope string) huma.Operation {
 }
 
 type idIn struct {
-	ID string `path:"id" maxLength:"40"`
+	ID string `path:"id" maxLength:"64" doc:"eventId for every time of an event, id for this one"`
 }
 
 func Register(s *api.Server, svc *Service) {
@@ -115,7 +117,7 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body PhoneCalendars }{Body: v}, nil
 		})
-	api.Register(s, op("calendar-get", http.MethodGet, "/api/v1/calendar/{id}", "Get an event", "calendar.read"),
+	api.Register(s, op("calendar-get", http.MethodGet, "/api/v1/calendar/{id}", "Get an event or one time of it, with its reminders and people", "calendar.read"),
 		func(ctx context.Context, in *idIn) (*struct{ Body CalendarEventItem }, error) {
 			it, err := svc.Get(ctx, in.ID)
 			if err != nil {
@@ -131,10 +133,10 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body CalendarEventItem }{Body: it}, nil
 		})
-	api.Register(s, op("calendar-update", http.MethodPut, "/api/v1/calendar/{id}", "Change an event kept by Popcan or imported", "calendar.write"),
+	api.Register(s, op("calendar-update", http.MethodPut, "/api/v1/calendar/{id}", "Change an event kept by Popcan or imported, or one time of it", "calendar.write"),
 		func(ctx context.Context, in *struct {
-			ID   string `path:"id" maxLength:"40"`
-			Body CalendarInput
+			ID   string `path:"id" maxLength:"64"`
+			Body CalendarChange
 		},
 		) (*struct{ Body CalendarEventItem }, error) {
 			it, err := svc.Update(ctx, in.ID, in.Body)
@@ -143,7 +145,7 @@ func Register(s *api.Server, svc *Service) {
 			}
 			return &struct{ Body CalendarEventItem }{Body: it}, nil
 		})
-	api.Register(s, op("calendar-delete", http.MethodDelete, "/api/v1/calendar/{id}", "Delete an event", "calendar.write"),
+	api.Register(s, op("calendar-delete", http.MethodDelete, "/api/v1/calendar/{id}", "Delete an event with every time it repeats, or one time of it", "calendar.write"),
 		func(ctx context.Context, in *idIn) (*struct{}, error) {
 			return &struct{}{}, apiErr(svc.Delete(ctx, in.ID))
 		})

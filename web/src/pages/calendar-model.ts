@@ -98,3 +98,26 @@ export function eventInput(f: EventFields, old?: CalendarEventItem): CalendarInp
     ...(old && { allDay: old.allDay, rrule: old.rrule, zone: old.zone }),
   }
 }
+
+const spans = [
+  ["weeks", 7 * DAY],
+  ["days", DAY],
+  ["hours", 3600],
+  ["minutes", 60],
+] as const
+
+/** How long before or after an event it reminds, in the largest unit that needs no part of it. */
+export function alarmSpan(before: number): { unit: (typeof spans)[number][0]; count: number } {
+  const s = Math.max(60, Math.round(Math.abs(before) / 60) * 60)
+  const [unit, size] = spans.find(([, n]) => s % n === 0) ?? spans[3]
+  return { unit, count: s / size }
+}
+
+export type Scope = "one" | "all"
+
+/** The id that stands for this one time of an event, or for every time of it. */
+export const scopeId = (e: Pick<CalendarEventItem, "id" | "eventId">, scope: Scope) =>
+  scope === "one" ? e.id : e.eventId
+
+export const oneOfMany = (e: Pick<CalendarEventItem, "id" | "eventId" | "repeats">) =>
+  e.repeats === true && e.id !== e.eventId

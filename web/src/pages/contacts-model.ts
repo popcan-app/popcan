@@ -4,6 +4,7 @@ import type {
   ContactDuplicate,
   ContactItem,
   ContactSyncStatus,
+  ContactValue,
   ContactVisibilityInput,
 } from "../api/api.gen"
 import type { MessageKey } from "../i18n"
@@ -154,4 +155,12 @@ export function auditAction(e: { action: string; target: string }): AuditAction 
     return { kind: "merge", keep, drop }
   }
   return { kind: "other" }
+}
+
+/** The labels of the lines that were typed: of the same value, or of the same line when none was added or taken away. */
+export function keepLabels(lines: string[], old: readonly ContactValue[]): ContactValue[] {
+  return lines.map((value, i) => ({
+    value,
+    label: (old.find((o) => o.value === value) ?? (lines.length === old.length ? old[i] : undefined))?.label,
+  }))
 }

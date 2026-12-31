@@ -6099,3 +6099,46 @@ Decided by the agent for the owner and may be revisited.
 - **Members of such an app do not get in while Popcan's sign-in is broken.** The owner does, with the password, and is told. A try that fails before Popcan shut the door leaves it open: members get in as before, and the panel says that instead.
 - **An account somebody made by hand in the app, which Popcan does not know, loses its password sign-in once a person with the same name gets an account there.** Audiobookshelf allows two accounts of one name and finds only one by it. Popcan cannot see the other one. Accepted for now. The news and the README of the pack say it, and another name for the account avoids it.
 - **Nextcloud is not part of this.** It would have to give up a protection of its own to reach Popcan.
+
+## 534. What somebody wrote stays beside what Popcan understands (2026-12-31, amends 359)
+
+Decided by the agent and may be revisited.
+
+- **The original of every event and contact is kept**, apart from the rows that are listed, so that lists stay light. A change writes only the lines of what changed. Before, an imported file lost its reminders, its people and all Popcan does not know.
+- **It is kept as text, not as fields.** Rejected: a column for each property. Every program has its own, and one that is not known today would be lost again.
+- **What says the same as a changed text in another form goes with it**, such as the HTML of a note or the point of a place on a map. The other program would else show the old one.
+- **`SEQUENCE` is not touched.** It is the organizer's, and Popcan writes to nobody.
+- **A contact whose name is changed in the panel keeps the given and family name apart as they were**, because Popcan cannot tell where a name divides.
+
+## 535. This one or all (2026-12-31, amends 359)
+
+Decided by the agent and may be revisited.
+
+- **One time of an event is named by when it would have been.** The id stays the same after the time was moved. The panel asks which ones are meant, with this one chosen first; agents get both ids.
+- **Left out and changed times go with their series when it moves**, and a changed time takes over what it had not changed itself. Rejected: dropping the exceptions, as some calendars do.
+- **"This and the following" is not offered.** It splits a series in two, and other programs lose the tie between them.
+- **A rule Popcan cannot work out stays in the file and is told in the panel**, with the times that are known. Before, it was dropped in silence.
+
+## 536. Every change is counted, deletions too (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **The ETag is the hash of the original.** A change that is based on an older one is refused; the panel and the agents send it.
+- **Triggers in the database count**, so no writer can forget it. One counter serves all calendars and the address book: a calendar that comes back never repeats a number.
+- **Deletions are remembered for 90 days, 100,000 of them at most.** Whoever asks from before that reads everything again, and is told so.
+
+## 537. Limits of kept originals (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **1 MiB for one event or contact; 64 MiB for all events and 128 MiB for all contacts**, which have pictures. A contact file may have 16 MiB instead of 2 for the same reason.
+- **What cannot be taken is counted and told**, and the rest of the file is imported. A file over its limits is refused as a whole.
+- **Links and attachments in an original are never opened.** They go out again only with an export.
+
+## 538. Reminders and people are shown, not acted on (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **The panel shows them for one event and says that Popcan does not remind by itself.** It also says that Popcan does not tell the people about a change.
+- **They cannot be edited yet**, neither in the panel nor by an agent.
+- **An imported event marked as free takes no time in bookings**, as one of the phone already did.

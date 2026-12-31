@@ -85,9 +85,9 @@ func TestImportExportSync(t *testing.T) {
 		t.Fatalf("reimport %+v", r)
 	}
 	out, _ := s.Export(ctx)
-	cal, err := ical.Parse(out, nil)
-	if err != nil || len(cal.Events) != 1 || cal.Events[0].Title != "Party" {
-		t.Fatal(err)
+	f, err := ical.Read(out, nil, 1<<20)
+	if err != nil || len(f.Objects) != 1 || !strings.Contains(string(out), "\r\nUID:1\r\nSUMMARY:Party\r\n") {
+		t.Fatalf("%v %s", err, out)
 	}
 	if _, err := s.SyncNow(ctx); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("nil sync")
@@ -112,7 +112,7 @@ func TestImportExportSync(t *testing.T) {
 	if len(rg.Events) != 1 || rg.Events[0].Source != "device" || !rg.Events[0].OnDevice {
 		t.Fatalf("%+v", rg.Events)
 	}
-	if _, err := s.Update(ctx, rg.Events[0].ID, CalendarInput{Title: "x", Start: 1, End: 2}); !errors.Is(err, ErrInvalid) {
+	if _, err := s.Update(ctx, rg.Events[0].ID, CalendarChange{Title: "x", Start: 1, End: 2}); !errors.Is(err, ErrInvalid) {
 		t.Fatal("device events are read-only")
 	}
 }
@@ -246,7 +246,8 @@ func TestSyncWritesOnlyChanges(t *testing.T) {
 	events[7].Title = "Moved"
 	events[8].LocalID = "9008"
 	events[9].End = at.Add(2 * time.Hour)
-	if n := sync(CalendarSyncResult{Updated: 3}); n > 6 {
+	// An event and its place on the phone, and three rows that count a changed one.
+	if n := sync(CalendarSyncResult{Updated: 3}); n > 12 {
 		t.Fatalf("three changes wrote %d rows", n)
 	}
 	rg, err := s.Range(t.Context(), at.Unix(), at.Unix()+60)

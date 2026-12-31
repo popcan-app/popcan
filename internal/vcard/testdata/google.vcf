@@ -1,0 +1,25 @@
+BEGIN:VCARD
+VERSION:3.0
+FN:Mara Example
+N:Example;Mara;Lee;Dr.;
+NICKNAME:Mimi
+EMAIL;TYPE=INTERNET;TYPE=HOME:mara@example.com
+item1.EMAIL;TYPE=INTERNET:office@example.org
+item1.X-ABLabel:Studio
+TEL;TYPE=CELL:+1 555-0100
+TEL;TYPE=WORK:+1 555-0101
+item2.ADR:;;1 Main St;Springfield;IL;62701;US;1 Main St\nSpringfield\, IL 627
+ 01
+item2.X-ABLabel:
+item3.ORG:Example Studio
+item3.X-ABLabel:
+item4.TITLE:Potter
+item4.X-ABLabel:
+item5.URL:https\://mara.example.com
+item5.X-ABLabel:_$!<HomePage>!$_
+BDAY:1988-02-29
+NOTE:Met at the fair
+X-PHONETIC-FIRST-NAME:MA-ra
+PHOTO:https://photos.example.com/contacts/m1
+CATEGORIES:Pottery,myContacts
+END:VCARD

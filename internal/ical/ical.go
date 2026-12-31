@@ -7,17 +7,17 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/contentline"
-	"github.com/popcan-app/popcan/internal/textcap"
 )
 
 const (
-	MaxBytes    = 4 << 20
-	MaxEvents   = 5000
-	maxProps    = 100
-	maxField    = 500
-	maxNote     = 4000
-	maxLineSize = 16 << 10
-	maxSpan     = 400 * 24 * time.Hour
+	MaxBytes  = 4 << 20
+	MaxEvents = 5000
+	// MaxObject is the size of one event with all that belongs to it.
+	MaxObject = 1 << 20
+	maxLines  = 200_000
+	maxField  = 500
+	maxNote   = 4000
+	maxSpan   = 400 * 24 * time.Hour
 )
 
 var (
@@ -38,6 +38,9 @@ type Event struct {
 	Zone string
 	// Changed is when the event was last changed, its start when that is not known.
 	Changed time.Time
+	// Free takes no time of its owner.
+	Free      bool
+	Cancelled bool
 }
 
 type Calendar struct {
@@ -48,85 +51,6 @@ type Calendar struct {
 }
 
 type Zones func(name string) (*time.Location, error)
-
-func Parse(data []byte, zones Zones) (Calendar, error) {
-	lines, err := contentline.Parse(data, contentline.Limits{Bytes: MaxBytes, Lines: MaxEvents * 30, LineBytes: maxLineSize})
-	if err != nil {
-		return Calendar{}, ErrTooLarge
-	}
-	var cal Calendar
-	var cur *Event
-	var dur time.Duration
-	depth, props := 0, 0
-	for _, l := range lines {
-		switch l.Name {
-		case "BEGIN":
-			depth++
-			if depth > 8 {
-				return Calendar{}, ErrTooLarge
-			}
-			if strings.EqualFold(l.Value, "VEVENT") && cur == nil {
-				cur, dur, props = &Event{}, 0, 0
-			}
-			continue
-		case "END":
-			depth--
-			if strings.EqualFold(l.Value, "VEVENT") && cur != nil {
-				if e, ok := finish(*cur, dur); ok {
-					if len(cal.Events) == MaxEvents {
-						return Calendar{}, ErrTooLarge
-					}
-					cal.Events = append(cal.Events, e)
-				}
-				cur = nil
-			}
-			continue
-		}
-		if cur == nil {
-			if l.Name == "X-WR-CALNAME" && cal.Name == "" {
-				cal.Name = textcap.Line(contentline.Unescape(l.Value), 100)
-			}
-			continue
-		}
-		props++
-		if props > maxProps {
-			continue
-		}
-		switch l.Name {
-		case "UID":
-			cur.UID = textcap.Line(contentline.Unescape(l.Value), 200)
-		case "SUMMARY":
-			cur.Title = textcap.Line(contentline.Unescape(l.Value), maxField)
-		case "LOCATION":
-			cur.Location = textcap.Line(contentline.Unescape(l.Value), maxField)
-		case "DESCRIPTION":
-			cur.Note = textcap.Clean(contentline.Unescape(l.Value), maxNote)
-		case "DTSTART":
-			if t, allDay, ok := parseTime(l, zones); ok {
-				cur.Start, cur.AllDay, cur.Zone = t.UTC(), allDay, ""
-				if z := t.Location().String(); z != "UTC" && z != "Local" {
-					cur.Zone = z
-				}
-			}
-		case "DTEND":
-			if t, _, ok := parseTime(l, zones); ok {
-				cur.End = t.UTC()
-			}
-		case "DURATION":
-			if d, ok := ParseDuration(l.Value); ok {
-				dur = d
-			}
-		case "RRULE":
-			if _, err := ParseRule(l.Value); err == nil {
-				cur.RRule = strings.ToUpper(l.Value)
-			}
-		}
-	}
-	if len(cal.Events) == 0 {
-		return Calendar{}, ErrEmpty
-	}
-	return cal, nil
-}
 
 func finish(e Event, dur time.Duration) (Event, bool) {
 	if e.Start.IsZero() {
@@ -149,24 +73,6 @@ func finish(e Event, dur time.Duration) (Event, bool) {
 		e.Title = "Event"
 	}
 	return e, true
-}
-
-func parseTime(l contentline.Line, zones Zones) (time.Time, bool, bool) {
-	v := strings.TrimSpace(l.Value)
-	if strings.EqualFold(l.Param("VALUE"), "DATE") || len(v) == 8 {
-		t, err := time.ParseInLocation("20060102", v, time.UTC)
-		return t, true, err == nil && sane(t)
-	}
-	loc := time.UTC
-	if rest, ok := strings.CutSuffix(v, "Z"); ok {
-		v = rest
-	} else if tz := l.Param("TZID"); tz != "" && zones != nil && len(tz) <= 64 {
-		if z, err := zones(strings.Trim(tz, "/")); err == nil {
-			loc = z
-		}
-	}
-	t, err := time.ParseInLocation("20060102T150405", v, loc)
-	return t, false, err == nil && sane(t)
 }
 
 func sane(t time.Time) bool { return t.Year() >= 1900 && t.Year() <= 2200 }
@@ -233,7 +139,7 @@ func ParseDates(text string, zones Zones) []time.Time {
 			}
 		}
 		for d := range strings.SplitSeq(dates, ",") {
-			if t, _, ok := parseTime(contentline.Line{Params: map[string][]string{"TZID": {zone}}, Value: d}, zones); ok {
+			if t, _, ok := newClock(zones, nil).read(contentline.Line{Params: map[string][]string{"TZID": {zone}}, Value: d}); ok {
 				out = append(out, t)
 			}
 		}
@@ -249,6 +155,8 @@ func zoneOf(e Event, zones Zones) (*time.Location, bool) {
 	return z, err == nil
 }
 
+const maker = "-//Popcan//Calendar//EN"
+
 const (
 	utcStamp  = "20060102T150405Z"
 	wallStamp = "20060102T150405"
@@ -259,7 +167,7 @@ const (
 // database, and the file holds the zone's changes of the clock.
 func Encode(cal Calendar, zones Zones) []byte {
 	var b strings.Builder
-	b.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:" + cmp.Or(cal.Maker, "-//Popcan//Calendar//EN") + "\r\n")
+	b.WriteString("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:" + cmp.Or(cal.Maker, maker) + "\r\n")
 	if cal.Name != "" {
 		b.WriteString(contentline.Fold("X-WR-CALNAME:" + contentline.Escape(cal.Name)))
 	}
@@ -297,6 +205,9 @@ func Encode(cal Calendar, zones Zones) []byte {
 		}
 		if e.RRule != "" {
 			b.WriteString(contentline.Fold("RRULE:" + untilLike(e, z)))
+		}
+		if e.Free {
+			b.WriteString("TRANSP:TRANSPARENT\r\n")
 		}
 		b.WriteString("END:VEVENT\r\n")
 	}

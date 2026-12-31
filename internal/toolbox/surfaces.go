@@ -78,12 +78,17 @@ type eventView struct {
 	Location string `json:"location,omitempty"`
 	Note     string `json:"note,omitempty"`
 	Repeats  string `json:"repeats,omitempty"`
+	// OneID names this one time of an event that repeats.
+	OneID string `json:"oneId,omitempty"`
 	// OnPhone events belong to an app on the phone and are only read here.
 	OnPhone bool `json:"onPhone,omitempty"`
 }
 
 func (d Deps) eventView(it calendar.CalendarEventItem) eventView {
 	v := eventView{ID: it.EventID, Calendar: it.Calendar, Title: it.Title, AllDay: it.AllDay, Location: it.Location, Note: it.Note, Repeats: it.RRule, OnPhone: it.Source == "device"}
+	if it.Repeats && it.ID != it.EventID {
+		v.OneID = it.ID
+	}
 	if it.AllDay {
 		v.Start, v.End = time.Unix(it.Start, 0).UTC().Format(time.DateOnly), time.Unix(it.End, 0).UTC().Format(time.DateOnly)
 	} else {
@@ -114,12 +119,13 @@ func set[T any](to, from *T) {
 }
 
 func (d Deps) saveEvent(ctx context.Context, a eventArgs) (calendar.CalendarEventItem, error) {
-	in := calendar.CalendarInput{}
+	in, etag := calendar.CalendarInput{}, ""
 	if a.ID != "" {
 		old, err := d.Calendar.Get(ctx, a.ID)
 		if err != nil {
 			return old, err
 		}
+		etag = old.ETag
 		in = calendar.CalendarInput{Calendar: old.Calendar, Title: old.Title, Location: old.Location, Note: old.Note, Start: old.Start, End: old.End, AllDay: old.AllDay, RRule: old.RRule, Zone: old.Zone}
 		if a.AllDay != nil && *a.AllDay != old.AllDay && (a.Start == nil || a.End == nil) {
 			return old, fmt.Errorf("%w: give start and end when allDay changes", ErrArgs)
@@ -131,7 +137,7 @@ func (d Deps) saveEvent(ctx context.Context, a eventArgs) (calendar.CalendarEven
 	set(&in.Location, a.Location)
 	set(&in.Note, a.Note)
 	set(&in.RRule, a.Repeats)
-	if in.RRule != "" && in.Zone == "" {
+	if in.RRule != "" && in.Zone == "" && (a.ID == "" || a.Repeats != nil) {
 		in.Zone = d.zone().String()
 	}
 	set(&in.Calendar, a.Calendar)
@@ -158,7 +164,7 @@ func (d Deps) saveEvent(ctx context.Context, a eventArgs) (calendar.CalendarEven
 		in.End = at
 	}
 	if a.ID != "" {
-		return d.Calendar.Update(ctx, a.ID, in)
+		return d.Calendar.Update(ctx, a.ID, calendar.CalendarChange{CalendarInput: in, ETag: etag})
 	}
 	return d.Calendar.Create(ctx, in)
 }
@@ -209,9 +215,9 @@ func calendarTools(d Deps) []Tool {
 		},
 		{
 			Name: "calendar_save", Scope: "calendar.write", Mutates: true,
-			Description: "Add an event to the owner's Calendar, or change one (id from calendar_list): what you leave out stays. A changed repeating event changes every time it repeats.",
+			Description: "Add an event to the owner's Calendar, or change one: what you leave out stays, also people, reminders and all else in it. For an event that repeats, id from calendar_list changes every time and oneId only that one.",
 			Schema: obj(map[string]prop{
-				"id": str("An event to change", 40), "title": str("Title", 500), "start": str(when, 40),
+				"id": str("An event to change: id or oneId from calendar_list", 64), "title": str("Title", 500), "start": str(when, 40),
 				"end":      str("The same way; for an all-day event the day after its last one. By default an hour, or one day", 40),
 				"allDay":   {"type": "boolean"},
 				"location": str("Place", 500), "note": str("Note", 4000),
@@ -240,8 +246,8 @@ func calendarTools(d Deps) []Tool {
 		},
 		{
 			Name: "calendar_delete", Scope: "calendar.write", Mutates: true,
-			Description: "Delete a Calendar event, with every time it repeats.",
-			Schema:      obj(map[string]prop{"id": str("id from calendar_list", 40)}, "id"),
+			Description: "Delete a Calendar event. For one that repeats, id from calendar_list deletes every time and oneId only that one.",
+			Schema:      obj(map[string]prop{"id": str("id or oneId from calendar_list", 64)}, "id"),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					ID string `json:"id"`

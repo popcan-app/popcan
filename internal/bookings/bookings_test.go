@@ -445,7 +445,7 @@ func TestTheLinkFollowsWhatTheOwnerDoes(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	ev := got.Events[0]
-	if _, err := e.cal.Update(t.Context(), ev.ID, calendar.CalendarInput{Title: "Private words", Start: ev.Start + 7200, End: ev.End + 7200}); err != nil {
+	if _, err := e.cal.Update(t.Context(), ev.ID, calendar.CalendarChange{Title: "Private words", Start: ev.Start + 7200, End: ev.End + 7200}); err != nil {
 		t.Fatal(err)
 	}
 	if _, body := e.do(http.MethodGet, r.Link, "", ""); !strings.Contains(body, "16:00 to 17:00") || strings.Contains(body, "Private") {

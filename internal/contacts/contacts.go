@@ -2,10 +2,8 @@ package contacts
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -30,7 +28,9 @@ var (
 )
 
 const (
-	MaxContacts    = 20000
+	MaxContacts = 20000
+	// MaxBytes is what all contacts may take together as they were written, with their pictures.
+	MaxBytes       = 128 << 20
 	MaxLabels      = 50
 	FavoritesGroup = "Favorites"
 	idPrefix       = "ct_"
@@ -76,6 +76,7 @@ type ContactItem struct {
 	Version   int64          `json:"version"`
 	Created   int64          `json:"created"`
 	Updated   int64          `json:"updated"`
+	ETag      string         `json:"etag,omitempty" doc:"Another one after every change that a vCard shows"`
 }
 
 type ContactListResult struct {
@@ -87,6 +88,7 @@ type ContactListResult struct {
 type ContactImportResult struct {
 	Added   int `json:"added"`
 	Updated int `json:"updated"`
+	Skipped int `json:"skipped" doc:"Cards that could not be taken, such as ones without a name"`
 }
 
 type ContactSyncResult struct {
@@ -229,7 +231,7 @@ func toItem(r db.Contact) ContactItem {
 	return ContactItem{
 		ID: r.ID, Name: r.Name, Given: r.Given, Family: r.Family, Org: r.Org, Title: r.Title, Note: r.Note, Birthday: r.Birthday,
 		Phones: values(r.Phones), Emails: values(r.Emails), Addresses: values(r.Addresses), Labels: labelsOf(r.Labels), Favorite: r.Favorite == 1,
-		Source: r.Source, Version: r.Version, Created: r.CreatedAt, Updated: r.UpdatedAt,
+		Source: r.Source, Version: r.Version, Created: r.CreatedAt, Updated: r.UpdatedAt, ETag: r.Etag,
 	}
 }
 
@@ -240,45 +242,20 @@ func b2i(b bool) int64 {
 	return 0
 }
 
-func (s *Service) insert(ctx context.Context, q *db.Queries, in ContactInput, uid, source, device string) (string, error) {
-	return s.insertCounted(ctx, q, in, uid, source, device, nil)
-}
-
-func (s *Service) insertCounted(ctx context.Context, q *db.Queries, in ContactInput, uid, source, device string, count *int64) (string, error) {
-	if count == nil {
-		n, err := q.ContactCount(ctx)
-		if err != nil {
-			return "", err
-		}
-		count = &n
-	}
-	if *count >= MaxContacts {
-		return "", ErrFull
-	}
-	*count++
-	id := ids.New(idPrefix)
-	at := s.now().Unix()
-	return id, q.ContactInsert(ctx, db.ContactInsertParams{
-		ID: id, Name: in.Name, SortKey: sortKey(in.Name), Search: searchText(in), Given: in.Given, Family: in.Family, Org: in.Org, Title: in.Title,
-		Note: in.Note, Birthday: in.Birthday, Phones: asJSON(in.Phones), Emails: asJSON(in.Emails), Addresses: asJSON(in.Addresses),
-		Labels: labelsJSON(in.Labels), Favorite: b2i(in.Favorite), Uid: uid, Source: source, Device: device, CreatedAt: at, UpdatedAt: at,
-	})
-}
-
-func (s *Service) update(ctx context.Context, q *db.Queries, id string, in ContactInput) error {
-	return q.ContactUpdate(ctx, db.ContactUpdateParams{
-		Name: in.Name, SortKey: sortKey(in.Name), Search: searchText(in), Given: in.Given, Family: in.Family, Org: in.Org, Title: in.Title,
-		Note: in.Note, Birthday: in.Birthday, Phones: asJSON(in.Phones), Emails: asJSON(in.Emails), Addresses: asJSON(in.Addresses),
-		Labels: labelsJSON(in.Labels), Favorite: b2i(in.Favorite), UpdatedAt: s.now().Unix(), ID: id,
-	})
-}
-
 func (s *Service) Create(ctx context.Context, in ContactInput) (ContactItem, error) {
 	in, err := clean(in)
 	if err != nil {
 		return ContactItem{}, err
 	}
-	id, err := s.insert(ctx, s.st.Q, in, "", "local", "")
+	var id string
+	err = s.st.Tx(ctx, func(q *db.Queries) error {
+		full, err := s.room(ctx, q)
+		if err != nil {
+			return err
+		}
+		id, err = s.insert(ctx, q, in, "local", "", full)
+		return err
+	})
 	if err != nil {
 		return ContactItem{}, err
 	}
@@ -301,14 +278,24 @@ func (s *Service) Get(ctx context.Context, id string) (ContactItem, error) {
 }
 
 func (s *Service) Update(ctx context.Context, id string, in ContactInput) (ContactItem, error) {
-	if _, err := s.Get(ctx, id); err != nil {
-		return ContactItem{}, err
+	if !ids.Valid(id, idPrefix) {
+		return ContactItem{}, ErrNotFound
 	}
 	in, err := clean(in)
 	if err != nil {
 		return ContactItem{}, err
 	}
-	if err := s.update(ctx, s.st.Q, id, in); err != nil {
+	err = s.st.Tx(ctx, func(q *db.Queries) error {
+		cur, err := q.ContactGet(ctx, id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		return s.update(ctx, q, cur, in)
+	})
+	if err != nil {
 		return ContactItem{}, err
 	}
 	s.changed()
@@ -395,99 +382,4 @@ func fromCard(c vcard.Card) ContactInput {
 		return out
 	}
 	return ContactInput{Name: c.Name, Given: c.Given, Family: c.Family, Org: c.Org, Title: c.Title, Note: c.Note, Birthday: c.Birthday, Phones: conv(c.Phones), Emails: conv(c.Emails), Addresses: conv(c.Addresses)}
-}
-
-func toCard(it ContactItem) vcard.Card {
-	conv := func(in []ContactValue) []vcard.Value {
-		out := make([]vcard.Value, 0, len(in))
-		for _, v := range in {
-			out = append(out, vcard.Value{Label: v.Label, Value: v.Value})
-		}
-		return out
-	}
-	return vcard.Card{UID: it.ID, Name: it.Name, Given: it.Given, Family: it.Family, Org: it.Org, Title: it.Title, Note: it.Note, Birthday: it.Birthday, Phones: conv(it.Phones), Emails: conv(it.Emails), Addresses: conv(it.Addresses)}
-}
-
-func cardUID(c vcard.Card) string {
-	if c.UID != "" {
-		return c.UID
-	}
-	h := sha256.New()
-	h.Write([]byte(c.Name))
-	for _, p := range c.Phones {
-		h.Write([]byte("\x00" + p.Value))
-	}
-	for _, e := range c.Emails {
-		h.Write([]byte("\x00" + e.Value))
-	}
-	return "h:" + hex.EncodeToString(h.Sum(nil))[:24]
-}
-
-func (s *Service) upsert(ctx context.Context, q *db.Queries, c vcard.Card, source, device string) (string, bool, error) {
-	in, cerr := clean(fromCard(c))
-	if cerr != nil {
-		return "", false, nil //nolint:nilerr // an invalid entry is skipped, not an error
-	}
-	uid := cardUID(c)
-	cur, err := q.ContactByUID(ctx, db.ContactByUIDParams{Source: source, Device: device, Uid: uid})
-	if err == nil {
-		in.Favorite, in.Labels = cur.Favorite == 1, labelsOf(cur.Labels)
-		return cur.ID, false, s.update(ctx, q, cur.ID, in)
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return "", false, err
-	}
-	id, err := s.insert(ctx, q, in, uid, source, device)
-	return id, true, err
-}
-
-func (s *Service) Import(ctx context.Context, vcf []byte) (ContactImportResult, error) {
-	cards, err := vcard.Parse(vcf)
-	if err != nil {
-		return ContactImportResult{}, err
-	}
-	var res ContactImportResult
-	err = s.st.Tx(ctx, func(q *db.Queries) error {
-		for _, c := range cards {
-			id, added, err := s.upsert(ctx, q, c, "import", "")
-			if err != nil {
-				return err
-			}
-			switch {
-			case id == "":
-			case added:
-				res.Added++
-			default:
-				res.Updated++
-			}
-		}
-		return nil
-	})
-	if err == nil {
-		s.changed()
-	}
-	return res, err
-}
-
-func (s *Service) Export(ctx context.Context) ([]byte, error) {
-	b, _, err := s.ExportIn(ctx, Everything)
-	return b, err
-}
-
-func (s *Service) ExportIn(ctx context.Context, sc Scope) ([]byte, int, error) {
-	if sc.Level == LevelNone {
-		return nil, 0, ErrForbidden
-	}
-	rows, err := s.st.Q.ContactAll(ctx, MaxContacts)
-	if err != nil {
-		return nil, 0, err
-	}
-	cards := make([]vcard.Card, 0, len(rows))
-	for _, r := range rows {
-		it := toItem(r)
-		if sc.Allows(it) {
-			cards = append(cards, toCard(it))
-		}
-	}
-	return vcard.Encode(cards), len(cards), nil
 }

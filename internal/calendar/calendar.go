@@ -2,7 +2,6 @@ package calendar
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"hash/fnv"
 	"slices"
@@ -13,7 +12,6 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/ical"
-	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -23,6 +21,7 @@ var (
 	ErrNotFound    = errors.New("calendar: not found")
 	ErrInvalid     = errors.New("calendar: invalid event")
 	ErrFull        = errors.New("calendar: too many events")
+	ErrChanged     = errors.New("calendar: the event was changed meanwhile")
 	ErrUnavailable = errors.New("calendar: phone sync is not available")
 	ErrNotOnDevice = errors.New("calendar: the event is not on the phone")
 	ErrAsleep      = errors.New("calendar: the phone is not running")
@@ -32,7 +31,10 @@ var (
 )
 
 const (
-	MaxEvents    = 50000
+	MaxEvents = 50000
+	// MaxBytes is what all events may take together as they were written, MaxTimes how many single times their series may have.
+	MaxBytes     = 64 << 20
+	MaxTimes     = 100_000
 	MaxRange     = 400 * 24 * time.Hour
 	maxOccur     = 2000
 	maxRecurring = 1000
@@ -61,6 +63,21 @@ type CalendarInput struct {
 	Zone     string `json:"zone,omitempty" maxLength:"64" doc:"IANA time zone in which a repeating event keeps its time of day; UTC when missing"`
 }
 
+type CalendarAlarm struct {
+	At      int64 `json:"at,omitempty" doc:"The moment, when it is not told from the event"`
+	Before  int64 `json:"before,omitempty" doc:"Seconds before the start, less than 0 after it"`
+	FromEnd bool  `json:"fromEnd,omitempty" doc:"Counted from the end instead of the start"`
+	Email   bool  `json:"email,omitempty"`
+}
+
+type CalendarPerson struct {
+	Name      string `json:"name,omitempty"`
+	Address   string `json:"address,omitempty"`
+	Organizer bool   `json:"organizer,omitempty"`
+	Optional  bool   `json:"optional,omitempty"`
+	Answer    string `json:"answer,omitempty" enum:"yes,no,maybe,waiting"`
+}
+
 type CalendarEventItem struct {
 	ID       string `json:"id"`
 	EventID  string `json:"eventId"`
@@ -75,9 +92,24 @@ type CalendarEventItem struct {
 	RRule    string `json:"rrule,omitempty"`
 	Zone     string `json:"zone,omitempty"`
 	Source   string `json:"source" enum:"local,import,device"`
-	Free     bool   `json:"free,omitempty" doc:"The phone marks it as free, so it does not take its time"`
+	Free     bool   `json:"free,omitempty" doc:"It does not take its time"`
 	Booked   bool   `json:"booked,omitempty" doc:"Somebody booked this time; its texts may be a stranger's"`
 	OnDevice bool   `json:"onDevice"`
+	Repeats  bool   `json:"repeats,omitempty" doc:"There are more times of it; id is this one and eventId all of them"`
+	Changed  bool   `json:"changed,omitempty" doc:"This one time differs from the others"`
+	Odd      bool   `json:"odd,omitempty" doc:"It repeats in a way Popcan cannot work out; only the times it knows are here"`
+	ETag     string `json:"etag,omitempty" doc:"Another one after every change of the event; the same for all its times"`
+	// The rest is only in the answer about one event.
+	Cancelled  bool             `json:"cancelled,omitempty"`
+	Alarms     []CalendarAlarm  `json:"alarms,omitempty" doc:"Only when one event is asked for"`
+	People     []CalendarPerson `json:"people,omitempty" doc:"Only when one event is asked for"`
+	MorePeople int              `json:"morePeople,omitempty"`
+}
+
+// CalendarChange is what an event becomes.
+type CalendarChange struct {
+	CalendarInput
+	ETag string `json:"etag,omitempty" maxLength:"100" doc:"The change is refused when the event has another one by now"`
 }
 
 type CalendarRange struct {
@@ -97,6 +129,7 @@ type CalendarImportResult struct {
 	Calendar string `json:"calendar"`
 	Added    int    `json:"added"`
 	Updated  int    `json:"updated"`
+	Skipped  int    `json:"skipped" doc:"Entries that could not be taken, such as tasks or events without a start"`
 }
 
 type CalendarSyncResult struct {
@@ -179,7 +212,7 @@ func b2i(b bool) int64 {
 }
 
 func toItem(r db.CalendarEvent) CalendarEventItem {
-	return CalendarEventItem{ID: r.ID, EventID: r.ID, Calendar: r.Calendar, Tone: toneOf(r.Calendar), Title: r.Title, Location: r.Location, Note: r.Note, Start: r.StartsAt, End: r.EndsAt, AllDay: r.AllDay == 1, RRule: r.Rrule, Zone: r.Zone, Source: r.Source, Free: r.Free == 1, Booked: r.Source == "local" && strings.HasPrefix(r.Uid, bookedUID), OnDevice: r.Source == "device" && r.LocalID != ""}
+	return CalendarEventItem{ID: r.ID, EventID: r.ID, Calendar: r.Calendar, Tone: toneOf(r.Calendar), Title: r.Title, Location: r.Location, Note: r.Note, Start: r.StartsAt, End: r.EndsAt, AllDay: r.AllDay == 1, RRule: r.Rrule, Zone: r.Zone, Source: r.Source, Free: r.Free == 1, Booked: r.Source == "local" && strings.HasPrefix(r.Uid, bookedUID), OnDevice: r.Source == "device" && r.LocalID != "", Repeats: r.Rrule != "" || r.Listed == 1, Odd: r.Odd == 1, ETag: r.Etag}
 }
 
 // overAt is a moment by which a series has ended, or 0 when that is not known.
@@ -193,74 +226,6 @@ func (s *Service) overAt(in CalendarInput) int64 {
 		return 0
 	}
 	return max(end.Unix(), 1)
-}
-
-func (s *Service) insert(ctx context.Context, q *db.Queries, in CalendarInput, uid, source, device string) (string, error) {
-	n, err := q.EventCount(ctx)
-	if err != nil {
-		return "", err
-	}
-	if n >= MaxEvents {
-		return "", ErrFull
-	}
-	id := ids.New(idPrefix)
-	at := s.now().Unix()
-	return id, q.EventInsert(ctx, db.EventInsertParams{ID: id, Calendar: in.Calendar, Title: in.Title, Location: in.Location, Note: in.Note, StartsAt: in.Start, EndsAt: in.End, AllDay: b2i(in.AllDay), Rrule: in.RRule, Zone: in.Zone, Uid: uid, Source: source, Device: device, CreatedAt: at, UpdatedAt: at, OverAt: s.overAt(in)})
-}
-
-func (s *Service) update(ctx context.Context, q *db.Queries, id string, in CalendarInput) error {
-	return q.EventUpdate(ctx, db.EventUpdateParams{Calendar: in.Calendar, Title: in.Title, Location: in.Location, Note: in.Note, StartsAt: in.Start, EndsAt: in.End, AllDay: b2i(in.AllDay), Rrule: in.RRule, Zone: in.Zone, UpdatedAt: s.now().Unix(), OverAt: s.overAt(in), ID: id})
-}
-
-func (s *Service) Create(ctx context.Context, in CalendarInput) (CalendarEventItem, error) {
-	in, err := s.clean(in)
-	if err != nil {
-		return CalendarEventItem{}, err
-	}
-	id, err := s.insert(ctx, s.st.Q, in, "", "local", "")
-	if err != nil {
-		return CalendarEventItem{}, err
-	}
-	return s.Get(ctx, id)
-}
-
-func (s *Service) Get(ctx context.Context, id string) (CalendarEventItem, error) {
-	if !ids.Valid(id, idPrefix) {
-		return CalendarEventItem{}, ErrNotFound
-	}
-	r, err := s.st.Q.EventGet(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return CalendarEventItem{}, ErrNotFound
-	}
-	if err != nil {
-		return CalendarEventItem{}, err
-	}
-	return toItem(r), nil
-}
-
-func (s *Service) Update(ctx context.Context, id string, in CalendarInput) (CalendarEventItem, error) {
-	cur, err := s.Get(ctx, id)
-	if err != nil {
-		return CalendarEventItem{}, err
-	}
-	if cur.Source == "device" {
-		return CalendarEventItem{}, ErrInvalid
-	}
-	in, err = s.clean(in)
-	if err != nil {
-		return CalendarEventItem{}, err
-	}
-	if err := s.update(ctx, s.st.Q, id, in); err != nil {
-		return CalendarEventItem{}, err
-	}
-	return s.Get(ctx, id)
-}
-
-func (s *Service) Delete(ctx context.Context, id string) error {
-	if _, err := s.Get(ctx, id); err != nil {
-		return err
-	}
-	return s.st.Q.EventDelete(ctx, id)
 }
 
 func (s *Service) Range(ctx context.Context, from, to int64) (CalendarRange, error) {
@@ -279,11 +244,18 @@ func (s *Service) rangeOf(ctx context.Context, q *db.Queries, from, to int64) (C
 	for _, r := range rows {
 		res.Events = append(res.Events, toItem(r))
 	}
+	single, err := q.EventTimesRange(ctx, db.EventTimesRangeParams{Until: to, Since: from, Lim: maxOccur + 1})
+	if err != nil {
+		return CalendarRange{}, err
+	}
+	for _, r := range single {
+		res.Events = append(res.Events, timeItem(r.CalendarEvent, r.CalendarTime))
+	}
 	rec, err := q.EventRecurring(ctx, db.EventRecurringParams{Until: to, Since: from, Lim: maxRecurring + 1})
 	if err != nil {
 		return CalendarRange{}, err
 	}
-	if len(rows) > maxOccur || len(rec) > maxRecurring {
+	if len(rows) > maxOccur || len(single) > maxOccur || len(rec) > maxRecurring {
 		res.Truncated = true
 	}
 	fromT, toT := time.Unix(from, 0).UTC(), time.Unix(to, 0).UTC()
@@ -301,7 +273,7 @@ func (s *Service) rangeOf(ctx context.Context, q *db.Queries, from, to int64) (C
 				continue
 			}
 			it.End = o.Add(dur).Unix()
-			it.ID = r.ID + "@" + strconv.FormatInt(it.Start, 10)
+			it.ID = timeID(r.ID, it.Start)
 			res.Events = append(res.Events, it)
 		}
 	}
@@ -346,71 +318,6 @@ func eventUID(e ical.Event) string {
 	return "t:" + strconv.FormatInt(e.Start.Unix(), 10) + ":" + textcap.Line(e.Title, 100)
 }
 
-func same(r db.CalendarEvent, in CalendarInput) bool {
-	return in == CalendarInput{Calendar: r.Calendar, Title: r.Title, Location: r.Location, Note: r.Note, Start: r.StartsAt, End: r.EndsAt, AllDay: r.AllDay == 1, RRule: r.Rrule, Zone: r.Zone}
-}
-
-func (s *Service) upsert(ctx context.Context, q *db.Queries, e ical.Event, calendar, source, device string) (string, bool, error) {
-	in, cerr := s.clean(fromEvent(e, calendar))
-	if cerr != nil {
-		return "", false, nil //nolint:nilerr // an invalid entry is skipped, not an error
-	}
-	uid := eventUID(e)
-	cur, err := q.EventByUID(ctx, db.EventByUIDParams{Source: source, Device: device, Uid: uid})
-	if err == nil {
-		return cur.ID, false, s.update(ctx, q, cur.ID, in)
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return "", false, err
-	}
-	id, err := s.insert(ctx, q, in, uid, source, device)
-	return id, true, err
-}
-
-func (s *Service) Import(ctx context.Context, ics []byte, calendar string) (CalendarImportResult, error) {
-	cal, err := ical.Parse(ics, s.zones)
-	if err != nil {
-		return CalendarImportResult{}, err
-	}
-	name := textcap.Line(calendar, 100)
-	if name == "" {
-		name = cal.Name
-	}
-	if name == "" {
-		name = "Imported"
-	}
-	res := CalendarImportResult{Calendar: name}
-	err = s.st.Tx(ctx, func(q *db.Queries) error {
-		for _, e := range cal.Events {
-			id, added, err := s.upsert(ctx, q, e, name, "import", "")
-			if err != nil {
-				return err
-			}
-			switch {
-			case id == "":
-			case added:
-				res.Added++
-			default:
-				res.Updated++
-			}
-		}
-		return nil
-	})
-	return res, err
-}
-
-func (s *Service) Export(ctx context.Context) ([]byte, error) {
-	rows, err := s.st.Q.EventAll(ctx, MaxEvents)
-	if err != nil {
-		return nil, err
-	}
-	cal := ical.Calendar{Name: "Popcan"}
-	for _, r := range rows {
-		cal.Events = append(cal.Events, ical.Event{UID: r.ID + "@popcan", Title: r.Title, Location: r.Location, Note: r.Note, Start: time.Unix(r.StartsAt, 0).UTC(), End: time.Unix(r.EndsAt, 0).UTC(), AllDay: r.AllDay == 1, RRule: r.Rrule, Zone: r.Zone, Changed: time.Unix(r.UpdatedAt, 0)})
-	}
-	return ical.Encode(cal, s.zones), nil
-}
-
 func localRef(id string) string {
 	if id == "" || len(id) > 19 {
 		return ""
@@ -422,16 +329,7 @@ func localRef(id string) string {
 }
 
 func (s *Service) OpenOnDevice(ctx context.Context, id string) error {
-	if base, _, ok := strings.Cut(id, "@"); ok {
-		id = base
-	}
-	if !ids.Valid(id, idPrefix) {
-		return ErrNotFound
-	}
-	r, err := s.st.Q.EventGet(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
+	r, _, err := row(ctx, s.st.Q, id)
 	if err != nil {
 		return err
 	}

@@ -70,7 +70,7 @@ type calendarView struct {
 func calendarViews(events []calendar.CalendarEventItem) []calendarView {
 	out := make([]calendarView, 0, len(events))
 	for _, e := range events {
-		out = append(out, calendarView{ID: e.ID, Calendar: e.Calendar, Title: e.Title, Location: e.Location, Note: e.Note, Start: e.Start, End: e.End, AllDay: e.AllDay, Repeats: e.RRule != "", Booked: e.Booked})
+		out = append(out, calendarView{ID: e.ID, Calendar: e.Calendar, Title: e.Title, Location: e.Location, Note: e.Note, Start: e.Start, End: e.End, AllDay: e.AllDay, Repeats: e.Repeats, Booked: e.Booked})
 	}
 	return out
 }

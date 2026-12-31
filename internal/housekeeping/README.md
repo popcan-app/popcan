@@ -8,6 +8,7 @@ What it removes:
 - `artifacts`: the steps, logs and result of finished runs past the newest `retention.artifactRuns` runs of each skill. The run rows stay. Files that skills keep between runs (`skill_artifacts`) are capped per skill and not removed here; the `artifacts` part of the usage counts them.
 - `temp`: files under `<data>/tmp` and stray `.export-*` files in the data directory older than an hour.
 - `audit`: audit rows older than a year (`internal/audit`).
+- With every `Tick`: which events and contacts were deleted more than 90 days ago (`internal/changes`).
 
 Guarantees:
 

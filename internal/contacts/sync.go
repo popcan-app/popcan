@@ -242,12 +242,12 @@ func (s *Service) ApplyPulled(ctx context.Context, changes []DeviceChange) ([]De
 	var res ContactSyncResult
 	err := s.st.Tx(ctx, func(q *db.Queries) error {
 		acks, res = nil, ContactSyncResult{}
-		total, err := q.ContactCount(ctx)
+		full, err := s.room(ctx, q)
 		if err != nil {
 			return err
 		}
 		for _, c := range changes {
-			a, err := s.applyOne(ctx, q, run, c, &res, &total)
+			a, err := s.applyOne(ctx, q, run, c, &res, full)
 			if err != nil {
 				return err
 			}
@@ -263,7 +263,7 @@ func (s *Service) ApplyPulled(ctx context.Context, changes []DeviceChange) ([]De
 	return acks, res, nil
 }
 
-func (s *Service) applyOne(ctx context.Context, q *db.Queries, run pullRun, c DeviceChange, res *ContactSyncResult, total *int64) (*DeviceAck, error) {
+func (s *Service) applyOne(ctx context.Context, q *db.Queries, run pullRun, c DeviceChange, res *ContactSyncResult, full *room) (*DeviceAck, error) {
 	ack := func(id, version string) *DeviceAck {
 		return &DeviceAck{LocalID: c.LocalID, LocalVersion: c.LocalVersion, ID: id, Version: version}
 	}
@@ -286,7 +286,7 @@ func (s *Service) applyOne(ctx context.Context, q *db.Queries, run pullRun, c De
 		}
 		in.Favorite = false
 		in.Labels = run.narrow(in.Labels, nil)
-		newID, err := s.insertCounted(ctx, q, in, "", "device", fleet.PhoneID, total)
+		newID, err := s.insert(ctx, q, in, "device", fleet.PhoneID, full)
 		if errors.Is(err, ErrFull) {
 			return nil, nil
 		}
@@ -325,7 +325,7 @@ func (s *Service) applyOne(ctx context.Context, q *db.Queries, run pullRun, c De
 		if err := q.ContactDelete(ctx, id); err != nil {
 			return nil, err
 		}
-		*total--
+		full.contacts--
 		res.Removed++
 		return ack("", ""), q.ContactSyncDelete(ctx, db.ContactSyncDeleteParams{Device: fleet.PhoneID, ContactID: id})
 	}
@@ -342,7 +342,7 @@ func (s *Service) applyOne(ctx context.Context, q *db.Queries, run pullRun, c De
 	}
 	in.Favorite = in.Favorite && cur.Favorite == 1
 	in.Birthday = cur.Birthday
-	if err := s.update(ctx, q, id, in); err != nil {
+	if err := s.updateIn(ctx, q, cur, in, full); err != nil {
 		return nil, err
 	}
 	res.Updated++

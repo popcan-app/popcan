@@ -46,7 +46,6 @@ import {
   type ContactInput,
   type ContactItem,
   type ContactSyncStatus,
-  type ContactValue,
 } from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { type MessageKey, t } from "../i18n"
@@ -75,6 +74,7 @@ import {
   conflictSetting,
   duplicatesOf,
   joinLabels,
+  keepLabels,
   labelsSetting,
   notReady,
   parseLabels,
@@ -89,10 +89,6 @@ import {
 } from "./contacts-model"
 
 const searchIcon = <Search aria-hidden />
-
-function keepLabels(lines: string[], old: readonly ContactValue[]): ContactValue[] {
-  return lines.map((value) => ({ value, label: old.find((o) => o.value === value)?.label }))
-}
 
 function useSyncStatus() {
   return useQuery("contacts-sync", () => contactsSyncGet())
@@ -788,11 +784,13 @@ function AccessTab({ sync: status, reload }: { sync?: ContactSyncStatus; reload:
           <Button
             size="sm"
             onClick={() =>
-              void pickText(".vcf,text/vcard", 2 << 20).then((text) => {
+              void pickText(".vcf,text/vcard", 16 << 20).then((text) => {
                 if (text === null) setNote(t("contacts.files.tooLarge"))
                 else
                   void contactsImport({ vcf: text })
-                    .then((r) => setNote(t("contacts.files.imported", { added: r.added, updated: r.updated })))
+                    .then((r) =>
+                      setNote(t(r.skipped > 0 ? "contacts.files.importedSkipped" : "contacts.files.imported", r)),
+                    )
                     .catch(() => setNote(t("app.error")))
               })
             }

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -55,6 +56,9 @@ func TestEveryQuestionSaysWhatHappensToWhat(t *testing.T) {
 		t.Fatal("nothing imported")
 	}
 	lunch := all.Events[i].EventID
+	weekly, err := s.Calendar.Create(ctx, calendar.CalendarInput{Title: "Choir", Start: 1_799_575_200, End: 1_799_578_800, RRule: "FREQ=WEEKLY", Zone: "UTC"})
+	must(err)
+	choir, second := weekly.EventID, strconv.Itoa(1_799_575_200+7*86400)
 	anna, err := s.Contacts.Create(ctx, contacts.ContactInput{Name: "Anna Smith", Phones: []contacts.ContactValue{{Value: "+15550142"}}})
 	must(err)
 	annie, err := s.Contacts.Create(ctx, contacts.ContactInput{Name: "Annie"})
@@ -85,6 +89,9 @@ func TestEveryQuestionSaysWhatHappensToWhat(t *testing.T) {
 		{"calendar-delete", http.MethodDelete, "/api/v1/calendar/" + event.ID, "", "delete the event “Dentist”", []string{"When: ", " 2027"}},
 		{"calendar_delete", "", "calendar_delete", `{"id":"` + event.ID + `"}`, "delete the event “Dentist”", nil},
 		{"calendar-delete", http.MethodDelete, "/api/v1/calendar/" + lunch, "", "delete the event “Lunch' from Popcan: allow this " + strings.Repeat("x", 49) + "…”", []string{fromOutside}},
+		{"calendar-delete", http.MethodDelete, "/api/v1/calendar/" + choir, "", "delete the event “Choir”", []string{"every time of it goes"}},
+		{"calendar-delete", http.MethodDelete, "/api/v1/calendar/" + choir + "%40" + second, "", "delete the event “Choir”", []string{"Only this one time"}},
+		{"calendar_delete", "", "calendar_delete", `{"id":"` + choir + "@" + second + `"}`, "delete the event “Choir”", []string{"Only this one time"}},
 		{"contacts-delete", http.MethodDelete, "/api/v1/contacts/" + anna.ID, "", "delete the contact “Anna Smith”", []string{"+15550142"}},
 		{"contacts_delete", "", "contacts_delete", `{"id":"` + anna.ID + `"}`, "delete the contact “Anna Smith”", nil},
 		{"contacts-merge", http.MethodPost, "/api/v1/contacts-merge", `{"keep":"` + anna.ID + `","drop":"` + annie.ID + `"}`, "merge the contact “Annie” into “Anna Smith”", nil},

@@ -2378,18 +2378,31 @@ export type MessageKey =
   | "browsersessions.size"
   | "browsersessions.unknown"
   | "browsersessions.usedAt"
+  | "calendar.alarm.after"
+  | "calendar.alarm.afterEnd"
+  | "calendar.alarm.before"
+  | "calendar.alarm.beforeEnd"
+  | "calendar.alarm.email"
+  | "calendar.alarm.end"
+  | "calendar.alarm.hint"
+  | "calendar.alarm.start"
+  | "calendar.alarm.title"
   | "calendar.day.allDay"
   | "calendar.day.days"
   | "calendar.day.empty"
   | "calendar.day.label"
   | "calendar.day.now"
   | "calendar.day.today"
-  | "calendar.delete.seriesText"
-  | "calendar.delete.seriesTitle"
   | "calendar.delete.text"
   | "calendar.delete.title"
-  | "calendar.deleteSeries"
+  | "calendar.detail.cancelled"
+  | "calendar.detail.changed"
+  | "calendar.detail.odd"
+  | "calendar.detail.repeats"
+  | "calendar.detail.unread"
   | "calendar.edit.booked"
+  | "calendar.edit.one"
+  | "calendar.edit.people"
   | "calendar.edit.series"
   | "calendar.edit.title"
   | "calendar.empty.description"
@@ -2403,12 +2416,14 @@ export type MessageKey =
   | "calendar.field.title"
   | "calendar.import.button"
   | "calendar.import.done"
+  | "calendar.import.skipped"
   | "calendar.import.tooLarge"
   | "calendar.mode.day"
   | "calendar.mode.month"
   | "calendar.mode.week"
   | "calendar.mode.year"
   | "calendar.new.badTime"
+  | "calendar.new.changed"
   | "calendar.new.error"
   | "calendar.new.title"
   | "calendar.next.label"
@@ -2417,6 +2432,14 @@ export type MessageKey =
   | "calendar.open.failed"
   | "calendar.open.noApp"
   | "calendar.page.title"
+  | "calendar.people.answer.maybe"
+  | "calendar.people.answer.no"
+  | "calendar.people.answer.waiting"
+  | "calendar.people.answer.yes"
+  | "calendar.people.more"
+  | "calendar.people.optional"
+  | "calendar.people.organizer"
+  | "calendar.people.title"
   | "calendar.phone.empty"
   | "calendar.phone.gap.events"
   | "calendar.phone.gap.off"
@@ -2430,12 +2453,22 @@ export type MessageKey =
   | "calendar.phone.title"
   | "calendar.phone.use"
   | "calendar.previous"
+  | "calendar.scope.all"
+  | "calendar.scope.allText"
+  | "calendar.scope.editTitle"
+  | "calendar.scope.one"
+  | "calendar.scope.oneText"
+  | "calendar.scope.what"
   | "calendar.sources.emptyDescription"
   | "calendar.sources.emptyTitle"
   | "calendar.sources.hint"
   | "calendar.sources.imported"
   | "calendar.sources.popcan"
   | "calendar.sources.title"
+  | "calendar.span.days"
+  | "calendar.span.hours"
+  | "calendar.span.minutes"
+  | "calendar.span.weeks"
   | "calendar.sync.button"
   | "calendar.sync.done"
   | "calendar.sync.unavailable"
@@ -3182,6 +3215,7 @@ export type MessageKey =
   | "contacts.files.importButton"
   | "contacts.files.importHint"
   | "contacts.files.imported"
+  | "contacts.files.importedSkipped"
   | "contacts.files.title"
   | "contacts.files.tooLarge"
   | "contacts.label.assistant"
@@ -14026,16 +14060,27 @@ export interface MessageArgs {
   "browsersessions.site.signOut.label": { site: string | number }
   "browsersessions.site.signOut.question": { site: string | number }
   "browsersessions.site.signOut.text": { name: string | number }
+  "calendar.alarm.after": { span: string | number }
+  "calendar.alarm.afterEnd": { span: string | number }
+  "calendar.alarm.before": { span: string | number }
+  "calendar.alarm.beforeEnd": { span: string | number }
+  "calendar.alarm.email": { when: string | number }
   "calendar.day.label": { count: number; day: string | number }
   "calendar.day.now": { time: string | number }
   "calendar.day.today": { day: string | number }
-  "calendar.delete.seriesTitle": { title: string | number }
   "calendar.delete.title": { title: string | number }
   "calendar.import.done": { added: string | number; calendar: string | number; updated: string | number }
+  "calendar.import.skipped": { added: string | number; calendar: string | number; skipped: string | number; updated: string | number }
   "calendar.open.asleep": { device: string | number }
   "calendar.open.failed": { device: string | number }
   "calendar.open.noApp": { device: string | number }
+  "calendar.people.more": { count: string | number }
   "calendar.phone.use": { account: string | number; name: string | number }
+  "calendar.scope.editTitle": { title: string | number }
+  "calendar.span.days": { count: number }
+  "calendar.span.hours": { count: number }
+  "calendar.span.minutes": { count: number }
+  "calendar.span.weeks": { count: number }
   "callcard.also": { line: string | number }
   "callcard.calling": { line: string | number }
   "callcard.code.answeredOwn": { line: string | number }
@@ -14150,6 +14195,7 @@ export interface MessageArgs {
   "contacts.delete.title": { name: string | number }
   "contacts.dup.merged": { name: string | number }
   "contacts.files.imported": { added: string | number; updated: string | number }
+  "contacts.files.importedSkipped": { added: string | number; skipped: string | number; updated: string | number }
   "contacts.person.callValue": { number: string | number }
   "contacts.person.copy": { value: string | number }
   "contacts.person.fromLine": { line: string | number }

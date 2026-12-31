@@ -444,6 +444,27 @@ type CalendarEvent struct {
 	Free          int64
 	Skips         string
 	OverAt        int64
+	Etag          string
+	Listed        int64
+	Odd           int64
+}
+
+type CalendarObject struct {
+	EventID string
+	Raw     []byte
+}
+
+type CalendarTime struct {
+	EventID  string
+	At       int64
+	Title    string
+	Location string
+	Note     string
+	StartsAt int64
+	EndsAt   int64
+	AllDay   int64
+	Free     int64
+	Changed  int64
 }
 
 type CallDial struct {
@@ -526,6 +547,31 @@ type Code struct {
 	ExpiresAt int64
 }
 
+type Collection struct {
+	Name  string
+	Rev   int64
+	Since int64
+}
+
+type CollectionCounter struct {
+	ID int64
+	N  int64
+}
+
+type CollectionNote struct {
+	Collection string
+	Object     string
+	Gone       int64
+}
+
+type CollectionObject struct {
+	Collection string
+	Object     string
+	Rev        int64
+	Gone       int64
+	At         int64
+}
+
 type Contact struct {
 	ID        string
 	Name      string
@@ -548,6 +594,7 @@ type Contact struct {
 	UpdatedAt int64
 	Labels    string
 	Version   int64
+	Etag      string
 }
 
 type ContactAudit struct {
@@ -558,6 +605,11 @@ type ContactAudit struct {
 	Action    string
 	Target    string
 	Count     int64
+}
+
+type ContactObject struct {
+	ContactID string
+	Raw       []byte
 }
 
 type ContactSync struct {

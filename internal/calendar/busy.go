@@ -85,5 +85,9 @@ func (s *Service) AddBooked(ctx context.Context, q *db.Queries, booking string, 
 	if err != nil {
 		return "", err
 	}
-	return s.insert(ctx, q, in, bookedUID+booking, "local", "")
+	r, err := s.room(ctx, q)
+	if err != nil {
+		return "", err
+	}
+	return s.add(ctx, q, in, bookedUID+booking, r)
 }

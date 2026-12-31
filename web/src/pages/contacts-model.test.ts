@@ -9,6 +9,7 @@ import {
   conflictRule,
   duplicatesOf,
   joinLabels,
+  keepLabels,
   notReady,
   parseLabels,
   phoneLabelKey,
@@ -160,4 +161,14 @@ describe("clientSettable", () => {
     expect(clientSettable("task")).toBe(false)
     expect(clientSettable("stranger")).toBe(false)
   })
+})
+
+test("a corrected number keeps its label, also when the lines move", () => {
+  const old = [
+    { value: "+15550101", label: "home" },
+    { value: "+15550102", label: "work" },
+  ]
+  expect(keepLabels(["+15550101", "+15550199"], old).map((v) => v.label)).toEqual(["home", "work"])
+  expect(keepLabels(["+15550102", "+15550101"], old).map((v) => v.label)).toEqual(["work", "home"])
+  expect(keepLabels(["+15550199"], old).map((v) => v.label)).toEqual([undefined])
 })

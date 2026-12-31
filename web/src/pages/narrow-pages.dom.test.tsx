@@ -108,7 +108,9 @@ const event = (over: Partial<CalendarEventItem>): CalendarEventItem =>
 const zone = () => 0
 const at = (day: number, hour = 0) => dayStart(day, zone) / 1000 + hour * 3600
 
-const calendar = (events: CalendarEventItem[]) =>
+const first = noon - 7 * 86_400
+const series = { rrule: "FREQ=WEEKLY", zone: "UTC", repeats: true, etag: "aa" }
+const calendar = (events: CalendarEventItem[], one: Partial<CalendarEventItem> = {}) =>
   serve({
     "/calendar": { events, truncated: false },
     "/calendar-sources": {
@@ -116,60 +118,114 @@ const calendar = (events: CalendarEventItem[]) =>
       syncAvailable: true,
     },
     "DELETE /calendar/e1": {},
-    "/calendar/e1": event({
-      start: noon - 7 * 86_400,
-      end: noon - 7 * 86_400 + 3600,
-      rrule: "FREQ=WEEKLY",
-      zone: "UTC",
-    }),
+    "DELETE /calendar/e1%402": {},
+    "/calendar/e1": event({ start: first, end: first + 3600, ...series, ...one }),
+    "/calendar/e1%402": event({ id: "e1@2", ...series, ...one }),
     "PUT /calendar/e1": {},
+    "PUT /calendar/e1%402": {},
   })
+
+const openDinner = async (narrow: boolean) => {
+  await click(await until(() => holding("Dinner", narrow ? "li button" : "button"), "the event"))
+  return until(() => document.querySelector('[role="dialog"]'), "the event")
+}
+
+const pickScope = async (all: boolean, button: string) => {
+  const radios = await until(() => {
+    const found = document.querySelectorAll<HTMLElement>('[role="dialog"] [role="radio"]')
+    return found.length === 2 ? found : undefined
+  }, "the choice")
+  if (all) await click(radios[1]!)
+  await click(named(button, '[data-slot="dialog-footer"] button')!)
+}
 
 test("the calendar of a narrow screen is a day with its events, and one leads to its question", async () => {
   setNarrow(true)
-  const sent = calendar([event({ rrule: "FREQ=WEEKLY" })])
+  const sent = calendar([event({})])
   app = await openPage("/calendar", Calendar)
   const days = await until(() => document.querySelector(`[aria-label="${t("calendar.day.days")}"]`), "the days")
   expect(days.querySelectorAll("button")).toHaveLength(7)
   expect(days.querySelectorAll('[aria-pressed="true"]')).toHaveLength(1)
-  await click(await until(() => holding("Dinner", "li button"), "the event"))
-  const dialog = await until(() => document.querySelector('[role="dialog"]'), "the event")
-  await click(named(t("calendar.deleteSeries"), "button", dialog)!)
+  await click(named(t("common.action.delete"), "button", await openDinner(true))!)
   const question = await until(() => document.querySelector('[role="alertdialog"]'), "the question")
-  expect(question.textContent).toContain("Delete every Dinner?")
-  await click(named(t("calendar.deleteSeries"), "button", question)!)
+  expect(question.textContent).toContain("Delete Dinner?")
+  await click(named(t("common.action.delete"), "button", question)!)
   await until(() => sent.length === 1, "deleted")
   expect(sent[0]?.method).toBe("DELETE")
 })
 
-test("a series is edited from its own start, and what the form does not show stays", async () => {
-  for (const narrow of [true, false]) {
-    setNarrow(narrow)
-    const sent = calendar([event({ id: "e1@2", rrule: "FREQ=WEEKLY" })])
+test("one time of a series goes alone, or every time of it", async () => {
+  for (const all of [false, true]) {
+    setNarrow(true)
+    const sent = calendar([event({ id: "e1@2", ...series })])
     app = await openPage("/calendar", Calendar)
-    await click(await until(() => holding("Dinner", narrow ? "li button" : "button"), "the event"))
-    const shown = await until(() => document.querySelector('[role="dialog"]'), "the event")
-    await click(named(t("common.action.edit"), "button", shown)!)
+    await click(named(t("common.action.delete"), "button", await openDinner(true))!)
+    await pickScope(all, t("common.action.delete"))
+    await until(() => sent.length === 1, "deleted")
+    expect(sent[0]).toMatchObject({ method: "DELETE", path: all ? "/calendar/e1" : "/calendar/e1%402" })
+    app.unmount()
+    document.body.replaceChildren()
+  }
+  app = undefined
+})
+
+test("a series is edited from its own start and one time of it from its own, and what the form does not show stays", async () => {
+  for (const [narrow, all] of [
+    [true, true],
+    [false, true],
+    [true, false],
+  ] as const) {
+    setNarrow(narrow)
+    const sent = calendar([event({ id: "e1@2", ...series })])
+    app = await openPage("/calendar", Calendar)
+    await click(named(t("common.action.edit"), "button", await openDinner(narrow))!)
+    await pickScope(all, t("common.action.edit"))
     const form = await until(() => document.querySelector("#calendar-event"), "the form")
-    expect(form.textContent).toContain(t("calendar.edit.series"))
+    expect(form.textContent).toContain(t(all ? "calendar.edit.series" : "calendar.edit.one"))
+    expect(form.querySelector('[name="calendar"]') !== null).toBe(all)
     await typeIn('#calendar-event [name="title"]', "Supper")
     await click(await until(() => byText("button", t("common.action.save")), "Save"))
     await until(() => sent.length === 1, "saved")
+    const start = all ? first : noon
     expect(sent[0]).toMatchObject({
       method: "PUT",
-      body: {
-        title: "Supper",
-        start: noon - 7 * 86_400,
-        end: noon - 7 * 86_400 + 3600,
-        rrule: "FREQ=WEEKLY",
-        zone: "UTC",
-      },
+      path: all ? "/calendar/e1" : "/calendar/e1%402",
+      body: { title: "Supper", start, end: start + 3600, rrule: "FREQ=WEEKLY", zone: "UTC", etag: "aa" },
     })
     await until(() => !document.querySelector('[role="dialog"]'), "closed")
     app.unmount()
     document.body.replaceChildren()
   }
   app = undefined
+})
+
+test("the reminders and the people that came with an event are shown", async () => {
+  setNarrow(true)
+  calendar([event({ source: "import" })], {
+    rrule: "",
+    repeats: false,
+    cancelled: true,
+    alarms: [{ before: 900 }, { before: 86_400, email: true }, { before: -300, fromEnd: true }],
+    people: [
+      { name: "Mara Example", address: "mara@example.org", organizer: true, answer: "yes" },
+      { address: "teo@example.org", optional: true, answer: "waiting" },
+    ],
+    morePeople: 3,
+  })
+  app = await openPage("/calendar", Calendar)
+  const shown = await openDinner(true)
+  await until(() => shown.textContent?.includes("Mara Example"), "the people")
+  for (const text of [
+    "Cancelled",
+    "15 minutes before it starts",
+    "1 day before it starts, by email",
+    "5 minutes after it ends",
+    "Organizer, Coming",
+    "teo@example.org",
+    "Optional, No answer yet",
+    "and 3 more",
+  ])
+    expect(shown.textContent).toContain(text)
 })
 
 test("an event of the phone is only read", async () => {

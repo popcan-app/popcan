@@ -70,6 +70,63 @@ func TestAFixedCalendarIsTheOnlyOne(t *testing.T) {
 	}
 }
 
+func TestAnAgentChangesOneTimeOfASeries(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	now := time.Date(2027, 1, 4, 8, 0, 0, 0, time.UTC)
+	cal := calendar.New(st, func() time.Time { return now }, time.LoadLocation)
+	box, err := toolbox.Default(toolbox.Deps{Calendar: cal, Zone: time.UTC})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cal.Import(t.Context(), []byte("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:choir\r\nDTSTART:20270104T190000Z\r\nDTEND:20270104T200000Z\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nSUMMARY:Choir\r\nX-ROOM:7\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"), ""); err != nil {
+		t.Fatal(err)
+	}
+	c := toolbox.Caller{Kind: "owner", Lite: true, Can: func(string) bool { return true }}
+	call := func(name, args string) string {
+		t.Helper()
+		r, err := box.Call(t.Context(), c, name, json.RawMessage(args))
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		return r.Text
+	}
+	titles := func() (out []string, ids []string) {
+		r, err := cal.Range(t.Context(), now.Unix(), now.AddDate(0, 0, 60).Unix())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range r.Events {
+			out, ids = append(out, e.Title), append(ids, e.ID)
+		}
+		return out, ids
+	}
+	_, ids := titles()
+	if len(ids) != 3 {
+		t.Fatal(ids)
+	}
+	if text := call("calendar_list", `{"from":"2027-01-04","days":30}`); !strings.Contains(text, `"oneId":"`+ids[1]+`"`) {
+		t.Fatal(text)
+	}
+	call("calendar_save", `{"id":"`+ids[1]+`","title":"Concert"}`)
+	if got, _ := titles(); strings.Join(got, ",") != "Choir,Concert,Choir" {
+		t.Error(got)
+	}
+	call("calendar_delete", `{"id":"`+ids[2]+`"}`)
+	event, _, _ := strings.Cut(ids[0], "@")
+	call("calendar_save", `{"id":"`+event+`","note":"Bring water"}`)
+	if got, _ := titles(); strings.Join(got, ",") != "Choir,Concert" {
+		t.Error(got)
+	}
+	if raw, _, err := cal.Object(t.Context(), event); err != nil || strings.Count(string(raw), "X-ROOM:7") != 2 {
+		t.Errorf("%s %v", raw, err)
+	}
+}
+
 func TestAFixedArgumentLeavesTheInput(t *testing.T) {
 	t.Parallel()
 	schema := json.RawMessage(`{"type":"object","properties":{"a":{"type":"integer","minimum":1},"b":{"type":"string"},"id":{"type":"string"}},"required":["a","b"],"additionalProperties":false}`)

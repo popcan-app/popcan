@@ -135,11 +135,11 @@ func Register(s *api.Server, svc *Service) {
 			return &struct{}{}, apiErr(svc.Delete(ctx, in.ID))
 		})
 	importOp := op("contacts-import", http.MethodPost, "/api/v1/contacts-import", "Import a vCard file", "contacts.write")
-	importOp.MaxBodyBytes = 3 << 20
+	importOp.MaxBodyBytes = 20 << 20
 	api.Register(s, importOp,
 		func(ctx context.Context, in *struct {
 			Body struct {
-				VCF string `json:"vcf" maxLength:"2097152"`
+				VCF string `json:"vcf" maxLength:"16777216"`
 			}
 		},
 		) (*struct{ Body ContactImportResult }, error) {

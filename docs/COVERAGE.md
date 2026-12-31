@@ -155,7 +155,8 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 
 | Item | Route | API | Status |
 |---|---|---|---|
-| panel: Editing an event of Popcan, a series as a whole (not in the design, DECISIONS 359) | /calendar | calendar-get, calendar-update | done |
+| panel: Editing or deleting an event of Popcan, one time of a series or all of them (not in the design, DECISIONS 359, 535) | /calendar | calendar-get, calendar-update, calendar-delete | done |
+| panel: The reminders and people that came with an event (not in the design, DECISIONS 538) | /calendar | calendar-get | done |
 | panel: The phone's calendars, which are left out, and why bookings offer no times (not in the design, DECISIONS 305) | /calendar | calendar-phone, calendar-phone-set | done |
 
 ## Contacts and calls

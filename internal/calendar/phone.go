@@ -314,6 +314,10 @@ func (s *Service) mirror(ctx context.Context, cals []DeviceCalendar) (CalendarSy
 		for _, r := range old {
 			have[r.Uid] = r
 		}
+		full, err := s.room(ctx, q)
+		if err != nil {
+			return err
+		}
 		seen, unread := map[string]bool{}, map[string]bool{}
 		for _, c := range cals {
 			was, listed := known[c.Key]
@@ -328,7 +332,7 @@ func (s *Service) mirror(ctx context.Context, cals []DeviceCalendar) (CalendarSy
 			case c.LeftOut || c.Gap == GapUnread:
 				row.Gap, unread[c.Key] = GapUnread, true
 			default:
-				odd, err := s.mirrorEvents(ctx, q, c, row.Name, have, seen, &res)
+				odd, err := s.mirrorEvents(ctx, q, c, row.Name, have, seen, full, &res)
 				if err != nil {
 					return err
 				}
@@ -360,7 +364,7 @@ func (s *Service) mirror(ctx context.Context, cals []DeviceCalendar) (CalendarSy
 	return res, err
 }
 
-func (s *Service) mirrorEvents(ctx context.Context, q *db.Queries, c DeviceCalendar, name string, have map[string]db.CalendarEvent, seen map[string]bool, res *CalendarSyncResult) (odd bool, err error) {
+func (s *Service) mirrorEvents(ctx context.Context, q *db.Queries, c DeviceCalendar, name string, have map[string]db.CalendarEvent, seen map[string]bool, full *room, res *CalendarSyncResult) (odd bool, err error) {
 	for _, e := range c.Events {
 		raw := fromEvent(e.Event, name)
 		in, cerr := s.clean(keepable(raw))
@@ -381,17 +385,18 @@ func (s *Service) mirrorEvents(ctx context.Context, q *db.Queries, c DeviceCalen
 			continue
 		}
 		id := cur.ID
+		k := kept{in: in, free: e.Free, skips: skips}
 		if known {
-			err = s.update(ctx, q, id, in)
+			err = s.update(ctx, q, cur, k, full)
 			res.Updated++
 		} else {
-			id, err = s.insert(ctx, q, in, uid, "device", fleet.PhoneID)
+			id, err = s.insert(ctx, q, k, uid, "device", fleet.PhoneID, full)
 			res.Added++
 		}
 		if err != nil {
 			return odd, err
 		}
-		if err := q.EventSetDeviceRef(ctx, db.EventSetDeviceRefParams{LocalID: ref, PhoneCalendar: c.Key, Free: b2i(e.Free), Skips: skips, ID: id}); err != nil {
+		if err := q.EventSetDeviceRef(ctx, db.EventSetDeviceRefParams{LocalID: ref, PhoneCalendar: c.Key, ID: id}); err != nil {
 			return odd, err
 		}
 	}

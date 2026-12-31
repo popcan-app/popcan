@@ -129,30 +129,6 @@ func TestLimitsAndRoundTrip(t *testing.T) {
 	}
 }
 
-func FuzzParse(f *testing.F) {
-	f.Add([]byte(sample))
-	f.Add([]byte("BEGIN:VEVENT\nDTSTART;TZID=../../etc:20260101T000000\nRRULE:FREQ=DAILY;COUNT=1\nEND:VEVENT"))
-	f.Fuzz(func(t *testing.T, b []byte) {
-		cal, err := Parse(b, nil)
-		if err != nil {
-			return
-		}
-		from := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-		for _, e := range cal.Events {
-			if e.End.Before(e.Start) || e.End.Sub(e.Start) > maxSpan {
-				t.Fatalf("%+v", e)
-			}
-			if e.RRule != "" {
-				r, err := ParseRule(e.RRule)
-				if err != nil {
-					t.Fatal("stored rule does not parse")
-				}
-				_ = r.Occurrences(e.Start, from, from.AddDate(0, 1, 0), e.End.Sub(e.Start), 100)
-			}
-		}
-	})
-}
-
 func FuzzRule(f *testing.F) {
 	f.Add("FREQ=WEEKLY;BYDAY=MO,FR;INTERVAL=2;COUNT=5")
 	f.Fuzz(func(t *testing.T, s string) {

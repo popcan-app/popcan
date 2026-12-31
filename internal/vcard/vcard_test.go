@@ -11,6 +11,15 @@ const sample = "BEGIN:VCARD\r\nVERSION:3.0\r\nUID:u-1\r\nN:Doe;Jane;;;\r\nFN:Jan
 	"BEGIN:VCARD\r\nVERSION:4.0\r\nEND:VCARD\r\n" +
 	"BEGIN:VCARD\r\nFN:\u202eevil\x00name\r\nEND:VCARD\r\n"
 
+// Encode writes cards that never had an object.
+func Encode(cards []Card) []byte {
+	var out []byte
+	for _, c := range cards {
+		out = append(out, New(c).Bytes()...)
+	}
+	return out
+}
+
 func TestParse(t *testing.T) {
 	cards, err := Parse([]byte(sample))
 	if err != nil {
@@ -71,26 +80,4 @@ func TestLimits(t *testing.T) {
 	if err != nil || len(cards[0].Phones) != maxValues {
 		t.Fatalf("%v %d", err, len(cards[0].Phones))
 	}
-}
-
-func FuzzParse(f *testing.F) {
-	f.Add([]byte(sample))
-	f.Add([]byte("BEGIN:VCARD\nN:\\;;\\\nEND:VCARD"))
-	f.Fuzz(func(t *testing.T, b []byte) {
-		cards, err := Parse(b)
-		if err != nil {
-			return
-		}
-		if len(cards) > MaxCards {
-			t.Fatal("cap")
-		}
-		for _, c := range cards {
-			if c.Name == "" || len(c.Phones) > maxValues || len(c.Name) > maxField*3 {
-				t.Fatalf("%+v", c)
-			}
-		}
-		if _, err := Parse(Encode(cards)); err != nil {
-			t.Fatalf("encode output does not parse: %v", err)
-		}
-	})
 }

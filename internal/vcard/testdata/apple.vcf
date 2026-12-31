@@ -1,0 +1,27 @@
+BEGIN:VCARD
+VERSION:3.0
+PRODID:-//Apple Inc.//iPhone OS 26.1//EN
+N:Sample;Jon;;;
+FN:Jon Sample
+ORG:Sample Lab;Optics;
+TITLE:Engineer
+EMAIL;type=INTERNET;type=WORK;type=pref:jon@example.org
+TEL;type=CELL;type=VOICE;type=pref:+1 (555) 010-0102
+TEL;type=IPHONE;type=CELL;type=VOICE:+1 (555) 010-0103
+item1.TEL:+1 (555) 010-0104
+item1.X-ABLabel:Lake house
+item2.ADR;type=HOME;type=pref:;;12 Hill Rd\nFlat 3;Springfield;IL;62701;United States
+item2.X-ABADR:us
+item3.X-ABDATE;type=pref:2015-06-20
+item3.X-ABLabel:_$!<Anniversary>!$_
+item4.X-ABRELATEDNAMES;type=pref:Ada Sample
+item4.X-ABLabel:_$!<Spouse>!$_
+X-SOCIALPROFILE;type=twitter:https://social.example.com/jon
+IMPP;X-SERVICE-TYPE=Jabber;type=HOME;type=pref:xmpp:jon@chat.example.com
+BDAY;X-APPLE-OMIT-YEAR=1604:1604-07-14
+PHOTO;ENCODING=b;TYPE=JPEG:/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAEBAQEBAQEBAQEBAQEB
+ AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB
+UID:3b1f0000-0000-4000-8000-0000000000c1:ABPerson
+X-ABUID:3B1F0000-0000-4000-8000-0000000000C1\:ABPerson
+REV:2026-12-01T10:00:00Z
+END:VCARD
