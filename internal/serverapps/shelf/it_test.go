@@ -388,8 +388,7 @@ func TestITShelf(t *testing.T) {
 	}
 	a := p.App
 	home, moved := placesOf(a)
-	m.begins(home, a)
-	m.install(p, nil)
+	m.install(p, chosen(m.begins(home, a).Include))
 	words, made, known := m.wordsOf(p)
 	test := next.Test.With(m.plan(a))
 	v := m.enter(words)
@@ -431,7 +430,8 @@ func TestITShelf(t *testing.T) {
 		}
 		a = next.App
 		m.update(a)
-		if len(m.detail().Include) > 0 {
+		// Without a newer image it was a change, which has no way back.
+		if d := m.detail(); len(d.Include) > 0 && d.Back != nil {
 			m.signIn()
 			m.call(http.MethodPost, "/server-apps/"+a.Name+"/back", nil, &j)
 			m.job(j)

@@ -63,7 +63,7 @@ In `facts.json` the licence is that of the program, read from its repository on 
 5. The first copy comes back, and what was written later is gone. The second comes back, and it is there.
 6. It is removed with its data, and no container, network, volume or folder is left.
 
-An app with parts is updated twice, with the way back between, and what ran before goes on running. It then gets a second machine (`parts_it_test.go`):
+What ran before the update of an app with parts goes on running. When an image is newer, it also goes the way back and is updated again. It then gets a second machine (`parts_it_test.go`):
 
 1. It is installed with everything off, and used.
 2. The parts come on one after another, each once something it needs is on. After each the settings are done, what was written before is there, every program runs, and every page opens for the owner and for no stranger.

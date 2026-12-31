@@ -39,7 +39,21 @@ func TestITShelfNewer(t *testing.T) {
 		t.Fatalf("no pack has the app %q", *newerApp)
 	}
 	a := packs[i].App
-	p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{Answers: packs[i].Test.Answers})
+	from := os.DirFS(filepath.Join(*newerIn, packfile.Folder, a.Name))
+	files := map[string][]byte{}
+	if err := fs.WalkDir(from, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		files[name], err = fs.ReadFile(from, name)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose), Override: packfile.AllOn(files), Own: packfile.OwnFiles(files)}, compose.Vars{Answers: packs[i].Test.Answers})
+	if len(p.Services) == 0 {
+		t.Fatal("the file has no plan")
+	}
 	r, newer, together := NewRegistry(), map[string]spec.Image{}, map[string]string{}
 	for _, x := range p.Services {
 		tags, err := r.Tags(t.Context(), x.Image)
@@ -77,17 +91,6 @@ func TestITShelfNewer(t *testing.T) {
 	}
 	f, err := compose.SetImages(compose.Files{Compose: []byte(a.Compose)}, newer)
 	if err != nil {
-		t.Fatal(err)
-	}
-	from := os.DirFS(filepath.Join(*newerIn, packfile.Folder, a.Name))
-	files := map[string][]byte{}
-	if err := fs.WalkDir(from, ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		files[name], err = fs.ReadFile(from, name)
-		return err
-	}); err != nil {
 		t.Fatal(err)
 	}
 	h, problems := packfile.Parse(a.Name, files[packfile.File])

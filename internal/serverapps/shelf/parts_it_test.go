@@ -100,6 +100,18 @@ func lacking(include []serverapps.ServerAppInclude, use map[string]bool) []strin
 	return out
 }
 
+// chosen are the parts that are on at first, with the first of those they need where none is.
+func chosen(include []serverapps.ServerAppInclude) map[string]bool {
+	use, all := map[string]bool{}, map[string]serverapps.ServerAppInclude{}
+	for _, x := range include {
+		use[x.ID], all[x.ID] = x.Use, x
+	}
+	for more := lacking(include, use); len(more) > 0; more = lacking(include, use) {
+		use[all[more[0]].Needs[0]] = true
+	}
+	return use
+}
+
 func all(include []serverapps.ServerAppInclude, use bool) map[string]bool {
 	out := map[string]bool{}
 	for _, x := range include {
