@@ -176,7 +176,8 @@ func (c *Care) BucketsBeside(ctx context.Context, app string, copies []serverapp
 }
 
 // ChooseBuckets names the copy each bucket of an app comes back from. Without all only those whose files are gone come. It
-// brings their storages up first and waits while the copies of another server are still read.
+// brings their storages up first. For files that are gone it waits while the copies of another server are still read, unless one that
+// goes with the app is there.
 func (c *Care) ChooseBuckets(ctx context.Context, app string, at int64, all bool) (map[string]string, error) {
 	from, err := c.copier()
 	if err != nil {
@@ -204,14 +205,21 @@ func (c *Care) ChooseBuckets(ctx context.Context, app string, at int64, all bool
 		if k.Moving || !lost && (!all || k.Closed != "") {
 			continue
 		}
-		if err := c.known(ctx, k.At.Name); err != nil {
-			return nil, err
-		}
 		x, err := from.List(ctx, k.At.Name)
 		if err != nil {
 			return nil, err
 		}
-		if is, ok := beside(x.Copies, at); ok {
+		is, ok := beside(x.Copies, at)
+		if lost && (!ok || is.Created < at) {
+			if err := c.known(ctx, k.At.Name); err != nil {
+				return nil, err
+			}
+			if x, err = from.List(ctx, k.At.Name); err != nil {
+				return nil, err
+			}
+			is, ok = beside(x.Copies, at)
+		}
+		if ok {
 			out[k.Name] = is.ID
 		}
 	}

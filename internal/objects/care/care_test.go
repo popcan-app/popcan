@@ -397,3 +397,28 @@ func TestCareWithoutBackupsKeepsNothing(t *testing.T) {
 	r.is(r.SaveBuckets(t.Context(), "notes", serverapps.CopyByHand), objects.ErrNotBuilt)
 	r.Forget(t.Context(), pictures)
 }
+
+func TestOnlyLostFilesWithoutACopyWaitForTheBackups(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	reads := 0
+	r.o.Read = func(context.Context, string) (bool, error) { reads++; return true, nil }
+	choose := func(at int64, waits bool) {
+		t.Helper()
+		reads = 0
+		_, err := r.ChooseBuckets(t.Context(), "notes", at, true)
+		r.ok(err)
+		if (reads > 0) != waits {
+			t.Fatalf("asked %d times", reads)
+		}
+	}
+	choose(1, false)
+	r.desk.all[0].Closed = objects.ClosedGone
+	choose(1, true)
+	r.desk.all[0].Closed = ""
+	r.ok(r.SaveBuckets(t.Context(), "notes", serverapps.CopyByHand))
+	r.desk.all[0].Closed = objects.ClosedGone
+	at := r.kept()[0].Created
+	choose(at, false)
+	choose(at+1, true)
+}
