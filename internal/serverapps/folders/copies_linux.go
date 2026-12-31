@@ -101,6 +101,18 @@ func (t tree) copies(j Job, r *Result) error {
 			return err
 		}
 	}
+	for _, name := range j.There {
+		if p, err := parts(name); err != nil || len(p) == 0 {
+			return ErrJob
+		}
+		switch n, err := t.number(name); {
+		case errors.Is(err, ErrLink), errors.Is(err, unix.ENOTDIR):
+		case err != nil:
+			return err
+		case n != 0:
+			r.Names = append(r.Names, name)
+		}
+	}
 	if j.Lite != nil {
 		var err error
 		if r.Lite, err = t.lite(*j.Lite); err != nil {

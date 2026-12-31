@@ -152,7 +152,8 @@ func (r *Runtime) alone(ctx context.Context, app string) (func(), error) {
 	}
 }
 
-// leftOut are the folders the plan keeps out of the copies. One that holds a folder which belongs into them is not left out.
+// leftOut are the folders the plan keeps out of the copies, also those that only a part uses which is off. One that holds a
+// folder which belongs into them is not left out.
 func leftOut(p spec.Plan) []string {
 	var out, in []string
 	for _, f := range p.Folders {
@@ -166,9 +167,33 @@ func leftOut(p spec.Plan) []string {
 			in = append(in, f.Name)
 		}
 	}
+	for _, c := range p.Copies.Folders {
+		if c.Take != "include" && c.Folder != "." && !owns(p, c.Folder) {
+			out = append(out, c.Folder)
+		}
+	}
 	return tops(slices.DeleteFunc(out, func(name string) bool {
 		return slices.ContainsFunc(in, func(f string) bool { return folders.Within(f, []string{name}) })
 	}))
+}
+
+func owns(p spec.Plan, folder string) bool {
+	return slices.ContainsFunc(p.Folders, func(f spec.Folder) bool { return f.Kind == spec.Own && f.Name == folder })
+}
+
+// leaves is leftOut without the folders that were never made, since a part of the app was never on.
+func (r *Runtime) leaves(ctx context.Context, p spec.Plan) ([]string, error) {
+	out, ask := leftOut(p), []string{}
+	for _, name := range out {
+		if !owns(p, name) {
+			ask = append(ask, p.App+"/"+name)
+		}
+	}
+	if len(ask) == 0 {
+		return out, nil
+	}
+	got, err := r.work(ctx, folders.Job{There: ask}, nil, nil)
+	return slices.DeleteFunc(out, func(name string) bool { return !owns(p, name) && !slices.Contains(got.Names, p.App+"/"+name) }), err
 }
 
 // shares says that something else keeps its files in the folder of a database too, which its dump does not have.
@@ -361,7 +386,9 @@ func (r *Runtime) Save(ctx context.Context, app string, placement int64, v run.V
 	r.mu.Lock()
 	n := r.dumps[app]
 	r.mu.Unlock()
-	n.Left = leftOut(p)
+	if n.Left, err = r.leaves(ctx, p); err != nil {
+		return run.Saved{}, err
+	}
 	own := slices.ContainsFunc(p.Folders, func(f spec.Folder) bool { return f.Kind == spec.Own })
 	if v.Dumped && own && len(n.Databases)+len(n.Lite) == 0 {
 		return run.Saved{}, run.ErrState

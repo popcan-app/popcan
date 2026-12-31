@@ -409,7 +409,10 @@ func (r *Runtime) pipe(p spec.Plan, m, image string) container {
 	c.Limits.Pids.Limit = 128
 	r.inwards(&c, p)
 	if p.Web != nil {
-		c.Command = append(c.Command, pipeDir+"/pipe", target(*p.Web))
+		c.Command = append(c.Command, pipeDir+"/pipe")
+		for _, w := range p.Webs() {
+			c.Command = append(c.Command, target(w))
+		}
 		c.Mounts = append(c.Mounts, bind(r.c.Doors+"/"+p.App, pipeDir, false))
 	}
 	return c

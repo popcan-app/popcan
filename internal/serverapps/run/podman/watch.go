@@ -473,7 +473,7 @@ func (r *Runtime) killed(events string) (int64, bool) {
 }
 
 // ended decides what follows when a service ended by itself. gave says that the whole app was stopped, which only the
-// service of its page can cause where there is one.
+// service of its page can cause where there is one. An app with several goes on with the others.
 func (r *Runtime) ended(ctx context.Context, a *app, p spec.Plan, mark string, v spec.Service, s *service, now time.Time) (gave bool, err error) {
 	var c engine.ContainerInfo
 	if err := r.e.Do(ctx, http.MethodGet, at(named(p.App, mark, v.Name), "json"), nil, nil, &c); err != nil {
@@ -505,7 +505,7 @@ func (r *Runtime) ended(ctx context.Context, a *app, p spec.Plan, mark string, v
 	}
 	if again && len(s.ends) >= manyEnds {
 		r.c.Said(Event{Code: Crashed, App: p.App, Service: v.Name})
-		if p.Web == nil || p.Web.Service == v.Name {
+		if len(p.Pages) == 0 && (p.Web == nil || p.Web.Service == v.Name) {
 			return true, r.off(ctx, a, p.App, p, mark, Crashed)
 		}
 		if err := r.put(p.App, func(x *record) { x.setLost(v.Name) }); err != nil {
@@ -726,7 +726,7 @@ func (r *Runtime) check(ctx context.Context, a *app, p spec.Plan, mark string, v
 		if now.Sub(started) < settle {
 			return
 		}
-		if p.Web == nil || p.Web.Service != v.Name || r.answers(ctx, p) {
+		if w := p.WebAt(v.Name); w == nil || w.Service != v.Name || r.answers(ctx, p.App, *w) {
 			next = run.Healthy
 		}
 	}
@@ -779,25 +779,25 @@ func lacksProgram(test []string, said string) bool {
 	return m != nil && slices.ContainsFunc(test, func(t string) bool { return strings.Contains(t, m[1]) })
 }
 
-// visit asks for the page of the app and answers the status, 0 when nothing came that is HTTP.
-func (r *Runtime) visit(ctx context.Context, p spec.Plan, host string, heads map[string]string) int {
-	c, err := r.Dial(ctx, p.App, p.Web.Service, p.Web.Port)
+// visit asks for a page of the app and answers the status, 0 when nothing came that is HTTP.
+func (r *Runtime) visit(ctx context.Context, app string, w spec.Web, host string, heads map[string]string) int {
+	c, err := r.Dial(ctx, app, w.Service, w.Port)
 	if err != nil {
 		return 0
 	}
 	defer c.Close()
 	defer context.AfterFunc(ctx, func() { _ = c.Close() })()
-	if p.Web.TLS {
+	if w.TLS {
 		c = tls.Client(c, &tls.Config{InsecureSkipVerify: true}) //nolint:gosec // a certificate of the app itself, over a socket
 	}
-	return status(ctx, c, host, or(p.Web.Path, "/"), heads)
+	return status(ctx, c, host, or(w.Path, "/"), heads)
 }
 
-// answers says whether the page of the app answers anything but that it is not ready yet.
-func (r *Runtime) answers(ctx context.Context, p spec.Plan) bool {
+// answers says whether a page of the app answers anything but that it is not ready yet.
+func (r *Runtime) answers(ctx context.Context, app string, w spec.Web) bool {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	return ready(r.visit(ctx, p, or(p.Web.Host, "localhost"), nil))
+	return ready(r.visit(ctx, app, w, or(w.Host, "localhost"), nil))
 }
 
 // ready takes any other error of an app for its answer: many have nothing at the first page, or want a sign-in there.
@@ -836,7 +836,7 @@ func (r *Runtime) knock(ctx context.Context, p spec.Plan, s *service) {
 	ctx, cancel := context.WithTimeout(ctx, knockTime)
 	defer cancel()
 	heads := p.Web.Forwarded(address, spec.Unknown)
-	host, sure := innerHost(u.Host, p.Web.Port, p.Web.SignIn == spec.SignInApp || len(p.Web.Open) > 0, func(host string) int { return r.visit(ctx, p, host, heads) })
+	host, sure := innerHost(u.Host, p.Web.Port, p.Web.SignIn == spec.SignInApp || len(p.Web.Open) > 0, func(host string) int { return r.visit(ctx, p.App, *p.Web, host, heads) })
 	if !sure {
 		return
 	}

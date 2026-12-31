@@ -53,9 +53,10 @@ func (x record) lost(service string) bool {
 	return slices.Contains(strings.Fields(x.Lost), service)
 }
 
-// idle says that the app does nothing for anybody: every service is done, or that of its page.
+// idle says that the app does nothing for anybody: every service is done, or those of its pages.
 func (x record) idle(p spec.Plan) bool {
-	return p.Web != nil && x.done(p.Web.Service) || !slices.ContainsFunc(p.Services, func(s spec.Service) bool { return !x.done(s.Name) })
+	shown := slices.ContainsFunc(p.Webs(), func(w spec.Web) bool { return !x.done(w.Service) })
+	return p.Web != nil && !shown || !slices.ContainsFunc(p.Services, func(s spec.Service) bool { return !x.done(s.Name) })
 }
 
 func (x *record) setDone(service string, done bool) { x.Done = with(x.Done, service, done) }

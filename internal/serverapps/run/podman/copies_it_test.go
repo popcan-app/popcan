@@ -322,6 +322,44 @@ func TestITServerAppsPutSQLiteBack(t *testing.T) {
 	}
 }
 
+func TestITServerAppsCopyNothingOfAPartThatIsOff(t *testing.T) {
+	b := itRuntime(t)
+	v := b.vault(t)
+	ctx := t.Context()
+	skip := []spec.FolderCopy{{Folder: "media", Take: "skip"}, {Folder: "never", Take: "skip"}}
+	on := b.shell("one", "echo small >/data/x; echo model >/media/y; sleep 1000", func(p *spec.Plan) {
+		p.Folders, p.Copies.Folders = append(p.Folders, spec.Folder{Kind: spec.Own, Name: "media", From: "web"}), skip
+		p.Services[0].Mounts = append(p.Services[0].Mounts, spec.Mount{Kind: spec.FromOwn, Name: "media", Target: "/media"})
+	})
+	if err := b.start(t, on); err != nil {
+		t.Fatal(err)
+	}
+	media := filepath.Join(b.c.Folders, "data/one/media/y")
+	b.until(t, "one", "written", func(run.AppState) bool { _, err := os.Stat(media); return err == nil })
+	if err := b.Stop(ctx, "one", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.start(t, b.shell("one", "sleep 1000", func(p *spec.Plan) { p.Copies.Folders = skip })); err != nil {
+		t.Fatal(err)
+	}
+	v.bring(t, "one", "j1", v.save(t, "one"))
+	if got, _ := filepath.Glob(filepath.Join(b.c.Folders, "data/one.j1/app/*/*")); len(got) != 1 || !strings.HasSuffix(got[0], "/data/x") {
+		t.Error(got)
+	}
+	if _, err := os.Stat(filepath.Join(b.c.Folders, "data/one/never")); !os.IsNotExist(err) {
+		t.Error("the copy made a folder", err)
+	}
+	if err := errors.Join(b.Stop(ctx, "one", 1), b.Swap(ctx, "one", 1, "j1", false)); err != nil {
+		t.Fatal(err)
+	}
+	if text, err := os.ReadFile(media); err != nil || string(text) != "model\n" {
+		t.Errorf("what the part had is gone: %q %v", text, err)
+	}
+	if err := b.DropBeside(ctx, "one", 1, "j1"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestITNightVeryManyFilesOfAServerAppComeBack(t *testing.T) {
 	const files = 300_000
 	b := itRuntime(t)

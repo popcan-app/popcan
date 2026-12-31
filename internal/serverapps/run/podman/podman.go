@@ -1014,6 +1014,7 @@ func (r *Runtime) state(name string, x record, there map[string]found) run.AppSt
 	defer r.mu.Unlock()
 	fault := a.fault
 	var page run.State
+	var gone bool
 	var ended, failing, starting, again bool
 	for _, v := range p.Services {
 		k := a.services[v.Name]
@@ -1042,9 +1043,10 @@ func (r *Runtime) state(name string, x record, there map[string]found) run.AppSt
 			}
 		}
 		s.Services = append(s.Services, one)
-		web := p.Web != nil && p.Web.Service == v.Name
+		web := p.Web != nil && p.WebAt(v.Name) != nil
 		if web {
-			page = one.State
+			page = worse(page, one.State)
+			gone = gone || one.State == run.Stopped || x.Wanted && x.lost(v.Name)
 		}
 		if done && !web {
 			continue
@@ -1060,7 +1062,7 @@ func (r *Runtime) state(name string, x record, there map[string]found) run.AppSt
 	case !x.Wanted:
 	case page == run.Healthy && !starting:
 		// What else ended or fails is told by its service alone.
-	case page == run.Stopped, page == "" && ended:
+	case gone, page == "" && ended:
 		s.State, s.Why = run.Failing, run.WhyEnded
 	case page == run.Failing, page == "" && failing:
 		s.State = run.Failing
@@ -1076,6 +1078,15 @@ func (r *Runtime) state(name string, x record, there map[string]found) run.AppSt
 		s.Why = run.WhyEngine
 	}
 	return s
+}
+
+// worse keeps the state that says more against an app with several pages.
+func worse(a, b run.State) run.State {
+	order := []run.State{"", run.Healthy, run.Starting, run.Failing, run.Stopped}
+	if slices.Index(order, b) > slices.Index(order, a) {
+		return b
+	}
+	return a
 }
 
 func (r *Runtime) Logs(ctx context.Context, name, service string, since time.Time, most int) ([]run.Line, error) {

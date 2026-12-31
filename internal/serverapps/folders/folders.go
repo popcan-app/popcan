@@ -101,6 +101,8 @@ type Job struct {
 	Get  string `json:"get,omitempty"`
 	// Plain are files that have to be there and to be no links.
 	Plain []string `json:"plain,omitempty"`
+	// There asks which of these folders are there. A link is none.
+	There []string `json:"there,omitempty"`
 	// Lite copies the SQLite databases of folders, Place puts such copies where they came from.
 	Lite  *Lite   `json:"lite,omitempty"`
 	Place *Placed `json:"place,omitempty"`
@@ -270,7 +272,7 @@ type Result struct {
 	Text   string           `json:"text,omitempty"`
 	Lite   []LiteFile       `json:"lite,omitempty"`
 	In     bool             `json:"in,omitempty"`
-	// Other are the places of Look that are no folders, Names what lies in its Dir.
+	// Other are the places of Look that are no folders, Names what lies in its Dir, or what is there of There.
 	Other []Place  `json:"other,omitempty"`
 	Names []string `json:"names,omitempty"`
 	// Seeded are the folders that got something from Seed.

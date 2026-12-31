@@ -61,7 +61,7 @@ func (f *Fake) Away(away bool) {
 	f.away = away
 }
 
-// Break makes a service fail its health check, or heals it. An app with a page is as well as the service of that.
+// Break makes a service fail its health check, or heals it. An app with pages is as well as the services of those.
 func (f *Fake) Break(app, service string, broken bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -367,7 +367,7 @@ func (f *Fake) State(ctx context.Context) ([]run.AppState, error) {
 		for _, x := range plan.Services {
 			st := a.state
 			if st == run.Healthy && a.broken[x.Name] {
-				if st = run.Failing; plan.Web == nil || plan.Web.Service == x.Name {
+				if st = run.Failing; plan.Web == nil || plan.WebAt(x.Name) != nil {
 					s.State = run.Failing
 				}
 			}

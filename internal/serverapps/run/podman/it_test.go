@@ -412,6 +412,34 @@ func TestITServerAppsHaveAPage(t *testing.T) {
 	}
 }
 
+func TestITServerAppsHaveSeveralPages(t *testing.T) {
+	b := itRuntime(t)
+	p := runtest.Bench{Image: whoami}.Plan("one", "1")
+	p.Web = &spec.Web{Service: "web", Port: 80, Path: "/"}
+	more := p.Services[0]
+	more.Name, more.Mounts = "more", nil
+	p.Services, p.Order = append(p.Services, more), []string{"web", "more"}
+	p.First = spec.FirstNone
+	p.Pages = []spec.Page{{Service: "more", Port: 80, Title: "More", Host: "inside"}}
+	if err := b.start(t, run.Slot{Plan: p, Placement: 1}); err != nil {
+		t.Fatal(err)
+	}
+	b.until(t, "one", "healthy", func(s run.AppState) bool { return s.State == run.Healthy })
+	for _, service := range []string{"web", "more"} {
+		c, err := b.Dial(t.Context(), "one", service, 80)
+		if err != nil {
+			t.Fatal(service, err)
+		}
+		if got := status(t.Context(), c, "one.example.com", "/", nil); got != http.StatusOK {
+			t.Error(service, got)
+		}
+		_ = c.Close()
+	}
+	if _, err := b.Dial(t.Context(), "one", "more", 81); err == nil {
+		t.Error("a port that is no page's")
+	}
+}
+
 func (b *bench) pipeMemory(t *testing.T, app, file string) int64 {
 	t.Helper()
 	var i struct{ State struct{ CgroupPath string } }

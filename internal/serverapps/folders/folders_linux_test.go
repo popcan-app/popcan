@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -209,6 +210,23 @@ func TestErasingLeavesOnlyWhatIsOutside(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(outside, "x")); err != nil {
 		t.Error("a link was followed", err)
+	}
+}
+
+func TestWhichFoldersAreThere(t *testing.T) {
+	t.Parallel()
+	tr := ground(t)
+	if err := errors.Join(os.MkdirAll(filepath.Join(tr.apps, "one/data/deep"), 0o755), os.WriteFile(filepath.Join(tr.apps, "one/file"), nil, 0o600), os.Symlink("data", filepath.Join(tr.apps, "one/link"))); err != nil {
+		t.Fatal(err)
+	}
+	r := tr.run(Job{There: []string{"one/data", "one/never", "one/link", "one/link/deep", "one/file/x", "one/data/deep", "two/data"}})
+	if r.Fault() != nil || !slices.Equal(r.Names, []string{"one/data", "one/data/deep"}) {
+		t.Errorf("%+v", r)
+	}
+	for _, bad := range []string{"", ".", "../one", "/etc", "one/../two"} {
+		if r := tr.run(Job{There: []string{bad}}); !errors.Is(r.Fault(), ErrJob) {
+			t.Errorf("%q: %+v", bad, r)
+		}
 	}
 }
 
