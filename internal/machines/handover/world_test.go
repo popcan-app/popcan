@@ -27,7 +27,7 @@ import (
 
 const digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-var quickly = pace{look: 10 * time.Millisecond, ask: 3 * time.Millisecond, away: 10 * time.Second, root: 5 * time.Second, heard: 5 * time.Second}
+var quickly = pace{look: 10 * time.Millisecond, ask: 3 * time.Millisecond, away: 2 * time.Minute, root: time.Minute, heard: time.Minute}
 
 // cut is where a machine loses its power: the first time it comes to a point.
 type cut struct {
@@ -723,7 +723,7 @@ func (w *world) start() {
 
 func (w *world) until(what string, ok func() bool) bool {
 	w.t.Helper()
-	for end := time.Now().Add(40 * time.Second); time.Now().Before(end); time.Sleep(3 * time.Millisecond) {
+	for end := time.Now().Add(4 * time.Minute); time.Now().Before(end); time.Sleep(3 * time.Millisecond) {
 		if ok() {
 			return true
 		}

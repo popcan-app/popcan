@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -106,11 +108,14 @@ func TestDecryptRecordsHTTP(t *testing.T) {
 	}
 }
 
+// beyondBuffers is more than the sockets between a client and a proxy that stopped reading may hold.
+const beyondBuffers = 256 << 20
+
 type endless struct{ n int }
 
 func (e *endless) Read(b []byte) (int, error) {
 	e.n += len(b)
-	if e.n > 4<<20 {
+	if e.n > beyondBuffers {
 		return 0, io.EOF
 	}
 	for i := range b {
@@ -172,10 +177,10 @@ func TestEndlessHeaderStopsAtTheCap(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = c.Close() }()
-	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	_ = c.SetDeadline(time.Now().Add(time.Minute))
 	_, _ = io.WriteString(c, "GET / HTTP/1.1\r\nX: ")
-	if _, err := io.Copy(struct{ io.Writer }{c}, &endless{}); err == nil {
-		t.Fatal("4 MiB of one header line were read")
+	if n, err := io.Copy(struct{ io.Writer }{c}, &endless{}); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("%d bytes of one header line were taken: %v", n, err)
 	}
 	if f := <-r.flows; f.Error != "header-size" {
 		t.Fatalf("%+v", f)
