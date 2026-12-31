@@ -139,6 +139,12 @@ func (b *Backups) run(ctx context.Context, cancel context.CancelCauseFunc, cfg C
 	return b.follow(ctx, cancel, cfg, e, name, c, cannot)
 }
 
+// softMemory sets where the kernel begins to slow a container down. Podman's own API alone knows it.
+func (e *engine) softMemory(ctx context.Context, name string, n int) error {
+	soft := map[string]any{"unified": map[string]string{"memory.high": strconv.Itoa(n)}}
+	return e.do(ctx, http.MethodPost, "/libpod/containers/"+url.PathEscape(name)+"/update", nil, soft, nil)
+}
+
 // follow starts the container and hands on what it says until it ends. ctx ends it with TERM first.
 func (b *Backups) follow(ctx context.Context, cancel context.CancelCauseFunc, cfg Config, e *engine, name string, c backup.Command, cannot func(string, error) (int, error)) (int, error) {
 	path := "/containers/" + url.PathEscape(name)
@@ -149,8 +155,7 @@ func (b *Backups) follow(ctx context.Context, cancel context.CancelCauseFunc, cf
 		return cannot("attach", mapErr(err))
 	}
 	defer func() { _ = res.Body.Close() }()
-	soft := map[string]any{"unified": map[string]string{"memory.high": strconv.Itoa(backupSoft)}}
-	if err := e.do(ctx, http.MethodPost, "/libpod"+path+"/update", nil, soft, nil); err != nil && ctx.Err() == nil {
+	if err := e.softMemory(ctx, name, backupSoft); err != nil && ctx.Err() == nil {
 		cfg.Log.Warn("a backup container has no soft limit of memory", "area", c.Area, "err", err)
 	}
 	if err := b.p.startContainer(ctx, e, name); err != nil {

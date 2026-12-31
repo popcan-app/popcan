@@ -5032,7 +5032,7 @@ These details were decided by the agent and may be revisited. But for the addres
 - **The owner hears of few locks at 512 free of 2048**, once, with the app that left the most. Containers of Popcan's own leave none.
 - **A new address of the panel is looked for at boot, every hour and twice a minute.** One the machine still has is kept, and after a change ten minutes pass before the next look, so two addresses in turn do not restart the apps again and again. What the settings name is never changed.
 - **A form with `Origin: null` is still refused at home.** Over http a browser says nothing else about where it came from, and a page can hide its origin on purpose. The door's script makes a page name it instead.
-- **A copy may take 768 MiB, and Go is asked to stay near 256 MiB of it.** With 512 MiB a restore of 300000 small files was ended by the kernel. From 512 MiB on the kernel slows it down instead (2026-12-31), because a large file filled the 768 MiB faster than the disk took it.
+- **A copy may take 768 MiB, and Go is asked to stay near 256 MiB of it.** With 512 MiB a restore of 300000 small files was ended by the kernel. From 512 MiB on the kernel slows it down instead (2026-12-31), because a large file filled the 768 MiB faster than the disk took it. A copy between machines has 512 MiB, also for the phone, and is slowed down from two thirds of it on.
 - **A page that answers 502, 503 or 504 still loads.** Any other answer counts as ready.
 - **A job waits up to a minute for an engine that was just turned on.** The panel never waits.
 - **Not verified**: a real router, a real browser, arm64, more than 300000 files.

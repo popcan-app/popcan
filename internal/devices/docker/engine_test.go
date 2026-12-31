@@ -28,6 +28,7 @@ type fakeContainer struct {
 	Log     string
 	IPs     map[string]string
 	Archive map[string][]byte
+	Soft    string
 }
 
 type fakeEngine struct {
@@ -684,6 +685,15 @@ func (f *fakeEngine) libpod(w http.ResponseWriter, r *http.Request, path string)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, r.Method+" "+path)
+	if name, ok := strings.CutSuffix(strings.TrimPrefix(path, "/libpod/containers/"), "/update"); ok && f.podman && f.containers[name] != nil {
+		var b struct {
+			Unified map[string]string `json:"unified"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		f.containers[name].Soft = b.Unified["memory.high"]
+		writeJSON(w, 201, map[string]string{"Id": name})
+		return
+	}
 	if path != "/libpod/networks/create" || r.Method != http.MethodPost {
 		fail(w, 404, "page not found")
 		return

@@ -96,6 +96,28 @@ func TestOneSideOfACopyOfThePhone(t *testing.T) {
 	}
 }
 
+func TestACopyOfThePhoneIsSlowedDownBeforeItsMemoryEnds(t *testing.T) {
+	r := newTrial(t)
+	carrying(t, r)
+	r.f.podman = true
+	started, soft := r.f.started, ""
+	r.f.started = func(c *fakeContainer) {
+		if c.Config.Labels[labelRole] == roleCarry {
+			soft = c.Soft
+		}
+		started(c)
+	}
+	for _, side := range []devices.Side{devices.Give, devices.Take} {
+		soft = ""
+		if _, err := r.process().StartCarry(t.Context(), "phone", devices.Carry{Job: "sjob_a", Side: side}); err != nil {
+			t.Fatal(err)
+		}
+		if hard := r.f.containers["popcan-phone-carry"].Config.HostConfig.Memory; hard != 512<<20 || soft != "357913941" {
+			t.Errorf("%s: %d, from %q on slower", side, hard, soft)
+		}
+	}
+}
+
 func TestNoLinkOfAContainerIsFollowed(t *testing.T) {
 	dir := t.TempDir()
 	real := filepath.Join(t.TempDir(), "engine.sock")

@@ -20,6 +20,7 @@ const (
 
 	carrySocket = "carry.sock"
 	carryMemory = 512 << 20
+	carrySoft   = carryMemory * 2 / 3
 	carryPids   = 256
 	carryUp     = 30 * time.Second
 	// carryMost is longer than any copy may take. A container that was forgotten ends then.
@@ -86,6 +87,9 @@ func (p *Provider) StartCarry(ctx context.Context, id string, x devices.Carry) (
 	}
 	if err := p.createContainer(ctx, e, name, carryConfig(image.ref, id, run, x)); err != nil {
 		return nil, err
+	}
+	if err := e.softMemory(ctx, name, carrySoft); err != nil && ctx.Err() == nil {
+		c.Log.Warn("a container that copies the phone has no soft limit of memory", "device", id, "err", err)
 	}
 	err = mapErr(p.startContainer(ctx, e, name))
 	if err == nil {

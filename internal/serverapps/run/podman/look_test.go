@@ -168,3 +168,12 @@ func TestGivenValuesAndTheSoftLimit(t *testing.T) {
 		t.Error("another secret changes nothing")
 	}
 }
+
+func TestACopyBetweenMachinesIsSlowedDownBeforeItsMemoryEnds(t *testing.T) {
+	t.Parallel()
+	for _, side := range []run.Side{run.Give, run.Take} {
+		if l := carryBox("popcan-carry-one", "image", "one", run.Carry{Side: side}).Limits; l.Memory.Limit != 512<<20 || l.Unified["memory.high"] != "357913941" {
+			t.Errorf("%s: %+v", side, l)
+		}
+	}
+}

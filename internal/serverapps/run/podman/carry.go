@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -21,6 +22,7 @@ const (
 	labelSide  = labelApp + ".side"
 
 	carryMemory    = 512 << 20
+	carrySoft      = carryMemory * 2 / 3
 	carryProcesses = 256
 	// carryMost is longer than any copy may take. What is older was forgotten.
 	carryMost = 26 * time.Hour
@@ -88,15 +90,7 @@ func (r *Runtime) StartCarry(ctx context.Context, app string, placement int64, c
 	if err != nil {
 		return nil, err
 	}
-	b := box(name, image, roleCarry, carryMemory)
-	b.Labels[labelCarry], b.Labels[labelSide] = app, string(c.Side)
-	b.Command = append([]string{"sidecar", "carry", string(c.Side), "-socket", carry.Sockets + "/" + socket, "--"}, c.Deep...)
-	b.CapAdd = carry.GiveRights
-	if c.Side == run.Take {
-		b.CapAdd = carry.TakeRights
-	}
-	b.NetNS = &namespace{Mode: "none"}
-	b.Limits.Pids.Limit = carryProcesses
+	b := carryBox(name, image, app, c)
 	path, base := ownPath(app, part.Shared, or(part.Path, ".")), "/data/"
 	if part.Shared {
 		base = "/shared/"
@@ -131,6 +125,20 @@ func (r *Runtime) StartCarry(ctx context.Context, app string, placement int64, c
 			return nil, run.ErrUnavailable
 		}
 	}
+}
+
+func carryBox(name, image, app string, c run.Carry) container {
+	b := box(name, image, roleCarry, carryMemory)
+	b.Labels[labelCarry], b.Labels[labelSide] = app, string(c.Side)
+	b.Command = append([]string{"sidecar", "carry", string(c.Side), "-socket", carry.Sockets + "/" + name + ".sock", "--"}, c.Deep...)
+	b.CapAdd = carry.GiveRights
+	if c.Side == run.Take {
+		b.CapAdd = carry.TakeRights
+	}
+	b.NetNS = &namespace{Mode: "none"}
+	b.Limits.Pids.Limit = carryProcesses
+	b.Limits.Unified = map[string]string{"memory.high": strconv.Itoa(carrySoft)}
+	return b
 }
 
 // beginCarry looks at what was mounted before anything runs, as startOne does.
