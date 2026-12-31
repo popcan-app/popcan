@@ -116,7 +116,7 @@ func (b browser) end(app, address, hash string) {
 	if !strings.HasPrefix(to, address+"/.popcan/in?c=") {
 		b.h.t.Fatal(to)
 	}
-	if a := b.ask(http.MethodGet, to); a.StatusCode != http.StatusSeeOther || a.Header.Get("Location") != address+"/deep" {
+	if a := b.ask(http.MethodGet, to); a.StatusCode != http.StatusOK || a.leads(b.h.t) != address+"/deep" {
 		b.h.t.Fatal(app, a.StatusCode, a.Header, a.body)
 	}
 }

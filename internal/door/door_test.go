@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
@@ -169,6 +170,27 @@ func (a answer) cookie(name string) *http.Cookie {
 	return &http.Cookie{}
 }
 
+// given is what the page at the end of a way in tells the browser.
+func (a answer) given(t *testing.T) (to, who string, store map[string]string) {
+	t.Helper()
+	_, rest, ok := strings.Cut(a.body, `data-give="`)
+	text, _, whole := strings.Cut(rest, `"`)
+	var give struct {
+		To, Who string
+		Store   map[string]string
+	}
+	if err := json.Unmarshal([]byte(html.UnescapeString(text)), &give); !ok || !whole || err != nil {
+		t.Fatal(a.StatusCode, a.body, err)
+	}
+	return give.To, give.Who, give.Store
+}
+
+func (a answer) leads(t *testing.T) string {
+	t.Helper()
+	to, _, _ := a.given(t)
+	return to
+}
+
 var plain = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 // ask sends heads as "Name: value", "Cookie" among them.
@@ -227,7 +249,7 @@ func (h *house) in(v door.Visitor, app string) string {
 	nonce, hash := h.begin(app+".apps.example", "/")
 	a := h.ask(http.MethodGet, app+".apps.example", h.code(v, app, hash), "Cookie: "+nonce)
 	c := a.cookie(theDoor)
-	if a.StatusCode != http.StatusSeeOther || c.Value == "" {
+	if a.StatusCode != http.StatusOK || c.Value == "" {
 		h.t.Fatal(a.StatusCode, a.body)
 	}
 	return "Cookie: " + theDoor + "=" + c.Value
@@ -252,7 +274,7 @@ func TestTheWayIn(t *testing.T) {
 	}
 	a := h.ask(http.MethodGet, notes, h.code(who, "notes", hash), "Cookie: "+nonce)
 	c := a.cookie(theDoor)
-	if a.StatusCode != http.StatusSeeOther || a.Header.Get("Location") != "https://"+notes+"//evil.example/a?b=%20c" || a.Header.Get("Referrer-Policy") != "no-referrer" {
+	if a.StatusCode != http.StatusOK || a.leads(t) != "https://"+notes+"//evil.example/a?b=%20c" || a.Header.Get("Cache-Control") != "no-store" {
 		t.Fatal(a.StatusCode, a.Header)
 	}
 	if !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode || c.MaxAge != 30*24*3600 || c.Path != "/" || c.Domain != "" || a.cookie(theNonce).MaxAge >= 0 {
@@ -312,7 +334,7 @@ func TestACodeWorksOnceHereAndOnlyForThisBrowser(t *testing.T) {
 	if a := h.ask(http.MethodHead, notes, once, mine); a.StatusCode != http.StatusMethodNotAllowed {
 		t.Error(a.StatusCode)
 	}
-	if a := h.ask(http.MethodGet, notes, once, mine); a.StatusCode != http.StatusSeeOther {
+	if a := h.ask(http.MethodGet, notes, once, mine); a.StatusCode != http.StatusOK {
 		t.Error("a good code was refused", a.StatusCode)
 	}
 	refused("used", notes, once, mine)

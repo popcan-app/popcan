@@ -192,7 +192,7 @@ func TestOneBrowserOfTwoPeople(t *testing.T) {
 	for who, forgets := range map[door.Visitor]bool{owner: false, anna: true} {
 		nonce, hash := h.begin(notes, "/")
 		b := h.ask(http.MethodGet, notes, h.code(who, "notes", hash), page, has+"; "+nonce)
-		if gone := slices.Contains(b.Header.Values("Set-Cookie"), "sid=; Path=/; Max-Age=0; Secure"); b.StatusCode != http.StatusSeeOther || gone != forgets || (b.Header.Get("Clear-Site-Data") != "") != forgets {
+		if gone := slices.Contains(b.Header.Values("Set-Cookie"), "sid=; Path=/; Max-Age=0; Secure"); b.StatusCode != http.StatusOK || gone != forgets || (b.Header.Get("Clear-Site-Data") != "") != forgets {
 			t.Error("the way in from the app's own address", who.Person, b.StatusCode, b.Header)
 		}
 	}

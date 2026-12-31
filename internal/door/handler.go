@@ -223,6 +223,14 @@ func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 		d.enter(w, r, g)
 		return
 	}
+	if d.o.OneSignIn != nil && r.URL.Path == askPath {
+		d.asked(own, r, g)
+		return
+	}
+	if d.o.OneSignIn != nil && r.URL.Path == outPath {
+		d.left(own, r, g)
+		return
+	}
 	if r.URL.Path == enterPath {
 		d.opened(own, r, g)
 		return
@@ -245,6 +253,7 @@ func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 			d.refuse(own, r, g, err)
 			return
 		}
+		d.seen(r, g)
 	}
 	if !g.ownPage(r) {
 		http.Error(w, "this app takes changes only from its own pages", http.StatusForbidden)

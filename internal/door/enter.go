@@ -233,7 +233,8 @@ func (d *Door) enter(w http.ResponseWriter, r *http.Request, g gate) {
 	if err != nil || !strings.HasPrefix(string(to), "/") {
 		to = []byte("/")
 	}
-	send(w, g.address+string(to))
+	w.Header().Set("Cache-Control", "no-store")
+	enterPage(w, g.panel, g, whoIs(v), nil, g.address+string(to))
 }
 
 // visitor is who the cookie of this app belongs to.
