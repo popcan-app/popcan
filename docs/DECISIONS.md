@@ -5955,3 +5955,15 @@ Decided by the agent and may be revisited.
 - **Little pictures in the list only for storages of the own server**, because each one is a paid request at a provider.
 - **Files that already lie in a folder of the app stay there by default.** Elsewhere the usual storage is chosen first.
 - **Not verified**: against a real server and a provider, in a browser, with a screen reader, from right to left.
+
+## The move of a bucket (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **The app writes to one side at any moment.** Writing to both was rejected: a write that only one side took would leave no side that is right.
+- **The names that changed lie in a database beside that of Popcan**, one for each move, so that a busy app does not slow the panel. A lost one costs a comparison of both sides, never a file.
+- **Ten minutes are the longest a write without an answer may still arrive.** So nothing is switched within ten minutes of a start of Popcan, and a move away from an outside storage takes at least as long. A storage on a server of the owner lists at once and needs no such wait.
+- **The app waits 20 seconds at the most for a switch**, and five minutes when the owner asks for it, which is possible after an hour without a quiet moment. A switch that was called off is tried again later each time, up to 15 minutes apart.
+- **The new bucket always gets a name of its own**, so that a second move never meets what the first one left.
+- **A way back copies only what changed**, and is open for seven days by the clock of the server. Deleting the old files is refused while the side in use does not answer, since they may then be the only ones.
+- **Not verified**: with a provider, only with `versitygw` and storages in memory.

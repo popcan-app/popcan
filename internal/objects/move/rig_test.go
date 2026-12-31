@@ -82,6 +82,7 @@ type rig struct {
 	wraps   func(objects.Desk) objects.Desk
 	step    func(string) error
 	single  int64
+	real    bool
 	part    int64
 
 	// turn is held for reading by whoever uses the server, and for writing while it is started anew.
@@ -93,6 +94,12 @@ type rig struct {
 }
 
 func newRig(t *testing.T) *rig {
+	t.Helper()
+	return newRigOf(t, nil)
+}
+
+// newRigOf uses these clients instead of storages in memory.
+func newRigOf(t *testing.T, real map[string]objects.Client) *rig {
 	t.Helper()
 	st, err := store.Open(t.Context(), storetest.File(t))
 	if err != nil {
@@ -109,6 +116,9 @@ func newRig(t *testing.T) *rig {
 	}
 	for id, s := range r.stores {
 		r.clients[id] = s
+	}
+	if real != nil {
+		r.real, r.clients, r.single, r.part = true, real, 6<<20, 5<<20
 	}
 	r.place(home, objects.Own, allYes, "")
 	r.place(cloud, objects.Outside, allYes, "")
@@ -305,7 +315,30 @@ func (r *rig) drop(name string) {
 // here are the files of the side the bucket is on.
 func (r *rig) here() map[string]string {
 	at := r.side()
+	if r.real {
+		return shown(r.asked(at))
+	}
 	return shown(r.stores[at.Storage].Files(at.Bucket))
+}
+
+// asked reads every file of a real storage.
+func (r *rig) asked(at objects.Side) map[string]string {
+	r.t.Helper()
+	out, next, c := map[string]string{}, "", r.clients[at.Storage]
+	for {
+		p, err := c.List(r.t.Context(), at.Bucket, "", "", next, 1000)
+		r.must(err)
+		for _, o := range p.Objects {
+			body, _, err := c.Get(r.t.Context(), at.Bucket, o.Key, objects.Range{})
+			r.must(err)
+			raw, err := io.ReadAll(body)
+			r.must(errors.Join(err, body.Close()))
+			out[o.Key] = string(raw)
+		}
+		if next = p.Next; next == "" {
+			return out
+		}
+	}
 }
 
 func shown(all map[string]string) map[string]string {
@@ -445,8 +478,13 @@ func (a *app) parts(ctx context.Context, in objects.Client, open *[]objects.Uplo
 		}
 	}()
 	half := len(text) / 2
+	pieces := []string{text[:half], text[half:]}
+	if a.r.real {
+		// A real storage takes no small part but the last.
+		pieces = []string{text}
+	}
 	parts := []objects.Part{}
-	for i, piece := range []string{text[:half], text[half:]} {
+	for i, piece := range pieces {
 		p, err := in.PutPart(ctx, u, i+1, strings.NewReader(piece), int64(len(piece)))
 		if err != nil {
 			return errors.New("no part")
