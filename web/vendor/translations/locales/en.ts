@@ -11291,7 +11291,7 @@ const messages: Messages = {
   "storage.going.stopTitle": "Stop the move?",
   "storage.going.stopped": "The move was stopped",
   "storage.going.stoppedBack": "Everything is in {name}, as before.",
-  "storage.going.stoppedText": "All files are in {name}, as before. The copy is deleted.",
+  "storage.going.stoppedText": "All files are in {name}, as before. What the move copied is deleted. A file that somebody changed, or that may not be from the move, stays.",
   "storage.going.switch": "Switching now",
   "storage.going.switchText": "For up to 20 seconds {app} waits when it saves something. Reading goes on.",
   "storage.going.toCopy": "{size} to copy",

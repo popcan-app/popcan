@@ -143,7 +143,7 @@ test("a stop asks first, says what stays, and the page says it ended", async () 
   await press("Stop the move")
   await press("Stop it")
   await shows("The move was stopped")
-  expect(said()).toContain("All files are in Home storage, as before. The copy is deleted.")
+  expect(said()).toContain("All files are in Home storage, as before. What the move copied is deleted.")
   expect(net.to(`${POST}/stop`)).toHaveLength(1)
 })
 
