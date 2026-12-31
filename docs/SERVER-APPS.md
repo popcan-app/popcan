@@ -12,7 +12,9 @@ How the addresses work at home, outside and with a domain is in [ACCESS.md](ACCE
 
 “Set up” does more than install. For an app Popcan checked it shows the plan at once, and after your yes it installs the app, signs you in, replaces a first password everybody knows, tries a backup and writes in the chat what came of it. That needs no agent. With a wish, or for an app nobody checked, an agent makes the plan; it is also asked when a step fails.
 
-**The makers' own phone apps and browser extensions cannot sign in yet**, neither at home nor outside, because Popcan asks for its sign-in first and only a browser can answer. What works is the page of the app in a browser, also on your phone. The phone in Popcan cannot reach your home network unless you allow it, so it opens the page only at an address on the internet.
+**The makers' own phone apps get in with a key**, when they can send a header of their own. The Immich app can. Open the app in the panel, press "Connect a device" and give the device a name. You see the header, the key and the address once: enter them in the settings of the maker's app, before you sign in there. People you invited do the same on their page, with "Connect a phone app". Each device has a key of its own, opens only this app with it, and you can end it alone. Apps and browser extensions without such a setting cannot sign in yet, neither at home nor outside; use the page of the app in a browser there. The phone in Popcan cannot reach your home network unless you allow it, so it opens the page only at an address on the internet.
+
+**Too many wrong sign-ins stop.** Where an app asks for the password itself, a visitor has 20 wrong tries in ten minutes, then has to wait. Everybody else, and whoever is signed in already, goes on. You always get in by opening the app from the panel.
 
 An app runs without root and reaches the internet, but nothing in your home network and nothing of Popcan. It sees its own folders, and a shared folder only when you agreed to it.
 
