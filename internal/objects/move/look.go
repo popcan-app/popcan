@@ -256,14 +256,7 @@ func (j *job) ready(ctx context.Context, c *copier) error {
 			return of(sideTo, err)
 		}
 	}
-	if err := j.empty(ctx); err != nil {
-		return err
-	}
-	if j.data.Mine {
-		return nil
-	}
-	j.data.Mine = true
-	return errors.Join(j.save(ctx, j.now(), ""), j.m.o.Store.Flush())
+	return j.empty(ctx)
 }
 
 // empty deletes what a look left and fails with ErrInUse when more is there.
@@ -272,21 +265,8 @@ func (j *job) empty(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for range 2 {
-		p, err := to.List(ctx, to.bucket, objects.TryFolder, "", "", s3Page)
-		if err != nil {
-			return of(sideTo, err)
-		}
-		if len(p.Objects) == 0 {
-			break
-		}
-		names := []string{}
-		for _, o := range p.Objects {
-			names = append(names, o.Key)
-		}
-		if _, err := to.Delete(ctx, to.bucket, names); err != nil {
-			return of(sideTo, err)
-		}
+	if err := tried(ctx, to); err != nil {
+		return of(sideTo, err)
 	}
 	p, err := to.List(ctx, to.bucket, "", "", "", 1)
 	if err != nil {
@@ -294,6 +274,24 @@ func (j *job) empty(ctx context.Context) error {
 	}
 	if len(p.Objects) > 0 {
 		return of(sideTo, objects.ErrInUse)
+	}
+	return nil
+}
+
+// tried deletes what tests and looks left.
+func tried(ctx context.Context, at end) error {
+	for range 2 {
+		p, err := at.List(ctx, at.bucket, objects.TryFolder, "", "", s3Page)
+		if err != nil || len(p.Objects) == 0 {
+			return err
+		}
+		names := []string{}
+		for _, o := range p.Objects {
+			names = append(names, o.Key)
+		}
+		if _, err := at.Delete(ctx, at.bucket, names); err != nil {
+			return err
+		}
 	}
 	return nil
 }

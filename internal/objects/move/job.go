@@ -27,7 +27,7 @@ type data struct {
 	Waits      int64                   `json:"waits,omitempty"`
 	Waited     int64                   `json:"waited,omitempty"`
 	NoBackup   bool                    `json:"noBackup,omitempty"`
-	// Mine says that the bucket of the new side was empty, so everything in it came from here.
+	// Mine says that the bucket of the new side was empty when copying began, so everything in it came from here.
 	Mine  bool `json:"mine,omitempty"`
 	Lossy bool `json:"lossy,omitempty"`
 	// Mark and Unmark are the marks of a switch that a side did not take yet.

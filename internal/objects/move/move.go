@@ -374,6 +374,16 @@ func (m *Mover) side(ctx context.Context, bucket string) (objects.Bucket, error)
 	return objects.Bucket{}, objects.ErrNotFound
 }
 
+// same says that both are one real bucket, also when two storages lead to it.
+func (m *Mover) same(storage, real, other, theirs string) bool {
+	if real != theirs || storage == other {
+		return real == theirs
+	}
+	a, _ := m.o.Storages.Storage(storage)
+	b, _ := m.o.Storages.Storage(other)
+	return objects.SamePlace(a, b)
+}
+
 // used says that a bucket of a storage belongs to somebody, or that a move still deletes in it.
 func (m *Mover) used(ctx context.Context, storage, real string) (bool, error) {
 	rows, err := m.o.Store.Q.StorageBuckets(ctx)
@@ -381,7 +391,7 @@ func (m *Mover) used(ctx context.Context, storage, real string) (bool, error) {
 		return false, err
 	}
 	for _, r := range rows {
-		if r.Storage == storage && r.Bucket == real {
+		if m.same(storage, real, r.Storage, r.Bucket) {
 			return true, nil
 		}
 	}
@@ -394,7 +404,7 @@ func (m *Mover) used(ctx context.Context, storage, real string) (bool, error) {
 		return false, err
 	}
 	for _, r := range append(all, left...) {
-		if r.FromStorage == storage && r.FromBucket == real || r.ToStorage == storage && r.ToBucket == real {
+		if m.same(storage, real, r.FromStorage, r.FromBucket) || m.same(storage, real, r.ToStorage, r.ToBucket) {
 			return true, nil
 		}
 	}
@@ -432,12 +442,13 @@ func (m *Mover) Start(ctx context.Context, bucket, move string) (objects.BucketM
 		// The list of an outside storage may come late. It is believed once it was read long after the start.
 		from, _ := m.o.Storages.Storage(j.row.FromStorage)
 		j.watch(run, from.Kind == objects.Own)
-		j.data.Files, j.data.Bytes = j.data.Plan.Files, j.data.Plan.Bytes
+		j.data.Files, j.data.Bytes, j.data.Mine = j.data.Plan.Files, j.data.Plan.Bytes, true
 		err = j.save(ctx, objects.MoveCopy, "")
 		if err = errors.Join(err, m.o.Store.Flush()); err == nil {
 			err = m.o.Changed(context.WithoutCancel(ctx), bucket)
 		}
 		if err != nil {
+			j.data.Mine = false
 			err = errors.Join(err, j.save(context.WithoutCancel(ctx), objects.MovePlanned, ""), m.o.Changed(context.WithoutCancel(ctx), bucket))
 			j.unwatch(true)
 		}

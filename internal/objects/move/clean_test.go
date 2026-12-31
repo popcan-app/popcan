@@ -1,0 +1,167 @@
+package move
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/popcan-app/popcan/internal/objects"
+	"github.com/popcan-app/popcan/internal/objects/objectstest"
+)
+
+const oneBucket = "sto_only"
+
+// only adds a storage whose key opens one bucket.
+func (r *rig) only(s *objectstest.Store, bucket string) {
+	r.t.Helper()
+	r.place(oneBucket, objects.Outside, allYes, bucket)
+	r.set(func() { r.clients[oneBucket], r.stores[oneBucket] = s, s })
+	r.again(false)
+}
+
+func (r *rig) foreign(s *objectstest.Store, bucket, name string) {
+	r.t.Helper()
+	_, err := s.Put(r.t.Context(), bucket, name, strings.NewReader("theirs"), 6, objects.Object{}, objects.Condition{})
+	r.must(err)
+}
+
+func (r *rig) cleaned(id string) {
+	r.t.Helper()
+	r.wait("the end of the cleaning", func(objects.BucketMove) bool {
+		row, err := r.st.Q.StorageMoveGet(r.t.Context(), id)
+		r.must(err)
+		return row.Old == ""
+	})
+}
+
+// TestAPlanDeletesNoFilesOfOthers: only what a look wrote goes with a move that never began.
+func TestAPlanDeletesNoFilesOfOthers(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]func(r *rig){
+		"stopped": func(r *rig) { _, err := r.mover.Stop(r.t.Context(), files); r.must(err) },
+		"expired": func(r *rig) { r.later(25 * time.Hour); r.again(false) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t)
+			r.fill(5)
+			s := objectstest.NewStore("mine")
+			r.only(s, "mine")
+			m := r.planned(oneBucket)
+			r.foreign(s, "mine", "holiday.jpg")
+			r.foreign(s, "mine", objects.TryFolder+"left")
+			_, err := r.mover.Start(t.Context(), files, m.ID)
+			r.is(err, objects.ErrInUse)
+			r.foreign(s, "mine", objects.TryFolder+"left")
+			end(r)
+			r.until(objects.MoveEnded)
+			r.cleaned(m.ID)
+			if got := s.Files("mine"); len(got) != 1 || got["holiday.jpg"] != "theirs" {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
+// TestALateCopyOfAStoppedMove arrives before the same bucket is given to another move.
+func TestALateCopyOfAStoppedMove(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.times.settle = time.Second
+	s := objectstest.NewStore("mine")
+	r.only(s, "mine")
+	r.put("a", "old text")
+	m := r.planned(oneBucket)
+	s.Fault(func(f *objectstest.Faults) { f.Late = true })
+	_, err := r.mover.Start(t.Context(), files, m.ID)
+	r.must(err)
+	r.wait("it stands", func(m objects.BucketMove) bool { return m.Code == "away" })
+	_, err = r.mover.Stop(t.Context(), files)
+	r.must(err)
+	stopped := time.Now()
+	s.Fault(func(f *objectstest.Faults) { f.Late = false })
+	r.put("a", "new text")
+	time.Sleep(200 * time.Millisecond)
+	_, err = r.mover.Look(t.Context(), files, oneBucket)
+	r.is(err, objects.ErrInUse)
+	s.Settle()
+	r.cleaned(m.ID)
+	if time.Since(stopped) < r.times.settle {
+		t.Fatal("it did not wait")
+	}
+	if got := s.Files("mine"); len(got) != 0 {
+		t.Fatal(got)
+	}
+	r.start(oneBucket)
+	r.until(objects.MoveOpen)
+	r.holds(map[string]string{"a": "new text"})
+}
+
+func (r *rig) closes(why string) {
+	r.t.Helper()
+	_, err := r.st.DB.ExecContext(r.t.Context(), "UPDATE storage_buckets SET closed = ? WHERE name = ?", why, files)
+	r.must(err)
+	r.again(false)
+}
+
+// TestOldFilesStayWhileTheBucketIsClosed: after a restore they may be the ones that count.
+func TestOldFilesStayWhileTheBucketIsClosed(t *testing.T) {
+	t.Parallel()
+	for _, why := range []string{objects.ClosedUnseen, objects.ClosedMoved} {
+		t.Run(why, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t)
+			r.fill(5)
+			r.start(cloud)
+			m := r.until(objects.MoveOpen)
+			_, err := r.mover.Clean(t.Context(), files, m.ID, false)
+			r.must(err)
+			was := len(r.stores[home].Files(files))
+			r.closes(why)
+			_, err = r.mover.Clean(t.Context(), files, m.ID, true)
+			r.is(err, objects.ErrClosed)
+			_, err = r.st.DB.ExecContext(t.Context(), "UPDATE storage_moves SET old = 'removing' WHERE id = ?", m.ID)
+			r.must(err)
+			r.again(false)
+			time.Sleep(200 * time.Millisecond)
+			if got := len(r.stores[home].Files(files)); got != was {
+				t.Fatalf("%d of %d files are left", got, was)
+			}
+			r.closes("")
+			r.until(objects.MoveEnded)
+		})
+	}
+}
+
+func (r *rig) address(id, at string) {
+	r.t.Helper()
+	_, err := r.st.DB.ExecContext(r.t.Context(), "UPDATE storage_places SET address = ? WHERE id = ?", at, id)
+	r.must(err)
+}
+
+// TestTwoStoragesAtOneAddress are one place, so a bucket taken through one is taken through the other.
+func TestTwoStoragesAtOneAddress(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.start(cloud)
+	m := r.until(objects.MoveOpen)
+	real := r.side().Bucket
+	r.place(oneBucket, objects.Outside, allYes, real)
+	r.address(oneBucket, "https://"+cloud+".example")
+	r.set(func() { r.clients[oneBucket], r.stores[oneBucket] = r.stores[cloud], r.stores[cloud] })
+	r.again(false)
+	_, err := r.mover.Clean(t.Context(), files, m.ID, true)
+	r.must(err)
+	r.until(objects.MoveEnded)
+	_, err = r.mover.Look(t.Context(), files, oneBucket)
+	r.is(err, objects.ErrInUse)
+
+	r.put("a", "kept")
+	_, err = r.st.DB.ExecContext(t.Context(), "UPDATE storage_moves SET step = 'over', old = 'there', from_storage = ?, from_bucket = ? WHERE id = ?", oneBucket, real, m.ID)
+	r.must(err)
+	r.again(false)
+	_, err = r.mover.Clean(t.Context(), files, m.ID, true)
+	r.must(err)
+	r.until(objects.MoveEnded)
+	r.holds(map[string]string{"a": "kept"})
+}

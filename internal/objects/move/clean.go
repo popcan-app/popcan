@@ -43,6 +43,9 @@ func (j *job) clean(ctx context.Context, remove bool) error {
 		if err != nil && !errors.Is(err, objects.ErrNotFound) {
 			return err
 		}
+		if err == nil && b.Closed != "" {
+			return objects.ErrClosed
+		}
 		if err == nil && b.At.Storage == j.row.ToStorage && b.At.Bucket == j.row.ToBucket && j.dead(ctx) {
 			return objects.ErrAway
 		}
@@ -105,12 +108,23 @@ func (j *job) removes(ctx context.Context) error {
 	if j.now() == objects.MoveEnded {
 		storage, bucket, mine = j.row.ToStorage, j.row.ToBucket, j.data.Mine
 	}
+	b, err := j.m.side(ctx, j.bucket)
+	if err != nil && !errors.Is(err, objects.ErrNotFound) {
+		return err
+	}
+	if err == nil && b.Closed != "" {
+		// Nobody knows yet which side has the files that count.
+		if !pause(ctx, j.m.times.look) {
+			return ctx.Err()
+		}
+		return nil
+	}
 	rows, err := j.m.o.Store.Q.StorageBuckets(ctx)
 	if err != nil {
 		return err
 	}
 	for _, r := range rows {
-		if r.Storage == storage && r.Bucket == bucket {
+		if j.m.same(storage, bucket, r.Storage, r.Bucket) {
 			j.m.o.Log.Error("the old files of a move are in use, so they stay", "move", j.id)
 			return j.removed(ctx)
 		}
@@ -122,7 +136,18 @@ func (j *job) removes(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if mine {
+	clear := j.wipe
+	if !mine {
+		clear = tried
+	}
+	if err := clear(ctx, at); err != nil && !errors.Is(err, objects.ErrNotFound) {
+		return err
+	}
+	// The next move to a storage with one bucket gets the same one, so a copy nobody answered has to come before.
+	if left := j.late(); left > 0 && mine && at.storage.Only != "" {
+		if !pause(ctx, left) {
+			return ctx.Err()
+		}
 		if err := j.wipe(ctx, at); err != nil && !errors.Is(err, objects.ErrNotFound) {
 			return err
 		}
@@ -134,6 +159,15 @@ func (j *job) removes(ctx context.Context) error {
 		}
 	}
 	return j.removed(ctx)
+}
+
+// late is how long a copy of a move that was stopped may still arrive. The row knows whole seconds only.
+func (j *job) late() time.Duration {
+	if j.now() != objects.MoveEnded {
+		return 0
+	}
+	settle := j.m.times.settle + time.Second
+	return min(time.Unix(j.row.EndedAt, 0).Add(settle).Sub(j.m.o.Now()), settle)
 }
 
 func (j *job) removed(ctx context.Context) error {
