@@ -153,3 +153,12 @@ UPDATE storage_buckets SET app = sqlc.arg(after) WHERE app = sqlc.arg(before) AN
 
 -- name: StorageKeysHand :execrows
 UPDATE storage_keys SET app = sqlc.arg(after) WHERE app = sqlc.arg(before) AND kind = 'app';
+
+-- name: StorageTold :many
+SELECT notice FROM storage_told ORDER BY notice;
+
+-- name: StorageTell :exec
+INSERT INTO storage_told (notice) VALUES (?) ON CONFLICT (notice) DO NOTHING;
+
+-- name: StorageUntell :exec
+DELETE FROM storage_told WHERE notice = ?;

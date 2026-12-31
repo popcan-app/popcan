@@ -96,3 +96,16 @@ func TestAnAppThatIsPutAwayTakesItsBucketAlong(t *testing.T) {
 		t.Fatal(all)
 	}
 }
+
+func TestWhatTheOwnerWasToldOutlivesARestart(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	for _, x := range []string{"old:mov_a", "away:sto_a", "old:mov_a"} {
+		r.must(r.SetTold(t.Context(), x, true))
+	}
+	r.must(r.SetTold(t.Context(), "away:sto_a", false))
+	r.again()
+	if all, err := r.Told(t.Context()); err != nil || !slices.Equal(all, []string{"old:mov_a"}) {
+		t.Fatal(all, err)
+	}
+}

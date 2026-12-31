@@ -28,6 +28,7 @@ const (
 type shelf struct {
 	all    []desk.Kept
 	page   objects.StoragesPage
+	told   []string
 	up     []string
 	opened []string
 	away   error
@@ -60,6 +61,16 @@ func (s *shelf) close(bucket, why string) {
 }
 
 func (s *shelf) Page(context.Context) (objects.StoragesPage, error) { return s.page, nil }
+
+func (s *shelf) Told(context.Context) ([]string, error) { return slices.Clone(s.told), nil }
+
+func (s *shelf) SetTold(_ context.Context, notice string, holds bool) error {
+	s.told = slices.DeleteFunc(s.told, func(x string) bool { return x == notice })
+	if holds {
+		s.told = append(s.told, notice)
+	}
+	return nil
+}
 
 type rig struct {
 	*Care
@@ -596,25 +607,83 @@ func TestOldUploadsEndUnlessAClockIsWrong(t *testing.T) {
 	}
 }
 
+func (r *rig) hears(want ...string) {
+	r.t.Helper()
+	r.told = nil
+	r.ok(r.look(r.t.Context()))
+	got := []string{}
+	for _, n := range r.told {
+		s := string(n.Kind) + " " + n.Key
+		if n.Over {
+			s += " over"
+		}
+		got = append(got, s)
+	}
+	if !slices.Equal(got, want) {
+		r.t.Fatalf("%q, want %q", got, want)
+	}
+}
+
+func (r *rig) restarts() {
+	r.Care = New(r.o)
+	r.began = r.now
+}
+
+func TestANoticeOfOldFilesIsTakenBack(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.desk.all = r.desk.all[:1]
+	files := func(moves ...string) {
+		r.desk.page.Old = nil
+		for _, m := range moves {
+			r.desk.page.Old = append(r.desk.page.Old, objects.StorageOldFiles{Move: m, Bucket: pictures, Since: 1})
+		}
+	}
+	files("kept", "gone", "later")
+	r.hears("old kept", "old gone", "old later", "gone notes-files over")
+	r.desk.page.Old[0].Kept = true
+	r.hears("old kept over")
+	files("later")
+	r.restarts()
+	r.hears("gone notes-files over", "old gone over")
+	files()
+	r.desk.all[0].Closed = objects.ClosedMoved
+	r.hears()
+	files("later")
+	r.desk.all[0].Closed = ""
+	r.hears()
+	files()
+	r.hears("old later over")
+	r.hears()
+}
+
+func TestNothingIsToldAgainAfterARestart(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.desk.all = nil
+	card := objects.StorageCard{ID: storage, Name: "Home", State: objects.Away, Buckets: 1, Since: r.now.Add(-awayFor).Unix()}
+	set := func(s objects.StorageState) { card.State = s; r.desk.page.Storages = []objects.StorageCard{card} }
+	set(objects.Away)
+	r.hears("away sto_a")
+	r.restarts()
+	card.Since = r.now.Unix()
+	set(objects.Works)
+	r.hears()
+	set(objects.Away)
+	r.now = r.now.Add(awayFor)
+	r.hears()
+	set(objects.Works)
+	r.hears("low sto_a over", "full sto_a over", "away sto_a over")
+	r.restarts()
+	card.Since = r.now.Add(-awayFor).Unix()
+	set(objects.Away)
+	r.hears("away sto_a")
+}
+
 func TestTheOwnerHearsOnceAndIsToldWhenItIsOver(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	look := func(want ...string) {
-		t.Helper()
-		r.told = nil
-		r.ok(r.look(t.Context()))
-		got := []string{}
-		for _, n := range r.told {
-			s := string(n.Kind) + " " + n.Key
-			if n.Over {
-				s += " over"
-			}
-			got = append(got, s)
-		}
-		if !slices.Equal(got, want) {
-			t.Fatalf("%q, want %q", got, want)
-		}
-	}
+	look := r.hears
 	card := objects.StorageCard{ID: storage, Name: "Home", State: objects.Works, Buckets: 1, Since: r.now.Unix()}
 	set := func(s objects.StorageState) { card.State = s; r.desk.page.Storages = []objects.StorageCard{card} }
 	set(objects.Works)

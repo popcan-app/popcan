@@ -1153,3 +1153,48 @@ func (q *Queries) StoragePlaces(ctx context.Context) ([]StoragePlace, error) {
 	}
 	return items, nil
 }
+
+const storageTell = `-- name: StorageTell :exec
+INSERT INTO storage_told (notice) VALUES (?) ON CONFLICT (notice) DO NOTHING
+`
+
+func (q *Queries) StorageTell(ctx context.Context, notice string) error {
+	_, err := q.db.ExecContext(ctx, storageTell, notice)
+	return err
+}
+
+const storageTold = `-- name: StorageTold :many
+SELECT notice FROM storage_told ORDER BY notice
+`
+
+func (q *Queries) StorageTold(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, storageTold)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var notice string
+		if err := rows.Scan(&notice); err != nil {
+			return nil, err
+		}
+		items = append(items, notice)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const storageUntell = `-- name: StorageUntell :exec
+DELETE FROM storage_told WHERE notice = ?
+`
+
+func (q *Queries) StorageUntell(ctx context.Context, notice string) error {
+	_, err := q.db.ExecContext(ctx, storageUntell, notice)
+	return err
+}

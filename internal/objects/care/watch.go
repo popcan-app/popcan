@@ -51,6 +51,9 @@ func (c *Care) look(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if err := c.recall(ctx); err != nil {
+		return err
+	}
 	now, found := c.o.Now(), []Notice{}
 	for _, s := range p.Storages {
 		n := Notice{Key: s.ID, Name: s.Name, Free: s.Free}
@@ -83,13 +86,14 @@ func (c *Care) look(ctx context.Context) error {
 	for _, n := range found {
 		at := string(n.Kind) + ":" + n.Key
 		if is[at] = true; !c.told[at] {
-			c.o.Tell(ctx, n)
-			c.told[at] = true
+			c.tell(ctx, at, n)
 		}
 	}
+	// After a start nobody has asked the storages yet.
+	asked := now.Sub(c.began).Abs() >= awayFor
 	for _, s := range p.Storages {
 		for _, kind := range []NoticeKind{NoticeLow, NoticeFull, NoticeAway} {
-			c.over(ctx, is, Notice{Kind: kind, Key: s.ID, Name: s.Name, Over: true}, s.State == objects.Works || s.State == objects.NearlyFull || s.State == objects.NoWrites)
+			c.over(ctx, is, Notice{Kind: kind, Key: s.ID, Name: s.Name, Over: true}, asked && (s.State == objects.Works || s.State == objects.NearlyFull || s.State == objects.NoWrites))
 		}
 	}
 	for _, k := range all {
@@ -109,6 +113,10 @@ func (c *Care) forgotten(ctx context.Context, is map[string]bool, p objects.Stor
 			there = slices.ContainsFunc(p.Storages, func(s objects.StorageCard) bool { return s.ID == key })
 		case NoticeGone:
 			there = slices.ContainsFunc(all, func(k desk.Kept) bool { return k.Name == key })
+		case NoticeOld:
+			// The page hides old files while nobody said which side of a bucket holds.
+			there = slices.ContainsFunc(p.Old, func(o objects.StorageOldFiles) bool { return o.Move == key && !o.Kept }) ||
+				slices.ContainsFunc(all, func(k desk.Kept) bool { return k.Closed == objects.ClosedUnseen || k.Closed == objects.ClosedMoved })
 		default:
 			continue
 		}
@@ -116,21 +124,43 @@ func (c *Care) forgotten(ctx context.Context, is map[string]bool, p objects.Stor
 			continue
 		}
 		if c.told[at] {
-			c.o.Tell(ctx, Notice{Kind: NoticeKind(kind), Key: key, Name: key, Over: true})
+			c.tell(ctx, at, Notice{Kind: NoticeKind(kind), Key: key, Name: key, Over: true})
 		}
 		delete(c.told, at)
 	}
 }
 
-// over takes a notice back once it is sure that it does not hold. The first look after a start does it too, since nobody
-// knows what was told before.
+// over takes a notice back once it is sure that it does not hold. The first look after a start does it for all, since what
+// was told last may not have been noted.
 func (c *Care) over(ctx context.Context, is map[string]bool, n Notice, sure bool) {
 	at := string(n.Kind) + ":" + n.Key
 	if told, known := c.told[at]; is[at] || !sure || known && !told {
 		return
 	}
+	c.tell(ctx, at, n)
+}
+
+func (c *Care) recall(ctx context.Context) error {
+	if c.knows {
+		return nil
+	}
+	all, err := c.o.Desk.Told(ctx)
+	if err != nil {
+		return err
+	}
+	for _, at := range all {
+		c.told[at] = true
+	}
+	c.knows = true
+	return nil
+}
+
+func (c *Care) tell(ctx context.Context, at string, n Notice) {
 	c.o.Tell(ctx, n)
-	c.told[at] = false
+	c.told[at] = !n.Over
+	if err := c.o.Desk.SetTold(ctx, at, !n.Over); err != nil {
+		c.o.Log.Warn("what the owner was told was not noted", "err", err)
+	}
 }
 
 // sweep ends uploads nobody went on with. A wrong clock would make every one of them old, so it waits while the clocks

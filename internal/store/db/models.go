@@ -2008,6 +2008,10 @@ type StoragePlace struct {
 	CreatedAt  int64
 }
 
+type StorageTold struct {
+	Notice string
+}
+
 type Task struct {
 	ID              string
 	Name            string

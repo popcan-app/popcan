@@ -46,6 +46,9 @@ type Desk interface {
 	Reopen(ctx context.Context, bucket string) error
 	CloseGone(ctx context.Context, bucket string) error
 	Page(ctx context.Context) (objects.StoragesPage, error)
+	// Told are the notices that hold, also those from before a restart.
+	Told(ctx context.Context) ([]string, error)
+	SetTold(ctx context.Context, notice string, holds bool) error
 }
 
 type Options struct {
@@ -82,6 +85,7 @@ type Care struct {
 	swept  time.Time
 	tried  map[string]try
 	told   map[string]bool
+	knows  bool
 }
 
 // try is the last copy that failed, and for which copy of the app it was.

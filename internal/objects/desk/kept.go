@@ -116,3 +116,13 @@ func (d *Desk) Reopen(ctx context.Context, name string) error {
 	}
 	return nil
 }
+
+// Told are the notices about storages the owner has heard and that still hold.
+func (d *Desk) Told(ctx context.Context) ([]string, error) { return d.o.Store.Q.StorageTold(ctx) }
+
+func (d *Desk) SetTold(ctx context.Context, notice string, holds bool) error {
+	if holds {
+		return d.o.Store.Q.StorageTell(ctx, notice)
+	}
+	return d.o.Store.Q.StorageUntell(ctx, notice)
+}
