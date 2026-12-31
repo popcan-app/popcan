@@ -159,7 +159,7 @@ func (m *Manager) readPacked(ctx context.Context, app, tree string, runs bool) *
 	}
 	if mark, edited := m.mark(ctx, p, f); mark != "" {
 		from = &fromPack{pack: p, checked: p.says(mark), edited: edited}
-		if base, has := m.o.Packs.Base(ctx, app); runs && !p.App.Broken && !p.files().is(f) && !(has && p.files().sum() == base.sum()) {
+		if base, has := m.o.Packs.Base(ctx, app); runs && !p.App.Broken && !p.files().is(f) && (!has || p.files().sum() != base.sum()) {
 			m.nextOfPack(ctx, from, f)
 		}
 	}

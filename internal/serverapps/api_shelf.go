@@ -66,4 +66,8 @@ func registerShelf(s *api.Server, svc ShelfService, op operation) {
 		func(ctx context.Context, in *AppPath) (*body[ServerAppDetail], error) {
 			return answer(svc.SeeCard(ctx, in.App))
 		})
+	api.Register(s, op("server-apps-steps-seen", http.MethodPost, "/{app}/steps/seen", "Say that the owner has closed the first steps of an app (owner only)", ""),
+		func(ctx context.Context, in *AppPath) (*body[ServerAppDetail], error) {
+			return answer(svc.SeeSteps(ctx, in.App))
+		})
 }

@@ -57,11 +57,6 @@ func (m *Manager) Adopt(ctx context.Context, a Adopted) error {
 			if err := adoptPlan(ctx, q, *a.Plan, now); err != nil {
 				return err
 			}
-			if a.Plan.Web != nil && (row == nil || row.Port == 0) {
-				if err := givePort(ctx, q, a.App); err != nil {
-					return err
-				}
-			}
 		}
 		// An old side was turned off by the move that left it, not by the owner.
 		start := !a.Runs && a.Plan != nil && row != nil && a.Placement < row.Placement && State(row.State) != Removed && (row.Wanted == 1 || row.Code == CodeNoData)
@@ -145,8 +140,8 @@ func adoptPlan(ctx context.Context, q *db.Queries, p spec.Plan, now int64) error
 	if _, err := q.ServerAppPlanApprove(ctx, db.ServerAppPlanApproveParams{ApprovedAt: now, ApprovedBy: "owner", App: p.App, Hash: hash}); err != nil {
 		return err
 	}
-	n, err := q.ServerAppPlanSwitch(ctx, db.ServerAppPlanSwitchParams{Plan: hash, Title: p.Title, ID: p.App})
-	if err == nil && n == 0 {
+	ok, err := switchPlan(ctx, q, p.App, hash, p)
+	if err == nil && !ok {
 		err = ErrState
 	}
 	return err

@@ -620,9 +620,8 @@ func TestFilesAndIconOfAPack(t *testing.T) {
 	}
 }
 
-func TestAServerAppIsReadOnceForEachOfItsVersions(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t)
+func memos(t *testing.T) map[string][]byte {
+	t.Helper()
 	files := map[string][]byte{}
 	dir, err := fs.Sub(first.Packs(), "packs/memos")
 	if err != nil {
@@ -636,6 +635,13 @@ func TestAServerAppIsReadOnceForEachOfItsVersions(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	return files
+}
+
+func TestAServerAppIsReadOnceForEachOfItsVersions(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	files := memos(t)
 	offers := func(version string) {
 		t.Helper()
 		files := maps.Clone(files)

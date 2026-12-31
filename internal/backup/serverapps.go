@@ -23,7 +23,7 @@ const ownedSecrets = "SELECT secret FROM %server_app_secrets UNION SELECT secret
 const freeSlug = `CASE WHEN "slug" IN (SELECT slug FROM main.stash_entries) THEN "slug" || '-' || lower(hex(randomblob(4))) ELSE "slug" END`
 
 var appTables = []string{
-	"server_apps", "server_app_names", "server_app_plans", "server_app_secrets", "server_jobs", "ways_back", "server_app_versions", "server_app_setups", "server_app_recipes", "server_app_sign_ins", "server_app_settings",
+	"server_apps", "server_app_names", "server_app_plans", "server_app_secrets", "server_jobs", "ways_back", "server_app_versions", "server_app_setups", "server_app_recipes", "server_app_sign_ins", "server_app_settings", "server_app_page_ports",
 	"server_apps_away", "server_app_away_secrets",
 	"door_cookies", "door_paths", "door_key",
 	"oidc_keys", "people", "people_names", "people_passkeys", "people_invites", "people_apps", "people_logins", "people_sessions", "device_keys",

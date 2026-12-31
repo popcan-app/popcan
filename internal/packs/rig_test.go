@@ -511,15 +511,18 @@ func (s server) Look(_ context.Context, _ string, f serverapps.PackFiles) (Serve
 	return out, nil
 }
 
-func (s server) to(app, did, compose string) error {
+func (s server) to(app, did string, f serverapps.PackFiles) error {
 	s.w.mu.Lock()
 	defer s.w.mu.Unlock()
 	s.w.jobs = append(s.w.jobs, did)
 	if s.w.noServer != nil {
 		return s.w.noServer
 	}
-	s.w.server[app] = compose
-	s.w.main[workspace.Server+"/"+app+"/"+workspace.ComposeFile] = compose
+	s.w.server[app] = f.Compose
+	s.w.main[workspace.Server+"/"+app+"/"+workspace.ComposeFile] = f.Compose
+	for name, b := range f.Own {
+		s.w.main[workspace.Server+"/"+app+"/"+workspace.ServerOwn+"/"+name] = string(b)
+	}
 	return nil
 }
 
@@ -528,7 +531,7 @@ func (s server) Install(ctx context.Context, app string) error {
 	if !ok {
 		return errors.New("no file")
 	}
-	return s.to(app, "install", text.Compose)
+	return s.to(app, "install", text)
 }
 
 func (s server) Update(ctx context.Context, app string) error {
@@ -536,7 +539,7 @@ func (s server) Update(ctx context.Context, app string) error {
 	if !ok {
 		return errors.New("no file")
 	}
-	if err := s.to(app, "update", text.Compose); err != nil {
+	if err := s.to(app, "update", text); err != nil {
 		return err
 	}
 	return s.w.Updated(ctx, app, 2)
@@ -544,7 +547,7 @@ func (s server) Update(ctx context.Context, app string) error {
 
 func (s server) Back(ctx context.Context, app string) error {
 	text, _ := s.w.Merged(ctx, app)
-	return s.to(app, "back", text.Compose)
+	return s.to(app, "back", text)
 }
 
 func (s server) Remove(_ context.Context, app string, data bool) error {

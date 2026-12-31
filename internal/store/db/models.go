@@ -1618,6 +1618,7 @@ type ServerApp struct {
 	OwnedAt        int64
 	OwnerLogin     string
 	KnownChangedAt int64
+	StepsSeenAt    int64
 }
 
 type ServerAppAwaySecret struct {
@@ -1630,6 +1631,12 @@ type ServerAppAwaySecret struct {
 type ServerAppName struct {
 	App       string
 	Placement int64
+}
+
+type ServerAppPagePort struct {
+	App     string
+	Service string
+	Port    int64
 }
 
 type ServerAppPlan struct {

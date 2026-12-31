@@ -6321,3 +6321,37 @@ Decided by the agent and may be revisited.
 - **A page is named by its service and opened at `/open/<app>?page=<service>`.** An app with one page has no list of them.
 - **The makers are a list.** An app of the public list has one entry, with what the list says.
 - **Agents do not get the sentences of a pack** in `server_apps`, only names and what is on: they are words of strangers.
+
+## 547. A switch is a change, and only the owner makes it (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **Services that come or go with a part make a `Change`, no `Update`.** An update copies the data first and needs that much room, so an app with much data could not even switch something off. Another image of a service that stays is an update as before.
+- **An agent may prepare it and never does it.** Taking a service away needs no yes elsewhere, so the plan says by itself that it needs the owner.
+- **The defaults of the file are written once**, into the first draft of an app that is not installed. Afterwards no line means off, so a later version starts nothing by itself.
+- **A part that comes with an update stays off**, unless one of its programs runs now: then it is on, so that nothing stops. A version that needs a choice waits with the misfit `parts`.
+- **Where the owner's changes do not go with a version, the lines of parts stay** and only the rest is left out. The mark "checked" allows those lines for the same reason.
+- **Going back takes the switches of then along**, since data can only be read by the programs it was made with. A copy and the way back say before which those are.
+
+## 548. A pack may bring files for its server app (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **They lie below `files/` and are installed with the compose file.** One the owner changed stays; when the pack changed it too, the update waits with the misfit of the file.
+- **A pack with code beside its server app is added as a whole.** The page of a single app would install one half and lose the other, so it is refused there with `pack` and the offer names the source it comes from.
+
+## 549. Settings of an app without accounts (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **They are made without anybody signed in**, each at the page it names, once that page answers.
+- **A key of the app is written into a body as JSON or as a form value and into a head as it is**, and taken out of whatever is said about it.
+- **`test.json` may use the keys in what it writes and reads, and says with `at` which page it means.** A line about a part that is off is left out.
+
+## 550. Every page has a port and keeps it (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **Further pages have ports of the same range as apps**, in a table of their own, given when the plan with the page is applied. A page that is switched off keeps its port, so an address somebody saved goes on working.
+- **An app that was put away frees its ports** and gets them again when nobody has them.
+- **The first steps are closed once**, for every device of the owner, and stay on the page of the app.

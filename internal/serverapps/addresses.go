@@ -20,19 +20,80 @@ import (
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
-// givePort gives an app the smallest port that no other app has. When none is left it opens by its name alone.
-func givePort(ctx context.Context, q *db.Queries, app string) error {
-	rows, err := q.ServerAppList(ctx)
+// takenPorts are those of all apps and of their further pages.
+func takenPorts(ctx context.Context, q *db.Queries) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	apps, err := q.ServerAppList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pages, err := q.ServerAppPagePorts(ctx)
+	for _, a := range apps {
+		out[a.Port] = true
+	}
+	for _, x := range pages {
+		out[x.Port] = true
+	}
+	return out, err
+}
+
+func freePort(taken map[int64]bool) (int64, bool) {
+	for port := int64(config.FirstAppPort); port <= config.LastAppPort; port++ {
+		if !taken[port] {
+			taken[port] = true
+			return port, true
+		}
+	}
+	return 0, false
+}
+
+// givePorts gives an app, and each further page of the plan, the smallest port nobody has, unless it has one. When none is
+// left it opens by its name alone. The page of a part that is off keeps the port it had.
+func givePorts(ctx context.Context, q *db.Queries, app string, p spec.Plan) error {
+	if p.Web == nil {
+		return nil
+	}
+	row, err := q.ServerAppGet(ctx, app)
 	if err != nil {
 		return err
 	}
-	for port := int64(config.FirstAppPort); port <= config.LastAppPort; port++ {
-		if !slices.ContainsFunc(rows, func(r db.ServerApp) bool { return r.Port == port }) {
-			_, err := q.ServerAppPortSet(ctx, db.ServerAppPortSetParams{Port: port, ID: app})
+	has, err := q.ServerAppPagePortsOf(ctx, app)
+	if err != nil {
+		return err
+	}
+	taken, err := takenPorts(ctx, q)
+	if err != nil {
+		return err
+	}
+	if row.Port == 0 {
+		if port, ok := freePort(taken); ok {
+			if _, err := q.ServerAppPortSet(ctx, db.ServerAppPortSetParams{Port: port, ID: app}); err != nil {
+				return err
+			}
+		}
+	}
+	for _, x := range p.Pages {
+		if slices.ContainsFunc(has, func(r db.ServerAppPagePort) bool { return r.Service == x.Service }) {
+			continue
+		}
+		port, ok := freePort(taken)
+		if !ok {
+			return nil
+		}
+		if err := q.ServerAppPagePortPut(ctx, db.ServerAppPagePortPutParams{App: app, Service: x.Service, Port: port}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// switchPlan says which plan of an app runs from now on. It is false when nobody agreed to that one.
+func switchPlan(ctx context.Context, q *db.Queries, app, hash string, p spec.Plan) (bool, error) {
+	n, err := q.ServerAppPlanSwitch(ctx, db.ServerAppPlanSwitchParams{Plan: hash, Title: p.Title, ID: app})
+	if err != nil || n == 0 {
+		return false, err
+	}
+	return true, givePorts(ctx, q, app, p)
 }
 
 const refusesFor = 5 * time.Second

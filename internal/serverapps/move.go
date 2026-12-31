@@ -31,7 +31,9 @@ type ServerAppBack struct {
 	Until   int64  `json:"until" doc:"When it is deleted"`
 	Machine string `json:"machine" doc:"Where it goes back to after a move; empty is the machine of the server"`
 	// Loses says that what was written since Since is lost.
-	Loses bool `json:"loses" doc:"What the app wrote since then is lost: after an update, and after a move to a machine that is gone"`
+	Loses    bool              `json:"loses" doc:"What the app wrote since then is lost: after an update, and after a move to a machine that is gone"`
+	Switches []ServerAppSwitch `json:"switches,omitempty" doc:"What it would switch on and off, against now; absent when nothing"`
+	plan     string
 }
 
 // ServerAppTarget is a machine an app that runs can move to.
@@ -230,7 +232,7 @@ func (m *Manager) backOf(ctx context.Context, app string) (*ServerAppBack, error
 	if err != nil || r == nil {
 		return nil, err
 	}
-	out := &ServerAppBack{Kind: r.Kind, Since: r.LeftAt, Until: r.DeleteAt, Machine: r.Machine, Loses: r.Kind == WayUpdate}
+	out := &ServerAppBack{Kind: r.Kind, Since: r.LeftAt, Until: r.DeleteAt, Machine: r.Machine, Loses: r.Kind == WayUpdate, plan: r.Plan}
 	if !out.Loses {
 		row, err := found(m.o.Store.Q.ServerAppGet(ctx, app))
 		if err != nil {

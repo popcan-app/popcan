@@ -2,7 +2,7 @@
 
 Reads a server app out of its pack, and has what Popcan knows of the files of a public list. The list is embedded in the server: nothing is fetched and nothing is signed. The package is pure.
 
-- `pack.go`: `FromPack` makes an `App` and its `Test` of a pack that `packfile` read, `FromPacks` of a folder of packs, where a wrong one is left out and named. It refuses an unknown purpose, a compose file the reader refuses, more than `MaxAsks` questions, a wrong `test.json`, steps in the compose file that ask with a word the sign-in in `test.json` does not keep and, for now, files beside `compose.yaml`.
+- `pack.go`: `FromPack` makes an `App` and its `Test` of a pack that `packfile` read, `FromPacks` of a folder of packs, where a wrong one is left out and named. It refuses an unknown purpose, a compose file the reader refuses, more than `MaxAsks` questions, a wrong `test.json`, steps in the compose file that ask with a word the sign-in in `test.json` does not keep and own files packfile does not take. The files below `files/` are `App.Files`. In `test.json` a request has `at` for a further page, and `Test.With` leaves out what is about a part that is off.
 - `mends/<app>.yaml`: an override for one file of the list. `more.json`: the list with its source, its commit and the checksum of every file.
 - `listed.zip`: the files of the offered apps, byte for byte. `Listed` compares each with its checksum in `more.json`.
 - `icons/<app>.webp`, 128 by 128, with `icons.json`: where each came from, the licence of that place, size and checksum.

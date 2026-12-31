@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 // ServerAppInclude is something of an app the owner switches on and off.
@@ -25,6 +26,47 @@ type ServerAppInclude struct {
 	Services []string `json:"services"`
 	Memory   int64    `json:"memory" doc:"The room it needs, in bytes, also while it is off; 0 when that is not known"`
 	Download int64    `json:"download" doc:"What it adds to the download, in bytes; 0 when that is not known"`
+	Data     bool     `json:"data" doc:"It keeps data of its own in the folders of the app once it has run, also while it is off"`
+}
+
+// ServerAppSwitch is a part that is switched when an app goes back to an earlier state.
+type ServerAppSwitch struct {
+	ID   string `json:"id"`
+	Name string `json:"name" doc:"Plain text of whoever wrote the file"`
+	Use  bool   `json:"use" doc:"It would be on. false: it would be off, and what it has kept since then goes"`
+}
+
+func switchesTo(now, then spec.Plan) []ServerAppSwitch {
+	out := []ServerAppSwitch{}
+	for _, x := range spec.Switched(now, then) {
+		out = append(out, ServerAppSwitch{x.ID, x.Name, x.Use})
+	}
+	return out
+}
+
+// switchesOf compares what runs with a plan of the app, by its hash or else by its files.
+func (m *Manager) switchesOf(ctx context.Context, r record, hash, tree string) []ServerAppSwitch {
+	if r.runs == nil || State(r.State) == Removed || r.Plan == hash {
+		return nil
+	}
+	row, err := some(m.o.Store.Q.ServerAppPlanGet(ctx, db.ServerAppPlanGetParams{App: r.ID, Hash: hash}))
+	if err != nil {
+		return nil
+	}
+	if k := opened(row); k != nil {
+		return switchesTo(r.runs.plan, k.plan)
+	}
+	if tree == "" {
+		return nil
+	}
+	f, err := m.o.Files.Get(ctx, r.ID, tree)
+	if err != nil {
+		return nil
+	}
+	if p, lines := m.parse(ctx, r.ID, f); p.App == r.ID && !spec.Blocked(lines) {
+		return switchesTo(r.runs.plan, p)
+	}
+	return nil
 }
 
 // ServerAppPage is one of several pages of an app.
@@ -201,7 +243,7 @@ func includes(p, all spec.Plan, f ServerAppFiles, from shelf.App, installed bool
 		_, has := chosen[x.ID]
 		out = append(out, ServerAppInclude{
 			ID: x.ID, Name: x.Name, Text: x.Text, Use: x.Use, New: installed && !has, Program: programOf(from.About.MadeBy, x.Services...),
-			Needs: append([]string{}, x.Needs...), Services: append([]string{}, x.Services...), Memory: all.MemoryOf(x.Services...),
+			Needs: append([]string{}, x.Needs...), Services: append([]string{}, x.Services...), Memory: all.MemoryOf(x.Services...), Data: all.OwnData(x.Services),
 			Download: from.Fetches(all, append(slices.Clone(always), x.Services...)...) - from.Fetches(all, always...),
 		})
 	}

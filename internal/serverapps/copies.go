@@ -44,18 +44,19 @@ const (
 )
 
 type ServerAppCopy struct {
-	ID      string      `json:"id"`
-	Created int64       `json:"created"`
-	Trigger CopyTrigger `json:"trigger" enum:"manual,schedule,before-update,before-restore"`
-	Status  string      `json:"status" enum:"running,done,failed"`
-	Error   string      `json:"error,omitempty"`
-	Size    int64       `json:"size"`
-	Unread  int         `json:"unread,omitempty" doc:"Files that could not be read and are missing in it"`
-	Plan    string      `json:"plan" doc:"The hash of the plan that ran then; the copy goes back with it"`
-	Images  []string    `json:"images" doc:"What that plan runs, as name:tag"`
-	Places  []string    `json:"places" doc:"The places of the backups that have it"`
-	Waiting []string    `json:"waiting" doc:"The places it still has to come to; until then it is lost with those that have it"`
-	Until   int64       `json:"until" doc:"When it is deleted by itself; 0 for one that the plan keeps"`
+	ID       string            `json:"id"`
+	Created  int64             `json:"created"`
+	Trigger  CopyTrigger       `json:"trigger" enum:"manual,schedule,before-update,before-restore"`
+	Status   string            `json:"status" enum:"running,done,failed"`
+	Error    string            `json:"error,omitempty"`
+	Size     int64             `json:"size"`
+	Unread   int               `json:"unread,omitempty" doc:"Files that could not be read and are missing in it"`
+	Plan     string            `json:"plan" doc:"The hash of the plan that ran then; the copy goes back with it"`
+	Images   []string          `json:"images" doc:"What that plan runs, as name:tag"`
+	Places   []string          `json:"places" doc:"The places of the backups that have it"`
+	Waiting  []string          `json:"waiting" doc:"The places it still has to come to; until then it is lost with those that have it"`
+	Until    int64             `json:"until" doc:"When it is deleted by itself; 0 for one that the plan keeps"`
+	Switches []ServerAppSwitch `json:"switches,omitempty" doc:"What it would switch on and off, against now; absent when nothing"`
 	// Tree names the files the plan was made from.
 	Tree string `json:"-"`
 }
@@ -188,6 +189,13 @@ func (m *Manager) Copies(ctx context.Context, app string) (ServerAppCopies, erro
 	}
 	if err == nil {
 		out.Files = m.keptFiles(ctx, app, out.Copies)
+		plans := map[string][]ServerAppSwitch{}
+		for i, c := range out.Copies {
+			if _, ok := plans[c.Plan]; !ok {
+				plans[c.Plan] = m.switchesOf(ctx, r, c.Plan, c.Tree)
+			}
+			out.Copies[i].Switches = plans[c.Plan]
+		}
 	}
 	return out, err
 }

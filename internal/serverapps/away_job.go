@@ -263,7 +263,7 @@ func (w *work) fold(ctx context.Context) error {
 // keptOf reads all rows of an app but its secrets.
 func keptOf(ctx context.Context, q *db.Queries, app string, p spec.Plan, now int64) (awayKept, error) {
 	k := awayKept{People: []string{}, Logins: map[string]string{}, Joined: map[string]int64{}, Places: p.Copies.Places}
-	var errs [9]error
+	var errs [10]error
 	k.App, errs[0] = found(q.ServerAppGet(ctx, app))
 	var all []db.ServerAppPlan
 	all, errs[1] = q.ServerAppPlansAll(ctx, app)
@@ -282,6 +282,7 @@ func keptOf(ctx context.Context, q *db.Queries, app string, p spec.Plan, now int
 	k.Paths, errs[6] = q.DoorPaths(ctx, app)
 	k.SignIn, errs[7] = some(q.ServerAppSignInGet(ctx, app))
 	k.Settings, errs[8] = q.ServerAppSettingsOf(ctx, app)
+	k.Ports, errs[9] = q.ServerAppPagePortsOf(ctx, app)
 	logins, err := q.PersonLoginsOfApp(ctx, app)
 	for _, l := range logins {
 		k.Logins[l.Person], k.Joined[l.Person] = l.Login, l.GoodAt
@@ -380,6 +381,30 @@ func (w *work) leaveMachine(ctx context.Context) error {
 	}
 }
 
+// portsAgain gives an app and its pages the ports they had, and others where somebody has them now.
+func portsAgain(ctx context.Context, q *db.Queries, app string, port int64, k awayKept) error {
+	taken, err := takenPorts(ctx, q)
+	if err != nil {
+		return err
+	}
+	if port > 0 && !taken[port] {
+		if _, err := q.ServerAppPortSet(ctx, db.ServerAppPortSetParams{Port: port, ID: app}); err != nil {
+			return err
+		}
+	}
+	for _, x := range k.Ports {
+		if !taken[x.Port] {
+			if err := q.ServerAppPagePortPut(ctx, db.ServerAppPagePortPutParams{App: app, Service: x.Service, Port: x.Port}); err != nil {
+				return err
+			}
+		}
+	}
+	if p := k.runs(); p != nil {
+		return givePorts(ctx, q, app, p.plan)
+	}
+	return nil
+}
+
 // doorMost is more than the door ever learns of an app.
 const doorMost = 10000
 
@@ -400,19 +425,8 @@ func (m *Manager) unfold(ctx context.Context, q *db.Queries, a db.ServerAppsAway
 			return err
 		}
 	}
-	if port > 0 {
-		all, err := q.ServerAppList(ctx)
-		if err != nil {
-			return err
-		}
-		if slices.ContainsFunc(all, func(x db.ServerApp) bool { return x.Port == port }) {
-			err = givePort(ctx, q, a.App)
-		} else {
-			_, err = q.ServerAppPortSet(ctx, db.ServerAppPortSetParams{Port: port, ID: a.App})
-		}
-		if err != nil {
-			return err
-		}
+	if err := portsAgain(ctx, q, a.App, port, k); err != nil {
+		return err
 	}
 	for _, person := range k.People {
 		if at, err := some(q.PersonGet(ctx, person)); err != nil {

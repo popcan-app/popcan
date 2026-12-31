@@ -27211,6 +27211,10 @@
             "description": "The last look found a newer version of a service",
             "type": "boolean"
           },
+          "noAccounts": {
+            "description": "It has no accounts of its own: whoever gets to it, by its page or from an app connected to it, can change everything in it",
+            "type": "boolean"
+          },
           "opens": {
             "description": "The address with the path of its first page, for a link to press",
             "type": "string"
@@ -27780,6 +27784,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "switches": {
+            "description": "What it would switch on and off, against now; absent when nothing",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppSwitch"
+            },
+            "type": "array"
+          },
           "until": {
             "description": "When it is deleted",
             "format": "int64",
@@ -28124,6 +28135,13 @@
             ],
             "type": "string"
           },
+          "switches": {
+            "description": "What it would switch on and off, against now; absent when nothing",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppSwitch"
+            },
+            "type": "array"
+          },
           "trigger": {
             "enum": [
               "manual",
@@ -28413,6 +28431,10 @@
             "description": "The last look found a newer version of a service",
             "type": "boolean"
           },
+          "noAccounts": {
+            "description": "It has no accounts of its own: whoever gets to it, by its page or from an app connected to it, can change everything in it",
+            "type": "boolean"
+          },
           "oneSignIn": {
             "$ref": "#/components/schemas/ServerAppOneSignIn",
             "description": "The sign-in with Popcan and the first settings; only for the owner, absent when the file has neither"
@@ -28503,6 +28525,10 @@
             },
             "type": "array"
           },
+          "stepsSeen": {
+            "description": "The owner has closed them",
+            "type": "boolean"
+          },
           "title": {
             "type": "string"
           },
@@ -28522,6 +28548,7 @@
           "places",
           "include",
           "steps",
+          "stepsSeen",
           "know",
           "goesWith",
           "id",
@@ -28827,6 +28854,10 @@
       "ServerAppInclude": {
         "additionalProperties": false,
         "properties": {
+          "data": {
+            "description": "It keeps data of its own in the folders of the app once it has run, also while it is off",
+            "type": "boolean"
+          },
           "download": {
             "description": "What it adds to the download, in bytes; 0 when that is not known",
             "format": "int64",
@@ -28882,7 +28913,8 @@
           "needs",
           "services",
           "memory",
-          "download"
+          "download",
+          "data"
         ],
         "type": "object"
       },
@@ -29471,6 +29503,10 @@
             },
             "type": "array"
           },
+          "source": {
+            "description": "Only when the pack brings more than the app and is not added yet: it has to be added as a whole then, by this source and the name of the app. A draft of its file is 409 with the code pack",
+            "type": "string"
+          },
           "text": {
             "description": "What it does, in one sentence",
             "type": "string"
@@ -29650,6 +29686,10 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "source": {
+            "description": "Only when the pack brings more than the app and is not added yet: it has to be added as a whole then, by this source and the name of the app. A draft of its file is 409 with the code pack",
+            "type": "string"
           },
           "steps": {
             "description": "What to do first, in order",
@@ -30664,6 +30704,28 @@
         ],
         "type": "object"
       },
+      "ServerAppSwitch": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Plain text of whoever wrote the file",
+            "type": "string"
+          },
+          "use": {
+            "description": "It would be on. false: it would be off, and what it has kept since then goes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "use"
+        ],
+        "type": "object"
+      },
       "ServerAppTaker": {
         "additionalProperties": false,
         "properties": {
@@ -30752,6 +30814,14 @@
       "ServerAppUpdate": {
         "additionalProperties": false,
         "properties": {
+          "parts": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "Parts to switch on or off with the update, by their ids in include",
+            "maxProperties": 8,
+            "type": "object"
+          },
           "plan": {
             "description": "The hash of the plan that was looked at",
             "maxLength": 64,
@@ -30896,12 +30966,20 @@
             "description": "The app updates by itself at night, but for big versions",
             "type": "boolean"
           },
+          "include": {
+            "description": "What can be switched on and off in the plan; empty for most apps",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppInclude"
+            },
+            "type": "array"
+          },
           "misfit": {
-            "description": "What the owner changed does not go with the newer file of the pack. changes: plan is the new file without them. file: both changed the same file. answers: the new file asks something. Without plan the owner has to edit the file",
+            "description": "What the owner changed does not go with the newer file of the pack. changes: plan is the new file without them. file: both changed the same file. answers: the new file asks something. parts: something that is on needs one of others that are off, so the update comes with a choice. Without plan the owner has to edit the file",
             "enum": [
               "changes",
               "file",
-              "answers"
+              "answers",
+              "parts"
             ],
             "type": "string"
           },
@@ -30918,7 +30996,8 @@
         },
         "required": [
           "versions",
-          "alone"
+          "alone",
+          "include"
         ],
         "type": "object"
       },
@@ -73208,6 +73287,48 @@
           }
         },
         "summary": "Start an app whose data is missing without that data. No copy is brought back by itself any more (owner only)",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/steps/seen": {
+      "post": {
+        "operationId": "server-apps-steps-seen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say that the owner has closed the first steps of an app (owner only)",
         "tags": [
           "Server apps"
         ]

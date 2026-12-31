@@ -53,8 +53,8 @@ DELETE FROM people_logins WHERE app = ?;
 SELECT person FROM people_apps WHERE app = ? ORDER BY person;
 
 -- name: ServerAppPutBack :exec
-INSERT INTO server_apps (id, title, machine, placement, plan, wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login, known_changed_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO server_apps (id, title, machine, placement, plan, wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login, known_changed_at, steps_seen_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ServerAppPlanPutBack :exec
 INSERT INTO server_app_plans (app, hash, plan, tree, approved_at, approved_by, asked_at, asked_by, created_at, pack_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);

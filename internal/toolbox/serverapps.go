@@ -32,17 +32,18 @@ const (
 
 // serverAppPlan is what a file became, the plan first because the lines may be many.
 type serverAppPlan struct {
-	App        string                       `json:"app"`
-	Plan       *serverapps.ServerAppPlan    `json:"plan,omitempty"`
-	Unanswered []string                     `json:"unanswered,omitempty"`
-	Secrets    []serverapps.ServerAppSecret `json:"secrets,omitempty"`
-	Room       serverapps.ServerAppRoom     `json:"room"`
-	Lines      []spec.Line                  `json:"lines"`
-	More       int                          `json:"moreLines,omitempty"`
+	App        string                        `json:"app"`
+	Plan       *serverapps.ServerAppPlan     `json:"plan,omitempty"`
+	Unanswered []string                      `json:"unanswered,omitempty"`
+	Secrets    []serverapps.ServerAppSecret  `json:"secrets,omitempty"`
+	Room       serverapps.ServerAppRoom      `json:"room"`
+	Include    []serverapps.ServerAppInclude `json:"include,omitempty"`
+	Lines      []spec.Line                   `json:"lines"`
+	More       int                           `json:"moreLines,omitempty"`
 }
 
 func planOf(c serverapps.ServerAppCheck) serverAppPlan {
-	out := serverAppPlan{App: c.App, Plan: c.Plan, Unanswered: c.Unanswered, Secrets: c.Secrets, Room: c.Room}
+	out := serverAppPlan{App: c.App, Plan: c.Plan, Unanswered: c.Unanswered, Secrets: c.Secrets, Room: c.Room, Include: c.Include}
 	rank := map[spec.Answer]int{spec.Refused: 0, spec.Asks: 1, spec.Said: 2, spec.Dropped: 3}
 	out.Lines = slices.Clone(c.Lines)
 	slices.SortStableFunc(out.Lines, func(a, b spec.Line) int { return rank[a.Answer] - rank[b.Answer] })
@@ -62,6 +63,7 @@ type serverFileArgs struct {
 	Answers  map[string]string `json:"answers"`
 	Files    map[string]string `json:"files"`
 	Remove   []string          `json:"remove"`
+	Parts    map[string]bool   `json:"parts"`
 	// Apply is for the chat of an app alone.
 	Apply bool `json:"apply"`
 }
@@ -112,6 +114,7 @@ func setupEdit(ctx context.Context, s serverapps.Service, in serverFileArgs) (se
 	if in.Answers != nil || in.Compose != "" && in.Override != "" {
 		f.Answers = in.Answers
 	}
+	f.Wish = in.Parts
 	e := serverapps.ServerAppEdit{Base: base, Files: &f}
 	for _, name := range in.Remove {
 		e.Changes = append(e.Changes, serverapps.ServerAppFileChange{Do: serverapps.FileRemove, Path: ownName(name)})
@@ -131,7 +134,7 @@ func ownName(name string) string {
 // serverFiles are the files a caller sent, or those of its draft of the workspace when it sent none.
 func serverFiles(d Deps, c Caller, in serverFileArgs) (serverapps.ServerAppFiles, error) {
 	if in.Compose != "" {
-		return serverapps.ServerAppFiles{Compose: in.Compose, Override: in.Override, Answers: in.Answers}, nil
+		return serverapps.ServerAppFiles{Compose: in.Compose, Override: in.Override, Answers: in.Answers, Wish: in.Parts}, nil
 	}
 	none := fmt.Errorf("%w: send compose, or write %s/<app>/%s with workspace_edit and name the app", ErrArgs, workspace.Server, workspace.ComposeFile)
 	if in.App == "" || in.Override != "" || d.Skills == nil {
@@ -154,7 +157,7 @@ func serverFiles(d Deps, c Caller, in serverFileArgs) (serverapps.ServerAppFiles
 	if err != nil {
 		return serverapps.ServerAppFiles{}, err
 	}
-	return serverapps.ServerAppFiles{Compose: texts[workspace.ComposeFile], Override: texts[workspace.OverrideFile], Answers: answers, Own: OwnFiles(own)}, nil
+	return serverapps.ServerAppFiles{Compose: texts[workspace.ComposeFile], Override: texts[workspace.OverrideFile], Answers: answers, Own: OwnFiles(own), Wish: in.Parts}, nil
 }
 
 // OwnFiles are files the workspace keeps, as server apps take them.
@@ -174,6 +177,7 @@ func serverFileProps() map[string]prop {
 		"compose":  str("The whole compose.yaml. Leave it out to take server/<app>/ from your draft of the workspace", serverapps.MaxText),
 		"override": str("The whole compose.override.yaml, when there is one", serverapps.MaxText),
 		"answers":  {"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "Values of variables the file leaves open. They are plain text: never a password"},
+		"parts":    {"type": "object", "additionalProperties": map[string]any{"type": "boolean"}, "description": "Switch parts of an app on or off, by the ids in include. Those left out stay. Only the owner can say yes to it"},
 	}
 }
 

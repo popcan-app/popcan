@@ -399,7 +399,7 @@ func (m *Manager) late(ctx context.Context, q *db.Queries, r db.ServerApp, hash 
 	if k == nil {
 		return nil
 	}
-	_, err = q.ServerAppPlanSwitch(ctx, db.ServerAppPlanSwitchParams{Plan: hash, Title: k.plan.Title, ID: r.ID})
+	_, err = switchPlan(ctx, q, r.ID, hash, k.plan)
 	return err
 }
 

@@ -596,7 +596,7 @@ func reclaims(ctx context.Context, w *work) error {
 			if err := w.onward(ctx, q); err != nil {
 				return err
 			}
-			if n, err := q.ServerAppPlanSwitch(ctx, db.ServerAppPlanSwitchParams{Plan: w.d.Plan, Title: p.Title, ID: w.app}); err != nil || n == 0 {
+			if ok, err := switchPlan(ctx, q, w.app, w.d.Plan, p); err != nil || !ok {
 				return firstOf(err, ErrYes)
 			}
 			if _, err := q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{Wanted: 1, ID: w.app}); err != nil {

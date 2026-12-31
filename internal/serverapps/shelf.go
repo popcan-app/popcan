@@ -198,6 +198,7 @@ type ShelfService interface {
 	Icon(ctx context.Context, app string) ([]byte, error)
 	Picture(ctx context.Context, app string, n int) (b []byte, kind string, err error)
 	SeeCard(ctx context.Context, app string) (ServerAppDetail, error)
+	SeeSteps(ctx context.Context, app string) (ServerAppDetail, error)
 }
 
 func offeredFiles(a shelf.App) ServerAppFiles {
@@ -353,6 +354,14 @@ func qrOf(opens string) []string {
 
 func (m *Manager) SeeCard(ctx context.Context, app string) (ServerAppDetail, error) {
 	if _, err := m.o.Store.Q.ServerAppCardSeen(ctx, db.ServerAppCardSeenParams{Now: m.o.Now().Unix(), ID: app}); err != nil {
+		return ServerAppDetail{}, err
+	}
+	m.ring()
+	return m.Get(ctx, app)
+}
+
+func (m *Manager) SeeSteps(ctx context.Context, app string) (ServerAppDetail, error) {
+	if _, err := m.o.Store.Q.ServerAppStepsSeen(ctx, db.ServerAppStepsSeenParams{Now: m.o.Now().Unix(), ID: app}); err != nil {
 		return ServerAppDetail{}, err
 	}
 	m.ring()

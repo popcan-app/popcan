@@ -141,6 +141,7 @@ func TestAChangedFileKeepsWhatPopcanMended(t *testing.T) {
 		want serverapps.ServerAppFiles
 	}{
 		{serverFileArgs{App: "notes"}, serverapps.ServerAppFiles{Compose: "of the list", Override: "mended", Answers: map[string]string{"A": "1"}}},
+		{serverFileArgs{App: "notes", Parts: map[string]bool{"feeds": true}}, serverapps.ServerAppFiles{Compose: "of the list", Override: "mended", Answers: map[string]string{"A": "1"}, Wish: map[string]bool{"feeds": true}}},
 		{serverFileArgs{App: "notes", Compose: "new"}, serverapps.ServerAppFiles{Compose: "new", Override: "mended", Answers: map[string]string{"A": "1"}}},
 		{serverFileArgs{App: "notes", Compose: "new", Override: "own", Answers: map[string]string{"B": "2"}}, serverapps.ServerAppFiles{Compose: "new", Override: "own", Answers: map[string]string{"B": "2"}}},
 	} {

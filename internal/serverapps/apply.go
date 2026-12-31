@@ -140,10 +140,8 @@ func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by B
 		if n, err := q.ServerAppPlanApprove(ctx, db.ServerAppPlanApproveParams{ApprovedAt: at, ApprovedBy: by.Key, App: app, Hash: in.Plan}); err != nil || n == 0 {
 			return jobData{}, firstOf(err, ErrChanged)
 		}
-		if p.Web != nil && now.Port == 0 {
-			if err := givePort(ctx, q, app); err != nil {
-				return jobData{}, err
-			}
+		if err := givePorts(ctx, q, app, p); err != nil {
+			return jobData{}, err
 		}
 		d := jobData{Plan: in.Plan, Old: now.Plan, Placement: now.Placement, Wanted: now.Wanted == 1, Was: State(now.State), Storage: in.Storage}
 		if kind == Update {

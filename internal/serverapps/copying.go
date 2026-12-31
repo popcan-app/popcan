@@ -428,7 +428,7 @@ func (w *work) putBack(ctx context.Context) error {
 		if j.Stopping == 1 {
 			return errStopped
 		}
-		if n, err := q.ServerAppPlanSwitch(ctx, db.ServerAppPlanSwitchParams{Plan: w.d.Plan, Title: p.Title, ID: w.app}); err != nil || n == 0 {
+		if ok, err := switchPlan(ctx, q, w.app, w.d.Plan, p); err != nil || !ok {
 			return firstOf(err, ErrYes)
 		}
 		if _, err := q.ServerAppVersionsForget(ctx, w.app); err != nil {

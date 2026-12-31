@@ -116,7 +116,7 @@ func (q *Queries) ServerAppEnterAlwaysSet(ctx context.Context, arg ServerAppEnte
 }
 
 const serverAppGet = `-- name: ServerAppGet :one
-SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login, known_changed_at FROM server_apps WHERE id = ?
+SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login, known_changed_at, steps_seen_at FROM server_apps WHERE id = ?
 `
 
 func (q *Queries) ServerAppGet(ctx context.Context, id string) (ServerApp, error) {
@@ -143,6 +143,7 @@ func (q *Queries) ServerAppGet(ctx context.Context, id string) (ServerApp, error
 		&i.OwnedAt,
 		&i.OwnerLogin,
 		&i.KnownChangedAt,
+		&i.StepsSeenAt,
 	)
 	return i, err
 }
@@ -199,7 +200,7 @@ func (q *Queries) ServerAppKnownChangedSet(ctx context.Context, arg ServerAppKno
 }
 
 const serverAppList = `-- name: ServerAppList :many
-SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login, known_changed_at FROM server_apps ORDER BY title COLLATE NOCASE, id
+SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login, known_changed_at, steps_seen_at FROM server_apps ORDER BY title COLLATE NOCASE, id
 `
 
 func (q *Queries) ServerAppList(ctx context.Context) ([]ServerApp, error) {
@@ -232,6 +233,7 @@ func (q *Queries) ServerAppList(ctx context.Context) ([]ServerApp, error) {
 			&i.OwnedAt,
 			&i.OwnerLogin,
 			&i.KnownChangedAt,
+			&i.StepsSeenAt,
 		); err != nil {
 			return nil, err
 		}
@@ -311,6 +313,75 @@ func (q *Queries) ServerAppPackVersionAt(ctx context.Context, arg ServerAppPackV
 	var pack_version int64
 	err := row.Scan(&pack_version)
 	return pack_version, err
+}
+
+const serverAppPagePortPut = `-- name: ServerAppPagePortPut :exec
+INSERT INTO server_app_page_ports (app, service, port) VALUES (?, ?, ?)
+`
+
+type ServerAppPagePortPutParams struct {
+	App     string
+	Service string
+	Port    int64
+}
+
+func (q *Queries) ServerAppPagePortPut(ctx context.Context, arg ServerAppPagePortPutParams) error {
+	_, err := q.db.ExecContext(ctx, serverAppPagePortPut, arg.App, arg.Service, arg.Port)
+	return err
+}
+
+const serverAppPagePorts = `-- name: ServerAppPagePorts :many
+SELECT app, service, port FROM server_app_page_ports ORDER BY app, service
+`
+
+func (q *Queries) ServerAppPagePorts(ctx context.Context) ([]ServerAppPagePort, error) {
+	rows, err := q.db.QueryContext(ctx, serverAppPagePorts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ServerAppPagePort{}
+	for rows.Next() {
+		var i ServerAppPagePort
+		if err := rows.Scan(&i.App, &i.Service, &i.Port); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const serverAppPagePortsOf = `-- name: ServerAppPagePortsOf :many
+SELECT app, service, port FROM server_app_page_ports WHERE app = ? ORDER BY service
+`
+
+func (q *Queries) ServerAppPagePortsOf(ctx context.Context, app string) ([]ServerAppPagePort, error) {
+	rows, err := q.db.QueryContext(ctx, serverAppPagePortsOf, app)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ServerAppPagePort{}
+	for rows.Next() {
+		var i ServerAppPagePort
+		if err := rows.Scan(&i.App, &i.Service, &i.Port); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const serverAppPlacementNext = `-- name: ServerAppPlacementNext :one
@@ -1046,6 +1117,23 @@ func (q *Queries) ServerAppStateSet(ctx context.Context, arg ServerAppStateSetPa
 		arg.Code,
 		arg.ID,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const serverAppStepsSeen = `-- name: ServerAppStepsSeen :execrows
+UPDATE server_apps SET steps_seen_at = ?1 WHERE id = ?2 AND steps_seen_at = 0
+`
+
+type ServerAppStepsSeenParams struct {
+	Now int64
+	ID  string
+}
+
+func (q *Queries) ServerAppStepsSeen(ctx context.Context, arg ServerAppStepsSeenParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppStepsSeen, arg.Now, arg.ID)
 	if err != nil {
 		return 0, err
 	}

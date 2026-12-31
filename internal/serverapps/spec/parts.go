@@ -108,6 +108,46 @@ func Switches(old, new Plan) bool {
 	})
 }
 
+// Switched are the parts that would be other than now when an app goes to then, as they are there.
+func Switched(now, then Plan) []AppPart {
+	out := []AppPart{}
+	runs := func(p Plan, x AppPart) bool {
+		return slices.ContainsFunc(x.Services, func(name string) bool { _, ok := p.Service(name); return ok })
+	}
+	for _, x := range then.Parts {
+		was, had := now.Part(x.ID)
+		if had && was.Use != x.Use || !had && x.Use != runs(now, x) {
+			out = append(out, x)
+		}
+	}
+	for _, x := range now.Parts {
+		if _, has := then.Part(x.ID); !has && x.Use && !runs(then, x) {
+			x.Use = false
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// OwnData says that programs of a part keep something in folders of the app no other program uses.
+func (p Plan) OwnData(services []string) bool {
+	used := map[string]bool{}
+	for _, own := range []bool{false, true} {
+		for _, s := range p.Services {
+			if slices.Contains(services, s.Name) != own {
+				continue
+			}
+			for _, m := range s.Mounts {
+				if m.Kind == FromOwn && own && !used[m.Name] {
+					return true
+				}
+				used[m.Name] = used[m.Name] || m.Kind == FromOwn && !own
+			}
+		}
+	}
+	return false
+}
+
 func (p Plan) hasPage(service string) bool {
 	return p.Web != nil && p.Web.Service == service || slices.ContainsFunc(p.Pages, func(x Page) bool { return x.Service == service })
 }

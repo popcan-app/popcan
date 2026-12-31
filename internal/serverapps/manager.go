@@ -549,6 +549,7 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 	out := ServerApp{
 		ID: r.ID, Title: r.Title, Icon: p.Icon, IconPath: m.iconPath(ctx, r.ID), Machine: r.Machine, State: state, Code: r.Code, Since: r.Since,
 		Page: p.Web != nil, Asks: r.asks(), Disk: disk, Pages: []ServerAppPage{},
+		NoAccounts: p.First == spec.FirstNone,
 	}
 	var pack shelf.App
 	if r.runs == nil && r.newest != nil {
@@ -665,7 +666,7 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 	}
 	a.Server = m.names(ctx, r.ServerApp)[r.Machine]
 	p := r.shown()
-	out := ServerAppDetail{ServerApp: a, Created: r.CreatedAt, Plan: r.Plan, Services: m.services(ctx, r), Web: p.Web, Places: []ServerAppPlace{}, Shared: sharedOf(p), Include: []ServerAppInclude{}, Steps: []string{}, Know: []string{}, GoesWith: []ServerAppGoesWith{}}
+	out := ServerAppDetail{ServerApp: a, Created: r.CreatedAt, Plan: r.Plan, Services: m.services(ctx, r), Web: p.Web, Places: []ServerAppPlace{}, Shared: sharedOf(p), Include: []ServerAppInclude{}, Steps: []string{}, StepsSeen: r.StepsSeenAt > 0, Know: []string{}, GoesWith: []ServerAppGoesWith{}}
 	if err := m.packSays(ctx, r, &out); err != nil {
 		return ServerAppDetail{}, err
 	}
@@ -674,6 +675,9 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 	m.mu.Unlock()
 	if out.Back, err = m.backOf(ctx, app); err != nil {
 		return ServerAppDetail{}, err
+	}
+	if out.Back != nil {
+		out.Back.Switches = m.switchesOf(ctx, r, out.Back.plan, "")
 	}
 	if p.Admin != nil {
 		out.Login = p.Admin.Login

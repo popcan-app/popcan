@@ -116,8 +116,10 @@ type awayData struct {
 
 // awayKept are the rows of an app that was put away, without its secrets.
 type awayKept struct {
-	App    db.ServerApp
-	Plans  []db.ServerAppPlan
+	App   db.ServerApp
+	Plans []db.ServerAppPlan
+	// Ports are those of its further pages.
+	Ports  []db.ServerAppPagePort
 	People []string
 	Recipe *db.ServerAppRecipe
 	Setup  *db.ServerAppSetup

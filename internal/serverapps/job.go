@@ -841,7 +841,7 @@ func (w *work) change(ctx context.Context, also ...func(q *db.Queries) error) er
 		if j.Stopping == 1 {
 			return errStopped
 		}
-		if n, err := q.ServerAppPlanSwitch(ctx, db.ServerAppPlanSwitchParams{Plan: w.d.Plan, Title: p.Title, ID: w.app}); err != nil || n == 0 {
+		if ok, err := switchPlan(ctx, q, w.app, w.d.Plan, p); err != nil || !ok {
 			return firstOf(err, ErrYes)
 		}
 		if err := w.m.at(ctx, w.step, "during"); err != nil {

@@ -7462,6 +7462,8 @@ export type ServerApp = {
   machine: string
   /** The last look found a newer version of a service */
   newer: boolean
+  /** It has no accounts of its own: whoever gets to it, by its page or from an app connected to it, can change everything in it */
+  noAccounts?: boolean
   /** The address with the path of its first page, for a link to press */
   opens?: string
   /** The app has a page to open */
@@ -7643,6 +7645,8 @@ export type ServerAppBack = {
   machine: string
   /** When it was left */
   since: number
+  /** What it would switch on and off, against now; absent when nothing */
+  switches?: ServerAppSwitch[]
   /** When it is deleted */
   until: number
 }
@@ -7744,6 +7748,8 @@ export type ServerAppCopy = {
   plan: string
   size: number
   status: "running" | "done" | "failed"
+  /** What it would switch on and off, against now; absent when nothing */
+  switches?: ServerAppSwitch[]
   trigger: "manual" | "schedule" | "before-update" | "before-restore"
   /** Files that could not be read and are missing in it */
   unread?: number
@@ -7836,6 +7842,8 @@ export type ServerAppDetail = {
   machine: string
   /** The last look found a newer version of a service */
   newer: boolean
+  /** It has no accounts of its own: whoever gets to it, by its page or from an app connected to it, can change everything in it */
+  noAccounts?: boolean
   /** The sign-in with Popcan and the first settings; only for the owner, absent when the file has neither */
   oneSignIn?: ServerAppOneSignIn
   /** The address with the path of its first page, for a link to press */
@@ -7863,6 +7871,8 @@ export type ServerAppDetail = {
   state: "draft" | "installing" | "starting" | "running" | "stopped" | "failing" | "updating" | "removed"
   /** What its pack says to do first, in order */
   steps: string[]
+  /** The owner has closed them */
+  stepsSeen: boolean
   title: string
   web?: ServerAppWeb
 }
@@ -7953,6 +7963,8 @@ export type ServerAppHistory = {
 }
 
 export type ServerAppInclude = {
+  /** It keeps data of its own in the folders of the app once it has run, also while it is off */
+  data: boolean
   /** What it adds to the download, in bytes; 0 when that is not known */
   download: number
   id: string
@@ -8158,6 +8170,8 @@ export type ServerAppOffer = {
   secure: boolean
   /** The shared folders it wants */
   shared: string[]
+  /** Only when the pack brings more than the app and is not added yet: it has to be added as a whole then, by this source and the name of the app. A draft of its file is 409 with the code pack */
+  source?: string
   /** What it does, in one sentence */
   text: string
   title: string
@@ -8209,6 +8223,8 @@ export type ServerAppOffered = {
   secure: boolean
   /** The shared folders it wants */
   shared: string[]
+  /** Only when the pack brings more than the app and is not added yet: it has to be added as a whole then, by this source and the name of the app. A draft of its file is 409 with the code pack */
+  source?: string
   /** What to do first, in order */
   steps: string[]
   /** What it does, in one sentence */
@@ -8497,6 +8513,14 @@ export type ServerAppStorageAsk = {
   slot: string
 }
 
+export type ServerAppSwitch = {
+  id: string
+  /** Plain text of whoever wrote the file */
+  name: string
+  /** It would be on. false: it would be off, and what it has kept since then goes */
+  use: boolean
+}
+
 export type ServerAppTaker = {
   app: string
   /** Its icon as WebP, a path of this server */
@@ -8526,6 +8550,8 @@ export type ServerAppTarget = {
 }
 
 export type ServerAppUpdate = {
+  /** Parts to switch on or off with the update, by their ids in include */
+  parts?: Record<string, boolean>
   /** The hash of the plan that was looked at */
   plan: string
   /** The owner agrees to what the plan changes */
@@ -8574,8 +8600,10 @@ export type ServerAppVersionOf = {
 export type ServerAppVersions = {
   /** The app updates by itself at night, but for big versions */
   alone: boolean
-  /** What the owner changed does not go with the newer file of the pack. changes: plan is the new file without them. file: both changed the same file. answers: the new file asks something. Without plan the owner has to edit the file */
-  misfit?: "changes" | "file" | "answers"
+  /** What can be switched on and off in the plan; empty for most apps */
+  include: ServerAppInclude[]
+  /** What the owner changed does not go with the newer file of the pack. changes: plan is the new file without them. file: both changed the same file. answers: the new file asks something. parts: something that is on needs one of others that are off, so the update comes with a choice. Without plan the owner has to edit the file */
+  misfit?: "changes" | "file" | "answers" | "parts"
   /** The plan with everything that is newer; absent when nothing is */
   plan?: ServerAppPlan
   versions: ServerAppVersion[]
@@ -14855,6 +14883,11 @@ export function serverAppsStart(params: { app: string }, options?: RequestOption
 /** Start an app whose data is missing without that data. No copy is brought back by itself any more (owner only) */
 export function serverAppsStartEmpty(params: { app: string }, options?: RequestOptions): Promise<ServerJob> {
   return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/start-empty`, undefined, undefined, options)
+}
+
+/** Say that the owner has closed the first steps of an app (owner only) */
+export function serverAppsStepsSeen(params: { app: string }, options?: RequestOptions): Promise<ServerAppDetail> {
+  return request<ServerAppDetail>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/steps/seen`, undefined, undefined, options)
 }
 
 /** Stop an app until it is started again */

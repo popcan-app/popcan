@@ -23,6 +23,18 @@ UPDATE server_apps SET port = sqlc.arg(port) WHERE id = sqlc.arg(id) AND port = 
 -- name: ServerAppCardSeen :execrows
 UPDATE server_apps SET card_seen_at = sqlc.arg(now) WHERE id = sqlc.arg(id) AND card_seen_at = 0;
 
+-- name: ServerAppPagePorts :many
+SELECT * FROM server_app_page_ports ORDER BY app, service;
+
+-- name: ServerAppPagePortsOf :many
+SELECT * FROM server_app_page_ports WHERE app = ? ORDER BY service;
+
+-- name: ServerAppPagePortPut :exec
+INSERT INTO server_app_page_ports (app, service, port) VALUES (?, ?, ?);
+
+-- name: ServerAppStepsSeen :execrows
+UPDATE server_apps SET steps_seen_at = sqlc.arg(now) WHERE id = sqlc.arg(id) AND steps_seen_at = 0;
+
 -- name: ServerAppCardRefusedSet :execrows
 UPDATE server_apps SET card_refused_at = ? WHERE id = ?;
 

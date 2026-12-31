@@ -185,24 +185,25 @@ type ServerJob struct {
 }
 
 type ServerApp struct {
-	ID       string          `json:"id" doc:"The name in the file, and in the address"`
-	Title    string          `json:"title"`
-	Icon     string          `json:"icon"`
-	IconPath string          `json:"iconPath,omitempty" doc:"Its icon as WebP, a path of this server; absent when the shop has none for this name"`
-	Machine  string          `json:"machine" doc:"Empty is the machine of the server"`
-	Server   string          `json:"server,omitempty" doc:"The owner's word for the machine; absent while all apps are on the one of the server"`
-	State    State           `json:"state" enum:"draft,installing,starting,running,stopped,failing,updating,removed" doc:"updating stands still while a job changes, updates, moves or restores it"`
-	Code     string          `json:"code" doc:"Why it is in this state, when there is more to say"`
-	Since    int64           `json:"since"`
-	Page     bool            `json:"page" doc:"The app has a page to open"`
-	Address  string          `json:"address" doc:"Where its page opens; empty without a page or an address for apps"`
-	Opens    string          `json:"opens,omitempty" doc:"The address with the path of its first page, for a link to press"`
-	First    bool            `json:"first,omitempty" doc:"The owner has not seen yet how to sign in to it for the first time; only for the owner"`
-	Checked  Checked         `json:"checked,omitempty" enum:"checked,changed" doc:"checked: its file is one Popcan tested. changed: that file with changes beside it. Absent for every other file"`
-	Asks     bool            `json:"asks" doc:"A plan waits for the owner's yes"`
-	Newer    bool            `json:"newer" doc:"The last look found a newer version of a service"`
-	Disk     int64           `json:"disk" doc:"What it takes on the disk, in bytes; 0 when that is not known yet"`
-	Pages    []ServerAppPage `json:"pages" doc:"The pages of the parts that are on, the main one last; empty for an app with one page"`
+	ID         string          `json:"id" doc:"The name in the file, and in the address"`
+	Title      string          `json:"title"`
+	Icon       string          `json:"icon"`
+	IconPath   string          `json:"iconPath,omitempty" doc:"Its icon as WebP, a path of this server; absent when the shop has none for this name"`
+	Machine    string          `json:"machine" doc:"Empty is the machine of the server"`
+	Server     string          `json:"server,omitempty" doc:"The owner's word for the machine; absent while all apps are on the one of the server"`
+	State      State           `json:"state" enum:"draft,installing,starting,running,stopped,failing,updating,removed" doc:"updating stands still while a job changes, updates, moves or restores it"`
+	Code       string          `json:"code" doc:"Why it is in this state, when there is more to say"`
+	Since      int64           `json:"since"`
+	Page       bool            `json:"page" doc:"The app has a page to open"`
+	Address    string          `json:"address" doc:"Where its page opens; empty without a page or an address for apps"`
+	Opens      string          `json:"opens,omitempty" doc:"The address with the path of its first page, for a link to press"`
+	First      bool            `json:"first,omitempty" doc:"The owner has not seen yet how to sign in to it for the first time; only for the owner"`
+	Checked    Checked         `json:"checked,omitempty" enum:"checked,changed" doc:"checked: its file is one Popcan tested. changed: that file with changes beside it. Absent for every other file"`
+	Asks       bool            `json:"asks" doc:"A plan waits for the owner's yes"`
+	Newer      bool            `json:"newer" doc:"The last look found a newer version of a service"`
+	Disk       int64           `json:"disk" doc:"What it takes on the disk, in bytes; 0 when that is not known yet"`
+	Pages      []ServerAppPage `json:"pages" doc:"The pages of the parts that are on, the main one last; empty for an app with one page"`
+	NoAccounts bool            `json:"noAccounts,omitempty" doc:"It has no accounts of its own: whoever gets to it, by its page or from an app connected to it, can change everything in it"`
 	// Job is the one that runs, else the last one.
 	Job *ServerJob `json:"job,omitempty"`
 }
@@ -294,6 +295,7 @@ type ServerAppDetail struct {
 	Buckets   []ServerAppBucket   `json:"buckets,omitempty" doc:"Where files of the app lie that are not in its folders; only for the owner"`
 	Include   []ServerAppInclude  `json:"include" doc:"What can be switched on and off, as it runs now; empty for most apps"`
 	Steps     []string            `json:"steps" doc:"What its pack says to do first, in order"`
+	StepsSeen bool                `json:"stepsSeen" doc:"The owner has closed them"`
 	Know      []string            `json:"know" doc:"What its pack says is good to know"`
 	GoesWith  []ServerAppGoesWith `json:"goesWith"`
 }

@@ -1,6 +1,7 @@
 package serverapps_test
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -14,31 +15,22 @@ func sum(digit string) string { return "@sha256:" + strings.Repeat(digit, 64) }
 
 // tree is an app with these services beside web, each with its profile, and these parts, each with what follows its texts.
 func tree(v string, services, parts map[string]string) string {
-	out := "name: notes\nservices:\n  web:\n    image: example.org/notes:" + v + sum(v) + "\n    volumes: [\"data:/data\"]\n"
-	names := []string{}
-	for name := range services {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range names {
-		out += "  " + name + ":\n    image: example.org/" + name + ":1" + sum("7") + "\n"
+	var out strings.Builder
+	out.WriteString("name: notes\nservices:\n  web:\n    image: example.org/notes:" + v + sum(v) + "\n    volumes: [\"data:/data\"]\n")
+	for _, name := range slices.Sorted(maps.Keys(services)) {
+		out.WriteString("  " + name + ":\n    image: example.org/" + name + ":1" + sum("7") + "\n")
 		if part := services[name]; part != "" {
-			out += "    profiles: [" + part + "]\n"
+			out.WriteString("    profiles: [" + part + "]\n")
 		}
 	}
-	out += "volumes: {data: {}}\nx-popcan:\n  version: 1\n  web: {service: web, port: 80}\n"
-	ids := []string{}
-	for id := range parts {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
-	for i, id := range ids {
+	out.WriteString("volumes: {data: {}}\nx-popcan:\n  version: 1\n  web: {service: web, port: 80}\n")
+	for i, id := range slices.Sorted(maps.Keys(parts)) {
 		if i == 0 {
-			out += "  parts:\n"
+			out.WriteString("  parts:\n")
 		}
-		out += "    " + id + ": {name: " + id + ", text: Does it." + parts[id] + "}\n"
+		out.WriteString("    " + id + ": {name: " + id + ", text: Does it." + parts[id] + "}\n")
 	}
-	return out
+	return out.String()
 }
 
 func choice(parts map[string]bool) string {
@@ -211,32 +203,49 @@ func TestANewVersionKeepsWhatIsOnAndStartsNothing(t *testing.T) {
 	}{
 		"nothing new in parts": {
 			tree("1", faces, map[string]string{"faces": ""}), tree("2", faces, map[string]string{"faces": ", default: true"}), choice(off),
-			true, "", []string{"web"}, off, nil,
+			true, "",
+			[]string{"web"},
+			off, nil,
 		},
 		"a new part": {
 			tree("1", faces, map[string]string{"faces": ""}), tree("2", words, map[string]string{"faces": "", "words": ", default: true"}), choice(on),
-			true, "", []string{"faces", "web"}, on, []string{"words"},
+			true, "",
+			[]string{"faces", "web"},
+			on,
+			[]string{"words"},
 		},
 		"what runs becomes a part": {
 			tree("1", map[string]string{"faces": ""}, nil), tree("2", faces, map[string]string{"faces": ""}), "",
-			true, "", []string{"faces", "web"}, on, nil,
+			true, "",
+			[]string{"faces", "web"},
+			on, nil,
 		},
 		"a part with another name": {
 			tree("1", faces, map[string]string{"faces": ""}), tree("2", map[string]string{"faces": "people"}, map[string]string{"people": ""}), choice(on),
-			true, "", []string{"faces", "web"}, map[string]bool{"people": true}, nil,
+			true, "",
+			[]string{"faces", "web"},
+			map[string]bool{"people": true},
+			nil,
 		},
 		"a part that is gone": {
 			tree("1", words, map[string]string{"faces": "", "words": ""}), tree("2", faces, map[string]string{"faces": ""}), choice(map[string]bool{"faces": true, "words": false}),
-			true, "", []string{"faces", "web"}, on, nil,
+			true, "",
+			[]string{"faces", "web"},
+			on, nil,
 		},
 		"what is off becomes fixed": {
 			tree("1", faces, map[string]string{"faces": ""}), tree("2", map[string]string{"faces": ""}, nil), choice(off),
-			false, "", []string{"faces", "web"}, nil, nil,
+			false, "",
+			[]string{"faces", "web"},
+			nil, nil,
 		},
 		"the changes of the owner do not fit": {
 			tree("1", words, map[string]string{"faces": "", "words": ""}), strings.ReplaceAll(tree("2", words, map[string]string{"faces": "", "words": ""}), "  faces:\n", "  people:\n"),
 			`{"services":{"faces":{"environment":{"A":"1"}}},"x-popcan":{"parts":{"faces":{"use":true}}}}`,
-			false, serverapps.MisfitChanges, []string{"people", "web"}, on, []string{"words"},
+			false, serverapps.MisfitChanges,
+			[]string{"people", "web"},
+			on,
+			[]string{"words"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
