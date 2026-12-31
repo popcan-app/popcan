@@ -204,7 +204,7 @@ func (j *job) kept(ctx context.Context) (*table, error) {
 
 // lost turns an error of the list into errLost when another try would not help.
 func (j *job) lost(ctx context.Context, err error) error {
-	if ctx.Err() == nil && (unreadable(err) || j.late() <= 0) {
+	if ctx.Err() == nil && unreadable(err) {
 		return errors.Join(errLost, err)
 	}
 	return errors.Join(errTable, err)
@@ -240,10 +240,11 @@ func (j *job) takeBack(ctx context.Context, at end, list *table) (code string, e
 	if first == 0 {
 		code = "not-trusted"
 	}
+	early := j.late() > 0
 	gone, err := j.takeAway(ctx, at, list)
-	if left := j.late(); err == nil && !gone && left > 0 {
+	if err == nil && !gone && early {
 		// A write nobody answered may still come, and the next move to a storage with one bucket gets the same one.
-		if !pause(ctx, left) {
+		if !pause(ctx, j.late()) {
 			return "", ctx.Err()
 		}
 		_, err = j.takeAway(ctx, at, list)

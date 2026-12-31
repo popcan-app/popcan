@@ -2,6 +2,7 @@ package move
 
 import (
 	"bytes"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -239,4 +240,71 @@ func TestAListLostDuringTheCopy(t *testing.T) {
 		t.Fatalf("%+v", m)
 	}
 	r.holds(want)
+}
+
+func TestAListThatIsAwayForAMomentIsNotLost(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.fill(20)
+	s := objectstest.NewStore("mine")
+	m := r.copied(s)
+	c := &cut{n: 1 << 30, name: "after", at: make(chan string, 1)}
+	r.set(func() { r.step = c.step })
+	r.again(false)
+	r.stops()
+	<-c.at
+	r.turn.Lock()
+	r.end()
+	at := filepath.Join(r.dir, m.ID+".db")
+	r.must(os.Rename(at, at+".kept"))
+	r.must(os.Mkdir(at, 0o700))
+	r.set(func() { r.step = nil })
+	r.later(2 * time.Hour)
+	r.begin()
+	r.turn.Unlock()
+	time.Sleep(300 * time.Millisecond)
+	row, err := r.st.Q.StorageMoveGet(t.Context(), m.ID)
+	r.must(err)
+	if len(s.Files("mine")) != 20 || row.Old != "removing" {
+		t.Fatalf("%d files, %+v", len(s.Files("mine")), row)
+	}
+	r.must(os.Remove(at))
+	r.must(os.Rename(at+".kept", at))
+	r.cleaned(m.ID)
+	r.onlyHolds(s, nil)
+	r.noLists()
+}
+
+func TestAWholeCompareEndsTheTimeOfAnUnansweredWrite(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1000, 0)
+	l := openTable(t.Context(), filepath.Join(t.TempDir(), "list.db"), true, 10*time.Minute, func() time.Time { return now }, slog.New(slog.DiscardHandler))
+	defer func() { _ = l.close(true) }()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	loose := func() bool {
+		t.Helper()
+		all, err := l.brought(t.Context(), "name = 'a'")
+		must(err)
+		if len(all) != 1 {
+			t.Fatal(all)
+		}
+		return all[0].loose
+	}
+	must(l.begins("a"))
+	must(l.unanswered("a"))
+	must(l.done(false, row{name: "a", size: 1, srcTag: "x", dstTag: "y"}))
+	must(l.trust(t.Context(), now, 0))
+	if !loose() {
+		t.Error("a write that may still arrive was forgotten")
+	}
+	now = now.Add(11 * time.Minute)
+	must(l.trust(t.Context(), now, 0))
+	if loose() {
+		t.Error("a write that can no longer arrive still counts")
+	}
 }

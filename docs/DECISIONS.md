@@ -6006,6 +6006,8 @@ Decided by the agent and may be revisited.
 - **A lost list deletes nothing.** The copied files stay in the new bucket, and the move ends with a code that says so. While a move still copies, a lost list lets it stand when the new side has a file the app does not have.
 - **A file of somebody else in the new bucket does not stop a move.** After the switch the app has it in its bucket.
 - **Deleting the old files after a switch still empties the whole old bucket**, since that was the bucket of the app and the owner asks for it.
+- **A list that cannot be opened for a moment is asked again**, however long ago the move was stopped. Only one that is gone or torn counts as lost.
+- **Not covered:** a file somebody puts into the new bucket under the name of a file of the app, before the copy reaches it, is written over. A way back makes the old bucket the same as the new one, so files of others there go.
 
 ## 510. Copies of buckets hold up no app (2026-12-31, amends 507)
 

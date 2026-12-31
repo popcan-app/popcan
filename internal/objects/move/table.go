@@ -622,6 +622,9 @@ func (t *table) trust(ctx context.Context, began time.Time, losses int) error {
 	if err := t.setFact(ctx, factWhole, 1); err != nil {
 		return err
 	}
+	if err := t.do(ctx, "UPDATE names SET loose = 0 WHERE loose > 0 AND loose <= ? AND todo = 0 AND b_tag <> ''", began.Unix()); err != nil {
+		return err
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.whole = t.losses == losses
