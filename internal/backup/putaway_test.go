@@ -218,11 +218,20 @@ func TestErasingEverythingTakesTheCopiesOfAppsThatWerePutAway(t *testing.T) {
 	r.puts("notes", awayID, one.ID)
 	r.save("notes", "fresh", AppOrder{})
 	r.save("wiki", "other", AppOrder{})
+	for name, of := range map[string]string{"notes-files": spec.AwayOf(awayID), "wiki-files": "wiki"} {
+		if err := errors.Join(
+			r.st.Q.StoragePlaceAdd(ctx, db.StoragePlaceAddParams{ID: "sto_" + of, Name: of, Kind: "own", State: "ready"}),
+			r.st.Q.StorageBucketAdd(ctx, db.StorageBucketAddParams{Name: name, App: of, Slot: "files", Storage: "sto_" + of, Bucket: name}),
+		); err != nil {
+			t.Fatal(err)
+		}
+		r.save(spec.BucketOf(name), "files", AppOrder{})
+	}
 	before := r.folders()
 	if err := r.NoteErased(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(r.folders()) != 3 {
+	if len(r.folders()) != 5 {
 		t.Fatal("they go before the database is empty")
 	}
 	for range 2 {
@@ -231,7 +240,10 @@ func TestErasingEverythingTakesTheCopiesOfAppsThatWerePutAway(t *testing.T) {
 		}
 	}
 	left := r.folders()
-	if len(before) != 3 || len(left) != 2 || !slices.ContainsFunc(left, func(n string) bool { return strings.HasPrefix(n, "app-wiki") }) {
+	has := func(begins string) bool {
+		return slices.ContainsFunc(left, func(n string) bool { return strings.HasPrefix(n, begins) })
+	}
+	if len(before) != 5 || len(left) != 3 || !has("app-wiki") || !has("app-bucket-wiki-files") || has("app-bucket-notes-files") {
 		t.Fatalf("%v %v", before, left)
 	}
 	if _, err := os.Stat(filepath.Join(r.data, dirBackups, noteErased)); !errors.Is(err, os.ErrNotExist) {

@@ -119,16 +119,26 @@ func (p *Popcan) settleThing(ctx context.Context, row *db.BackupArea, snaps []en
 	return p.put(ctx, row)
 }
 
-// NoteErased writes down which folders on this server have copies of apps that were put away, before the database is
+// NoteErased writes down which folders on this server have copies of apps that were put away and of their buckets, before the database is
 // emptied. Nothing else has these apps any more, so "Erase everything" takes them with it.
 func (p *Popcan) NoteErased(ctx context.Context) error {
 	all, err := p.areas(ctx)
 	if err != nil {
 		return err
 	}
+	buckets, err := p.q.StorageBuckets(ctx)
+	if err != nil {
+		return err
+	}
+	files := map[string]bool{}
+	for _, b := range buckets {
+		if _, away := spec.AwayIn(b.App); away {
+			files[appThing+spec.BucketOf(b.Name)] = true
+		}
+	}
 	at, x := p.at(dirBackups, noteErased), erasedAreas{}
 	for _, a := range all {
-		if _, away := spec.AwayIn(strings.TrimPrefix(a.Thing, appThing)); away && a.Place == places.Here {
+		if _, away := spec.AwayIn(strings.TrimPrefix(a.Thing, appThing)); (away || files[a.Thing]) && a.Place == places.Here {
 			x.Areas = append(x.Areas, a.Name)
 		}
 	}
