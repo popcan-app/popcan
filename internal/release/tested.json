@@ -1,7 +1,7 @@
 {
   "device": "ghcr.io/popcan-app/device@sha256:ae055e5f12ee4871e228f45d8ac73a2e789b5516aad96658373c56b5630a86e2",
-  "agents": "ghcr.io/popcan-app/agents@sha256:5adf7082e69f25c1468b365b3612bf6464baac837d20480511f1ba698efd93bb",
-  "shell": "ghcr.io/popcan-app/agents@sha256:bbae1408f0102d28bac5f5dcdae44e537d6f91443cbf521e9a79bddaec90ae7b",
+  "agents": "ghcr.io/popcan-app/agents@sha256:50a225a7ce9112114e9a7a0bba94ca882da67fa117a064c18d141f935eecbc19",
+  "shell": "ghcr.io/popcan-app/agents@sha256:b324467f006b31411f92a6e4ba5a951f6cf4a884506270cd91d80235f0a80abc",
   "voice": "ghcr.io/popcan-app/voice@sha256:08d9e7346b515a0fe82eef09caf476ebf2e81ffb9a5ac0464525b8b9ca9e003c",
   "restic": {
     "version": "0.20.0",
