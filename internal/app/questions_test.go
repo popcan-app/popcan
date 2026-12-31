@@ -253,12 +253,18 @@ func TestAnAnswerAtTheEndOfATurnMakesNoTurnTooMany(t *testing.T) {
 		it := e.card(chat)
 		time.Sleep(time.Duration(30+2*n) * time.Millisecond)
 		e.reply(it, `{"q1":"M"}`)
+		e.idle(chat)
+		_, results := m.said()
+		read, want := strings.Contains(results[len(results)-1], "answered"), 2
+		if read {
+			want = 1
+		}
+		turns := func() int { texts, _ := m.said(); return len(texts) - len(before) }
+		e.until("the chat goes on", func() bool { return turns() >= want })
 		e.settled()
 		e.idle(chat)
-		texts, results := m.said()
-		read := strings.Contains(results[len(results)-1], "answered")
-		if turns := len(texts) - len(before); read && turns != 1 || !read && turns != 2 {
-			t.Fatalf("round %d: read in the call %v, %d turns", n, read, turns)
+		if got := turns(); got != want {
+			t.Fatalf("round %d: read in the call %v, %d turns", n, read, got)
 		}
 	}
 }

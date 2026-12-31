@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/deviceapi"
@@ -111,25 +110,22 @@ func TestAnAppComesBackOutOfABackupOfThePhone(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A connection keeps what the phone said of itself when it began, so this is said before the backup ends them all.
+	e.dev.Update(func(s *deviceapitest.State) { s.Features = append(s.Features, deviceapi.FeaturePackageSigners) })
 	it, err := e.a.Surfaces.Own.CreatePhone(t.Context(), "image")
 	if err != nil || it.Status != "done" {
 		t.Fatalf("%+v %v", it, err)
 	}
-	for end := time.Now().Add(20 * time.Second); !e.a.phoneIsUp(t.Context()); time.Sleep(10 * time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatal("the phone does not come up")
-		}
-	}
+	e.until("the phone is up", e.a.Fleet.Ready)
 	dev := e.a.fakePhone.Device(fleet.PhoneID)
 	in := backup.BackupPartStart{Backup: it.ID, Kind: "app", What: shopApp}
-	sign := func(by string, features ...string) {
+	sign := func(by string) {
 		dev.Update(func(s *deviceapitest.State) {
-			s.Features = append(s.Features, features...)
 			s.Packages = slices.DeleteFunc(s.Packages, func(p deviceapi.Package) bool { return p.Package == shopApp })
 			s.Packages = append(s.Packages, deviceapi.Package{Package: shopApp, VersionCode: 7, Signers: []string{by}})
 		})
 	}
-	sign(shopSigner, deviceapi.FeaturePackageSigners)
+	sign(shopSigner)
 	mover := phoneMover{e.a.backupPhone()}
 	if here, err := mover.Installed(t.Context()); err != nil || here[shopApp].Version != 7 {
 		t.Fatalf("%+v %v", here, err)
