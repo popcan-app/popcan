@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -116,11 +118,13 @@ func TestTheOwnerChoosesWhatReachesTheirDevices(t *testing.T) {
 	e, _ := pushEnv(t)
 	failed := func(want inbox.PushKind) {
 		t.Helper()
-		if err := e.a.Notify.Failed(t.Context(), notify.Failure{Sender: "Backups", Title: "Backup failed: " + string(want)}); err != nil {
+		title := "Backup failed: " + string(want)
+		if err := e.a.Notify.Failed(t.Context(), notify.Failure{Sender: "Backups", Title: title}); err != nil {
 			t.Fatal(err)
 		}
-		all, _, err := e.a.Surfaces.Inbox.List(t.Context(), inbox.Filter(""), "", 1)
-		if err != nil || len(all) != 1 || all[0].Push() != want {
+		all, _, err := e.a.Surfaces.Inbox.List(t.Context(), inbox.FilterAll, "", 50)
+		i := slices.IndexFunc(all, func(it inbox.InboxItem) bool { return it.Title == strings.TrimSpace(title) })
+		if err != nil || i < 0 || all[i].Push() != want {
 			t.Fatalf("want %q: %+v %v", want, all, err)
 		}
 	}
