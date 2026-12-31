@@ -389,8 +389,17 @@ func Keyed(op huma.Operation) huma.Operation {
 	return op
 }
 
+const (
+	// bodyInTime is the size up to which the five seconds of huma for a whole body are left as they are.
+	bodyInTime  = 5 * slowestLine
+	slowestLine = 32 << 10
+)
+
 func Register[I, O any](s *Server, op huma.Operation, h func(context.Context, *I) (*O, error)) {
 	id := op.OperationID
+	if op.BodyReadTimeout == 0 && op.MaxBodyBytes > bodyInTime {
+		op.BodyReadTimeout = time.Duration(op.MaxBodyBytes/slowestLine) * time.Second
+	}
 	huma.Register(s.API, op, func(ctx context.Context, in *I) (*O, error) {
 		out, err := h(ctx, in)
 		if err != nil {

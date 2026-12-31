@@ -11,6 +11,8 @@ The huma server every operation registers on, its OpenAPI document (`/api/openap
 - An open raw call ends when `Recheck` finds its session or token gone or refused. `Watch` calls it on a timer, for those that run out by time.
 - `Observe(f)` sees every authenticated request that is not GET or HEAD after it ran: the principal, the operation id, the first path parameter and the status. It never sees bodies. The audit log subscribes here.
 
+`Register` gives an operation whose `MaxBodyBytes` is above 160 KiB time for a body of that size at 32 KiB a second. Any other body has the five seconds of huma.
+
 `Keyed(op)` lets a request without a session or a token through to an operation that checks a key of its own (a widget's picture, DECISIONS 241) and must answer 401 itself when it is not good. A caller that did sign in is checked as everywhere. Every answer of such an operation, a refusal too, starts out as `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`; the handler may set its own.
 
 `Members(op)` also lets a member in: a person the owner invited, with a session of their own in the cookie `popcan_member` (`MemberCookie`). Only these operations read it, after the owner's session or a token did not count, never from a bearer header, and `SetMembers` says who knows the token. The principal has the kind `member` and a `Person`; the handler checks what is theirs. Everywhere else, `Guard` and public operations included, a member is nobody.
