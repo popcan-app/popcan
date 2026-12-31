@@ -296,11 +296,21 @@ func start(t *testing.T, env []string, port int, bin string, args ...string) {
 	c := exec.CommandContext(ctx, bin, args...)
 	c.Env = append(os.Environ(), env...)
 	must(t, c.Start())
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		_ = c.Wait()
+	}()
 	t.Cleanup(func() {
 		cancel()
-		_ = c.Wait()
+		<-ended
 	})
 	for deadline := time.Now().Add(20 * time.Second); ; {
+		select {
+		case <-ended:
+			t.Fatal(filepath.Base(bin) + " ended: " + c.ProcessState.String())
+		default:
+		}
 		raw, err := net.DialTimeout("tcp", hostPort("127.0.0.1", port), time.Second)
 		if err == nil {
 			_ = raw.Close()
@@ -313,11 +323,21 @@ func start(t *testing.T, env []string, port int, bin string, args ...string) {
 	}
 }
 
+var ports atomic.Int32
+
+// freePort takes one below those the system gives to whoever asks for any, so no other test gets it before the server listens.
 func freePort(t *testing.T) int {
 	t.Helper()
-	ln, port := listen(t)
-	must(t, ln.Close())
-	return port
+	for range 100 {
+		port := 20000 + (os.Getpid()*10+int(ports.Add(1)))%10000
+		ln, err := net.Listen("tcp", hostPort("127.0.0.1", port))
+		if err == nil {
+			must(t, ln.Close())
+			return port
+		}
+	}
+	t.Fatal("no port is free")
+	return 0
 }
 
 func proven(t *testing.T, b *Book, e engine.Engine, p Place) Place {
