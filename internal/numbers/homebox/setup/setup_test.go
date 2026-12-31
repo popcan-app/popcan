@@ -496,3 +496,24 @@ func TestABoxWithoutTLSMayGetIt(t *testing.T) {
 		t.Fatal("still read without TLS")
 	}
 }
+
+// TestABoxThatIsSlowToKnowItsNewTelephone: a real one took twelve seconds.
+func TestABoxThatIsSlowToKnowItsNewTelephone(t *testing.T) {
+	e := open(t)
+	id := e.create().ID
+	e.sip.off.Store(true)
+	if b := e.phone(id, fritzboxtest.Number, ""); steps(b) != "done done done done running" {
+		t.Fatal(steps(b))
+	}
+	e.sip.off.Store(false)
+	if b := e.get(id); steps(b) != "done done done done done" {
+		t.Fatal(steps(b))
+	}
+	e.sip.off.Store(true)
+	if err := e.box.Wait(t.Context(), firstSigns); err != nil {
+		t.Fatal(err)
+	}
+	if b := e.get(id); steps(b) != "done done done done failed:sip" {
+		t.Fatal(steps(b))
+	}
+}

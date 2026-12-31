@@ -277,6 +277,24 @@ test("a telephone that does not sign in is checked again without another press",
   expect(web.sent("POST", `${at}/ta_box/refresh`)).toHaveLength(1)
 })
 
+test("a telephone that signs in after all is seen without a press", async () => {
+  const real = globalThis.setTimeout
+  globalThis.setTimeout = ((run: () => void, ms?: number) => real(run, ms === 10_000 ? 20 : ms)) as typeof setTimeout
+  try {
+    show()
+    await signIn()
+    await press(t("numbers.box.go.start"))
+    await says(t("numbers.box.press.title"))
+    box.press({ state: "failed", fault: "sip" })
+    await says(fault("sip"))
+    box.step("calls", { state: "done" })
+    await says(t("numbers.box.done.calls"))
+    expect(web.sent("POST", `${at}/ta_box/refresh`)).toHaveLength(0)
+  } finally {
+    globalThis.setTimeout = real
+  }
+})
+
 test("the page of a number shows the state of its box and leads to its telephone", async () => {
   connected(undefined, "/calls/numbers?line=tl_box")
   await says(t("numbers.box.line.needPhone"))

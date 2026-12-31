@@ -81,7 +81,7 @@ func (s *Service) Get(ctx context.Context, id string) (homebox.NumbersBox, error
 		}
 		out.Numbers = append(out.Numbers, v)
 	}
-	out.Steps = append(readSteps(c, st, len(nums)), phoneStep(st, until, len(gone), phones), s.callStep(ctx, phones))
+	out.Steps = append(readSteps(c, st, len(nums)), phoneStep(st, until, len(gone), phones), s.callStep(ctx, phones, len(gone) == 0 && s.o.Now().Sub(st.made) < firstSigns))
 	return out, nil
 }
 
@@ -141,7 +141,7 @@ func phoneStep(st state, until time.Time, gone int, phones []db.TelBoxPhone) hom
 	return v
 }
 
-func (s *Service) callStep(ctx context.Context, phones []db.TelBoxPhone) homebox.NumbersBoxStep {
+func (s *Service) callStep(ctx context.Context, phones []db.TelBoxPhone, fresh bool) homebox.NumbersBoxStep {
 	v := homebox.NumbersBoxStep{Step: string(homebox.StepCalls), State: string(homebox.StateOpen)}
 	for _, p := range phones {
 		if !p.TrunkID.Valid {
@@ -149,7 +149,7 @@ func (s *Service) callStep(ctx context.Context, phones []db.TelBoxPhone) homebox
 		}
 		t, err := s.calls.SipTrunk(ctx, p.TrunkID.String)
 		switch {
-		case err != nil || t.State == string(voice.RegFailed):
+		case err != nil || t.State == string(voice.RegFailed) && !fresh:
 			v.State, v.Fault = string(homebox.StateFailed), homebox.FaultSIP
 			return v
 		case t.State != registered:

@@ -21,6 +21,7 @@ const (
 	dropLimit  = time.Minute
 	lookEvery  = time.Minute
 	lookAgain  = 10 * time.Minute
+	firstSigns = 2 * time.Minute
 	letters    = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 	registered = string(voice.RegRegistered)
 )
@@ -100,7 +101,7 @@ func (s *Service) MakePhone(ctx context.Context, id string, in homebox.NumbersBo
 		s.with(id, func(st *state) {
 			st.job, st.phone = nil, troubleOf(homebox.StepPhone, err)
 			if err == nil {
-				st.gone[row.Username] = false
+				st.gone[row.Username], st.made = false, s.o.Now()
 			}
 		})
 	})

@@ -96,6 +96,9 @@ export const stepOf = (box: NumbersBox, step: NumbersBoxStep["step"]) => box.ste
 /** Something goes on at the box, so its state is worth reading again soon. */
 export const isWorking = (box: NumbersBox) => box.steps.some((s) => s.state === "running" || s.state === "waiting")
 
+/** Popcan goes on trying to sign its telephone in, so this may end by itself. */
+export const isTrying = (box: NumbersBox) => box.steps.some((s) => s.state === "failed" && s.fault === "sip")
+
 export const numberName = (n: Pick<NumbersBoxNumber, "full" | "number">) => n.full ?? n.number
 
 export const fullNumber = (s: string): string | undefined => {

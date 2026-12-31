@@ -73,6 +73,8 @@ type state struct {
 	pressBy time.Time
 	checked time.Time
 	codeAt  time.Time
+	// made is when the last telephone was made; the box does not know it at once.
+	made time.Time
 	// dialled is a code on its way, deaf that the last one confirmed nothing.
 	dialled, deaf bool
 }
