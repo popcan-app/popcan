@@ -303,7 +303,7 @@ func TestITShellWorks(t *testing.T) {
 		t.Error("the CLI does not see what the shell wrote", got)
 	}
 	b.inCLI("echo 'export const c: number = \"x\"' > /workspace/shared/c.ts; rm /workspace/shared/a.ts")
-	b.want("ls shared; tsc -p /workspace", "b.ts\nc.ts", "shared/c.ts(1,14): error TS2322", "[exit code 1")
+	b.want("ls shared; tsc -p /workspace", "b.ts\nc.ts", "shared/c.ts(1,14): error TS2322", "[exit code 2")
 	b.want("rm shared/c.ts; bunx tsc -p . && bun -e 'console.log(6*7)'", "42", "[exit code 0")
 	b.want("python3 -c 'print(6*7)'", "There is no Python here", "[exit code 127")
 
