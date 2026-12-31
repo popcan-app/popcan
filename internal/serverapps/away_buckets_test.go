@@ -1,6 +1,7 @@
 package serverapps_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -52,8 +53,13 @@ func TestBucketsGoWithAnAppThatIsPutAway(t *testing.T) {
 		t.Fatal("deleted for good while its storage is away", err)
 	}
 	d.fail(nil)
-	must(r.m.DeleteAway(t.Context(), id, owner))
-	if !slices.Equal(d.ended, []string{spec.AwayOf(id) + " false"}) || len(r.aways()) != 0 {
+	// The clock goes on with a deletion that was cut, so it can be at it too.
+	if err := r.m.DeleteAway(t.Context(), id, owner); !errors.Is(err, serverapps.ErrNotFound) {
+		must(err)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !slices.Equal(slices.Compact(d.ended), []string{spec.AwayOf(id) + " false"}) || len(r.aways()) != 0 {
 		t.Fatal(d.ended, r.aways())
 	}
 }
