@@ -13,7 +13,7 @@ Keeps short notes on your server.
 
 Notes is made by Example under the licence MIT. [Source](https://example.com/notes).
 
-The names and logos belong to the makers of the programs. This pack only installs them and has no part in them.
+The name and the logo belong to the maker of the program. This pack only installs it and has no part in it.
 
 ## In this folder
 

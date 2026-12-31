@@ -204,9 +204,10 @@ func reaches(of map[string]string) (out []string) {
 	add("internet", "The internet")
 	add("outside", "Visitors from outside your home, without Popcan's sign-in")
 	add("own", "Its own files")
+	add("shared:.", "All shared folders")
 	for _, kind := range [][2]string{{"shared:", "The shared folder "}, {"app:", "The app "}} {
 		for _, key := range slices.Sorted(maps.Keys(of)) {
-			if name, ok := strings.CutPrefix(key, kind[0]); ok {
+			if name, ok := strings.CutPrefix(key, kind[0]); ok && name != "." {
 				add(key, kind[1]+md(name))
 			}
 		}
@@ -265,7 +266,9 @@ func (w *writing) makers(h Header) {
 		}
 		return to("Page", m.Site) + ", " + to("source", m.Code)
 	}
+	belongs := "The names and logos belong to the makers of the programs. This pack only installs them and has no part in them."
 	if of := h.Server.MadeBy; len(of) == 1 {
+		belongs = "The name and the logo belong to the maker of the program. This pack only installs it and has no part in it."
 		w.line("%s is made by %s under the licence %s. %s.", md(of[0].Name), md(of[0].Maker), md(of[0].Licence), links(of[0]))
 	} else {
 		w.line("| Program | Made by | Licence | |\n|---|---|---|---|")
@@ -273,7 +276,7 @@ func (w *writing) makers(h Header) {
 			w.line("| %s | %s | %s | %s |", md(m.Name), md(m.Maker), md(m.Licence), links(m))
 		}
 	}
-	w.line("\nThe names and logos belong to the makers of the programs. This pack only installs them and has no part in them.")
+	w.line("\n%s", belongs)
 }
 
 func (w *writing) inside(files map[string][]byte, s stack) {

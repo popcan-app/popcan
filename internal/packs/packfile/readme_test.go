@@ -62,6 +62,7 @@ server:
       licence: GPL-3.0
   reach:
     shared:Media/Films: It plays them.
+    shared:.: It shows all of them.
     own: The list of books.
     internet: It gets covers.
 `

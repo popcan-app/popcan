@@ -34,6 +34,7 @@ Always there: Shelves, Clock.
 
 - The internet: It gets covers.
 - Its own files: The list of books.
+- All shared folders: It shows all of them.
 - The shared folder Media/Films: It plays them.
 
 ## What it needs
