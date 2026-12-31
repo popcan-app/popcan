@@ -126,8 +126,11 @@ func (b *Box) call(ctx context.Context, service, action, token string, args ...a
 	if status == http.StatusUnauthorized {
 		b.mu.Lock()
 		defer b.mu.Unlock()
-		return nil, b.hold(fault(FaultAuth, telephony.ErrAuth), holdSignIn)
+		return nil, b.refuse(0)
 	}
+	b.mu.Lock()
+	b.refused = 0
+	b.mu.Unlock()
 	if status != http.StatusOK && status != http.StatusInternalServerError {
 		return nil, fault(FaultBox, telephony.ErrProvider)
 	}
@@ -163,7 +166,7 @@ func items(doc string, most int) ([]item, error) {
 	d.CharsetReader = func(_ string, r io.Reader) (io.Reader, error) { return r, nil }
 	var out []item
 	var path []string
-	text := ""
+	var text strings.Builder
 	for {
 		t, err := d.Token()
 		if errors.Is(err, io.EOF) {
@@ -174,7 +177,8 @@ func items(doc string, most int) ([]item, error) {
 		}
 		switch t := t.(type) {
 		case xml.StartElement:
-			path, text = append(path, t.Name.Local), ""
+			path = append(path, t.Name.Local)
+			text.Reset()
 			if len(path) == 2 {
 				if len(out) == most {
 					return out, nil
@@ -182,15 +186,16 @@ func items(doc string, most int) ([]item, error) {
 				out = append(out, item{fields: map[string]string{}})
 			}
 		case xml.CharData:
-			text += string(t)
+			text.Write(t)
 		case xml.EndElement:
 			switch name := t.Name.Local; {
-			case len(path) == 3 && text != "":
-				out[len(out)-1].fields[strings.TrimPrefix(name, own)] = text
+			case len(path) == 3 && text.Len() > 0:
+				out[len(out)-1].fields[strings.TrimPrefix(name, own)] = text.String()
 			case len(path) > 3 && name == "Number" && len(out[len(out)-1].numbers) < maxNumbers:
-				out[len(out)-1].numbers = append(out[len(out)-1].numbers, textcap.Line(text, 40))
+				out[len(out)-1].numbers = append(out[len(out)-1].numbers, textcap.Line(text.String(), 40))
 			}
-			path, text = path[:len(path)-1], ""
+			path = path[:len(path)-1]
+			text.Reset()
 		}
 	}
 }

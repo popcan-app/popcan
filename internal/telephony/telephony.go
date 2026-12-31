@@ -155,6 +155,11 @@ func WithPerson(ctx context.Context) context.Context {
 	return context.WithValue(ctx, personKey{}, true)
 }
 
+// WithoutPerson takes the mark back when the owner is gone.
+func WithoutPerson(ctx context.Context) context.Context {
+	return context.WithValue(ctx, personKey{}, nil)
+}
+
 func PersonWaits(ctx context.Context) bool { return ctx.Value(personKey{}) != nil }
 
 type CallLister interface {

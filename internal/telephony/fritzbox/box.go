@@ -33,6 +33,8 @@ const (
 	holdSignIn = 10 * time.Minute
 	maxBlock   = 24 * time.Hour
 	maxRounds  = 500_000
+	// minRounds keeps a stranger at the address from getting an answer that is quick to guess a password from.
+	minRounds = 1000
 
 	portPages = "80"
 	portSOAP  = "49443"
@@ -63,6 +65,7 @@ type Box struct {
 	rights    Rights
 	held      error
 	heldUntil time.Time
+	refused   int
 
 	confirming chan struct{}
 }
@@ -201,7 +204,7 @@ func answer(challenge, password string) (string, bool) {
 	for i := 1; i < 5; i += 2 {
 		rounds, err := strconv.Atoi(p[i])
 		salt, err2 := hex.DecodeString(p[i+1])
-		if err != nil || err2 != nil || rounds < 1 || rounds > maxRounds || len(salt) == 0 {
+		if err != nil || err2 != nil || rounds < minRounds || rounds > maxRounds || len(salt) == 0 {
 			return "", false
 		}
 		k, err := pbkdf2.Key(sha256.New, key, salt, rounds, sha256.Size)
@@ -218,6 +221,13 @@ func (b *Box) hold(err error, d time.Duration) error {
 	f, _ := FaultOf(err)
 	b.held = faultUntil(f, telephony.ErrAuth, b.heldUntil)
 	return b.held
+}
+
+// refuse holds a refused password, each time twice as long, because the box counts every one of them.
+func (b *Box) refuse(least time.Duration) error {
+	d := min(holdSignIn<<min(b.refused, 8), maxBlock)
+	b.refused++
+	return b.hold(fault(FaultAuth, telephony.ErrAuth), max(d, least))
 }
 
 func (b *Box) heldNow() error {
@@ -279,7 +289,7 @@ func (b *Box) signedIn(ctx context.Context, stale string) (string, error) {
 		return "", err
 	}
 	if s.SID == noSession {
-		return "", b.hold(fault(FaultAuth, telephony.ErrAuth), max(holdSignIn, s.blocked()))
+		return "", b.refuse(s.blocked())
 	}
 	b.sid, b.rights = s.SID, Rights{}
 	for i, n := range s.Names[:min(len(s.Names), len(s.Access), 64)] {
@@ -358,8 +368,9 @@ func (b *Box) ask(ctx context.Context, path, sid string, form url.Values, out an
 	return nil
 }
 
-// page asks for a page as JSON and signs in anew once when the session is over: such an answer did nothing.
-func (b *Box) page(ctx context.Context, form url.Values) (pageAnswer, string, error) {
+// page asks for a page as JSON and signs in anew once when the session is over. With once it does not, for a request
+// the box may have carried out before it answered so.
+func (b *Box) page(ctx context.Context, form url.Values, once bool) (pageAnswer, string, error) {
 	for name, v := range map[string]string{"xhr": "1", "xhrId": "all", "lang": "en"} {
 		form.Set(name, v)
 	}
@@ -374,7 +385,7 @@ func (b *Box) page(ctx context.Context, form url.Values) (pageAnswer, string, er
 		if err == nil && a.SID == noSession {
 			err = errSession
 		}
-		if again == 0 && errors.Is(err, errSession) {
+		if again == 0 && !once && errors.Is(err, errSession) {
 			stale = sid
 			continue
 		}

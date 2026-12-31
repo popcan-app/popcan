@@ -87,7 +87,7 @@ func remoteID(uid string, at time.Time) string {
 }
 
 func (b *Box) smsList(ctx context.Context) (smsList, error) {
-	a, _, err := b.page(ctx, url.Values{"page": {"smsList"}})
+	a, _, err := b.page(ctx, url.Values{"page": {"smsList"}}, false)
 	if err != nil {
 		return smsList{}, err
 	}
@@ -189,9 +189,9 @@ type applied struct {
 	NewUID word `json:"new_uid"`
 }
 
-func (b *Box) smsPage(ctx context.Context, form url.Values) (applied, string, error) {
+func (b *Box) smsPage(ctx context.Context, form url.Values, once bool) (applied, string, error) {
 	form.Set("page", "smsSendMsg")
-	a, sid, err := b.page(ctx, form)
+	a, sid, err := b.page(ctx, form, once)
 	if err != nil {
 		return applied{}, sid, err
 	}
@@ -235,7 +235,7 @@ func (b *Box) SendSMS(ctx context.Context, to, text string) (string, error) {
 	began := b.count(ctx)
 	first := form()
 	first.Set("apply", "")
-	d, sid, err := b.smsPage(ctx, first)
+	d, sid, err := b.smsPage(ctx, first, false)
 	if err != nil {
 		if err = maySent(err); errors.Is(err, telephony.ErrUnsure) {
 			b.fail(ctx, sidVenue{b, sid}, began)
@@ -254,15 +254,19 @@ func (b *Box) SendSMS(ctx context.Context, to, text string) (string, error) {
 		again.Set("apply", "")
 		again.Set("confirmed", "")
 		again.Set("twofactor", "")
-		if d, sid, err = b.smsPage(ctx, again); err != nil {
+		if d, sid, err = b.smsPage(ctx, again, true); err != nil {
 			return "", maySent(err)
 		}
 		if d.Apply == "twofactor" {
 			b.fail(ctx, sidVenue{b, sid}, time.Time{})
 		}
 	}
-	if d.Apply != "ok" {
+	switch d.Apply {
+	case "ok":
+	case "valerror", "saveerror", "confirm", "twofactor":
 		return "", fault(FaultRefused, telephony.ErrRejected)
+	default:
+		return "", fault(FaultBox, telephony.ErrUnsure)
 	}
 	if d.NewUID == "" || len(d.NewUID) > 20 {
 		return "", nil
@@ -271,7 +275,7 @@ func (b *Box) SendSMS(ctx context.Context, to, text string) (string, error) {
 	second := form()
 	second.Set("second_apply", "")
 	second.Set("new_uid", uid)
-	d, _, err = b.smsPage(ctx, second)
+	d, _, err = b.smsPage(ctx, second, true)
 	switch {
 	case err != nil:
 		f, until := FaultOf(err)

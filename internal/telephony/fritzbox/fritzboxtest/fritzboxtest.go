@@ -37,6 +37,7 @@ const (
 	noSession = "0000000000000000"
 	realm     = "HTTPS Access"
 	nonce     = "0123456789ABCDEF"
+	people    = "<!DOCTYPE html><html><body>FRITZ!Box</body></html>"
 	// Runs is how long a confirmation waits before it runs out.
 	Runs = 2 * time.Minute
 )
@@ -58,6 +59,8 @@ type Faults struct {
 	NoGSM, NoTFA, NoCountry, Redirect, Garbage, Huge, NoMethods bool
 	// CutSend closes the connection after the SMS was taken.
 	CutSend bool
+	// PageSend answers with the page for people after the SMS was taken.
+	PageSend bool
 	// LockAfterSend blocks the sign-in and ends the sessions once the SMS was taken.
 	LockAfterSend bool
 	// SendState is what sending answers instead of ok, SecondState the same for the second step.
@@ -302,7 +305,7 @@ func (b *Box) login(w http.ResponseWriter, r *http.Request) {
 		b.blocked = b.now.Add(time.Duration(1<<min(b.wrong, 10)) * time.Second)
 	}
 	b.n++
-	b.challenge = fmt.Sprintf("2$60$%08x$6$%08x", 0x5a170000+b.n, 0x5a180000+b.n)
+	b.challenge = fmt.Sprintf("2$1000$%08x$1000$%08x", 0x5a170000+b.n, 0x5a180000+b.n)
 	b.session(w, noSession)
 }
 
@@ -319,7 +322,7 @@ func (b *Box) servePages(w http.ResponseWriter, r *http.Request) {
 		return
 	case !b.sids[r.Form.Get("sid")]:
 		w.Header().Set("Content-Type", "text/html")
-		_, _ = io.WriteString(w, "<!DOCTYPE html><html><body>FRITZ!Box</body></html>")
+		_, _ = io.WriteString(w, people)
 		return
 	case b.faults.Garbage:
 		_, _ = io.WriteString(w, `{"pid":"smsList","data":{"smsListData":"`)
@@ -342,6 +345,10 @@ func (b *Box) servePages(w http.ResponseWriter, r *http.Request) {
 		if c, _, err := http.NewResponseController(w).Hijack(); err == nil {
 			_ = c.Close()
 		}
+		return
+	}
+	if s, ok := out.(string); ok {
+		_, _ = io.WriteString(w, s)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -381,6 +388,9 @@ func (b *Box) page(r *http.Request) any {
 		b.sent = append(b.sent, SMS{UID: 500 + len(b.sent), To: r.Form.Get("recipient"), Text: r.Form.Get("newMessage"), Status: "sent"})
 		if b.faults.CutSend {
 			return nil
+		}
+		if b.faults.PageSend {
+			return people
 		}
 		data["apply"], data["new_uid"] = "ok", 500+len(b.sent)-1
 		if b.faults.LockAfterSend {

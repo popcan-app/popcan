@@ -115,6 +115,10 @@ func (b *Box) ready(ctx context.Context) (confirming, error) {
 		return confirming{}, fault(FaultConfirmBusy, telephony.ErrRejected)
 	}
 	free := func() { <-b.confirming }
+	if ctx.Err() != nil {
+		free()
+		return confirming{}, fault(FaultConfirmBusy, telephony.ErrRejected)
+	}
 	if until := b.o.Keeper.Tries(ctx, b.cred.Host).Held(b.o.Now()); !until.IsZero() {
 		free()
 		return confirming{}, faultUntil(FaultConfirmHeld, telephony.ErrRejected, until)

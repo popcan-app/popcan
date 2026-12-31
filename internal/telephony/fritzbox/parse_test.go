@@ -12,7 +12,7 @@ func TestTheAnswerToAChallenge(t *testing.T) {
 	if !ok || got != "5A1722$1798a1672bca7c6463d6b245f82b53703b0f50813401b03e4045a5861e689adb" {
 		t.Fatal(got, ok)
 	}
-	for _, c := range []string{"", "1234abcd", "2$0$5A$1$5A", "2$1$zz$1$5A", "2$1$$1$5A", "2$99999999$5A$1$5A", "2$1$5A$-1$5A", "3$1$5A$1$5A", "2$1$5A$1"} {
+	for _, c := range []string{"", "1234abcd", "2$0$5A$1$5A", "2$1$zz$1$5A", "2$1$$1$5A", "2$99999999$5A$1$5A", "2$1$5A$-1$5A", "3$1$5A$1$5A", "2$1$5A$1$5A", "2$1000$5A$999$5A", "2$1$5A$1"} {
 		if _, ok := answer(c, "x"); ok {
 			t.Error(c)
 		}

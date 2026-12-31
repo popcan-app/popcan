@@ -158,7 +158,14 @@ func (p *Provider) Send(ctx context.Context, cred telephony.Credentials, from, t
 	if len(parts) > 1 {
 		m.Parts = slices.Repeat([]telephony.PartState{telephony.PartStayed}, len(parts))
 	}
+	asker := ctx
 	for i, part := range parts {
+		if i > 0 {
+			// The rest goes even when the asker is gone, as half a text is worse than none, but nobody presses for it then.
+			if ctx = context.WithoutCancel(asker); asker.Err() != nil {
+				ctx = telephony.WithoutPerson(ctx)
+			}
+		}
 		uid, err := p.Box(cred).SendSMS(ctx, to, part)
 		if err != nil {
 			if m.Parts != nil && errors.Is(err, telephony.ErrUnsure) {
@@ -172,8 +179,6 @@ func (p *Provider) Send(ctx context.Context, cred telephony.Credentials, from, t
 		if m.Parts != nil {
 			m.Parts[i] = telephony.PartSent
 		}
-		// The rest goes even when the asker is gone, as half a text is worse than none.
-		ctx = context.WithoutCancel(ctx)
 		if i == 0 && uid != "" {
 			m.RemoteID = remoteID(uid, m.At)
 		}

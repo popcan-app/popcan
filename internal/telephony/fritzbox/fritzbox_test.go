@@ -368,8 +368,14 @@ func TestWhatIsKnownOfAMessageThatDidNotWork(t *testing.T) {
 	want(t, send(func(f *fritzboxtest.Faults) { f.SendState = "saveerror" }), fritzbox.FaultRefused, telephony.ErrRejected)
 	want(t, send(func(f *fritzboxtest.Faults) { f.CutSend = true }), fritzbox.FaultAway, telephony.ErrUnsure)
 	want(t, send(func(f *fritzboxtest.Faults) { f.SecondState = "saveerror" }), fritzbox.FaultRefused, telephony.ErrUnsure)
+	want(t, send(func(f *fritzboxtest.Faults) { f.SendState = "queued" }), fritzbox.FaultBox, telephony.ErrUnsure)
+	before := b.Started()
+	want(t, send(func(f *fritzboxtest.Faults) { f.PageSend = true }), fritzbox.FaultBox, telephony.ErrUnsure)
+	if b.Started() != before+1 {
+		t.Error("a message the box may have sent was sent again")
+	}
 	err := send(func(f *fritzboxtest.Faults) { f.LockAfterSend = true })
-	if want(t, err, fritzbox.FaultSignInBlocked, telephony.ErrUnsure); errors.Is(err, telephony.ErrAuth) {
+	if want(t, err, fritzbox.FaultBox, telephony.ErrUnsure); errors.Is(err, telephony.ErrAuth) {
 		t.Error("a message the box took counts as not sent")
 	}
 }
@@ -520,5 +526,46 @@ func TestAConfirmationCountsWhileItRuns(t *testing.T) {
 	}
 	if _, err := p.Box(b.Cred()).SetPhone(t.Context(), phone()); err != nil || during != 1 || len(k.tries) != 0 {
 		t.Fatal(err, during, k.tries)
+	}
+}
+
+func TestAPasswordThatStaysWrongIsTriedLessAndLess(t *testing.T) {
+	b, _, p := start(t)
+	bad := b.Cred()
+	bad.Secret = "wrong"
+	for range 24 * 60 {
+		_, _ = p.Poll(t.Context(), bad, fritzboxtest.Number, time.Time{})
+		_ = b.Wait(t.Context(), time.Minute)
+	}
+	if n := b.SignIns(); n < 2 || n > 8 {
+		t.Fatal(n)
+	}
+}
+
+type person struct{ *hand }
+
+func (p person) Ready(ctx context.Context) (fritzbox.Way, error) {
+	if !telephony.PersonWaits(ctx) {
+		return "", errors.New("nobody")
+	}
+	return p.hand.Ready(ctx)
+}
+
+func (p person) Waiting(ctx context.Context, until time.Time) {
+	p.hand.Waiting(ctx, until)
+	p.after()
+}
+
+func TestNoPressIsAskedForOnceTheOwnerLeft(t *testing.T) {
+	b := fritzboxtest.New(t)
+	ctx, leave := context.WithCancel(telephony.WithPerson(t.Context()))
+	h := person{&hand{box: b, way: fritzbox.WayPress, after: leave}}
+	p := fritzbox.New(fritzbox.Options{Dial: b.Dial, Now: b.Clock, Wait: b.Wait, Confirmer: func(telephony.Credentials) fritzbox.Confirmer { return h }})
+	m, err := p.Send(ctx, b.Cred(), fritzboxtest.Number, "+37060000001", strings.Repeat("word ", 20))
+	if !errors.Is(err, telephony.ErrPartial) || b.Started() != 1 || len(b.Sent()) != 1 || !slices.Equal(m.Parts, []telephony.PartState{telephony.PartSent, telephony.PartStayed}) {
+		t.Fatal(err, b.Started(), m.Parts)
+	}
+	if _, err := p.Send(ctx, b.Cred(), fritzboxtest.Number, "+37060000001", "hi"); err == nil || b.Started() != 1 {
+		t.Fatal(err, b.Started())
 	}
 }
