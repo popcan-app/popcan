@@ -250,6 +250,11 @@ func serverTools(d Deps) []Tool {
 				files := a.Files
 				a.Files, a.Icon, a.Places = serverapps.ServerAppFiles{}, "", []serverapps.ServerAppPlace{}
 				a.Card, a.First, a.QR = nil, false, nil
+				a.Steps, a.Know, a.GoesWith = []string{}, []string{}, []serverapps.ServerAppGoesWith{}
+				a.Include = slices.Clone(a.Include)
+				for i := range a.Include {
+					a.Include[i].Text = ""
+				}
 				res, err := jsonText(struct {
 					serverapps.ServerAppDetail
 					Files any `json:"files,omitempty"`

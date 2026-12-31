@@ -126,12 +126,8 @@ func (s stack) of(service string) []string { return s.Services.by[service].Profi
 
 // runsIn is the service of a program, or nothing.
 func (s stack) runsIn(m MadeBy) string {
-	name := m.Service
-	if name == "" {
-		name = strings.ToLower(m.Name)
-	}
-	if _, ok := s.Services.by[name]; ok {
-		return name
+	if _, ok := s.Services.by[m.RunsIn()]; ok {
+		return m.RunsIn()
 	}
 	return ""
 }

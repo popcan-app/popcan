@@ -84,7 +84,7 @@ func (m *Manager) ships(ctx context.Context, file string) bool {
 
 func (m *Manager) factsOf(ctx context.Context, app string) shelf.Facts {
 	if p, ok := m.packOf(ctx, app); ok {
-		return shelf.Facts{Maker: p.App.About.Maker, Pictures: p.App.Pictures}
+		return shelf.Facts{Pictures: p.App.Pictures}
 	}
 	return m.o.Shelf.Facts(app)
 }

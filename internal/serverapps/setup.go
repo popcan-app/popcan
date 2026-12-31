@@ -194,7 +194,9 @@ func (m *Manager) setupOf(ctx context.Context, app string) (setupOf, error) {
 	if p, ok := m.packOf(ctx, app); ok {
 		out.files, broken = &ServerAppFiles{Compose: p.App.Compose}, p.App.Broken
 		plan, _ = m.parse(ctx, app, *out.files)
-		site, code = p.App.About.Site, p.App.About.Code
+		if by := p.App.About.MadeBy; len(by) > 0 {
+			site, code = by[0].Site, by[0].Code
+		}
 	} else if taken, err := m.listed(); err != nil {
 		return out, err
 	} else if i := slices.IndexFunc(taken, func(x listedApp) bool { return x.Name == app }); i >= 0 {

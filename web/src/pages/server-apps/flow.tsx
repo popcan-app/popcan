@@ -23,6 +23,7 @@ type Stage = "file" | "name" | "answers" | "settings" | "review"
 const kept = (d: ServerAppDetail): ServerAppCheck => ({
   app: d.id,
   title: d.title,
+  include: d.include,
   lines: [],
   parts: d.services.map((s) => ({
     name: s.name,

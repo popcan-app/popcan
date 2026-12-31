@@ -6310,3 +6310,14 @@ Decided by the agent and may be revisited.
 - **A change of the steps in an app that sends such a secret needs the owner.** Else an agent could have a key written to a place it can read.
 - **No secret may have the name of a word Popcan knows**, or one would silently stand for the other. This holds only in a file with steps.
 - **An app without accounts knows only its address, the one before and the time zone** beside its secrets.
+
+## 546. The server says what can be switched on, and writes the choice (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **`include` has the parts of an app, `parts` in a check and a draft is a wish about them.** The server writes the wish into the override, so the panel and agents need no second way to write it. An id the file does not have is refused.
+- **What a part needs is told also while it is off**, from the file read with everything on. A download counts each image once, and what the fixed programs fetch anyway is not told again for a part.
+- **The offer has the parts of the first time written into its override**, and its memory and download count those. What the app may reach is told with everything on, since the owner may switch it on later.
+- **A page is named by its service and opened at `/open/<app>?page=<service>`.** An app with one page has no list of them.
+- **The makers are a list.** An app of the public list has one entry, with what the list says.
+- **Agents do not get the sentences of a pack** in `server_apps`, only names and what is on: they are words of strangers.

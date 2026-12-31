@@ -43,7 +43,7 @@ func TestTheAppsOfThePacks(t *testing.T) {
 		a := k.App
 		names = append(names, a.Name)
 		p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
-		if p.Web == nil || p.Title != a.Title || len(a.Icon) == 0 || len(a.Pictures) == 0 || a.About.Maker == "" || a.About.Licence == "" || real.Category(string(a.Purpose)) == "" {
+		if p.Web == nil || p.Title != a.Title || len(a.Icon) == 0 || len(a.Pictures) == 0 || len(a.About.MadeBy) == 0 || a.About.MadeBy[0].Maker == "" || a.About.MadeBy[0].Licence == "" || real.Category(string(a.Purpose)) == "" {
 			t.Errorf("%s: %+v", a.Name, a.About)
 		}
 		for _, x := range a.Pictures {

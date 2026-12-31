@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
@@ -70,8 +71,10 @@ type App struct {
 	Text string
 	// Words and Replaces find it: what somebody types, and the services it stands in for.
 	Words, Replaces []string
-	// Download is what its images take on the line, Disk what app and images need on the disk to begin with, in bytes.
-	Download, Disk int64
+	// Download is what the image of each service takes on the line, Disk what app and images need on the disk to begin with, in
+	// bytes. Of several services with one image the first has the size.
+	Download map[string]int64
+	Disk     int64
 	// Processors are those it was tested on, amd64 and arm64.
 	Processors []string
 	// Person says that this version asks somebody to do something first, so it never comes by itself.
@@ -79,6 +82,9 @@ type App struct {
 	// Broken is an app that does not work now. It is neither installed nor updated until it is mended.
 	Broken bool
 	About  About
+	// Steps say what to do first, Know what is good to know before. GoesWith says why another pack goes well with it.
+	Steps, Know []string
+	GoesWith    map[string]string
 	// Icon is a picture in WebP. Pictures are fetched when somebody looks at the app.
 	Icon     []byte
 	Pictures []Picture
@@ -88,8 +94,8 @@ type App struct {
 type About struct {
 	Does   []string
 	Phones string
-	// Site and Code are https addresses, of the maker and of the source.
-	Site, Code, Maker, Licence string
+	// MadeBy are its programs. Their addresses are https.
+	MadeBy []packfile.MadeBy
 	// Reach says what the app does with what it can reach: own, internet, outside, shared:<folder> or app:<name>.
 	Reach map[string]string
 }
@@ -103,12 +109,39 @@ func (a About) ok() bool {
 			return false
 		}
 	}
-	for _, at := range []string{a.Site, a.Code} {
-		if u, err := url.Parse(at); at != "" && (err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || len(at) > maxText) {
+	for _, by := range a.MadeBy {
+		for _, at := range []string{by.Site, by.Code} {
+			if u, err := url.Parse(at); at != "" && (err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || len(at) > maxText) {
+				return false
+			}
+		}
+		if len(by.Licence) > maxLicence {
 			return false
 		}
 	}
-	return len(a.Does) <= maxDoes && !slices.ContainsFunc(a.Does, func(s string) bool { return !says(s) }) && len(a.Phones) <= maxText && len(a.Licence) <= maxLicence
+	return len(a.Does) <= maxDoes && !slices.ContainsFunc(a.Does, func(s string) bool { return !says(s) }) && len(a.Phones) <= maxText
+}
+
+// Fetches is what the images of some services take on the line, each image once. all is the plan with every part on.
+func (a App) Fetches(all spec.Plan, services ...string) (sum int64) {
+	size, wants := map[spec.Image]int64{}, map[spec.Image]bool{}
+	for _, s := range all.Services {
+		size[s.Image] = max(size[s.Image], a.Download[s.Name])
+		wants[s.Image] = wants[s.Image] || slices.Contains(services, s.Name)
+	}
+	for image, wanted := range wants {
+		if wanted {
+			sum += size[image]
+		}
+	}
+	return sum
+}
+
+func (a App) fetched() (sum int64) {
+	for _, n := range a.Download {
+		sum += n
+	}
+	return sum
 }
 
 // Sum is how a file is known here: the SHA-256 of its bytes, as hex.
@@ -422,7 +455,7 @@ func runsOn(processors []string) bool {
 }
 
 func (a App) ok() bool {
-	return spec.ValidApp(a.Name) && slices.Contains(Purposes, a.Purpose) && a.Text != "" && len(a.Text) <= maxText && wordsOK(a.Words) && wordsOK(a.Replaces) && a.Download > 0 && a.Disk > 0 && a.About.ok() && runsOn(a.Processors)
+	return spec.ValidApp(a.Name) && slices.Contains(Purposes, a.Purpose) && a.Text != "" && len(a.Text) <= maxText && wordsOK(a.Words) && wordsOK(a.Replaces) && a.fetched() > 0 && a.Disk > 0 && a.About.ok() && runsOn(a.Processors)
 }
 
 func (o Other) ok() bool {

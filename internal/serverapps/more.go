@@ -214,7 +214,7 @@ func (m *Manager) MoreOffered(ctx context.Context, app string) (ServerAppMoreOff
 	a.Pictures = m.pictures(ctx, app, shelf.MaxPictures)
 	src := m.o.Shelf.Source()
 	at := &url.URL{Path: path.Join("blob", src.Commit, "Apps", taken[i].Path)}
-	return ServerAppMoreOffered{ServerAppMore: a, Files: taken[i].files, File: src.Page + "/" + at.EscapedPath(), About: about(taken[i].plan, shelf.About{}, m.o.Shelf.Facts(app))}, err
+	return ServerAppMoreOffered{ServerAppMore: a, Files: taken[i].files, File: src.Page + "/" + at.EscapedPath(), About: about(a.Title, taken[i].plan, shelf.About{}, m.o.Shelf.Facts(app))}, err
 }
 
 // others are the apps of the public list without those a pack has.

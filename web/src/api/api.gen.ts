@@ -7422,6 +7422,8 @@ export type ServerAppsCheckRequest = {
   app?: string
   compose: string
   override?: string
+  /** Parts of the file to switch on or off, by their ids in include. It is written into the override. One that is not here stays as it is */
+  parts?: Record<string, boolean>
 }
 
 export type ServerAppsHistoryBackRequest = {
@@ -7464,6 +7466,8 @@ export type ServerApp = {
   opens?: string
   /** The app has a page to open */
   page: boolean
+  /** The pages of the parts that are on, the main one last; empty for an app with one page */
+  pages: ServerAppPage[]
   /** The owner's word for the machine; absent while all apps are on the one of the server */
   server?: string
   since: number
@@ -7473,28 +7477,22 @@ export type ServerApp = {
 }
 
 export type ServerAppAbout = {
-  /** Where its source is, an https address */
-  code: string
   /** Its documentation, an https address */
   docs: string
   /** What it does, one sentence each */
   does: string[]
-  /** The short name of its licence, such as AGPL-3.0 */
-  licence: string
-  /** Where the licence was read, an https address */
+  /** Where the licence was read, an https address; only for an app of the public list */
   licenceAt: string
   /** The day it was read, as 2026-12-30 */
   licenceRead: string
-  /** Who makes it, as the public list or the maker says it: plain text of a stranger */
-  maker: string
+  /** Its programs and who makes them; empty when that is not known */
+  madeBy: ServerAppMadeBy[]
   /** Who wrote its file for the public list, plain text of a stranger */
   packager: string
   /** Which apps for phones there are, in one sentence */
   phones: string
-  /** What it may reach, worked out from its file. What is not here it cannot reach */
+  /** What it may reach, worked out from its file with every part on. What is not here it cannot reach */
   reach: ServerAppReach[]
-  /** The maker's site, an https address */
-  site: string
   /** Where its makers answer questions, an https address */
   support: string
   /** The version its file names, for a checked app the one Popcan tested */
@@ -7699,6 +7697,8 @@ export type ServerAppCheck = {
   app: string
   /** As for an app */
   checked?: "checked" | "changed"
+  /** What can be switched on and off, as in the plan; empty without one */
+  include: ServerAppInclude[]
   /** The app starts with a password everybody knows */
   known?: ServerAppKnown
   lines: ServerAppLine[]
@@ -7817,12 +7817,17 @@ export type ServerAppDetail = {
   files: ServerAppFiles
   /** The owner has not seen yet how to sign in to it for the first time; only for the owner */
   first?: boolean
+  goesWith: ServerAppGoesWith[]
   icon: string
   /** Its icon as WebP, a path of this server; absent when the shop has none for this name */
   iconPath?: string
   /** The name in the file, and in the address */
   id: string
+  /** What can be switched on and off, as it runs now; empty for most apps */
+  include: ServerAppInclude[]
   job?: ServerJob
+  /** What its pack says is good to know */
+  know: string[]
   /** The app still has the first password everybody knows. It is not opened to everybody before that is changed; only for the owner */
   known?: ServerAppKnown
   /** The name of the first sign-in of the app */
@@ -7837,6 +7842,8 @@ export type ServerAppDetail = {
   opens?: string
   /** The app has a page to open */
   page: boolean
+  /** The pages of the parts that are on, the main one last; empty for an app with one page */
+  pages: ServerAppPage[]
   /** The machines the draft can go to; empty while there is only one, for an app that has data on one, and for everybody but the owner */
   places: ServerAppPlace[]
   /** The hash of the plan that runs */
@@ -7854,6 +7861,8 @@ export type ServerAppDetail = {
   since: number
   /** updating stands still while a job changes, updates, moves or restores it */
   state: "draft" | "installing" | "starting" | "running" | "stopped" | "failing" | "updating" | "removed"
+  /** What its pack says to do first, in order */
+  steps: string[]
   title: string
   web?: ServerAppWeb
 }
@@ -7862,6 +7871,15 @@ export type ServerAppDiff = {
   files: ServerAppFileDiff[]
   from: string
   to: string
+}
+
+export type ServerAppDraft = {
+  /** Values of variables the file leaves open. They are plain text */
+  answers?: Record<string, string>
+  compose: string
+  override?: string
+  /** Parts of the file to switch on or off, by their ids in include. It is written into the override. One that is not here stays as it is */
+  parts?: Record<string, boolean>
 }
 
 export type ServerAppEdit = {
@@ -7917,11 +7935,42 @@ export type ServerAppFiles = {
   override?: string
 }
 
+export type ServerAppGoesWith = {
+  /** It is installed */
+  here: boolean
+  iconPath?: string
+  pack: string
+  /** Why, in one sentence */
+  text: string
+  title: string
+}
+
 export type ServerAppHistory = {
   /** The before of the next page; absent at the end */
   more?: string
   /** The newest first */
   versions: ServerAppVersionOf[]
+}
+
+export type ServerAppInclude = {
+  /** What it adds to the download, in bytes; 0 when that is not known */
+  download: number
+  id: string
+  /** The room it needs, in bytes, also while it is off; 0 when that is not known */
+  memory: number
+  /** Plain text of whoever wrote the file, as text is */
+  name: string
+  /** Ids of others. At least one of them has to be on */
+  needs: string[]
+  /** It came with a later version of the installed app, and the owner has not chosen yet */
+  new?: boolean
+  /** The name of the program behind it, absent when no pack says it */
+  program?: string
+  services: string[]
+  /** What it is good for and what it costs, in one sentence */
+  text: string
+  /** It is on */
+  use: boolean
 }
 
 export type ServerAppKeepAway = {
@@ -7967,6 +8016,20 @@ export type ServerAppLogLine = {
   error: boolean
   service: string
   text: string
+}
+
+export type ServerAppMadeBy = {
+  /** Where its source is, an https address */
+  code: string
+  /** The short name of its licence, such as AGPL-3.0 */
+  licence: string
+  /** Who makes it, as the pack, the public list or the maker says it: plain text of a stranger */
+  maker: string
+  name: string
+  /** The service it runs in, absent when that is not known */
+  service?: string
+  /** The maker's site, an https address */
+  site: string
 }
 
 export type ServerAppMore = {
@@ -8084,6 +8147,8 @@ export type ServerAppOffer = {
   memory: number
   /** What this server lacks for it; empty when it fits. What is not known is not missing */
   missing: ("memory" | "disk" | "processor" | "secure")[]
+  /** How many parts there are to choose from. Memory and download count those that are on at first */
+  parts: number
   /** Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing */
   pictures: ServerAppPicture[]
   purpose: "photos" | "films" | "files" | "documents" | "audiobooks" | "music" | "shares" | "recipes" | "notes" | "news" | "bookmarks" | "passwords"
@@ -8113,18 +8178,28 @@ export type ServerAppOffered = {
   disk: number
   /** Bytes */
   download: number
+  /** With the parts that are on at first written into the override */
   files: ServerAppFiles
+  goesWith: ServerAppGoesWith[]
   icon: string
   /** Its icon as WebP, a path of this server; absent when there is none */
   iconPath?: string
+  /** What can be switched on and off; empty for most apps */
+  include: ServerAppInclude[]
   /** An app of this name is here already */
   installed: boolean
   /** It was removed, and its data is still here: it can be brought back */
   kept?: boolean
+  /** What is good to know before choosing it */
+  know: string[]
   /** The room it needs beside the other apps, in bytes */
   memory: number
   /** What this server lacks for it; empty when it fits. What is not known is not missing */
   missing: ("memory" | "disk" | "processor" | "secure")[]
+  /** What it opens with the parts that are on at first; empty for an app with one page */
+  pages: ServerAppPage[]
+  /** How many parts there are to choose from. Memory and download count those that are on at first */
+  parts: number
   /** Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing */
   pictures: ServerAppPicture[]
   purpose: "photos" | "films" | "files" | "documents" | "audiobooks" | "music" | "shares" | "recipes" | "notes" | "news" | "bookmarks" | "passwords"
@@ -8134,6 +8209,8 @@ export type ServerAppOffered = {
   secure: boolean
   /** The shared folders it wants */
   shared: string[]
+  /** What to do first, in order */
+  steps: string[]
   /** What it does, in one sentence */
   text: string
   title: string
@@ -8191,6 +8268,18 @@ export type ServerAppOwnFiles = {
 export type ServerAppPackage = {
   answers: boolean
   kept: ServerAppCheck
+}
+
+export type ServerAppPage = {
+  /** Where the panel opens it, a path of this server */
+  path: string
+  /** The name of the program behind it, absent when no pack says it */
+  program?: string
+  service: string
+  /** Plain text of whoever wrote the file */
+  title: string
+  /** Its program runs and is well. In the list of apps that is said of the app as a whole */
+  up: boolean
 }
 
 export type ServerAppPart = {
@@ -14629,7 +14718,7 @@ export function serverAppsDataUploadStop(params: { app: string; id: string }, op
 }
 
 /** Keep a file for an app, new or not. Nothing that runs changes */
-export function serverAppsDraftPut(params: { app: string }, body: ServerAppFiles, options?: RequestOptions): Promise<ServerAppCheck> {
+export function serverAppsDraftPut(params: { app: string }, body: ServerAppDraft, options?: RequestOptions): Promise<ServerAppCheck> {
   return request<ServerAppCheck>("PUT", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/draft`, undefined, body, options)
 }
 

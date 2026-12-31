@@ -192,20 +192,20 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 	api.Register(s, op("server-apps-check", http.MethodPost, "/check", "Read a compose file and say what would become of it; nothing is kept", ScopeDraft),
 		func(ctx context.Context, in *struct {
 			Body struct {
-				ServerAppFiles
+				ServerAppDraft
 				App string `json:"app,omitempty" maxLength:"40" doc:"The app it is for; empty takes the name in the file"`
 			}
 		},
 		) (*body[ServerAppCheck], error) {
-			return checked(ctx)(svc.Check(ctx, in.Body.App, in.Body.ServerAppFiles, byOf(ctx)))
+			return checked(ctx)(svc.Check(ctx, in.Body.App, in.Body.files(), byOf(ctx)))
 		})
 	api.Register(s, op("server-apps-draft-put", http.MethodPut, "/{app}/draft", "Keep a file for an app, new or not. Nothing that runs changes", ScopeDraft),
 		func(ctx context.Context, in *struct {
 			AppPath
-			Body ServerAppFiles
+			Body ServerAppDraft
 		},
 		) (*body[ServerAppCheck], error) {
-			return checked(ctx)(svc.PutDraft(ctx, in.App, in.Body, byOf(ctx)))
+			return checked(ctx)(svc.PutDraft(ctx, in.App, in.Body.files(), byOf(ctx)))
 		})
 	api.Register(s, op("server-apps-draft-refuse", http.MethodDelete, "/{app}/draft", "Refuse the plan that waits and bring back the file of the one that runs (owner only)", ""),
 		func(ctx context.Context, in *AppPath) (*body[ServerAppDetail], error) {

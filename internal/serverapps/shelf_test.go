@@ -85,7 +85,7 @@ func TestACheckedAppIsOfferedAndInstalledFromItsFile(t *testing.T) {
 		t.Error(err)
 	}
 	one := did[serverapps.ServerAppOffered](t)(r.m.Offered(ctx, "demo"))
-	if a := one.About; a.Version != "1.2.0" || a.Site != "https://demo.example" || len(a.Does) != 1 || !slices.Equal(a.Reach, []serverapps.ServerAppReach{
+	if a := one.About; a.Version != "1.2.0" || len(a.MadeBy) != 1 || a.MadeBy[0].Site != "https://demo.example" || len(a.Does) != 1 || !slices.Equal(a.Reach, []serverapps.ServerAppReach{
 		{Kind: serverapps.ReachOwn, Write: true, Text: "Your photos."}, {Kind: serverapps.ReachShared, Subject: "Gallery", Text: "It shows the photos in it."}, {Kind: serverapps.ReachInternet, Write: true},
 	}) {
 		t.Errorf("%+v", a)

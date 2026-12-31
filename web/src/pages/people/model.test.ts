@@ -19,6 +19,7 @@ const app = (id: string, over: Partial<ServerApp> = {}): ServerApp => ({
   id,
   title: id.toUpperCase(),
   address: "",
+  pages: [],
   asks: false,
   code: "",
   icon: "",

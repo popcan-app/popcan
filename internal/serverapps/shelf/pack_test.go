@@ -80,7 +80,7 @@ func TestOneWrongPackLeavesTheOthers(t *testing.T) {
 	from := shelftest.Files(t, nil)
 	from["packs/bad/pack.yaml"] = &fstest.MapFile{Data: []byte("format: 1\n")}
 	all, err := shelf.FromPacks(from)
-	if len(all) != 1 || all[0].App.Name != "demo" || all[0].Version != 1 || all[0].App.Download != 50_000_000 || all[0].App.Disk != 1_000_000_000 || err == nil || !strings.HasPrefix(err.Error(), "bad: ") {
+	if len(all) != 1 || all[0].App.Name != "demo" || all[0].Version != 1 || all[0].App.Download["web"] != 50_000_000 || all[0].App.Disk != 1_000_000_000 || err == nil || !strings.HasPrefix(err.Error(), "bad: ") {
 		t.Errorf("%+v %v", all, err)
 	}
 	if all, err := shelf.FromPacks(fstest.MapFS{}); len(all) != 0 || err != nil {

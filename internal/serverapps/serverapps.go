@@ -185,23 +185,24 @@ type ServerJob struct {
 }
 
 type ServerApp struct {
-	ID       string  `json:"id" doc:"The name in the file, and in the address"`
-	Title    string  `json:"title"`
-	Icon     string  `json:"icon"`
-	IconPath string  `json:"iconPath,omitempty" doc:"Its icon as WebP, a path of this server; absent when the shop has none for this name"`
-	Machine  string  `json:"machine" doc:"Empty is the machine of the server"`
-	Server   string  `json:"server,omitempty" doc:"The owner's word for the machine; absent while all apps are on the one of the server"`
-	State    State   `json:"state" enum:"draft,installing,starting,running,stopped,failing,updating,removed" doc:"updating stands still while a job changes, updates, moves or restores it"`
-	Code     string  `json:"code" doc:"Why it is in this state, when there is more to say"`
-	Since    int64   `json:"since"`
-	Page     bool    `json:"page" doc:"The app has a page to open"`
-	Address  string  `json:"address" doc:"Where its page opens; empty without a page or an address for apps"`
-	Opens    string  `json:"opens,omitempty" doc:"The address with the path of its first page, for a link to press"`
-	First    bool    `json:"first,omitempty" doc:"The owner has not seen yet how to sign in to it for the first time; only for the owner"`
-	Checked  Checked `json:"checked,omitempty" enum:"checked,changed" doc:"checked: its file is one Popcan tested. changed: that file with changes beside it. Absent for every other file"`
-	Asks     bool    `json:"asks" doc:"A plan waits for the owner's yes"`
-	Newer    bool    `json:"newer" doc:"The last look found a newer version of a service"`
-	Disk     int64   `json:"disk" doc:"What it takes on the disk, in bytes; 0 when that is not known yet"`
+	ID       string          `json:"id" doc:"The name in the file, and in the address"`
+	Title    string          `json:"title"`
+	Icon     string          `json:"icon"`
+	IconPath string          `json:"iconPath,omitempty" doc:"Its icon as WebP, a path of this server; absent when the shop has none for this name"`
+	Machine  string          `json:"machine" doc:"Empty is the machine of the server"`
+	Server   string          `json:"server,omitempty" doc:"The owner's word for the machine; absent while all apps are on the one of the server"`
+	State    State           `json:"state" enum:"draft,installing,starting,running,stopped,failing,updating,removed" doc:"updating stands still while a job changes, updates, moves or restores it"`
+	Code     string          `json:"code" doc:"Why it is in this state, when there is more to say"`
+	Since    int64           `json:"since"`
+	Page     bool            `json:"page" doc:"The app has a page to open"`
+	Address  string          `json:"address" doc:"Where its page opens; empty without a page or an address for apps"`
+	Opens    string          `json:"opens,omitempty" doc:"The address with the path of its first page, for a link to press"`
+	First    bool            `json:"first,omitempty" doc:"The owner has not seen yet how to sign in to it for the first time; only for the owner"`
+	Checked  Checked         `json:"checked,omitempty" enum:"checked,changed" doc:"checked: its file is one Popcan tested. changed: that file with changes beside it. Absent for every other file"`
+	Asks     bool            `json:"asks" doc:"A plan waits for the owner's yes"`
+	Newer    bool            `json:"newer" doc:"The last look found a newer version of a service"`
+	Disk     int64           `json:"disk" doc:"What it takes on the disk, in bytes; 0 when that is not known yet"`
+	Pages    []ServerAppPage `json:"pages" doc:"The pages of the parts that are on, the main one last; empty for an app with one page"`
 	// Job is the one that runs, else the last one.
 	Job *ServerJob `json:"job,omitempty"`
 }
@@ -234,6 +235,19 @@ type ServerAppFiles struct {
 	// Own are the owner's files beside them by their names below files/, all of them. Nil in what somebody sends means those
 	// of the newest version. No answer has them: ServerAppOwnFiles lists them.
 	Own map[string]OwnFile `json:"-"`
+	// Wish switches parts in what somebody sends. It is written into Override and kept nowhere else.
+	Wish map[string]bool `json:"-"`
+}
+
+// ServerAppDraft is a file somebody sends.
+type ServerAppDraft struct {
+	ServerAppFiles
+	Parts map[string]bool `json:"parts,omitempty" maxProperties:"8" doc:"Parts of the file to switch on or off, by their ids in include. It is written into the override. One that is not here stays as it is"`
+}
+
+func (d ServerAppDraft) files() ServerAppFiles {
+	d.Wish = d.Parts
+	return d.ServerAppFiles
 }
 
 // OwnFile is one of the owner's own files. Blob names what is kept already, Data is what is new.
@@ -278,24 +292,29 @@ type ServerAppDetail struct {
 	Back      *ServerAppBack      `json:"back,omitempty" doc:"The way back that is open now; only for the owner"`
 	OneSignIn *ServerAppOneSignIn `json:"oneSignIn,omitempty" doc:"The sign-in with Popcan and the first settings; only for the owner, absent when the file has neither"`
 	Buckets   []ServerAppBucket   `json:"buckets,omitempty" doc:"Where files of the app lie that are not in its folders; only for the owner"`
+	Include   []ServerAppInclude  `json:"include" doc:"What can be switched on and off, as it runs now; empty for most apps"`
+	Steps     []string            `json:"steps" doc:"What its pack says to do first, in order"`
+	Know      []string            `json:"know" doc:"What its pack says is good to know"`
+	GoesWith  []ServerAppGoesWith `json:"goesWith"`
 }
 
 // ServerAppCheck is what became of a file. Without a plan either a line was refused or a value is missing.
 type ServerAppCheck struct {
-	App        string            `json:"app"`
-	Title      string            `json:"title"`
-	Lines      []spec.Line       `json:"lines"`
-	Unanswered []string          `json:"unanswered" doc:"Variables that need a value"`
-	Secrets    []ServerAppSecret `json:"secrets"`
-	Plan       *ServerAppPlan    `json:"plan,omitempty"`
-	Known      *ServerAppKnown   `json:"known,omitempty" doc:"The app starts with a password everybody knows"`
-	Parts      []ServerAppPart   `json:"parts" doc:"The services of the plan; empty without one"`
-	Web        *spec.Web         `json:"web,omitempty" doc:"The page the plan opens"`
-	Checked    Checked           `json:"checked,omitempty" enum:"checked,changed" doc:"As for an app"`
-	Says       string            `json:"says,omitempty" doc:"What the file says to whoever installs it, plain text of a stranger; only for the owner"`
-	Storage    *ServerAppStorage `json:"storage,omitempty" doc:"The files the app can keep in buckets; only for the owner, absent when there are none"`
-	Room       ServerAppRoom     `json:"room"`
-	Places     []ServerAppPlace  `json:"places" doc:"The machines a new app can go to; empty while there is only one, and for everybody but the owner"`
+	App        string             `json:"app"`
+	Title      string             `json:"title"`
+	Lines      []spec.Line        `json:"lines"`
+	Unanswered []string           `json:"unanswered" doc:"Variables that need a value"`
+	Secrets    []ServerAppSecret  `json:"secrets"`
+	Plan       *ServerAppPlan     `json:"plan,omitempty"`
+	Known      *ServerAppKnown    `json:"known,omitempty" doc:"The app starts with a password everybody knows"`
+	Parts      []ServerAppPart    `json:"parts" doc:"The services of the plan; empty without one"`
+	Include    []ServerAppInclude `json:"include" doc:"What can be switched on and off, as in the plan; empty without one"`
+	Web        *spec.Web          `json:"web,omitempty" doc:"The page the plan opens"`
+	Checked    Checked            `json:"checked,omitempty" enum:"checked,changed" doc:"As for an app"`
+	Says       string             `json:"says,omitempty" doc:"What the file says to whoever installs it, plain text of a stranger; only for the owner"`
+	Storage    *ServerAppStorage  `json:"storage,omitempty" doc:"The files the app can keep in buckets; only for the owner, absent when there are none"`
+	Room       ServerAppRoom      `json:"room"`
+	Places     []ServerAppPlace   `json:"places" doc:"The machines a new app can go to; empty while there is only one, and for everybody but the owner"`
 }
 
 // ServerAppStorage asks where files of an app go: a folder of the app, or a bucket in one of the storages.

@@ -1,0 +1,212 @@
+package serverapps
+
+import (
+	"context"
+	"maps"
+	"net/url"
+	"slices"
+
+	"github.com/popcan-app/popcan/internal/packs/packfile"
+	"github.com/popcan-app/popcan/internal/serverapps/compose"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/shelf"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+// ServerAppInclude is something of an app the owner switches on and off.
+type ServerAppInclude struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name" doc:"Plain text of whoever wrote the file, as text is"`
+	Text     string   `json:"text" doc:"What it is good for and what it costs, in one sentence"`
+	Program  string   `json:"program,omitempty" doc:"The name of the program behind it, absent when no pack says it"`
+	Use      bool     `json:"use" doc:"It is on"`
+	New      bool     `json:"new,omitempty" doc:"It came with a later version of the installed app, and the owner has not chosen yet"`
+	Needs    []string `json:"needs" doc:"Ids of others. At least one of them has to be on"`
+	Services []string `json:"services"`
+	Memory   int64    `json:"memory" doc:"The room it needs, in bytes, also while it is off; 0 when that is not known"`
+	Download int64    `json:"download" doc:"What it adds to the download, in bytes; 0 when that is not known"`
+}
+
+// ServerAppPage is one of several pages of an app.
+type ServerAppPage struct {
+	Service string `json:"service"`
+	Title   string `json:"title" doc:"Plain text of whoever wrote the file"`
+	Program string `json:"program,omitempty" doc:"The name of the program behind it, absent when no pack says it"`
+	Path    string `json:"path" doc:"Where the panel opens it, a path of this server"`
+	Up      bool   `json:"up" doc:"Its program runs and is well. In the list of apps that is said of the app as a whole"`
+}
+
+// ServerAppGoesWith is another app of the shop this one goes well with.
+type ServerAppGoesWith struct {
+	Pack     string `json:"pack"`
+	Title    string `json:"title"`
+	IconPath string `json:"iconPath,omitempty"`
+	Text     string `json:"text" doc:"Why, in one sentence"`
+	Here     bool   `json:"here" doc:"It is installed"`
+}
+
+// ServerAppMadeBy is a program of an app and who makes it. What is not known is empty.
+type ServerAppMadeBy struct {
+	Name    string `json:"name"`
+	Service string `json:"service,omitempty" doc:"The service it runs in, absent when that is not known"`
+	Site    string `json:"site" doc:"The maker's site, an https address"`
+	Code    string `json:"code" doc:"Where its source is, an https address"`
+	Maker   string `json:"maker" doc:"Who makes it, as the pack, the public list or the maker says it: plain text of a stranger"`
+	Licence string `json:"licence" doc:"The short name of its licence, such as AGPL-3.0"`
+}
+
+const (
+	openPath  = "/open/"
+	pageQuery = "page"
+)
+
+// OpenPath is where the panel opens a page of an app, the main one without a service.
+func OpenPath(app, service string) string {
+	at := openPath + url.PathEscape(app)
+	if service != "" {
+		at += "?" + url.Values{pageQuery: {service}}.Encode()
+	}
+	return at
+}
+
+func programOf(by []packfile.MadeBy, services ...string) string {
+	for _, s := range services {
+		if i := slices.IndexFunc(by, func(m packfile.MadeBy) bool { return m.RunsIn() == s }); i >= 0 {
+			return by[i].Name
+		}
+	}
+	return ""
+}
+
+// atFirst is the override of an app nobody has chosen parts of yet, empty for one without parts.
+func atFirst(file string) string {
+	b, err := compose.SetChoices(nil, compose.Defaults([]byte(file)), nil)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+// wished writes the parts somebody wants into the override. A file it cannot be written into is refused by the reader.
+func wished(f ServerAppFiles) (ServerAppFiles, error) {
+	wish := f.Wish
+	if f.Wish = nil; len(wish) == 0 {
+		return f, nil
+	}
+	uses, now := compose.Defaults([]byte(f.Compose)), compose.Choices([]byte(f.Override))
+	for id := range wish {
+		if _, ok := uses[id]; !ok {
+			return f, ErrInvalid
+		}
+	}
+	for id := range uses {
+		uses[id] = now[id]
+	}
+	maps.Copy(uses, wish)
+	if b, err := compose.SetChoices([]byte(f.Override), uses, nil); err == nil {
+		f.Override = string(b)
+	}
+	return f, nil
+}
+
+// whole is the plan with every part on, the zero one when the file cannot have that.
+func (m *Manager) whole(ctx context.Context, app string, f ServerAppFiles) spec.Plan {
+	all := compose.Defaults([]byte(f.Compose))
+	for id := range all {
+		all[id] = true
+	}
+	b, err := compose.SetChoices([]byte(f.Override), all, nil)
+	if err != nil {
+		return spec.Plan{}
+	}
+	f.Override = string(b)
+	return m.guessed(ctx, app, f)
+}
+
+// guessed is the plan of a file whose questions nobody has answered yet, to say what it is like.
+func (m *Manager) guessed(ctx context.Context, app string, f ServerAppFiles) spec.Plan {
+	p, lines := m.parse(ctx, app, f)
+	open := spec.Unanswered(lines)
+	if len(open) == 0 {
+		return p
+	}
+	answers := map[string]string{}
+	maps.Copy(answers, f.Answers)
+	for _, name := range open {
+		answers[name] = "x"
+	}
+	f.Answers = answers
+	p, _ = m.parse(ctx, app, f)
+	return p
+}
+
+// includes are the parts of a plan made from these files, in the order of the file. all is that plan with every part on.
+func includes(p, all spec.Plan, f ServerAppFiles, from shelf.App, installed bool) []ServerAppInclude {
+	out := []ServerAppInclude{}
+	if len(p.Parts) == 0 {
+		return out
+	}
+	chosen, always := compose.Choices([]byte(f.Override)), []string{}
+	for _, s := range all.Services {
+		if !slices.ContainsFunc(p.Parts, func(x spec.AppPart) bool { return slices.Contains(x.Services, s.Name) }) {
+			always = append(always, s.Name)
+		}
+	}
+	for _, x := range p.Parts {
+		_, has := chosen[x.ID]
+		out = append(out, ServerAppInclude{
+			ID: x.ID, Name: x.Name, Text: x.Text, Use: x.Use, New: installed && !has, Program: programOf(from.About.MadeBy, x.Services...),
+			Needs: append([]string{}, x.Needs...), Services: append([]string{}, x.Services...), Memory: all.MemoryOf(x.Services...),
+			Download: from.Fetches(all, append(slices.Clone(always), x.Services...)...) - from.Fetches(all, always...),
+		})
+	}
+	return out
+}
+
+// pagesOf is empty for an app with one page. The main one is last, since it is needed least.
+func pagesOf(app string, p spec.Plan, from shelf.App, up func(service string) bool) []ServerAppPage {
+	out := []ServerAppPage{}
+	if p.Web == nil || len(p.Pages) == 0 {
+		return out
+	}
+	for _, x := range p.Pages {
+		out = append(out, ServerAppPage{x.Service, x.Title, programOf(from.About.MadeBy, x.Service), OpenPath(app, x.Service), up(x.Service)})
+	}
+	main := p.Web.Service
+	return append(out, ServerAppPage{main, p.Web.Title, programOf(from.About.MadeBy, main), OpenPath(app, ""), up(main)})
+}
+
+func wellIn(services []ServerAppService) func(string) bool {
+	return func(name string) bool {
+		return slices.ContainsFunc(services, func(s ServerAppService) bool { return s.Name == name && s.State == run.Healthy })
+	}
+}
+
+// goesWith leaves out what no source has.
+func (m *Manager) goesWith(ctx context.Context, from shelf.App) ([]ServerAppGoesWith, error) {
+	out := []ServerAppGoesWith{}
+	for _, id := range slices.Sorted(maps.Keys(from.GoesWith)) {
+		k, ok := m.packOf(ctx, id)
+		if !ok {
+			continue
+		}
+		here, _, err := m.here(ctx, id)
+		if err != nil {
+			return out, err
+		}
+		out = append(out, ServerAppGoesWith{Pack: k.Pack, Title: k.App.Title, IconPath: m.iconPath(ctx, id), Text: from.GoesWith[id], Here: here})
+	}
+	return out, nil
+}
+
+// packOfFile is the app of the pack these files are of, the zero one when they are of none.
+func (m *Manager) packOfFile(ctx context.Context, app string, f ServerAppFiles) shelf.App {
+	k, ok := m.packOf(ctx, app)
+	if !ok {
+		return shelf.App{}
+	}
+	if mark, _ := m.mark(ctx, k, f); mark == "" {
+		return shelf.App{}
+	}
+	return k.App
+}

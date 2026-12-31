@@ -38,10 +38,10 @@ func TestAnAppNobodyTestedIsOfferedAsSuch(t *testing.T) {
 	if one.Files.Compose != shelftest.Album || one.Files.Override == "" || !strings.HasSuffix(one.File, "/Apps/Album/docker-compose.yml") {
 		t.Errorf("%+v", one)
 	}
-	if len(one.Pictures) != 2 || one.About.Maker != "Example" || one.About.Packager != "Somebody" || one.About.Docs == "" || one.About.Licence != "MIT" || one.About.LicenceRead == "" {
+	if len(one.Pictures) != 2 || len(one.About.MadeBy) != 1 || one.About.MadeBy[0].Maker != "Example" || one.About.Packager != "Somebody" || one.About.Docs == "" || one.About.MadeBy[0].Licence != "MIT" || one.About.LicenceRead == "" {
 		t.Errorf("%+v %+v", one.Pictures, one.About)
 	}
-	if demo := did[serverapps.ServerAppOffered](t)(r.m.Offered(ctx, "demo")); len(demo.Pictures) != 2 || demo.About.Maker != "Demo makers" {
+	if demo := did[serverapps.ServerAppOffered](t)(r.m.Offered(ctx, "demo")); len(demo.Pictures) != 2 || len(demo.About.MadeBy) != 1 || demo.About.MadeBy[0].Maker != "Demo makers" {
 		t.Errorf("%+v", demo)
 	}
 	if len(r.fetched) != 0 {

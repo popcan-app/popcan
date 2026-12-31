@@ -1,5 +1,7 @@
 package packfile
 
+import "strings"
+
 const (
 	Format        = 1
 	Folder        = "packs"
@@ -64,6 +66,14 @@ type MadeBy struct {
 	Code    string `yaml:"code" json:"code"`
 	Maker   string `yaml:"maker" json:"maker"`
 	Licence string `yaml:"licence" json:"licence"`
+}
+
+// RunsIn is the service a program should run in.
+func (m MadeBy) RunsIn() string {
+	if m.Service != "" {
+		return m.Service
+	}
+	return strings.ToLower(m.Name)
 }
 
 // ServerApp has sizes in whole MB of 1,000,000 bytes, Download by service.

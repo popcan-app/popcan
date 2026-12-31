@@ -23,7 +23,7 @@ func pinned(v, digit, more string) string {
 
 // checkedApp is the pack of the app with this file, one version after those of earlier.
 func checkedApp(file string, change func(a *shelf.App), earlier ...string) []shelf.Packed {
-	a := shelf.App{Name: app, Title: "Notes", Compose: file, Purpose: shelf.Notes, Text: "Keeps notes.", Download: 1, Disk: 1, Processors: []string{"amd64", "arm64"}}
+	a := shelf.App{Name: app, Title: "Notes", Compose: file, Purpose: shelf.Notes, Text: "Keeps notes.", Download: map[string]int64{"web": 1}, Disk: 1, Processors: []string{"amd64", "arm64"}}
 	if change != nil {
 		change(&a)
 	}

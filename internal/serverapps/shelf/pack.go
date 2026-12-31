@@ -28,12 +28,12 @@ func FromPack(p packfile.Pack) (App, Test, error) {
 	}
 	a := App{
 		Name: p.ID, Title: p.Name, Compose: string(files[packfile.ComposeAt(p.ID)]), Purpose: Purpose(h.Purpose), Text: p.Text, Words: h.Words, Replaces: h.Replaces,
-		Download: megabytes(slices.Collect(maps.Values(h.Download))...), Disk: megabytes(h.Disk), Processors: h.Processors, Person: h.Person, Broken: p.Broken != nil, Icon: p.Files[packfile.IconFile],
-		About: About{Does: h.Does, Phones: h.Phones, Reach: h.Reach},
+		Download: map[string]int64{}, Disk: megabytes(h.Disk), Processors: h.Processors, Person: h.Person, Broken: p.Broken != nil, Icon: p.Files[packfile.IconFile],
+		About: About{Does: h.Does, Phones: h.Phones, Reach: h.Reach, MadeBy: h.MadeBy},
+		Steps: p.Steps, Know: p.Know, GoesWith: p.GoesWith,
 	}
-	if len(h.MadeBy) > 0 {
-		by := h.MadeBy[0]
-		a.About.Site, a.About.Code, a.About.Maker, a.About.Licence = by.Site, by.Code, by.Maker, by.Licence
+	for service, mega := range h.Download {
+		a.Download[service] = megabytes(mega)
 	}
 	for _, x := range h.Pictures {
 		a.Pictures = append(a.Pictures, Picture{From: x.Address, Width: x.Width, Height: x.Height, Sum: x.SHA256})
@@ -70,13 +70,8 @@ func FromPack(p packfile.Pack) (App, Test, error) {
 	return a, t, err
 }
 
-// megabytes is the sum of sizes a pack gives in whole MB.
-func megabytes(mega ...int64) (sum int64) {
-	for _, n := range mega {
-		sum += n * 1_000_000
-	}
-	return sum
-}
+// megabytes is a size a pack gives in whole MB.
+func megabytes(mega int64) int64 { return mega * 1_000_000 }
 
 var (
 	stepWord = regexp.MustCompile(`\{([a-z][a-z0-9_]*)\}`)

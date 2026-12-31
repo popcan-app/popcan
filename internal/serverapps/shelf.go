@@ -97,6 +97,7 @@ type ServerAppOffer struct {
 	Broken    bool          `json:"broken" doc:"It failed its last test and cannot be installed now"`
 	Installed bool          `json:"installed" doc:"An app of this name is here already"`
 	Kept      bool          `json:"kept,omitempty" doc:"It was removed, and its data is still here: it can be brought back"`
+	Parts     int           `json:"parts" doc:"How many parts there are to choose from. Memory and download count those that are on at first"`
 }
 
 // ServerShelf is the apps Popcan checked, and what fits this server beside its phone.
@@ -147,25 +148,27 @@ func fits(offers []ServerAppOffer, memory, room int64) *ShelfFits {
 
 type ServerAppOffered struct {
 	ServerAppOffer
-	Files ServerAppFiles `json:"files"`
-	About ServerAppAbout `json:"about"`
+	Files    ServerAppFiles      `json:"files" doc:"With the parts that are on at first written into the override"`
+	About    ServerAppAbout      `json:"about"`
+	Include  []ServerAppInclude  `json:"include" doc:"What can be switched on and off; empty for most apps"`
+	Pages    []ServerAppPage     `json:"pages" doc:"What it opens with the parts that are on at first; empty for an app with one page"`
+	Steps    []string            `json:"steps" doc:"What to do first, in order"`
+	Know     []string            `json:"know" doc:"What is good to know before choosing it"`
+	GoesWith []ServerAppGoesWith `json:"goesWith"`
 }
 
 // ServerAppAbout is what the page of an app says beside its sentence. What is not known is empty.
 type ServerAppAbout struct {
-	Does        []string         `json:"does" doc:"What it does, one sentence each"`
-	Phones      string           `json:"phones" doc:"Which apps for phones there are, in one sentence"`
-	Version     string           `json:"version" doc:"The version its file names, for a checked app the one Popcan tested"`
-	Maker       string           `json:"maker" doc:"Who makes it, as the public list or the maker says it: plain text of a stranger"`
-	Packager    string           `json:"packager" doc:"Who wrote its file for the public list, plain text of a stranger"`
-	Site        string           `json:"site" doc:"The maker's site, an https address"`
-	Code        string           `json:"code" doc:"Where its source is, an https address"`
-	Docs        string           `json:"docs" doc:"Its documentation, an https address"`
-	Support     string           `json:"support" doc:"Where its makers answer questions, an https address"`
-	Licence     string           `json:"licence" doc:"The short name of its licence, such as AGPL-3.0"`
-	LicenceAt   string           `json:"licenceAt" doc:"Where the licence was read, an https address"`
-	LicenceRead string           `json:"licenceRead" doc:"The day it was read, as 2026-12-30"`
-	Reach       []ServerAppReach `json:"reach" doc:"What it may reach, worked out from its file. What is not here it cannot reach"`
+	Does        []string          `json:"does" doc:"What it does, one sentence each"`
+	Phones      string            `json:"phones" doc:"Which apps for phones there are, in one sentence"`
+	Version     string            `json:"version" doc:"The version its file names, for a checked app the one Popcan tested"`
+	MadeBy      []ServerAppMadeBy `json:"madeBy" doc:"Its programs and who makes them; empty when that is not known"`
+	Packager    string            `json:"packager" doc:"Who wrote its file for the public list, plain text of a stranger"`
+	Docs        string            `json:"docs" doc:"Its documentation, an https address"`
+	Support     string            `json:"support" doc:"Where its makers answer questions, an https address"`
+	LicenceAt   string            `json:"licenceAt" doc:"Where the licence was read, an https address; only for an app of the public list"`
+	LicenceRead string            `json:"licenceRead" doc:"The day it was read, as 2026-12-30"`
+	Reach       []ServerAppReach  `json:"reach" doc:"What it may reach, worked out from its file with every part on. What is not here it cannot reach"`
 }
 
 type ReachKind string
@@ -196,17 +199,26 @@ type ShelfService interface {
 	SeeCard(ctx context.Context, app string) (ServerAppDetail, error)
 }
 
+func offeredFiles(a shelf.App) ServerAppFiles {
+	return ServerAppFiles{Compose: a.Compose, Override: atFirst(a.Compose)}
+}
+
 func (m *Manager) offer(ctx context.Context, k PackApp, room ServerAppRoom, secure bool) (ServerAppOffer, error) {
-	a := k.App
-	p, lines := m.parse(ctx, a.Name, ServerAppFiles{Compose: a.Compose})
-	if spec.Blocked(lines) {
+	a, f := k.App, offeredFiles(k.App)
+	if _, lines := m.parse(ctx, a.Name, f); spec.Blocked(lines) {
 		return ServerAppOffer{}, shelf.ErrShelf
 	}
+	p := m.guessed(ctx, a.Name, f)
 	out := ServerAppOffer{
-		App: a.Name, Title: p.Title, Icon: p.Icon, Purpose: a.Purpose, Text: a.Text, Download: a.Download, Disk: a.Disk, Memory: p.Memory(),
+		App: a.Name, Title: p.Title, Icon: p.Icon, Purpose: a.Purpose, Text: a.Text, Disk: a.Disk, Memory: p.Memory(), Parts: len(p.Parts),
 		Shared: wantsShared(p), Secure: p.Web != nil && p.Web.Secure, Broken: a.Broken,
 		ServerAppFound: m.found(ctx, a.Name, k.Trusted, string(a.Purpose), a.Words, a.Replaces),
 	}
+	running := []string{}
+	for _, s := range p.Services {
+		running = append(running, s.Name)
+	}
+	out.Download = a.Fetches(m.whole(ctx, a.Name, f), running...)
 	if out.Title == "" {
 		out.Title = cmp.Or(a.Title, a.Name)
 	}
@@ -257,8 +269,16 @@ func (m *Manager) Offered(ctx context.Context, app string) (ServerAppOffered, er
 	a := k.App
 	o, err := m.offer(ctx, k, m.room(ctx, "", ""), m.o.Secure(ctx))
 	o.Pictures = m.pictures(ctx, a.Name, shelf.MaxPictures)
-	p, _ := m.parse(ctx, a.Name, ServerAppFiles{Compose: a.Compose})
-	return ServerAppOffered{ServerAppOffer: o, Files: ServerAppFiles{Compose: a.Compose}, About: about(p, a.About, m.factsOf(ctx, a.Name))}, err
+	if err != nil {
+		return ServerAppOffered{}, err
+	}
+	f := offeredFiles(a)
+	p, all := m.guessed(ctx, a.Name, f), m.whole(ctx, a.Name, f)
+	with, err := m.goesWith(ctx, a)
+	return ServerAppOffered{
+		ServerAppOffer: o, Files: f, About: about(o.Title, all, a.About, m.factsOf(ctx, a.Name)), Include: includes(p, all, f, a, false),
+		Pages: pagesOf(a.Name, p, a, func(string) bool { return false }), Steps: append([]string{}, a.Steps...), Know: append([]string{}, a.Know...), GoesWith: with,
+	}, err
 }
 
 // PhonesOf is what the pack an app came from says about apps for phones, or nothing.

@@ -77,6 +77,12 @@ func (p Plan) Memory() int64 {
 	return sum
 }
 
+// MemoryOf is Memory for some of the services.
+func (p Plan) MemoryOf(services ...string) int64 {
+	p.Services = slices.DeleteFunc(slices.Clone(p.Services), func(s Service) bool { return !slices.Contains(services, s.Name) })
+	return p.Memory()
+}
+
 // Texts are all texts of the plan that can hold a secret or the app's own address.
 func (p Plan) Texts() []Text {
 	var out []Text

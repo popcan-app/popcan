@@ -27101,6 +27101,14 @@
           "override": {
             "maxLength": 262144,
             "type": "string"
+          },
+          "parts": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "Parts of the file to switch on or off, by their ids in include. It is written into the override. One that is not here stays as it is",
+            "maxProperties": 8,
+            "type": "object"
           }
         },
         "required": [
@@ -27211,6 +27219,13 @@
             "description": "The app has a page to open",
             "type": "boolean"
           },
+          "pages": {
+            "description": "The pages of the parts that are on, the main one last; empty for an app with one page",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppPage"
+            },
+            "type": "array"
+          },
           "server": {
             "description": "The owner's word for the machine; absent while all apps are on the one of the server",
             "type": "string"
@@ -27249,17 +27264,14 @@
           "address",
           "asks",
           "newer",
-          "disk"
+          "disk",
+          "pages"
         ],
         "type": "object"
       },
       "ServerAppAbout": {
         "additionalProperties": false,
         "properties": {
-          "code": {
-            "description": "Where its source is, an https address",
-            "type": "string"
-          },
           "docs": {
             "description": "Its documentation, an https address",
             "type": "string"
@@ -27271,21 +27283,20 @@
             },
             "type": "array"
           },
-          "licence": {
-            "description": "The short name of its licence, such as AGPL-3.0",
-            "type": "string"
-          },
           "licenceAt": {
-            "description": "Where the licence was read, an https address",
+            "description": "Where the licence was read, an https address; only for an app of the public list",
             "type": "string"
           },
           "licenceRead": {
             "description": "The day it was read, as 2026-12-30",
             "type": "string"
           },
-          "maker": {
-            "description": "Who makes it, as the public list or the maker says it: plain text of a stranger",
-            "type": "string"
+          "madeBy": {
+            "description": "Its programs and who makes them; empty when that is not known",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppMadeBy"
+            },
+            "type": "array"
           },
           "packager": {
             "description": "Who wrote its file for the public list, plain text of a stranger",
@@ -27296,15 +27307,11 @@
             "type": "string"
           },
           "reach": {
-            "description": "What it may reach, worked out from its file. What is not here it cannot reach",
+            "description": "What it may reach, worked out from its file with every part on. What is not here it cannot reach",
             "items": {
               "$ref": "#/components/schemas/ServerAppReach"
             },
             "type": "array"
-          },
-          "site": {
-            "description": "The maker's site, an https address",
-            "type": "string"
           },
           "support": {
             "description": "Where its makers answer questions, an https address",
@@ -27319,13 +27326,10 @@
           "does",
           "phones",
           "version",
-          "maker",
+          "madeBy",
           "packager",
-          "site",
-          "code",
           "docs",
           "support",
-          "licence",
           "licenceAt",
           "licenceRead",
           "reach"
@@ -27955,6 +27959,13 @@
             ],
             "type": "string"
           },
+          "include": {
+            "description": "What can be switched on and off, as in the plan; empty without one",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppInclude"
+            },
+            "type": "array"
+          },
           "known": {
             "$ref": "#/components/schemas/ServerAppKnown",
             "description": "The app starts with a password everybody knows"
@@ -28021,6 +28032,7 @@
           "unanswered",
           "secrets",
           "parts",
+          "include",
           "room",
           "places"
         ],
@@ -28351,6 +28363,12 @@
             "description": "The owner has not seen yet how to sign in to it for the first time; only for the owner",
             "type": "boolean"
           },
+          "goesWith": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppGoesWith"
+            },
+            "type": "array"
+          },
           "icon": {
             "type": "string"
           },
@@ -28362,8 +28380,22 @@
             "description": "The name in the file, and in the address",
             "type": "string"
           },
+          "include": {
+            "description": "What can be switched on and off, as it runs now; empty for most apps",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppInclude"
+            },
+            "type": "array"
+          },
           "job": {
             "$ref": "#/components/schemas/ServerJob"
+          },
+          "know": {
+            "description": "What its pack says is good to know",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "known": {
             "$ref": "#/components/schemas/ServerAppKnown",
@@ -28392,6 +28424,13 @@
           "page": {
             "description": "The app has a page to open",
             "type": "boolean"
+          },
+          "pages": {
+            "description": "The pages of the parts that are on, the main one last; empty for an app with one page",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppPage"
+            },
+            "type": "array"
           },
           "places": {
             "description": "The machines the draft can go to; empty while there is only one, for an app that has data on one, and for everybody but the owner",
@@ -28457,6 +28496,13 @@
             ],
             "type": "string"
           },
+          "steps": {
+            "description": "What its pack says to do first, in order",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "title": {
             "type": "string"
           },
@@ -28474,6 +28520,10 @@
           "sharedDisk",
           "files",
           "places",
+          "include",
+          "steps",
+          "know",
+          "goesWith",
           "id",
           "title",
           "icon",
@@ -28485,7 +28535,8 @@
           "address",
           "asks",
           "newer",
-          "disk"
+          "disk",
+          "pages"
         ],
         "type": "object"
       },
@@ -28509,6 +28560,38 @@
           "from",
           "to",
           "files"
+        ],
+        "type": "object"
+      },
+      "ServerAppDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Values of variables the file leaves open. They are plain text",
+            "type": "object"
+          },
+          "compose": {
+            "maxLength": 262144,
+            "type": "string"
+          },
+          "override": {
+            "maxLength": 262144,
+            "type": "string"
+          },
+          "parts": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "description": "Parts of the file to switch on or off, by their ids in include. It is written into the override. One that is not here stays as it is",
+            "maxProperties": 8,
+            "type": "object"
+          }
+        },
+        "required": [
+          "compose"
         ],
         "type": "object"
       },
@@ -28692,6 +28775,35 @@
         ],
         "type": "object"
       },
+      "ServerAppGoesWith": {
+        "additionalProperties": false,
+        "properties": {
+          "here": {
+            "description": "It is installed",
+            "type": "boolean"
+          },
+          "iconPath": {
+            "type": "string"
+          },
+          "pack": {
+            "type": "string"
+          },
+          "text": {
+            "description": "Why, in one sentence",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pack",
+          "title",
+          "text",
+          "here"
+        ],
+        "type": "object"
+      },
       "ServerAppHistory": {
         "additionalProperties": false,
         "properties": {
@@ -28709,6 +28821,68 @@
         },
         "required": [
           "versions"
+        ],
+        "type": "object"
+      },
+      "ServerAppInclude": {
+        "additionalProperties": false,
+        "properties": {
+          "download": {
+            "description": "What it adds to the download, in bytes; 0 when that is not known",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "memory": {
+            "description": "The room it needs, in bytes, also while it is off; 0 when that is not known",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "Plain text of whoever wrote the file, as text is",
+            "type": "string"
+          },
+          "needs": {
+            "description": "Ids of others. At least one of them has to be on",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "new": {
+            "description": "It came with a later version of the installed app, and the owner has not chosen yet",
+            "type": "boolean"
+          },
+          "program": {
+            "description": "The name of the program behind it, absent when no pack says it",
+            "type": "string"
+          },
+          "services": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "description": "What it is good for and what it costs, in one sentence",
+            "type": "string"
+          },
+          "use": {
+            "description": "It is on",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "text",
+          "use",
+          "needs",
+          "services",
+          "memory",
+          "download"
         ],
         "type": "object"
       },
@@ -28859,6 +29033,42 @@
           "at",
           "error",
           "text"
+        ],
+        "type": "object"
+      },
+      "ServerAppMadeBy": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "Where its source is, an https address",
+            "type": "string"
+          },
+          "licence": {
+            "description": "The short name of its licence, such as AGPL-3.0",
+            "type": "string"
+          },
+          "maker": {
+            "description": "Who makes it, as the pack, the public list or the maker says it: plain text of a stranger",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "service": {
+            "description": "The service it runs in, absent when that is not known",
+            "type": "string"
+          },
+          "site": {
+            "description": "The maker's site, an https address",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "site",
+          "code",
+          "maker",
+          "licence"
         ],
         "type": "object"
       },
@@ -29214,6 +29424,11 @@
             },
             "type": "array"
           },
+          "parts": {
+            "description": "How many parts there are to choose from. Memory and download count those that are on at first",
+            "format": "int64",
+            "type": "integer"
+          },
           "pictures": {
             "description": "Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing",
             "items": {
@@ -29285,6 +29500,7 @@
           "missing",
           "broken",
           "installed",
+          "parts",
           "checked",
           "category",
           "words",
@@ -29325,7 +29541,14 @@
             "type": "integer"
           },
           "files": {
-            "$ref": "#/components/schemas/ServerAppFiles"
+            "$ref": "#/components/schemas/ServerAppFiles",
+            "description": "With the parts that are on at first written into the override"
+          },
+          "goesWith": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppGoesWith"
+            },
+            "type": "array"
           },
           "icon": {
             "type": "string"
@@ -29334,6 +29557,13 @@
             "description": "Its icon as WebP, a path of this server; absent when there is none",
             "type": "string"
           },
+          "include": {
+            "description": "What can be switched on and off; empty for most apps",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppInclude"
+            },
+            "type": "array"
+          },
           "installed": {
             "description": "An app of this name is here already",
             "type": "boolean"
@@ -29341,6 +29571,13 @@
           "kept": {
             "description": "It was removed, and its data is still here: it can be brought back",
             "type": "boolean"
+          },
+          "know": {
+            "description": "What is good to know before choosing it",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "memory": {
             "description": "The room it needs beside the other apps, in bytes",
@@ -29359,6 +29596,18 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "pages": {
+            "description": "What it opens with the parts that are on at first; empty for an app with one page",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppPage"
+            },
+            "type": "array"
+          },
+          "parts": {
+            "description": "How many parts there are to choose from. Memory and download count those that are on at first",
+            "format": "int64",
+            "type": "integer"
           },
           "pictures": {
             "description": "Of the public list or its maker, at most three. A list has only the first one of its featured app. This server gets each when it is first asked for, so it can be missing",
@@ -29402,6 +29651,13 @@
             },
             "type": "array"
           },
+          "steps": {
+            "description": "What to do first, in order",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "text": {
             "description": "What it does, in one sentence",
             "type": "string"
@@ -29420,6 +29676,11 @@
         "required": [
           "files",
           "about",
+          "include",
+          "pages",
+          "steps",
+          "know",
+          "goesWith",
           "app",
           "title",
           "icon",
@@ -29433,6 +29694,7 @@
           "missing",
           "broken",
           "installed",
+          "parts",
           "checked",
           "category",
           "words",
@@ -29611,6 +29873,37 @@
         "required": [
           "kept",
           "answers"
+        ],
+        "type": "object"
+      },
+      "ServerAppPage": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "Where the panel opens it, a path of this server",
+            "type": "string"
+          },
+          "program": {
+            "description": "The name of the program behind it, absent when no pack says it",
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "title": {
+            "description": "Plain text of whoever wrote the file",
+            "type": "string"
+          },
+          "up": {
+            "description": "Its program runs and is well. In the list of apps that is said of the app as a whole",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "service",
+          "title",
+          "path",
+          "up"
         ],
         "type": "object"
       },
@@ -71414,7 +71707,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ServerAppFiles"
+                "$ref": "#/components/schemas/ServerAppDraft"
               }
             }
           },

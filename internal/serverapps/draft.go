@@ -134,7 +134,7 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 	if err != nil {
 		return ServerAppCheck{}, nil, err
 	}
-	out := ServerAppCheck{App: r.ID, Lines: lines, Says: compose.Tips([]byte(f.Compose)), Checked: m.checkedFile(ctx, r.ID, f), Unanswered: spec.Unanswered(lines), Secrets: []ServerAppSecret{}, Parts: []ServerAppPart{}, Places: []ServerAppPlace{}}
+	out := ServerAppCheck{App: r.ID, Lines: lines, Says: compose.Tips([]byte(f.Compose)), Checked: m.checkedFile(ctx, r.ID, f), Unanswered: spec.Unanswered(lines), Secrets: []ServerAppSecret{}, Parts: []ServerAppPart{}, Include: []ServerAppInclude{}, Places: []ServerAppPlace{}}
 	if p == nil {
 		out.Room = m.room(ctx, r.ID, r.Machine)
 		return out, nil, nil
@@ -182,6 +182,9 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 	for _, s := range p.Services {
 		out.Parts = append(out.Parts, ServerAppPart{Name: s.Name, Image: s.Image.String(), Memory: s.Limits.Memory, MemoryFrom: s.Limits.MemoryFrom, Ports: append([]spec.Port{}, s.Ports...)})
 	}
+	if len(p.Parts) > 0 {
+		out.Include = includes(*p, m.whole(ctx, p.App, f), f, m.packOfFile(ctx, p.App, f), !r.isNew())
+	}
 	if out.Secrets, err = m.secretsOf(ctx, p.App, *p); err != nil {
 		return out, nil, err
 	}
@@ -196,6 +199,10 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 }
 
 func (m *Manager) Check(ctx context.Context, app string, f ServerAppFiles, by By) (ServerAppCheck, error) {
+	f, err := wished(f)
+	if err != nil {
+		return ServerAppCheck{}, err
+	}
 	if !by.Owner {
 		m.drafting.Lock()
 		err := m.often(&m.checked, MaxChecksAnHour)
@@ -219,7 +226,7 @@ func (m *Manager) Check(ctx context.Context, app string, f ServerAppFiles, by By
 	if err := m.mayTake(ctx, r, f); err != nil {
 		return ServerAppCheck{}, err
 	}
-	f, err := m.withOwn(ctx, app, f)
+	f, err = m.withOwn(ctx, app, f)
 	if err != nil {
 		return ServerAppCheck{}, err
 	}
@@ -238,6 +245,10 @@ const noVersion = "none"
 func (m *Manager) putDraft(ctx context.Context, app string, f ServerAppFiles, by By, only string) (ServerAppCheck, error) {
 	if !compose.ValidName(app) {
 		return ServerAppCheck{}, ErrInvalid
+	}
+	f, err := wished(f)
+	if err != nil {
+		return ServerAppCheck{}, err
 	}
 	r := record{ID: app}
 	row, err := takesDraft(ctx, m.o.Store.Q, app)

@@ -548,8 +548,9 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 	state, disk := m.now(r)
 	out := ServerApp{
 		ID: r.ID, Title: r.Title, Icon: p.Icon, IconPath: m.iconPath(ctx, r.ID), Machine: r.Machine, State: state, Code: r.Code, Since: r.Since,
-		Page: p.Web != nil, Asks: r.asks(), Disk: disk,
+		Page: p.Web != nil, Asks: r.asks(), Disk: disk, Pages: []ServerAppPage{},
 	}
+	var pack shelf.App
 	if r.runs == nil && r.newest != nil {
 		out.Title = p.Title
 	}
@@ -574,7 +575,7 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 	var err error
 	if k := r.shownRow(); k != nil {
 		if from := m.fileOfPack(ctx, r.ID, k.Tree); from != nil {
-			out.Checked = from.checked
+			out.Checked, pack = from.checked, from.pack.App
 		}
 	}
 	if out.Newer, err = m.newer(ctx, r); err != nil {
@@ -593,6 +594,7 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 			}
 		}
 	}
+	out.Pages = pagesOf(r.ID, p, pack, func(string) bool { return out.State == Running && out.Code == "" })
 	return out, nil
 }
 
@@ -663,7 +665,10 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 	}
 	a.Server = m.names(ctx, r.ServerApp)[r.Machine]
 	p := r.shown()
-	out := ServerAppDetail{ServerApp: a, Created: r.CreatedAt, Plan: r.Plan, Services: m.services(ctx, r), Web: p.Web, Places: []ServerAppPlace{}, Shared: sharedOf(p)}
+	out := ServerAppDetail{ServerApp: a, Created: r.CreatedAt, Plan: r.Plan, Services: m.services(ctx, r), Web: p.Web, Places: []ServerAppPlace{}, Shared: sharedOf(p), Include: []ServerAppInclude{}, Steps: []string{}, Know: []string{}, GoesWith: []ServerAppGoesWith{}}
+	if err := m.packSays(ctx, r, &out); err != nil {
+		return ServerAppDetail{}, err
+	}
 	m.mu.Lock()
 	out.SharedDisk = m.sizes[app].shared
 	m.mu.Unlock()
@@ -707,6 +712,30 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 		}
 	}
 	return out, nil
+}
+
+// packSays fills in what the page of an app has from its parts and its pack.
+func (m *Manager) packSays(ctx context.Context, r record, d *ServerAppDetail) error {
+	k := r.shownRow()
+	if k == nil {
+		return nil
+	}
+	var pack shelf.App
+	if from := m.fileOfPack(ctx, r.ID, k.Tree); from != nil {
+		pack = from.pack.App
+		d.Steps, d.Know = append(d.Steps, pack.Steps...), append(d.Know, pack.Know...)
+	}
+	d.Pages = pagesOf(r.ID, k.plan, pack, wellIn(d.Services))
+	if len(k.plan.Parts) > 0 {
+		f, err := m.o.Files.Get(ctx, r.ID, k.Tree)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		d.Include = includes(k.plan, m.whole(ctx, r.ID, f), f, pack, r.runs != nil)
+	}
+	var err error
+	d.GoesWith, err = m.goesWith(ctx, pack)
+	return err
 }
 
 // PageOf is what somebody who opens the page of an app has to know. It asks no machine.

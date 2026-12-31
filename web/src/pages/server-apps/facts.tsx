@@ -1,7 +1,7 @@
 import { KeyValueGrid, ScreenshotStrip, type KeyValueGridItem } from "@popcan/ui"
 import { Check, Minus } from "lucide-react"
 import { useState, type ReactNode } from "react"
-import type { ServerAppAbout, ServerAppPicture, ServerAppReach } from "../../api/api.gen"
+import type { ServerAppAbout, ServerAppMadeBy, ServerAppPicture, ServerAppReach } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { bytes, shortDate } from "../../lib/format"
@@ -112,7 +112,7 @@ const link = (label: string, url: string): KeyValueGridItem[] =>
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
-function licence({ licence: name, licenceAt, licenceRead }: ServerAppAbout): KeyValueGridItem[] {
+function licence(name: string, { licenceAt, licenceRead }: ServerAppAbout): KeyValueGridItem[] {
   if (!name) return []
   const read = DAY.test(licenceRead) && (
     <span className="text-muted-foreground">
@@ -133,6 +133,12 @@ function licence({ licence: name, licenceAt, licenceRead }: ServerAppAbout): Key
 }
 
 const row = (label: string, value: string): KeyValueGridItem[] => (value ? [{ label, value }] : [])
+
+const madeBy = ({ maker, site, code }: ServerAppMadeBy): KeyValueGridItem[] => [
+  ...row(t("serverapps.about.by"), maker),
+  ...link(t("serverapps.about.site"), site),
+  ...link(t("serverapps.about.code"), code),
+]
 
 const about = (need: number, free = 0) =>
   need > 0
@@ -159,18 +165,19 @@ export function About({
     ...row(t("serverapps.about.disk"), about(needs.disk ?? 0)),
     ...row(t("serverapps.offer.download"), needs.download ? bytes(needs.download) : ""),
   ]
+  const [one, ...others] = it.madeBy
   const maker = [
-    ...row(t("serverapps.about.by"), it.maker),
-    ...link(t("serverapps.about.site"), it.site),
-    ...link(t("serverapps.about.code"), it.code),
+    ...(one && others.length === 0
+      ? madeBy(one)
+      : it.madeBy.flatMap((p) => row(p.name, [p.maker, p.licence].filter(Boolean).join(", ")))),
     ...link(t("serverapps.about.docs"), it.docs),
     ...link(t("serverapps.about.support"), it.support),
-    ...licence(it),
+    ...(one && others.length === 0 ? licence(one.licence, it) : []),
     ...row(
       t("serverapps.about.version"),
       it.version && checked ? t("serverapps.about.versionChecked", { version: it.version }) : it.version,
     ),
-    ...row(t("serverapps.about.packager"), it.packager === it.maker ? "" : it.packager),
+    ...row(t("serverapps.about.packager"), it.packager === one?.maker ? "" : it.packager),
   ]
   return (
     <>

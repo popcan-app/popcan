@@ -1,7 +1,6 @@
 package serverapps
 
 import (
-	"cmp"
 	"slices"
 
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
@@ -9,13 +8,20 @@ import (
 )
 
 // about joins what we say of a checked app with what the list and its makers say. Ours comes first.
-func about(p spec.Plan, says shelf.About, facts shelf.Facts) ServerAppAbout {
+func about(title string, p spec.Plan, says shelf.About, facts shelf.Facts) ServerAppAbout {
 	out := ServerAppAbout{
 		Does: append([]string{}, says.Does...), Phones: says.Phones, Reach: reach(p),
-		Maker: cmp.Or(says.Maker, facts.Maker), Packager: facts.Packager, Site: cmp.Or(says.Site, facts.Site), Code: cmp.Or(says.Code, facts.Code), Docs: facts.Docs, Support: facts.Support,
-		Licence: cmp.Or(says.Licence, facts.Licence),
+		Packager: facts.Packager, Docs: facts.Docs, Support: facts.Support, MadeBy: []ServerAppMadeBy{},
 	}
-	if out.Licence == facts.Licence {
+	for _, by := range says.MadeBy {
+		x := ServerAppMadeBy{Name: by.Name, Site: by.Site, Code: by.Code, Maker: by.Maker, Licence: by.Licence}
+		if _, ok := p.Service(by.RunsIn()); ok {
+			x.Service = by.RunsIn()
+		}
+		out.MadeBy = append(out.MadeBy, x)
+	}
+	if len(says.MadeBy) == 0 && (facts.Maker != "" || facts.Site != "" || facts.Code != "" || facts.Licence != "") {
+		out.MadeBy = append(out.MadeBy, ServerAppMadeBy{Name: title, Site: facts.Site, Code: facts.Code, Maker: facts.Maker, Licence: facts.Licence})
 		out.LicenceAt, out.LicenceRead = facts.LicenceAt, facts.LicenceRead
 	}
 	for i, r := range out.Reach {
