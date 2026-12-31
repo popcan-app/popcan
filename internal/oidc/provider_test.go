@@ -795,3 +795,21 @@ func FuzzAnswer(f *testing.F) {
 		}
 	})
 }
+
+func TestAKeyThatIsErasedIsUsedNoMore(t *testing.T) {
+	t.Parallel()
+	x := apitest.New(t)
+	o := &office{t: t, q: x.Store.Q, places: map[string]oidc.Place{}, out: map[string]error{}}
+	o.open()
+	old, _, _ := o.p.Derived("shelf", owner)
+	if _, err := x.Store.DB.ExecContext(t.Context(), "DELETE FROM oidc_keys"); err != nil {
+		t.Fatal(err)
+	}
+	sub, _, _ := o.p.Derived("shelf", owner)
+	_, secret := o.p.Client("shelf")
+	o.open()
+	again, _, _ := o.p.Derived("shelf", owner)
+	if _, same := o.p.Client("shelf"); sub == "" || sub == old || again != sub || same != secret {
+		t.Error("a restart after it cuts everybody off")
+	}
+}

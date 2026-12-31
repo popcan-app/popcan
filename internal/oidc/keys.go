@@ -1,6 +1,7 @@
 package oidc
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -34,13 +35,11 @@ type keys struct {
 	owner string
 }
 
-// keys makes the key at the first use and never again: accounts in apps are bound to what is made with it.
+// keys makes the key at the first use and never again, unless everything was erased: accounts in apps are bound to what is
+// made with it.
 func (p *Provider) keys(ctx context.Context) (*keys, error) {
 	p.keyMu.Lock()
 	defer p.keyMu.Unlock()
-	if p.kept != nil {
-		return p.kept, nil
-	}
 	row, err := p.o.Q.OIDCKeyGet(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		if err := p.makeKeys(ctx); err != nil {
@@ -51,6 +50,9 @@ func (p *Provider) keys(ctx context.Context) (*keys, error) {
 	if err != nil {
 		return nil, err
 	}
+	if p.kept != nil && row.MadeAt == p.row.MadeAt && row.Owner == p.row.Owner && bytes.Equal(row.Key, p.row.Key) && bytes.Equal(row.Salt, p.row.Salt) {
+		return p.kept, nil
+	}
 	any8, err := x509.ParsePKCS8PrivateKey(row.Key)
 	key, ok := any8.(*rsa.PrivateKey)
 	if err != nil || !ok || len(row.Salt) != saltSize || row.Owner == "" {
@@ -58,7 +60,7 @@ func (p *Provider) keys(ctx context.Context) (*keys, error) {
 	}
 	n, e := publicParts(&key.PublicKey)
 	mark := sha256.Sum256([]byte(`{"e":"` + e + `","kty":"RSA","n":"` + n + `"}`))
-	p.kept = &keys{sign: key, id: base64.RawURLEncoding.EncodeToString(mark[:]), salt: row.Salt, owner: row.Owner}
+	p.row, p.kept = row, &keys{sign: key, id: base64.RawURLEncoding.EncodeToString(mark[:]), salt: row.Salt, owner: row.Owner}
 	return p.kept, nil
 }
 

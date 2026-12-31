@@ -30,6 +30,7 @@ type Provider struct {
 
 	keyMu sync.Mutex
 	kept  *keys
+	row   db.OidcKey
 
 	connMu sync.Mutex
 	open   map[string]int
