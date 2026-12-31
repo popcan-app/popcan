@@ -39,14 +39,17 @@ type watcher struct {
 	off bool
 }
 
-func (w *watcher) begin(keys []string) {
+// begin is false when nobody listens any more.
+func (w *watcher) begin(keys []string) bool {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
-	if !w.off {
-		for _, k := range keys {
-			w.j.Begin(k)
-		}
+	if w.off {
+		return false
 	}
+	for _, k := range keys {
+		w.j.Begin(k)
+	}
+	return true
 }
 
 func (w *watcher) end(keys []string, clear bool) {
@@ -141,14 +144,20 @@ func (g *gate) enter(ctx context.Context, bucket string, keys []string, grows bo
 	}
 	w := &write{keys: keys}
 	w.mu.Lock()
-	defer w.mu.Unlock()
 	r.running[w] = struct{}{}
 	for x := range r.watch {
 		w.told = append(w.told, x)
 	}
 	r.mu.Unlock()
+	heard := true
 	for _, x := range w.told {
-		x.begin(keys)
+		heard = x.begin(keys) && heard
+	}
+	w.mu.Unlock()
+	if !heard {
+		// Its watch ended just now, so it asks again whether it may go on without one.
+		r.leave(w, true)
+		return g.enter(ctx, bucket, keys, grows)
 	}
 	return r, w, b, nil
 }
