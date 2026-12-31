@@ -343,6 +343,7 @@ export function badText(test: StorageTry, name: string): { title: string; text: 
 export function stillText(m: BucketMove, app: string, now: number): string {
   const code = m.code ?? "other"
   const name = (m.side === "from" ? m.from : m.to).name
+  if (m.file) return t("storage.still.file", { name, file: m.file })
   const key = code === "not-trusted" ? "notTrusted" : code
   return t(`storage.still.${key}`, { name, app, when: saidWhen(m.since, now) })
 }

@@ -187,6 +187,58 @@ test("after a move the way back says what it copies", async () => {
   await shows("You can go back later")
 })
 
+test("the way back into a given bucket says that files of others go there", async () => {
+  const text = "Files that others put there are deleted."
+  const from = { ...moved().from, given: true }
+  const net = await openStorage(HERE, after({ from }))
+  await press("Go back to Home storage")
+  await shows(text)
+  expect(net.sent).toEqual([])
+  await closeStorage()
+  await openStorage(HERE, after())
+  await press("Go back to Home storage")
+  await shows("Only what changed since the move is copied")
+  expect(said()).not.toContain(text)
+})
+
+test("deleting what is in a given bucket says that everything there goes", async () => {
+  const text = "Everything in the bucket in Cloud is deleted, also files that are not from this app."
+  const net = await openStorage(`${HERE}/old?move=mov_1`, world({ page: { old: [old({ given: true })] } }))
+  await press("Delete the old files")
+  await shows(text)
+  await closeStorage()
+  const side = { from: { ...moved().to, given: true }, to: moved().from }
+  const over = { step: "over", back: true, oldFiles: true, uses: "to", ...side } as const
+  await openStorage(HERE, going(over))
+  await shows("Deleting it empties the whole bucket there, also of files that are not from this app.")
+  await closeStorage()
+  await openStorage(HERE, going({ ...over, lossy: true }))
+  await press("Delete the files in Cloud")
+  await shows(text)
+  await closeStorage()
+  await openStorage(`${HERE}/old?move=mov_1`, world({ page: { old: [old()] } }))
+  await press("Delete the old files")
+  await shows("The files in the other storage are then the only ones.")
+  expect(said()).not.toContain(text)
+  expect(net.sent).toEqual([])
+})
+
+test("a stopped move whose list was lost says that its copies stay", async () => {
+  await openStorage(HERE, going({ step: "ended", code: "not-trusted", side: "to" }))
+  await shows("Popcan lost the list of what it copied to Cloud")
+  expect(offered("Move to another storage")).toBe(true)
+  await closeStorage()
+  await openStorage(HERE, going({ step: "ended" }))
+  await shows("Move to another storage")
+  expect(said()).not.toContain("The move was stopped")
+})
+
+test("a file in the way is named", async () => {
+  await openStorage(HERE, going({ code: "not-trusted", side: "to", file: "a/holiday.jpg" }))
+  await shows("a/holiday.jpg is in Cloud, and Popcan does not know whose it is.")
+  expect(offered("Go on")).toBe(true)
+})
+
 test("without room on the old side there is no way back", async () => {
   const w = after()
   w.back = { ...w.back, room: false, bytes: 9 * GB, free: GB }
@@ -198,7 +250,7 @@ test("without room on the old side there is no way back", async () => {
 })
 
 test("when the new side is dead the app can go back without its newest files", async () => {
-  const dead = { dead: true, kind: "outside", name: "Cloud", storage: "sto_cloud" } as const
+  const dead = { dead: true, given: false, kind: "outside", name: "Cloud", storage: "sto_cloud" } as const
   const w = after({ to: dead }, { state: "away" })
   w.back = { ...w.back, dead: true, new: 2, changed: 1 }
   const net = await openStorage(HERE, w)
@@ -257,6 +309,7 @@ const old = (more: Partial<StorageOldFiles> = {}): StorageOldFiles => ({
   bucket: "karakeep-files",
   bytes: 3 * GB,
   files: 9,
+  given: false,
   kept: false,
   lossy: false,
   move: "mov_1",

@@ -122,6 +122,7 @@ test("old files of a move stand in the list and lead to their page", async () =>
             bytes: 3 * GB,
             files: 9,
             lossy: false,
+            given: false,
             kept: false,
             move: "mov_1",
             since: NOW - 900_000,

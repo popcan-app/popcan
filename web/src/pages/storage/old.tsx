@@ -73,6 +73,7 @@ function OldFiles({ o, all, reload }: { o: StorageOldFiles; all: All; reload: ()
         description={
           <>
             {o.lossy ? t("storage.done.lossyAsk", { name: o.storageName }) : t("storage.old.deleteText")}{" "}
+            {o.given && `${t("storage.old.deleteGiven", { name: o.storageName })} `}
             {o.until > 0 && `${t("storage.old.deleteBack")} `}
             {!outside && t("storage.old.deleteOlder")}
           </>

@@ -725,6 +725,7 @@ function BackDialog({
           <Say>
             {t("storage.back.text", { app })} {m.noBackup && t("storage.back.backup")}
           </Say>
+          {m.from.given && <Say>{t("storage.back.given", { name: to })}</Say>}
         </>
       ) : (
         <Say strong>{t("storage.back.noRoom", { name: to, size: bytes(x.bytes), free: bytes(x.free) })}</Say>
@@ -815,6 +816,12 @@ export function MoveCard({ b, reload }: { b: BucketDetail; reload: () => void })
   const m = b.move
   if (runs(m)) return <Running b={b} m={m} reload={reload} onSaid={setSaid} />
   if (m?.step === "open") return <Moved b={b} m={m} reload={reload} onSaid={setSaid} />
+  if (m?.step === "ended" && m.code)
+    return (
+      <Heads tone="off" title={t("storage.going.stopped")}>
+        <p>{t("storage.going.stoppedLost", { name: m.to.name })}</p>
+      </Heads>
+    )
   if (said)
     return (
       <Heads tone="off" title={t("storage.going.stopped")}>
@@ -850,7 +857,12 @@ export function MoveCard({ b, reload }: { b: BucketDetail; reload: () => void })
           open={asks}
           onClose={() => setAsks(false)}
           title={t("storage.done.lossyTitle")}
-          description={t("storage.done.lossyAsk", { name: m.from.name })}
+          description={
+            <>
+              {t("storage.done.lossyAsk", { name: m.from.name })}{" "}
+              {m.from.given && t("storage.old.deleteGiven", { name: m.from.name })}
+            </>
+          }
           confirm={t("storage.set.removeDo")}
           tone="danger"
           onConfirm={clean}
@@ -874,6 +886,7 @@ export function MoveCard({ b, reload }: { b: BucketDetail; reload: () => void })
         <p>
           {t("storage.done.backText", { name: m.from.name })} {b.backup.on && t("storage.done.backBackup")}
         </p>
+        {m.from.given && <p>{t("storage.done.backGiven")}</p>}
       </Card>
     )
   return (

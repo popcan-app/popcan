@@ -11114,6 +11114,7 @@ export type MessageKey =
   | "storage.back.deleted"
   | "storage.back.do"
   | "storage.back.failed"
+  | "storage.back.given"
   | "storage.back.list"
   | "storage.back.listName"
   | "storage.back.looking"
@@ -11206,6 +11207,7 @@ export type MessageKey =
   | "storage.dead.title"
   | "storage.dead.without"
   | "storage.done.backBackup"
+  | "storage.done.backGiven"
   | "storage.done.backText"
   | "storage.done.backTitle"
   | "storage.done.deleteCopy"
@@ -11306,6 +11308,7 @@ export type MessageKey =
   | "storage.going.stopTitle"
   | "storage.going.stopped"
   | "storage.going.stoppedBack"
+  | "storage.going.stoppedLost"
   | "storage.going.stoppedText"
   | "storage.going.switch"
   | "storage.going.switchText"
@@ -11380,6 +11383,7 @@ export type MessageKey =
   | "storage.old.delete"
   | "storage.old.deleteBack"
   | "storage.old.deleteDo"
+  | "storage.old.deleteGiven"
   | "storage.old.deleteOlder"
   | "storage.old.deleteText"
   | "storage.old.deleteTitle"
@@ -11555,6 +11559,7 @@ export type MessageKey =
   | "storage.set.removeUsed"
   | "storage.some.app"
   | "storage.still.away"
+  | "storage.still.file"
   | "storage.still.full"
   | "storage.still.names"
   | "storage.still.notTrusted"
@@ -15523,6 +15528,7 @@ export interface MessageArgs {
   "storage.back.changed": { count: number }
   "storage.back.changes": { changed: string | number; deleted: string | number; news: string | number }
   "storage.back.deleted": { count: number }
+  "storage.back.given": { name: string | number }
   "storage.back.lossyMissing": { changed: number; count: number }
   "storage.back.lossyText": { name: string | number }
   "storage.back.news": { count: number }
@@ -15610,6 +15616,7 @@ export interface MessageArgs {
   "storage.going.stopCopy": { name: string | number }
   "storage.going.stopText": { app: string | number; name: string | number }
   "storage.going.stoppedBack": { name: string | number }
+  "storage.going.stoppedLost": { name: string | number }
   "storage.going.stoppedText": { name: string | number }
   "storage.going.switchText": { app: string | number }
   "storage.going.toCopy": { size: string | number }
@@ -15647,6 +15654,7 @@ export interface MessageArgs {
   "storage.move.text": { app: string | number; name: string | number; size: string | number }
   "storage.old.costsText": { name: string | number }
   "storage.old.deleteDo": { size: string | number }
+  "storage.old.deleteGiven": { name: string | number }
   "storage.old.text": { bucket: string | number; size: string | number; when: string | number }
   "storage.old.title": { name: string | number }
   "storage.old.until": { date: string | number }
@@ -15703,6 +15711,7 @@ export interface MessageArgs {
   "storage.set.removeTitle": { bucket: string | number }
   "storage.set.removeUsed": { app: string | number }
   "storage.still.away": { name: string | number; when: string | number }
+  "storage.still.file": { file: string | number; name: string | number }
   "storage.still.full": { name: string | number; when: string | number }
   "storage.still.names": { app: string | number; name: string | number }
   "storage.still.refused": { name: string | number; when: string | number }
