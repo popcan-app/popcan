@@ -33,6 +33,9 @@ func TestSidesThatFail(t *testing.T) {
 			t.Run(name+" "+side, func(t *testing.T) {
 				t.Parallel()
 				r := newRig(t)
+				r.times.settle = 600 * time.Millisecond
+				r.again(false)
+				r.kind(home, objects.Outside)
 				a := r.app()
 				defer a.end()
 				time.Sleep(150 * time.Millisecond)
@@ -91,6 +94,8 @@ func (r *rig) start2(m objects.BucketMove) {
 func TestALateCopyIsWrittenOver(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
+	r.times.settle = 2 * time.Second
+	r.again(false)
 	want := r.fill(20)
 	m := r.planned(cloud)
 	r.stores[cloud].Fault(func(f *objectstest.Faults) { f.Late = true })
@@ -263,7 +268,7 @@ func TestAnUploadInPartsAcrossTheSwitch(t *testing.T) {
 	p, err := in.PutPart(t.Context(), u, 1, strings.NewReader("half"), 4)
 	r.must(err)
 	r.start(cloud)
-	m := r.wait("the owner may switch", func(m objects.BucketMove) bool { return m.CanNow })
+	m := r.wait("the owner may switch", func(m objects.BucketMove) bool { return m.CanNow && m.Busy != nil })
 	if m.Step != objects.MoveWait || m.Busy == nil || m.Busy.Uploads != 1 || m.Busy.Bytes != 4 {
 		t.Fatalf("%+v %+v", m, m.Busy)
 	}

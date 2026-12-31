@@ -2,6 +2,7 @@ package gate
 
 import (
 	"context"
+	"errors"
 	"io"
 	"sync"
 	"time"
@@ -300,11 +301,11 @@ func (i inside) Abort(ctx context.Context, u objects.Upload) error {
 		if err != nil {
 			return err
 		}
-		if err := c.Abort(on, at); err != nil {
-			return err
+		err = c.Abort(on, at)
+		if err == nil || errors.Is(err, objects.ErrNotFound) {
+			i.g.alive(u.Bucket, u.ID, false)
 		}
-		i.g.alive(u.Bucket, u.ID, false)
-		return nil
+		return err
 	})
 }
 

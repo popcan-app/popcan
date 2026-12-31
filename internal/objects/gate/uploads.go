@@ -3,6 +3,7 @@ package gate
 import (
 	"context"
 	"encoding/xml"
+	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -304,11 +305,11 @@ func (v *visit) abort() error {
 		if err != nil {
 			return err
 		}
-		if err := c.Abort(ctx, objects.Upload{Bucket: b.At.Bucket, Key: v.name, ID: at}); err != nil {
-			return err
+		err = c.Abort(ctx, objects.Upload{Bucket: b.At.Bucket, Key: v.name, ID: at})
+		if err == nil || errors.Is(err, objects.ErrNotFound) {
+			v.g.alive(v.bucket, id, false)
 		}
-		v.g.alive(v.bucket, id, false)
-		return nil
+		return err
 	})
 	if err != nil {
 		return err

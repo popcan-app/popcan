@@ -431,7 +431,9 @@ func (m *Mover) Start(ctx context.Context, bucket, move string) (objects.BucketM
 		if run == nil {
 			return objects.ErrState
 		}
-		j.watch(run, true)
+		// The list of an outside storage may come late. It is believed once it was read long after the start.
+		from, _ := m.o.Storages.Storage(j.row.FromStorage)
+		j.watch(run, from.Kind == objects.Own)
 		j.data.Files, j.data.Bytes = j.data.Plan.Files, j.data.Plan.Bytes
 		err = j.save(ctx, objects.MoveCopy, "")
 		if err = errors.Join(err, m.o.Store.Flush()); err == nil {

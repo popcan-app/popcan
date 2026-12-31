@@ -208,9 +208,18 @@ func (c *copier) large(ctx context.Context, name string, o objects.Object) (tag 
 	parts := []objects.Part{}
 	for at := int64(0); at < o.Size; at += size {
 		var p objects.Part
+		last := ""
 		for try := 0; ; try++ {
-			if p, err = c.piece(ctx, u, len(parts)+1, o, objects.Range{From: at, Length: min(size, o.Size-at)}); err == nil {
+			var sum string
+			if p, sum, err = c.piece(ctx, u, len(parts)+1, o, objects.Range{From: at, Length: min(size, o.Size-at)}); err == nil {
 				break
+			}
+			if errors.Is(err, errDamage) {
+				if sum == last {
+					c.odd[1].Store(true)
+					break
+				}
+				last, err = sum, of(sideTo, objects.ErrStorage)
 			}
 			if try == 3 || ctx.Err() != nil || errors.Is(err, objects.ErrChanged) || errors.Is(err, objects.ErrNotFound) {
 				return "", err
@@ -228,27 +237,28 @@ func (c *copier) large(ctx context.Context, name string, o objects.Object) (tag 
 	return tag, nil
 }
 
-func (c *copier) piece(ctx context.Context, u objects.Upload, number int, o objects.Object, r objects.Range) (objects.Part, error) {
+func (c *copier) piece(ctx context.Context, u objects.Upload, number int, o objects.Object, r objects.Range) (objects.Part, string, error) {
 	body, now, err := c.from.Get(ctx, c.from.bucket, o.Key, r)
 	if err != nil {
-		return objects.Part{}, of(sideFrom, err)
+		return objects.Part{}, "", of(sideFrom, err)
 	}
 	defer func() { _ = body.Close() }()
 	if now.ETag != o.ETag || now.Size != o.Size {
-		return objects.Part{}, of(sideFrom, objects.ErrChanged)
+		return objects.Part{}, "", of(sideFrom, objects.ErrChanged)
 	}
 	sum, in := md5.New(), &noted{src: body}
 	p, err := c.to.PutPart(ctx, u, number, io.TeeReader(in, sum), r.Length)
 	if err != nil {
 		if in.err != nil {
-			return p, of(sideFrom, in.err)
+			return p, "", of(sideFrom, in.err)
 		}
-		return p, of(sideTo, err)
+		return p, "", of(sideTo, err)
 	}
-	if md5Form.MatchString(p.ETag) && p.ETag != hex.EncodeToString(sum.Sum(nil)) && !c.odd[1].Load() {
-		return p, of(sideTo, objects.ErrStorage)
+	text := hex.EncodeToString(sum.Sum(nil))
+	if md5Form.MatchString(p.ETag) && p.ETag != text && !c.odd[1].Load() {
+		return p, text, errDamage
 	}
-	return p, nil
+	return p, text, nil
 }
 
 func pause(ctx context.Context, d time.Duration) bool {

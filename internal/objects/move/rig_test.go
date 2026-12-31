@@ -28,6 +28,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps/runtest"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
+	"github.com/popcan-app/popcan/internal/store/storetest"
 )
 
 const (
@@ -93,7 +94,7 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "popcan.db"))
+	st, err := store.Open(t.Context(), storetest.File(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,6 +131,14 @@ func (r *rig) is(err, want error) {
 	if !errors.Is(err, want) {
 		r.t.Fatalf("got %v, want %v\n%s", err, want, r.log)
 	}
+}
+
+// kind makes a storage one of the owner or one outside.
+func (r *rig) kind(id string, kind objects.Kind) {
+	r.t.Helper()
+	_, err := r.st.DB.ExecContext(r.t.Context(), "UPDATE storage_places SET kind = ? WHERE id = ?", string(kind), id)
+	r.must(err)
+	r.again(false)
 }
 
 func (r *rig) place(id string, kind objects.Kind, can objects.Can, only string) {
@@ -187,7 +196,17 @@ func (r *rig) begin() {
 	ctx, stop := context.WithCancel(context.Background())
 	over, m := make(chan struct{}), r.mover
 	go func() { defer close(over); m.Run(ctx) }()
-	for !m.runs() {
+	rows, err := r.st.Q.StorageMoves(context.Background())
+	r.must(err)
+	ready := func() bool {
+		for _, row := range rows {
+			if j := m.find(row.ID); j == nil || moves(objects.MoveStep(row.Step)) && j.watched() == nil {
+				return false
+			}
+		}
+		return m.runs()
+	}
+	for !ready() {
 		time.Sleep(time.Millisecond)
 	}
 	r.end = sync.OnceFunc(func() { stop(); <-over })
@@ -222,7 +241,7 @@ func (r *rig) wait(what string, is func(m objects.BucketMove) bool) objects.Buck
 	end := time.Now().Add(60 * time.Second)
 	for {
 		m := r.get()
-		if is(m) {
+		if is(m) && (m.Uses != sideTo || r.side().Storage == m.To.Storage) {
 			return m
 		}
 		if time.Now().After(end) {
@@ -344,6 +363,7 @@ func (r *rig) app() *app {
 
 func (a *app) hand(h int) {
 	rnd := rand.New(rand.NewPCG(uint64(h), uint64(time.Now().UnixNano())))
+	open := []objects.Upload{}
 	for i := 0; ; i++ {
 		select {
 		case <-a.stop:
@@ -353,13 +373,22 @@ func (a *app) hand(h int) {
 		folder := "f" + strconv.Itoa(rnd.IntN(3))
 		name := fmt.Sprintf("h%d/%s/%d", h, folder, rnd.IntN(12))
 		a.r.turn.RLock()
-		a.one(rnd, name, fmt.Sprintf("%s-%d-%s", name, i, strings.Repeat("x", rnd.IntN(3)*rnd.IntN(900))))
+		open = a.abort(open)
+		a.one(rnd, &open, name, fmt.Sprintf("%s-%d-%s", name, i, strings.Repeat("x", rnd.IntN(3)*rnd.IntN(900))))
 		a.r.turn.RUnlock()
 		time.Sleep(time.Duration(rnd.IntN(4)) * time.Millisecond)
 	}
 }
 
-func (a *app) one(rnd *rand.Rand, name, text string) {
+// abort ends the uploads that failed, as an app does that is told so.
+func (a *app) abort(open []objects.Upload) []objects.Upload {
+	return slices.DeleteFunc(open, func(u objects.Upload) bool {
+		err := a.r.gate.Inside().Abort(context.Background(), u)
+		return err == nil || errors.Is(err, objects.ErrNotFound)
+	})
+}
+
+func (a *app) one(rnd *rand.Rand, open *[]objects.Upload, name, text string) {
 	ctx, in := context.Background(), a.r.gate.Inside()
 	a.mu.Lock()
 	was := slices.Clone(a.may[name])
@@ -379,7 +408,7 @@ func (a *app) one(rnd *rand.Rand, name, text string) {
 			a.wrong("%s: only if there is none: %v over %q", name, err, cutText(was[0]))
 		}
 	case what < 6:
-		err = a.parts(ctx, in, name, text, o)
+		err = a.parts(ctx, in, open, name, text, o)
 	case what < 8:
 		next = ""
 		var left []string
@@ -405,11 +434,16 @@ func (a *app) one(rnd *rand.Rand, name, text string) {
 	}
 }
 
-func (a *app) parts(ctx context.Context, in objects.Client, name, text string, o objects.Object) error {
+func (a *app) parts(ctx context.Context, in objects.Client, open *[]objects.Upload, name, text string, o objects.Object) (err error) {
 	u, err := in.Upload(ctx, files, name, o)
 	if err != nil {
 		return errors.New("no upload")
 	}
+	defer func() {
+		if err != nil {
+			*open = append(*open, u)
+		}
+	}()
 	half := len(text) / 2
 	parts := []objects.Part{}
 	for i, piece := range []string{text[:half], text[half:]} {

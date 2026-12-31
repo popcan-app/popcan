@@ -41,13 +41,14 @@ func (j *job) open(ctx context.Context) error {
 		return err
 	}
 	if !j.dropped {
-		if from, err := j.end(ctx, j.row.FromStorage, j.row.FromBucket); err == nil {
+		from, err := j.end(ctx, j.row.FromStorage, j.row.FromBucket)
+		if err == nil {
 			err = j.drop(ctx, from)
-			if err != nil {
-				j.m.o.Log.Warn("the uploads of the old side were not ended", "err", err)
-			}
 		}
-		j.dropped = true
+		if err != nil {
+			j.m.o.Log.Debug("the uploads of the old side were not ended yet", "err", err)
+		}
+		j.dropped = err == nil
 	}
 	if !j.m.o.Now().Before(time.Unix(j.row.UntilAt, 0)) {
 		return j.close(ctx, "there")
@@ -124,7 +125,11 @@ func (m *Mover) opened(ctx context.Context, bucket string) (*job, error) {
 	if r.Step != string(objects.MoveOpen) || j == nil || j.watched() == nil {
 		return nil, objects.ErrState
 	}
-	return j, nil
+	// The work goes on beside this, so it is a job of its own that only reads.
+	r.Code = ""
+	view := &job{m: m, id: r.ID, bucket: r.Bucket, list: j.watched()}
+	view.set(r)
+	return view, nil
 }
 
 func (m *Mover) LookBack(ctx context.Context, bucket string) (objects.BucketMoveBack, error) {

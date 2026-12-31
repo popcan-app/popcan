@@ -14,13 +14,20 @@ import (
 type cut struct {
 	mu sync.Mutex
 	n  int
-	at chan string
+	// name cuts at the first step of this name instead.
+	name string
+	at   chan string
 }
 
 func (c *cut) step(name string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.n--; c.n == 0 {
+	if c.name == "" {
+		c.n--
+	} else if c.name == name {
+		c.n, c.name = 0, ""
+	}
+	if c.n == 0 {
 		c.at <- name
 	}
 	if c.n <= 0 {
@@ -42,6 +49,17 @@ func (r *rig) reach(c *cut, torn bool, over func(m objects.BucketMove) bool) str
 		default:
 		}
 		if over(r.get()) {
+			time.Sleep(100 * time.Millisecond)
+			c.mu.Lock()
+			c.n, c.name = 1<<30, ""
+			c.mu.Unlock()
+			select {
+			case name := <-c.at:
+				r.set(func() { r.step = nil })
+				r.again(torn)
+				return name
+			default:
+			}
 			return ""
 		}
 		if time.Now().After(end) {
@@ -61,54 +79,48 @@ func (r *rig) cutAt(n int) *cut {
 // TestAStopAtEveryStep cuts the server at each step of the way there and back, by its own end and as if it was killed.
 func TestAStopAtEveryStep(t *testing.T) {
 	t.Parallel()
+	steps := []string{"copy", "listed", "compare", "lists", "compared", "wait", "held", "last", "marked", "switched", "open"}
 	for _, back := range []bool{false, true} {
 		for _, torn := range []bool{false, true} {
-			const most = 24
-			var mu sync.Mutex
-			seen := map[string]bool{}
-			t.Run(fmt.Sprintf("back %v torn %v", back, torn), func(t *testing.T) {
-				for n := 1; n <= most; n++ {
-					t.Run(fmt.Sprint(n), func(t *testing.T) {
-						t.Parallel()
-						r := newRig(t)
-						a := r.app()
-						defer a.end()
-						time.Sleep(100 * time.Millisecond)
-						over := func(m objects.BucketMove) bool { return m.Step == objects.MoveOpen }
-						if back {
-							r.start(cloud)
-							r.until(objects.MoveOpen)
-							time.Sleep(50 * time.Millisecond)
-							over = func(m objects.BucketMove) bool { return m.Step == objects.MoveOver }
-						}
-						var c *cut
-						if back {
-							c = r.cutAt(n + 1)
-							_, err := r.mover.Back(t.Context(), files, false)
-							if err != nil {
-								// The stop came before the way back began.
-								r.is(err, objects.ErrState)
-							}
-						} else {
-							m := r.planned(cloud)
-							c = r.cutAt(n)
-							_, err := r.mover.Start(t.Context(), files, m.ID)
-							r.must(err)
-						}
-						name := r.reach(c, torn, over)
-						mu.Lock()
-						seen[name] = true
-						mu.Unlock()
-						r.wait("the end", over)
+			for _, step := range steps {
+				if back && step == "open" {
+					continue
+				}
+				t.Run(fmt.Sprintf("%s back %v torn %v", step, back, torn), func(t *testing.T) {
+					t.Parallel()
+					r := newRig(t)
+					a := r.app()
+					defer a.end()
+					time.Sleep(100 * time.Millisecond)
+					end := objects.MoveOpen
+					if back {
+						r.start(cloud)
+						r.until(objects.MoveOpen)
 						time.Sleep(50 * time.Millisecond)
-						a.check()
-					})
-				}
-			})
-			for _, name := range []string{"copy", "listed", "lists", "compared", "wait", "held", "last", "marked", "switched"} {
-				if !seen[name] {
-					t.Errorf("back %v torn %v: no stop at %q, only at %v", back, torn, name, seen)
-				}
+						end = objects.MoveOver
+					}
+					over := func(m objects.BucketMove) bool { return m.Step == end }
+					m := objects.BucketMove{}
+					if !back {
+						m = r.planned(cloud)
+					}
+					c := &cut{n: 1 << 30, name: step, at: make(chan string, 1)}
+					r.set(func() { r.step = c.step })
+					r.again(false)
+					var err error
+					if back {
+						_, err = r.mover.Back(t.Context(), files, false)
+					} else {
+						_, err = r.mover.Start(t.Context(), files, m.ID)
+					}
+					r.must(err)
+					if at := r.reach(c, torn, over); at != step && step != "open" {
+						t.Errorf("it was not stopped at %q but at %q", step, at)
+					}
+					r.wait("the end", over)
+					time.Sleep(50 * time.Millisecond)
+					a.check()
+				})
 			}
 		}
 	}
