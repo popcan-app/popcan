@@ -34,6 +34,7 @@ import { WayBack } from "./back"
 import { FirstSignIn, Password, Says } from "./card"
 import { AppCopies } from "./copies"
 import { AppData } from "./data"
+import { AppKeys } from "./keys"
 import { About, Head, Pictures } from "./facts"
 import { Flow } from "./flow"
 import { AppHistory } from "./history"
@@ -639,6 +640,9 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
           {!busy && <SharedOffer detail={detail} />}
           <HowToOpen detail={detail} reload={reload} />
           <SignInRow detail={detail} reload={reload} />
+          {detail.web && !(detail.web.signIn === "app" && detail.web.outside) && (
+            <AppKeys app={{ id: detail.id, title }} />
+          )}
           <YourData detail={detail} />
           {s && <SetupFound app={{ title }} s={s} />}
           {s?.state === "done" && s.chat && <SetupNow app={detail.id} s={s} reload={setup.reload} />}

@@ -383,3 +383,41 @@ test("the owner's sign-in offers the way of the invited only when there is one",
   await until(() => document.body.textContent?.includes("Sign in to see what is shared with you."), "their sign-in")
   expect(window.location.pathname).toBe("/my-apps")
 })
+
+test("a member connects a device of their own after one more look at the passkey", async () => {
+  passkeys()
+  let fresh = false
+  const made: unknown[] = []
+  open("/my-apps", {
+    "GET /me": () => ME,
+    "GET /me/apps": () => [FILMS, NOTES],
+    "GET /me/apps/films/keys": () => ({
+      keys: made,
+      address: FILMS.address,
+      header: "X-Popcan-Key",
+      phones: "",
+    }),
+    "POST /me/apps/films/keys": () => {
+      if (!fresh) return new Refusal(428)
+      const key = { id: "key_1", name: "Phone", person: "", created: 1, used: 0 }
+      made.push(key)
+      return { key, value: "pck_x" }
+    },
+    "POST /me/sign-in/begin": begun,
+    "POST /me/sign-in/finish": () => {
+      fresh = true
+      return { ok: true }
+    },
+  })
+  await click(await button("Connect a phone app"))
+  await click(await button("Connect a device"))
+  await type("[name=device-name]", "Phone")
+  await click(await button("Make a key"))
+  await click(await button("Use a passkey"))
+  await until(() => byText("[role=dialog] h2", "Enter this on “Phone”"), "the key")
+  expect(document.body.textContent).toContain("X-Popcan-Key")
+  await click(await button("Done"))
+  await until(() => byText("bdi", "Phone"), "it is in the list")
+  expect(server?.sent("POST", "/me/apps/films/keys")).toEqual([{ name: "Phone" }, { name: "Phone" }])
+  onlyTheirs()
+})

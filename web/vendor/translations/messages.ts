@@ -3325,6 +3325,33 @@ export type MessageKey =
   | "device.print.saved"
   | "device.recents.clearAll"
   | "device.recents.empty"
+  | "devicekeys.address"
+  | "devicekeys.confirm"
+  | "devicekeys.confirmText"
+  | "devicekeys.confirmUse"
+  | "devicekeys.connect"
+  | "devicekeys.end"
+  | "devicekeys.endHint"
+  | "devicekeys.endOf"
+  | "devicekeys.endQuestion"
+  | "devicekeys.header"
+  | "devicekeys.make"
+  | "devicekeys.name"
+  | "devicekeys.nameExample"
+  | "devicekeys.nameHint"
+  | "devicekeys.newText"
+  | "devicekeys.newTitle"
+  | "devicekeys.noAddress"
+  | "devicekeys.none"
+  | "devicekeys.of"
+  | "devicekeys.once"
+  | "devicekeys.readyHow"
+  | "devicekeys.readyTitle"
+  | "devicekeys.text"
+  | "devicekeys.title"
+  | "devicekeys.unused"
+  | "devicekeys.used"
+  | "devicekeys.value"
   | "devices.browser.close"
   | "devices.browser.closed"
   | "devices.browser.invalid"
@@ -5040,6 +5067,8 @@ export type MessageKey =
   | "member.add.confirm"
   | "member.add.confirmText"
   | "member.add.stopped"
+  | "member.app.devices"
+  | "member.app.devicesOf"
   | "member.app.login"
   | "member.app.loginHint"
   | "member.app.loginName"
@@ -14249,6 +14278,13 @@ export interface MessageArgs {
   "data.page.status": { count: number; databases: number }
   "data.profile.item": { id: string | number }
   "device.print.saved": { name: string | number }
+  "devicekeys.endOf": { name: string | number }
+  "devicekeys.endQuestion": { name: string | number }
+  "devicekeys.newText": { app: string | number }
+  "devicekeys.newTitle": { app: string | number }
+  "devicekeys.of": { name: string | number; person: string | number }
+  "devicekeys.readyTitle": { name: string | number }
+  "devicekeys.used": { when: string | number }
   "devices.details.resourcesValue": { cpu: string | number; memory: string | number }
   "devices.display.popcan": { id: string | number }
   "devices.logs.label": { name: string | number }
@@ -14556,6 +14592,7 @@ export interface MessageArgs {
   "member.account.sees": { host: string | number }
   "member.account.seesHint": { host: string | number }
   "member.account.since": { time: string | number }
+  "member.app.devicesOf": { app: string | number }
   "member.app.login": { app: string | number }
   "member.app.loginHint": { app: string | number; host: string | number }
   "member.app.noAddress": { host: string | number }

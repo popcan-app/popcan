@@ -6,6 +6,7 @@ import { kitProps } from "../../i18n/kit.gen"
 import { ErrorLine, useAct } from "../../lib/act"
 import { useCopied } from "../../lib/clipboard"
 import { Act, Dlg } from "../settings/quiet"
+import { Devices } from "./devices"
 import { outside } from "./frame"
 import { AppMark } from "./mark"
 import { openPath } from "./paths"
@@ -55,7 +56,9 @@ function LoginDialog({
   )
 }
 
-function Card({ app, host }: { app: MyApp; host: string }) {
+function Card({ app, me }: { app: MyApp; me: Me }) {
+  const { host } = me
+  const [devices, setDevices] = useState(false)
   const [login, setLogin] = useState<PersonLogin>()
   const { busy, error, act } = useAct(nothing)
   const inner = (
@@ -100,6 +103,18 @@ function Card({ app, host }: { app: MyApp; host: string }) {
           <ErrorLine text={error} />
         </div>
       ) : null}
+      {app.address !== "" ? (
+        <div className="px-4 pb-3">
+          <Act
+            variant="quiet"
+            aria-label={t("member.app.devicesOf", { app: app.title })}
+            onClick={() => setDevices(true)}
+          >
+            {t("member.app.devices")}
+          </Act>
+        </div>
+      ) : null}
+      {devices && <Devices app={app} me={me} onClose={() => setDevices(false)} />}
       {login && <LoginDialog app={app} host={host} login={login} onClose={() => setLogin(undefined)} />}
     </li>
   )
@@ -120,7 +135,7 @@ export function MemberHome({ me, apps }: { me: Me; apps: readonly MyApp[] }) {
       {apps.length > 0 ? (
         <ul aria-label={t("member.home.title")} className="grid gap-4 md:grid-cols-2">
           {apps.map((a) => (
-            <Card key={a.id} app={a} host={host} />
+            <Card key={a.id} app={a} me={me} />
           ))}
         </ul>
       ) : null}
