@@ -332,6 +332,30 @@ func TestATelephoneOfBeforeGoesOverToUDP(t *testing.T) {
 	}
 }
 
+func TestATelephoneChangedByHandStaysSo(t *testing.T) {
+	e := open(t)
+	b := e.create()
+	b = e.phone(b.ID, b.Numbers[0].Number, "")
+	id := b.Numbers[0].Trunk
+	for _, in := range []calls.SipTrunkInput{
+		{Name: "Desk", Host: "192.0.2.9", Port: 5060, Transport: "tcp", Username: "desk"},
+		{Name: "Desk", Host: b.Address, Port: 5070, Transport: "tcp", Username: "desk"},
+		{Name: "Desk", Host: b.Address, Port: 5060, Transport: "tcp", Username: "desk", AuthUser: "other"},
+	} {
+		if _, err := e.calls.UpdateTrunk(t.Context(), id, in); err != nil {
+			t.Fatal(err)
+		}
+		e.s.followAll(t.Context())
+		if in.Host == b.Address && in.Port == 5060 {
+			in.Transport = "udp"
+		}
+		tr, err := e.calls.SipTrunk(t.Context(), id)
+		if err != nil || tr.Name != in.Name || tr.Host != in.Host || tr.Port != in.Port || tr.Transport != in.Transport || tr.Username != in.Username || tr.AuthUser != in.AuthUser {
+			t.Fatal(tr, err)
+		}
+	}
+}
+
 func TestATelephoneRemovedOnTheBoxIsMadeAgain(t *testing.T) {
 	e := open(t)
 	b := e.phone(e.create().ID, fritzboxtest.Number, "")

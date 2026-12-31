@@ -520,7 +520,7 @@ func (s *Service) Update(ctx context.Context, id string, in homebox.NumbersBoxCh
 	if c, err = s.find(ctx, id); err != nil {
 		return none, err
 	}
-	s.follow(ctx, c)
+	s.follow(ctx, c, true)
 	if admin != nil {
 		s.begin(c, cred, admin)
 		admin = nil
@@ -595,8 +595,9 @@ func (s *Service) moved(ctx context.Context, c connected, address, user string, 
 	return cred, admin, err
 }
 
-// follow gives the SIP accounts of a box its address and the way it calls its telephones by.
-func (s *Service) follow(ctx context.Context, c connected) {
+// follow gives the SIP accounts of a box the way it calls its telephones by and, when moved, its address. What the owner
+// changed by hand stays.
+func (s *Service) follow(ctx context.Context, c connected, moved bool) {
 	phones, err := s.q().TelBoxPhones(ctx, c.acc.ID)
 	if err != nil {
 		return
@@ -606,10 +607,20 @@ func (s *Service) follow(ctx context.Context, c connected) {
 			continue
 		}
 		t, err := s.calls.SipTrunk(ctx, p.TrunkID.String)
-		if err != nil || t.Host == c.box.Address && t.Transport == string(voice.UDP) {
+		if err != nil {
 			continue
 		}
-		if _, err := s.calls.UpdateTrunk(ctx, t.ID, trunk(c, p, "", "")); err != nil {
+		in := calls.SipTrunkInput{Name: t.Name, Host: t.Host, Port: t.Port, Transport: t.Transport, SRTP: t.SRTP, Domain: t.Domain, Username: t.Username, AuthUser: t.AuthUser}
+		if moved {
+			in.Host = c.box.Address
+		}
+		if in.Host == c.box.Address && in.Port == 5060 && in.Transport == string(voice.TCP) {
+			in.Transport = string(voice.UDP)
+		}
+		if in.Host == t.Host && in.Transport == t.Transport {
+			continue
+		}
+		if _, err := s.calls.UpdateTrunk(ctx, t.ID, in); err != nil {
 			s.o.Log.Warn("a telephone of a box keeps the old way to it", "account", c.acc.ID)
 		}
 	}

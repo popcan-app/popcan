@@ -344,7 +344,7 @@ func (s *Service) followAll(ctx context.Context) {
 	}
 	for _, b := range boxes {
 		if c, err := s.find(ctx, b.AccountID); err == nil {
-			s.follow(ctx, c)
+			s.follow(ctx, c, false)
 		}
 	}
 }
