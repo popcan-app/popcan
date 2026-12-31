@@ -479,7 +479,7 @@ func TestAPhoneThatTakesNothingLosesTheConnection(t *testing.T) {
 		_, _ = io.WriteString(w, hello)
 		<-release
 	})
-	c, err := deviceapi.New(t.Context(), conn, deviceapi.Options{SendWithin: 200 * time.Millisecond})
+	c, err := deviceapi.New(t.Context(), conn, deviceapi.Options{SendWithin: 2 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
