@@ -152,3 +152,23 @@ func TestAUserThatIsGoneIsNotSaidToStay(t *testing.T) {
 		t.Fatal(err, e.leftUser, e.left)
 	}
 }
+
+func TestACodeSecretTypedDuringTheSetup(t *testing.T) {
+	e := open(t)
+	e.hold = make(chan struct{})
+	b, err := e.s.Create(t.Context(), homebox.NumbersBoxInput{Address: fritzboxtest.Host, Password: fritzboxtest.Password})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for e.get(b.ID).Confirm.PressBy == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	if _, err := e.s.SetConfirm(t.Context(), b.ID, homebox.NumbersBoxConfirmInput{Way: "code", Secret: "JBSWY3DPEHPK3PXP"}); !errors.Is(err, homebox.ErrBusy) {
+		t.Fatal(err)
+	}
+	close(e.hold)
+	e.s.jobs.Wait()
+	if b = e.get(b.ID); steps(b) != allDone {
+		t.Fatal(steps(b))
+	}
+}

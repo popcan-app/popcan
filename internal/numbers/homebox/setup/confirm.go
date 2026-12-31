@@ -280,6 +280,11 @@ func (s *Service) SetConfirm(ctx context.Context, id string, in homebox.NumbersB
 	if err != nil {
 		return none, err
 	}
+	busy := false
+	s.with(id, func(st *state) { busy = st.job != nil && st.job.step == homebox.StepUser })
+	if busy {
+		return none, homebox.ErrBusy
+	}
 	kept := c.box.CodeSecret
 	if in.Secret != "" {
 		if _, err := totp.ParseSecret(in.Secret); err != nil {
