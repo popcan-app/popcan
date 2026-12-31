@@ -239,7 +239,9 @@ type rig struct {
 	line carry.Opener
 	// address is where every app opens, nothing while it is empty.
 	address string
-	shelf   *shelf.Shelf
+	// pageAddress are those of further pages, by their keys.
+	pageAddress map[string]string
+	shelf       *shelf.Shelf
 	// packs are those of the binary, source stands in for them.
 	packs  []shelf.Packed
 	source serverapps.Packs
@@ -387,9 +389,12 @@ func (r *rig) server() {
 		Empty: func(_ context.Context, app string) { r.emptied = append(r.emptied, app) },
 		Now:   r.clock, Log: r.logger(), Tags: r.tags, Shelf: r.shelf, Packs: r.source,
 		Agreed: r.agreed, Picture: r.picture,
-		Address: func(context.Context, string) string {
+		Address: func(_ context.Context, key string) string {
 			r.mu.Lock()
 			defer r.mu.Unlock()
+			if at, ok := r.pageAddress[key]; ok {
+				return at
+			}
 			return r.address
 		},
 		Secure: func(context.Context) bool { return r.secure },

@@ -1,11 +1,10 @@
 import { useState } from "react"
-import type { ServerAppDetail, ServerAppGoesWith } from "../../api/api.gen"
+import { serverAppsStepsSeen, type ServerAppDetail, type ServerAppGoesWith } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { followLink } from "../../lib/router"
 import { Act } from "../settings/quiet"
-import { Icon, Section } from "./bits"
+import { Icon, Section, tried } from "./bits"
 import { offerPath } from "./paths"
-import { closeSteps, stepsClosed } from "./steps-closed"
 
 const ON: ReadonlySet<ServerAppDetail["state"]> = new Set(["running", "starting", "failing"])
 
@@ -140,13 +139,19 @@ export function StepsHere({
   )
 }
 
-export function useStepsClosed(app: Pick<ServerAppDetail, "id" | "created">) {
-  const [closed, setClosed] = useState(() => stepsClosed(app))
+/** Closed once for every device of the owner. */
+export function useStepsClosed({ id, stepsSeen }: Pick<ServerAppDetail, "id" | "stepsSeen">, reload: () => void) {
+  const [pressed, setPressed] = useState(false)
   return {
-    closed,
+    closed: stepsSeen || pressed,
     onClose: () => {
-      closeSteps(app)
-      setClosed(true)
+      setPressed(true)
+      void tried(() =>
+        serverAppsStepsSeen({ app: id }).then(reload, (e: unknown) => {
+          setPressed(false)
+          throw e
+        }),
+      )
     },
   }
 }

@@ -81,9 +81,10 @@ test("an app is installed at once only when nothing is to be asked or said", () 
 test("an update is made at once only when it is small and asks for nothing", () => {
   const version = { service: "web", image: "a:1", tag: "2", digest: "", looked: 1 }
   const risk = { what: "database-version", service: "db", subject: "", old: "1", new: "2", weight: "risk" as const }
-  expect(isPlain({ alone: false, versions: [version], plan: plan() })).toBe(true)
-  expect(isPlain({ alone: false, versions: [version] })).toBe(false)
-  expect(isPlain({ alone: false, versions: [{ ...version, kind: "big" }], plan: plan() })).toBe(false)
-  expect(isPlain({ alone: false, versions: [version], plan: plan({ changes: [risk] }) })).toBe(false)
+  expect(isPlain({ alone: false, include: [], versions: [version], plan: plan() })).toBe(true)
+  expect(isPlain({ alone: false, include: [], versions: [version] })).toBe(false)
+  expect(isPlain({ alone: false, include: [], versions: [{ ...version, kind: "big" }], plan: plan() })).toBe(false)
+  expect(isPlain({ alone: false, include: [], versions: [version], plan: plan({ changes: [risk] }) })).toBe(false)
+  expect(isPlain({ alone: false, include: [], misfit: "parts", versions: [version], plan: plan() })).toBe(false)
   expect(isPlain(undefined)).toBe(false)
 })

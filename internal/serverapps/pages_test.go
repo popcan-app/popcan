@@ -3,8 +3,10 @@ package serverapps_test
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
@@ -137,6 +139,12 @@ func TestTheListSaysWhichPageIsDown(t *testing.T) {
 	r.until("only one is down", func() bool {
 		r.m.Look(t.Context())
 		return maps.Equal(pages(), map[string]bool{"feeds": false, "web": true})
+	})
+	r.until("the owner hears which one", func() bool {
+		r.advance(11 * time.Minute)
+		r.m.Look(t.Context())
+		told := r.troubles()
+		return len(told) == 1 && told[0].Code == serverapps.CodeUnhealthy && slices.Equal(told[0].Pages, []string{"Feeds"})
 	})
 	r.box.mu.Lock()
 	r.box.says = nil

@@ -22,9 +22,22 @@ import { Lead, Notice, tried } from "./bits"
 import { Changes, Wishes } from "./changes"
 import { Read } from "./failed"
 import { needsTick, versionText, works } from "./model"
-import { serverAppPath, type Part } from "./paths"
+import { Include, toNeeds } from "./include"
+import { unmetOf, wishFor, withUses, type Uses } from "./include-model"
+import { serverAppPath } from "./paths"
 
 const HOW = ["copy", "closed", "back", "week"] as const
+
+const How = () => (
+  <section aria-label={t("serverapps.version.how.title")} className="grid min-w-0 gap-2">
+    <h2 className="text-title font-medium">{t("serverapps.version.how.title")}</h2>
+    <ol className="grid max-w-[68ch] list-decimal gap-1.5 ps-5 text-sm">
+      {HOW.map((id) => (
+        <li key={id}>{t(`serverapps.version.how.${id}`)}</li>
+      ))}
+    </ol>
+  </section>
+)
 
 function Update({
   detail,
@@ -71,14 +84,7 @@ function Update({
         missed={missed}
         onAgreed={setAgreed}
       />
-      <section aria-label={t("serverapps.version.how.title")} className="grid min-w-0 gap-2">
-        <h2 className="text-title font-medium">{t("serverapps.version.how.title")}</h2>
-        <ol className="grid max-w-[68ch] list-decimal gap-1.5 ps-5 text-sm">
-          {HOW.map((id) => (
-            <li key={id}>{t(`serverapps.version.how.${id}`)}</li>
-          ))}
-        </ol>
-      </section>
+      <How />
       <Act
         variant="neutral"
         className="justify-self-start"
@@ -92,12 +98,66 @@ function Update({
   )
 }
 
-/** Where a version that does not fit is made to. */
-const PLACES: Readonly<Record<string, Part>> = { parts: "include" }
+/** A version that needs a choice: it is made with the update. */
+function Choice({
+  detail,
+  found,
+  reload,
+  onStale,
+}: {
+  detail: ServerAppDetail
+  found: ServerAppVersions
+  reload: () => void
+  onStale: () => void
+}) {
+  const [uses, setUses] = useState<Uses>({})
+  const [busy, setBusy] = useState(false)
+  const include = withUses(found.include, uses)
+  const [lacking] = unmetOf(include)
+  const { plan } = found
+  if (!plan) return null
+  const update = () => {
+    setBusy(true)
+    void tried(async () => {
+      try {
+        await serverAppsUpdate({ app: detail.id }, { plan: plan.hash, ...wishFor(uses) })
+        reload()
+      } catch (e) {
+        // What the choice brings along is not in the plan above, so the owner reads it before the yes.
+        if (codeOf(e) === "yes") {
+          navigate(serverAppPath(detail.id, "change"), true)
+          return
+        }
+        if (codeOf(e) === "changed") onStale()
+        throw e
+      }
+      navigate(serverAppPath(detail.id), true)
+    }).then(() => setBusy(false))
+  }
+  return (
+    <>
+      <Include
+        include={include}
+        title={t("serverapps.include.here")}
+        onUse={(id, use) => setUses({ ...uses, [id]: use })}
+      />
+      <Changes changes={plan.changes} />
+      <How />
+      <Act
+        variant="neutral"
+        className="justify-self-start"
+        loading={busy}
+        disabled={!lacking && (works(detail.job) || detail.state === "removed")}
+        onClick={lacking ? () => toNeeds(lacking) : update}
+      >
+        {lacking ? t("serverapps.include.choose", { name: lacking.name }) : t("serverapps.version.do")}
+      </Act>
+    </>
+  )
+}
 
 function Misfit({ app, misfit }: { app: string; misfit: NonNullable<ServerAppVersions["misfit"]> }) {
   const row = usePackOf(app)
-  const place = PLACES[misfit] ?? "file"
   return (
     <Notice
       title={t(`serverapps.version.misfit.${misfit}`)}
@@ -105,9 +165,7 @@ function Misfit({ app, misfit }: { app: string; misfit: NonNullable<ServerAppVer
         misfit === "file" && row ? (
           <Goes to={packPath(row.source, app)}>{t("serverapps.version.misfit.pack")}</Goes>
         ) : (
-          <Goes to={serverAppPath(app, place)}>
-            {t(place === "include" ? "serverapps.version.misfit.choose" : "serverapps.version.misfit.edit")}
-          </Goes>
+          misfit !== "parts" && <Goes to={serverAppPath(app, "file")}>{t("serverapps.version.misfit.edit")}</Goes>
         )
       }
     >
@@ -179,7 +237,12 @@ function Found({
         </Group>
       )}
       {misfit && <Misfit app={detail.id} misfit={misfit} />}
-      {plan && <Update key={plan.hash} detail={detail} plan={plan} reload={reload} onStale={look} />}
+      {plan && misfit === "parts" && (
+        <Choice key={plan.hash} detail={detail} found={found} reload={reload} onStale={look} />
+      )}
+      {plan && misfit !== "parts" && (
+        <Update key={plan.hash} detail={detail} plan={plan} reload={reload} onStale={look} />
+      )}
       <Group>
         <Flip
           label={t("serverapps.version.alone.label")}

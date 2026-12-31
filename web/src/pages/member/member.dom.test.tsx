@@ -449,3 +449,43 @@ test("an unknown page leads the owner to the app, and others to the way back", a
     server.stop()
   }
 })
+
+test("the way into a further page asks for that page", async () => {
+  const asked: string[] = []
+  const real = globalThis.fetch
+  const answers = {
+    "POST /door/films/enter": () => ({ url: "https://shows.example.org/in" }),
+    "POST /door/films/open": () => ({ action: "https://shows.example.org/in", frame: false, ticket: "x" }),
+  }
+  for (const nonce of ["a".repeat(43), ""]) {
+    goTo(`/open/films?page=shows${nonce && `&n=${nonce}`}`)
+    cameFrom("http://localhost/apps")
+    server = serve(answers)
+    const inner = globalThis.fetch
+    globalThis.fetch = ((at: string, init?: RequestInit) => {
+      asked.push(at)
+      return inner(at, init)
+    }) as typeof fetch
+    const gone: string[] = []
+    app = mount(
+      <Open
+        app="films"
+        nonce={nonce}
+        page="shows"
+        leave={(url) => gone.push(url)}
+        send={(o) => {
+          gone.push(o.action)
+          return () => undefined
+        }}
+      />,
+    )
+    await until(() => gone.length > 0, "the page")
+    app.unmount()
+    server.stop()
+  }
+  globalThis.fetch = real
+  expect(asked.filter((x) => x.includes("/door/"))).toEqual([
+    "/api/v1/door/films/enter?page=shows",
+    "/api/v1/door/films/open?page=shows",
+  ])
+})

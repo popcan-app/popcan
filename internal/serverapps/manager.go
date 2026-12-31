@@ -134,6 +134,8 @@ type Notice struct {
 	Refused bool
 	// Apps are the titles of all apps that share the trouble, when one notice tells of several.
 	Apps []string
+	// Pages are the titles of the pages that do not answer, of an app with several.
+	Pages []string
 	// Log goes with an app that ended: its last lines, hidden like every log. nil is not known, empty wrote nothing.
 	Log  []string
 	Back bool

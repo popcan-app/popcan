@@ -75,6 +75,7 @@ export const check = (more: Partial<ServerAppCheck> = {}): ServerAppCheck => ({
 })
 
 export const included = (more: Partial<ServerAppInclude> = {}): ServerAppInclude => ({
+  data: false,
   download: 104 * MB,
   id: "music",
   memory: 512 * MB,
@@ -135,6 +136,7 @@ export const detail = (more: Partial<ServerAppDetail> = {}): ServerAppDetail => 
   shared: [],
   sharedDisk: 0,
   steps: [],
+  stepsSeen: false,
   services: [
     {
       exit: 0,

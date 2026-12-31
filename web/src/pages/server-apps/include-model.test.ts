@@ -6,8 +6,8 @@ import {
   flipsOf,
   flipText,
   isSaid,
-  offIn,
   sumFor,
+  switchTexts,
   sumText,
   unmetOf,
   usesIn,
@@ -91,19 +91,12 @@ test("an agent hears ids, and nothing without a choice", () => {
   expect(said).not.toContain("Usenet")
 })
 
-const run = (name: string, image: string) => ({
-  exit: 0,
-  image,
-  memory: 1,
-  memoryFrom: "limit" as const,
-  name,
-  outOfMemory: false,
-  since: 1,
-  state: "healthy" as const,
-})
+const one = (name: string, use: boolean) => ({ id: name.toLowerCase(), name, use })
 
-test("a copy tells what was off by the programs it names", () => {
-  const app = { include: ALL, services: [run("seed", "example.org/seed:3"), run("shows", "example.org/shows:2")] }
-  expect(ids(offIn({ images: ["example.org/seed:2"] }, app))).toEqual(["series"])
-  expect(offIn({ images: [] }, app)).toEqual([])
+test("going back says what goes off first, then what comes on", () => {
+  expect(switchTexts([one("Music", true), one("Series", false), one("Films", false)])).toEqual([
+    "Series and Films were off at that time. They will be off again, and what they have kept since then goes.",
+    "Music was on at that time and will be on again.",
+  ])
+  expect(switchTexts()).toEqual([])
 })

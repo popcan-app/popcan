@@ -10,6 +10,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -343,6 +344,7 @@ func seen(r db.ServerApp, st *run.AppState, data bool) (state State, code string
 // note leaves out an app a job worked on since the machine was asked: what it said then may be over.
 func (m *Manager) note(ctx context.Context, app string, st *run.AppState, asked int64) (State, *Notice, error) {
 	var was, is db.ServerApp
+	var silent []string
 	err := m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		row, err := some(q.ServerAppGet(ctx, app))
 		if err != nil || row == nil {
@@ -373,6 +375,9 @@ func (m *Manager) note(ctx context.Context, app string, st *run.AppState, asked 
 		if err != nil {
 			return err
 		}
+		if rec.runs != nil && st != nil {
+			silent = silentPages(rec.runs.plan, *st)
+		}
 		state, code, ok := seen(is, st, rec.mayHaveData())
 		if rec.unread {
 			if !ok {
@@ -394,7 +399,25 @@ func (m *Manager) note(ctx context.Context, app string, st *run.AppState, asked 
 	if was != is {
 		m.ring()
 	}
-	return State(is.State), m.trouble(was, is), nil
+	n := m.trouble(was, is)
+	if n != nil && n.Code == CodeUnhealthy {
+		n.Pages = silent
+	}
+	return State(is.State), n, nil
+}
+
+// silentPages are the titles of the pages that are not well, none for an app with one page.
+func silentPages(p spec.Plan, st run.AppState) []string {
+	out := []string{}
+	if len(p.Pages) == 0 {
+		return out
+	}
+	for _, x := range p.Webs() {
+		if !slices.ContainsFunc(st.Services, func(s run.ServiceState) bool { return s.Service == x.Service && s.State == run.Healthy }) {
+			out = append(out, x.Title)
+		}
+	}
+	return out
 }
 
 // late is an app that became healthy after its installation had given up waiting.

@@ -1,6 +1,6 @@
 import { CopyField, SecretValue } from "@popcan/ui"
 import { useState } from "react"
-import { meLoginShow, type Me, type MyApp, type PersonLogin, type ServerAppPage } from "../../api/api.gen"
+import { meLoginShow, type Me, type MyApp, type PersonLogin } from "../../api/api.gen"
 import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { ErrorLine, useAct } from "../../lib/act"
@@ -57,9 +57,7 @@ function LoginDialog({
 }
 
 /** An app of several programs, each with a page of its own. */
-type Mine = MyApp & { pages?: readonly ServerAppPage[] }
-
-function PageList({ app }: { app: Mine }) {
+function PageList({ app }: { app: MyApp }) {
   return (
     <ul aria-label={t("member.app.pages", { app: app.title })} className="grid px-4 pb-3">
       {app.pages?.map((p) => {
@@ -72,7 +70,7 @@ function PageList({ app }: { app: Mine }) {
         const row = "flex min-h-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 rounded-sm py-2"
         return (
           <li key={p.service}>
-            {p.up && app.works ? (
+            {p.up ? (
               <a
                 href={p.path}
                 {...outside}
@@ -93,7 +91,7 @@ function PageList({ app }: { app: Mine }) {
   )
 }
 
-function Card({ app, me }: { app: Mine; me: Me }) {
+function Card({ app, me }: { app: MyApp; me: Me }) {
   const { host } = me
   const several = (app.pages?.length ?? 0) > 0
   const [devices, setDevices] = useState(false)

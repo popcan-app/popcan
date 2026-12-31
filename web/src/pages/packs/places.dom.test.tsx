@@ -59,7 +59,7 @@ for (const [misfit, words, link, href] of [
     serve({
       "/settings": settings,
       "/server-apps/notes": detail({ id: "notes" }),
-      "/server-apps/notes/versions": { alone: false, misfit, versions: [] },
+      "/server-apps/notes/versions": { alone: false, include: [], misfit, versions: [] },
       "/packs": [{ ...own, header: { ...own.header, id: "notes" }, state: "added" }],
     })
     page = await openPage("/apps/server/app/notes/versions", Apps)

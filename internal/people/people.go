@@ -68,6 +68,16 @@ type MyApp struct {
 	Address string `json:"address"`
 	Works   bool   `json:"works" doc:"It runs and can be opened now"`
 	Login   bool   `json:"login" doc:"There is a sign-in of the app to show"`
+	// Pages are those of an app with several.
+	Pages []MyAppPage `json:"pages,omitempty" doc:"What it opens, the main page last; absent for an app with one page"`
+}
+
+type MyAppPage struct {
+	Service string `json:"service"`
+	Title   string `json:"title"`
+	Program string `json:"program,omitempty" doc:"The name of the program behind it, absent when no pack says it"`
+	Path    string `json:"path" doc:"Where the panel opens it, a path of this server"`
+	Up      bool   `json:"up" doc:"It can be opened now"`
 }
 
 type MyPasskey struct {

@@ -196,11 +196,20 @@ test("an app of several pages opens them from a list, not from one button", asyn
 })
 
 test("first steps stay until they are closed, and are still found below", async () => {
-  const app = { "/server-apps/films": films({ steps: ["Open Series and look for a show."] }) }
+  let seen = false
+  const now = () => films({ steps: ["Open Series and look for a show."], stepsSeen: seen })
+  const app = {
+    "/server-apps/films": now,
+    "POST /server-apps/films/steps/seen": () => {
+      seen = true
+      return now()
+    },
+  }
   await open(HERE, app)
   await click(await button("Got it"))
   const folded = await until(() => document.querySelector("details:has(ol)"), "the steps below")
   expect(folded.textContent).toContain("Open Series and look for a show.")
+  await until(() => seen, "the server knows")
   page?.unmount()
   await open(HERE, app)
   await until(() => document.querySelector("details:has(ol)"), "the steps below again")
@@ -275,14 +284,16 @@ test("a pasted file shows its parts in the look at it", async () => {
   await says("Together: 1.0 GB of memory.")
 })
 
-test("a removal names what is off and goes too", async () => {
-  await open(HERE, { "/server-apps/films": films() })
+test("a removal names what is off and may have kept something", async () => {
+  const more = included({ id: "music", name: "Music", use: false })
+  const include = [...PARTS.map((x) => ({ ...x, data: true })), more]
+  await open(HERE, { "/server-apps/films": films({ include }) })
   await click(await until(() => document.querySelector('header button[aria-haspopup="menu"]'), "the menu"))
   await click(await until(() => byText("[role=menuitem]", /^Remove/), "the removal"))
   const gone = await until(() => [...document.querySelectorAll("[role=radio]")].at(-1), "the ways")
-  expect(has("What these have kept goes too")).toBe(false)
+  expect(has("If these have kept anything")).toBe(false)
   await click(gone)
-  await says("What these have kept goes too, although they are switched off: Usenet.")
+  await says("If these have kept anything, it goes too, although they are switched off: Usenet.")
 })
 
 test("several programs each have their maker and links", async () => {
@@ -297,15 +308,75 @@ test("several programs each have their maker and links", async () => {
   expect(document.querySelector("a[href='https://code.example/shows']")).not.toBeNull()
 })
 
-test("a copy from before says what will be off again", async () => {
-  const run = (name: string) => ({ ...films().services[0]!, name, image: `example.org/${name}:2` })
-  const held = { preset: "light", places: [] }
+test("a copy and the way back say what they switch", async () => {
+  const switches = [
+    { id: "series", name: "Series", use: false },
+    { id: "usenet", name: "Usenet", use: true },
+  ]
+  const back = { kind: "update", loses: true, machine: "", since: 1, until: 2_000_000_000, switches } as const
   await open(`${HERE}/copies`, {
-    "/server-apps/films": films({ services: [run("seed"), run("shows")] }),
-    "/server-apps/films/copies": { copies: [copy({ images: ["example.org/seed:1"], plan: "old" })], plan: held },
+    "/server-apps/films": films({ back }),
+    "/server-apps/films/copies": { copies: [copy({ switches })], plan: { preset: "light", places: [] } },
   })
   await click(await until(() => document.querySelector('button[aria-label^="Bring back the copy"]'), "the copy"))
   await says("Series was off at that time.")
+  await says("Usenet was on at that time and will be on again.")
+  page?.unmount()
+  await open(HERE, { "/server-apps/films": films({ back }) })
+  await click(await button("Go back"))
+  await says("Usenet was on at that time and will be on again.")
+})
+
+test("the page that does not answer is named", async () => {
+  await open(HERE, { "/server-apps/films": films({ state: "failing", code: "unhealthy" }) })
+  await says("Torrents does not answer. Most likely the fault is in that program")
+  expect(has("take another one")).toBe(false)
+})
+
+const NEXT = {
+  alone: true,
+  misfit: "parts",
+  versions: [{ service: "shows", image: "example.org/shows:1", tag: "2", digest: "", looked: 1 }],
+  plan: plan({ hash: "next" }),
+  include: PARTS.map((x) => ({ ...x, use: x.id === "series" })),
+} as const
+
+test("a version that needs a choice gets it on its page", async () => {
+  const sent = await open(`${HERE}/versions`, {
+    "/server-apps/films": films(),
+    "/server-apps/films/versions": NEXT,
+    "POST /server-apps/films/update": job({ app: "films", kind: "update" }),
+  })
+  await says("This version needs a choice from you")
+  await click(await ready("Choose what Series needs"))
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Torrents")
+  expect(sent.some((s) => s.path.endsWith("/update"))).toBe(false)
+  await click(await flip("Usenet"))
+  await click(await ready("Update"))
+  const body = await until(() => sent.find((s) => s.path.endsWith("/update"))?.body, "the update")
+  expect(body).toEqual({ plan: "next", parts: { usenet: true } })
+})
+
+test("a choice that brings more than was read leads to the look at it", async () => {
+  await open(`${HERE}/versions`, {
+    "/server-apps/films": films(),
+    "/server-apps/films/versions": NEXT,
+    "POST /server-apps/films/update": () => new Response(JSON.stringify({ code: "yes" }), { status: 409 }),
+  })
+  await click(await flip("Usenet"))
+  await click(await ready("Update"))
+  await until(() => window.location.pathname === `${HERE}/change`, "the look")
+})
+
+test("an app whose pack brings more is added on the page of the pack", async () => {
+  const sent = await open(SHOP, {
+    "/server-shelf/films": offered({ app: "films", title: "Films", include: PARTS, source: "community" }),
+  })
+  await says("This app comes with more")
+  expect(named("Look at the pack", "a")?.getAttribute("href")).toBe("/apps/packs/community/films")
+  expect(byText("button", "Install")).toBeUndefined()
+  expect(document.querySelector("[role=switch]")).toBeNull()
+  expect(sent.some((s) => s.method !== "GET")).toBe(false)
 })
 
 test("in the list an app of several pages leads to its own page", async () => {

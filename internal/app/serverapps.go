@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"net"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -181,9 +180,9 @@ const serverAppAddress = "To keep the address, open the page of your router on a
 // serverAppTroubles are the sentences the panel has for the same codes, "other" the one for every other code.
 var serverAppTroubles = map[string]string{
 	serverapps.CodeLimit:         "The app needed more memory than it may take, so it was ended. Give it more.",
-	serverapps.CodeEnded:         "A part of the app ended by itself and is left off. Most likely the fault is in the app, not in anything you did. Try again. If it happens again, remove the app and take another one.",
+	serverapps.CodeEnded:         "A program of the app ended by itself and is left off. Most likely the fault is in the app, not in anything you did. Try again. If it happens again, remove the app and take another one.",
 	serverapps.CodeUnhealthy:     "It started, but its page does not answer. Most likely the fault is in the app, not in anything you did. Try again. If it happens again, remove the app and take another one.",
-	serverapps.CodeGone:          "A part of the app is no longer there. Start the app again, and Popcan makes that part anew.",
+	serverapps.CodeGone:          "A program of the app is no longer there. Start the app again, and Popcan makes it anew.",
 	serverapps.CodeNoData:        "Its data is not on this server. Bring it back from a copy. Popcan does not start it empty by itself.",
 	serverapps.CodePlacement:     "The server has another copy of this app than the one Popcan knows. Try again in a few minutes. If it stays so, restart the server.",
 	serverapps.CodeOtherPlan:     "The app runs with other settings than the ones Popcan keeps. Restart it, and it runs with those.",
@@ -202,13 +201,25 @@ var serverAppTroubles = map[string]string{
 	serverapps.CodeEngine:        "The part of the server that runs apps refuses to start anything. Turn apps off and on, and restart the server if that does not help.",
 	serverapps.CodeRegistry:      "The place its programs come from did not answer as it should. Try again later.",
 	serverapps.CodeRegistryLimit: "Too many downloads from the place its programs come from. Try again in an hour.",
-	serverapps.CodePart:          "The app works, but one part of it stopped and is left off. If you miss something in the app, restart it.",
+	serverapps.CodePart:          "The app works, but one of its programs stopped and is left off. If you miss something in the app, restart it.",
 	serverapps.CodeAddress:       "The app needs an address of its own before it can start, and there is none yet. Set one up first.",
 	serverapps.CodeSecure:        "This app needs a secure address, one that begins with https. Your browser does not let it work at any other. Set one up first.",
 	serverapps.CodeBroken:        "This app does not work at the moment. Popcan tests it every night and offers it again once it works. Until then, take another one.",
 	serverapps.CodeNotBuilt:      "This version of Popcan cannot do this yet. Nothing was changed.",
 	string(serverapps.StepPull):  "The download did not work. Check that the server reaches the internet, then try again.",
 	"other":                      "This did not work, and Popcan does not know why. Most likely the fault is in the app, not in anything you did. Try again. If it happens again, remove the app and take another one.",
+}
+
+// serverAppSilent names the pages of an app with several that do not answer.
+func serverAppSilent(pages []string) string {
+	names, do, that := []string{}, " does", "that program"
+	for _, x := range pages {
+		names = append(names, textcap.Quote(x, 80))
+	}
+	if len(names) > 1 {
+		do, that = " do", "those programs"
+	}
+	return strings.Join(names, ", ") + do + " not answer. Most likely the fault is in " + that + ", not in anything you did. Restart the app and try again."
 }
 
 // serverAppNotice goes with the address of the panel when that is one of the home network.
@@ -219,6 +230,8 @@ func serverAppNotice(n serverapps.Notice, home string) (title, body string) {
 		why = serverAppNoCopy
 	}
 	switch {
+	case len(n.Pages) > 0:
+		why = serverAppSilent(n.Pages)
 	case len(n.Log) > 0:
 		lines := []string{}
 		for _, l := range n.Log {
@@ -299,11 +312,15 @@ type serverAppPages struct {
 	door *appdoor.Door
 }
 
-// mainUp says whether the main page of an app with several is well. The door lets people try each of them.
-func mainUp(a serverapps.ServerApp) bool {
-	return len(a.Pages) == 0 || slices.ContainsFunc(a.Pages, func(x serverapps.ServerAppPage) bool {
-		return x.Up && x.Path == serverapps.OpenPath(a.ID, "")
-	})
+// myApp is an app as a member sees it. One with several pages works while one of them does, as the door has it.
+func myApp(a serverapps.ServerApp, works bool) people.MyApp {
+	out := people.MyApp{ID: a.ID, Title: a.Title, Icon: a.Icon, Address: a.Address, Works: works && len(a.Pages) == 0}
+	for _, x := range a.Pages {
+		up := works && x.Up
+		out.Works = out.Works || up
+		out.Pages = append(out.Pages, people.MyAppPage{Service: x.Service, Title: x.Title, Program: x.Program, Path: x.Path, Up: up})
+	}
+	return out
 }
 
 func (s serverAppPages) ForPeople(ctx context.Context, ids []string) ([]people.MyApp, error) {
@@ -316,10 +333,7 @@ func (s serverAppPages) ForPeople(ctx context.Context, ids []string) ([]people.M
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, people.MyApp{
-			ID: p.App.ID, Title: p.App.Title, Icon: p.App.Icon, Address: p.App.Address,
-			Works: p.App.Address != "" && !p.Away && s.door.Works(ctx, id) && mainUp(p.App),
-		})
+		out = append(out, myApp(p.App, p.App.Address != "" && !p.Away && s.door.Works(ctx, id)))
 	}
 	return out, nil
 }

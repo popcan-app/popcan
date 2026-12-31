@@ -165,8 +165,12 @@ const ON: ReadonlySet<ServerApp["state"]> = new Set(["running", "starting", "fai
 
 export const canOpen = (a: Pick<ServerApp, "state" | "address">) => a.state === "running" && a.address !== ""
 
-/** An app with several pages has no accounts: Popcan's sign-in is its only one. */
-export const noAccounts = (a: Partial<Pick<ServerApp, "pages">> | undefined): boolean => (a?.pages?.length ?? 0) > 0
+/** Popcan's sign-in is the only one of such an app. */
+export const noAccounts = (a: Partial<Pick<ServerApp, "noAccounts">> | undefined): boolean => a?.noAccounts === true
+
+/** The pages of an app that do not answer while others do, or while nothing else is known of it. */
+export const silentPages = (a: Pick<ServerApp, "state" | "code" | "pages">): string[] =>
+  a.state === "failing" && a.code === "unhealthy" ? a.pages.filter((p) => !p.up).map((p) => p.title) : []
 
 /** Where a press on Open leads: the first page of the app. */
 export const opensAt = (a: Pick<ServerApp, "address" | "opens">) => a.opens || a.address

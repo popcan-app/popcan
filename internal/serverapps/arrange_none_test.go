@@ -67,6 +67,7 @@ type bare struct {
 	made, sick bool
 	late       int
 	asked      []string
+	origin     string
 }
 
 func (b *bare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +87,7 @@ func (b *bare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = io.WriteString(w, "no "+b.key)
 	case r.Method == http.MethodPost:
-		b.made = true
+		b.made, b.origin = true, r.Header.Get("Origin")
 		w.WriteHeader(http.StatusCreated)
 	case b.made:
 		_, _ = io.WriteString(w, b.has)
@@ -117,6 +118,7 @@ func bareRig(t *testing.T, web, feeds *bare) (*rig, *bytes.Buffer) {
 		return d.DialContext(ctx, "tcp", to)
 	}
 	r.packs, r.address, r.log, r.unfollowed = checkedApp(bareApp, func(a *shelf.App) {}), demoAt, log, true
+	r.pageAddress = map[string]string{"notes/feeds": "http://localhost:8109"}
 	r.packs[0].Test = shelf.Test{}
 	r.server()
 	r.serve()
@@ -175,6 +177,9 @@ func TestAnAppWithoutAccountsGetsItsSettingsWithItsKeys(t *testing.T) {
 	feeds.mu.Unlock()
 	arrange()
 	same(t, feeds.posts(), []string{"POST reader/feeds key=feeds+key%3D2%26x"})
+	if web.origin != demoAt || feeds.origin != "http://localhost:8109" {
+		t.Errorf("a setting is not sent as from its own page: %s %s", web.origin, feeds.origin)
+	}
 	if len(web.posts()) != 1 || r.arrangedAt("source") != done {
 		t.Errorf("what was done is done again: %v", web.posts())
 	}

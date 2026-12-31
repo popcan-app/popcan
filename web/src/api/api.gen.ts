@@ -5719,9 +5719,22 @@ export type MyApp = {
   id: string
   /** There is a sign-in of the app to show */
   login: boolean
+  /** What it opens, the main page last; absent for an app with one page */
+  pages?: MyAppPage[]
   title: string
   /** It runs and can be opened now */
   works: boolean
+}
+
+export type MyAppPage = {
+  /** Where the panel opens it, a path of this server */
+  path: string
+  /** The name of the program behind it, absent when no pack says it */
+  program?: string
+  service: string
+  title: string
+  /** It can be opened now */
+  up: boolean
 }
 
 export type MyPasskey = {

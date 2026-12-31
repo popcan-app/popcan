@@ -303,8 +303,11 @@ func pageNames(p spec.Plan) []string {
 
 // answers waits until a page answers anything: a program that is still starting takes no setting.
 func (a *sessions) answers(ctx context.Context, service string) error {
-	m, page := a.x.m, pageOf(a.x.p, service)
-	s, err := m.asNobody(ctx, a.x.r, page, a.address, a.last, a.secrets)
+	m, page, own := a.x.m, pageOf(a.x.p, service), a.address
+	if service != "" {
+		own = m.o.Address(ctx, spec.PageKey(a.x.w.app, service))
+	}
+	s, err := m.asNobody(ctx, a.x.r, page, own, a.address, a.last, a.secrets)
 	if err != nil {
 		return err
 	}

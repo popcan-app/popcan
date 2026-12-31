@@ -6928,6 +6928,7 @@ export type MessageKey =
   | "serverapps.copies.restore"
   | "serverapps.copies.restoreOf"
   | "serverapps.copies.restoreOff"
+  | "serverapps.copies.restoreOn"
   | "serverapps.copies.restoreOther"
   | "serverapps.copies.restoreText"
   | "serverapps.copies.restoreTitle"
@@ -6984,6 +6985,7 @@ export type MessageKey =
   | "serverapps.error.noData"
   | "serverapps.error.notBuilt"
   | "serverapps.error.off"
+  | "serverapps.error.pack"
   | "serverapps.error.parts"
   | "serverapps.error.place"
   | "serverapps.error.registry"
@@ -7556,6 +7558,9 @@ export type MessageKey =
   | "serverapps.offer.toApp"
   | "serverapps.offer.uncheckedText"
   | "serverapps.offer.uncheckedTitle"
+  | "serverapps.offer.whole"
+  | "serverapps.offer.wholeText"
+  | "serverapps.offer.wholeTitle"
   | "serverapps.open.about"
   | "serverapps.open.always"
   | "serverapps.open.as"
@@ -7960,7 +7965,6 @@ export type MessageKey =
   | "serverapps.version.misfit.answersText"
   | "serverapps.version.misfit.changes"
   | "serverapps.version.misfit.changesText"
-  | "serverapps.version.misfit.choose"
   | "serverapps.version.misfit.edit"
   | "serverapps.version.misfit.file"
   | "serverapps.version.misfit.fileText"
@@ -8008,6 +8012,7 @@ export type MessageKey =
   | "serverapps.why.notBuilt"
   | "serverapps.why.other"
   | "serverapps.why.otherPlan"
+  | "serverapps.why.pages"
   | "serverapps.why.partEnded"
   | "serverapps.why.placement"
   | "serverapps.why.pull"
@@ -15037,6 +15042,7 @@ export interface MessageArgs {
   "serverapps.copies.plan.ask": { title: string | number }
   "serverapps.copies.restoreOf": { when: string | number }
   "serverapps.copies.restoreOff": { count: number; names: string | number }
+  "serverapps.copies.restoreOn": { count: number; names: string | number }
   "serverapps.copies.restoreText": { title: string | number; when: string | number }
   "serverapps.copies.until": { date: string | number }
   "serverapps.data.free": { size: string | number }
@@ -15245,6 +15251,7 @@ export interface MessageArgs {
   "serverapps.why.awayOn": { name: string | number }
   "serverapps.why.lostBack": { name: string | number; when: string | number }
   "serverapps.why.memoryMissing": { missing: string | number }
+  "serverapps.why.pages": { count: number; names: string | number }
   "serverapps.wish.heldSecret": { name: string | number }
   "serverapps.wish.openPath": { name: string | number }
   "serverapps.wish.otherApp": { name: string | number }

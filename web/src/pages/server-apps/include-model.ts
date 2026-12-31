@@ -1,4 +1,4 @@
-import type { ServerAppChange, ServerAppCopy, ServerAppDetail, ServerAppInclude } from "../../api/api.gen"
+import type { ServerAppChange, ServerAppInclude, ServerAppSwitch } from "../../api/api.gen"
 import { locale, t } from "../../i18n"
 import { bytes } from "../../lib/format"
 import { listed } from "../machines/model"
@@ -84,17 +84,18 @@ export const isSaid = (c: ServerAppChange, flips: Include, checked: boolean): bo
 export const wishFor = (uses: Uses): { parts?: Record<string, boolean> } =>
   Object.keys(uses).length > 0 ? { parts: { ...uses } } : {}
 
-const repository = (image: string) => image.split("@")[0]?.split("/").at(-1)?.split(":")[0] ?? ""
-
-/** What is on now and was not in a copy, by the programs that copy names. */
-export function offIn(copy: Pick<ServerAppCopy, "images">, detail: Pick<ServerAppDetail, "include" | "services">) {
-  if (copy.images.length === 0) return []
-  const had = new Set(copy.images.map(repository))
-  return detail.include.filter((x) => {
-    const runs = detail.services.filter((s) => x.services.includes(s.name))
-    return x.use && runs.length > 0 && runs.every((s) => !had.has(repository(s.image)))
+/** What going back would switch, in words. */
+export const switchTexts = (switches: readonly ServerAppSwitch[] = []): string[] =>
+  [false, true].flatMap((use) => {
+    const names = switches.filter((x) => x.use === use).map((x) => x.name)
+    if (names.length === 0) return []
+    return [
+      t(use ? "serverapps.copies.restoreOn" : "serverapps.copies.restoreOff", {
+        count: names.length,
+        names: listed(names),
+      }),
+    ]
   })
-}
 
 /** The choice of the owner for an agent. It names ids, since the names are words of whoever wrote the file. */
 export function choiceText(first: Include, uses: Uses): string {

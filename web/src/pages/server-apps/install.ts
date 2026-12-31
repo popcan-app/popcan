@@ -81,8 +81,8 @@ export async function install({
 
 /** Installs a checked app at once. Answers false when its page has to say or ask something first. */
 export async function installNow(app: string): Promise<boolean> {
-  const { files, kept } = await serverShelfGet({ app })
-  if (kept) return false
+  const { files, kept, source } = await serverShelfGet({ app })
+  if (kept || source) return false
   const check = await serverAppsCheck(files)
   if (check.include.length > 0 || !asksNothing(check)) return false
   return (await install({ check, files, secrets: {}, yes: false, machine: "" })) === undefined
@@ -91,6 +91,7 @@ export async function installNow(app: string): Promise<boolean> {
 /** Whether an update has nothing to read or to agree to first. */
 export const isPlain = (found: ServerAppVersions | undefined): boolean =>
   found?.plan !== undefined &&
+  found.misfit !== "parts" &&
   !found.plan.changes.some(needsTick) &&
   !found.versions.some((v) => v.kind === "big" || v.person)
 

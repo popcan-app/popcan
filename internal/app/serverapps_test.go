@@ -59,6 +59,8 @@ func TestWhatTheOwnerReadsAboutAnApp(t *testing.T) {
 		"one waits":        {serverapps.Notice{Kind: trouble, Title: "Notes", Code: serverapps.CodeMemory}, "“Notes” waits for memory", "starts by itself"},
 		"several wait":     {serverapps.Notice{Kind: trouble, Code: serverapps.CodeMemory, Apps: []string{"Notes", "Wiki"}}, "2 server apps wait for memory", "“Notes”, “Wiki”"},
 		"no plan":          {serverapps.Notice{Kind: trouble, Title: "Notes", Code: serverapps.CodeUnreadable}, "“Notes” needs a look", "Send its file again"},
+		"a silent page":    {serverapps.Notice{Kind: trouble, Title: "Films", Code: serverapps.CodeUnhealthy, Pages: []string{"Series"}}, "“Films” needs a look", "“Series” does not answer. Most likely the fault is in that program"},
+		"silent pages":     {serverapps.Notice{Kind: trouble, Title: "Films", Code: serverapps.CodeUnhealthy, Pages: []string{"Series", "Find"}}, "“Films” needs a look", "“Series”, “Find” do not answer."},
 		"engine":           {serverapps.Notice{Kind: serverapps.NoticeEngine}, "cannot start", "refuses to start anything"},
 		"installed":        {serverapps.Notice{Kind: serverapps.NoticeReady, Title: "Notes"}, "“Notes” is ready", "You find it in Apps"},
 		"no sign-in":       {serverapps.Notice{Kind: serverapps.NoticeReady, Title: "Notes", Refused: true}, "own try of its sign-in did not work", "when the app lets you in, all is well"},

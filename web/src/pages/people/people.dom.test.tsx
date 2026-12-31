@@ -138,9 +138,7 @@ test("one app has a switch for each person", async () => {
 
 test("letting people into an app without accounts says what they get", async () => {
   const h = household([mara])
-  const all = [
-    { ...app("films", "Films"), pages: [{ service: "a", title: "A", path: "/open/films?page=a", up: true }] },
-  ]
+  const all = [{ ...app("films", "Films"), noAccounts: true }]
   h.answers["GET /api/v1/server-apps"] = () => all
   for (const [shared, text] of [
     [["Media"], "can change everything in it, and the files in Media."],

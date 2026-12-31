@@ -13,7 +13,7 @@ import {
 import { codeOf } from "../../api/problem"
 import { t } from "../../i18n"
 import { bytes } from "../../lib/format"
-import { navigate } from "../../lib/router"
+import { followLink, navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import { hard } from "../machines/model"
 import { afterNotice } from "../packs/notice"
@@ -340,6 +340,36 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
   )
 }
 
+/** An app whose pack brings more than the app, so it is added on the page of the pack. */
+function WholePack({ offer, source }: { offer: ServerAppOffered; source: string }) {
+  return (
+    <>
+      <Head app={offer} chip={offer.checked ? <Checked /> : <Unchecked />} text={offer.text}>
+        <Act asChild size="lg" variant="neutral">
+          <a href={packPath(source, offer.app)} onClick={followLink}>
+            {t("serverapps.offer.whole")}
+          </a>
+        </Act>
+      </Head>
+      <Notice title={t("serverapps.offer.wholeTitle")}>{t("serverapps.offer.wholeText")}</Notice>
+      <Pictures title={offer.title} pictures={offer.pictures} />
+      <Include include={offer.include} title={t("serverapps.include.title")} />
+      <About
+        about={offer.about}
+        checked={offer.checked}
+        beside={
+          <>
+            <Know know={offer.know} />
+            <FirstSteps steps={offer.steps} />
+            <GoesWith apps={offer.goesWith} />
+          </>
+        }
+        needs={{ memory: offer.memory, disk: offer.disk, download: offer.download }}
+      />
+    </>
+  )
+}
+
 const read = (app: string, checked: boolean): Promise<Offered> =>
   checked ? serverShelfGet({ app }) : serverShelfMoreGet({ app })
 
@@ -360,6 +390,8 @@ export function OfferPage({ app, checked, detail }: { app: string; checked: bool
             title={t("serverapps.offer.have")}
             end={<Act onClick={() => navigate(serverAppPath(app), true)}>{t("serverapps.offer.toApp")}</Act>}
           />
+        ) : "source" in offer && offer.source ? (
+          <WholePack offer={offer} source={offer.source} />
         ) : (
           <Offer offer={offer} detail={detail} />
         )

@@ -57,14 +57,14 @@ func (m *Manager) byRecipe(ctx context.Context, r record, t shelf.Test, v Visit,
 }
 
 // asNobody is a session at a page of an app without accounts.
-func (m *Manager) asNobody(ctx context.Context, r record, page spec.Web, address, last string, secrets map[string]string) (*session, error) {
+func (m *Manager) asNobody(ctx context.Context, r record, page spec.Web, own, address, last string, secrets map[string]string) (*session, error) {
 	inner := ""
 	if page.Service == r.runs.plan.Web.Service {
 		inner = r.InnerHost
 	}
 	words := map[string]string{"address": address, "lastaddress": last, "tz": zoneOr(m.o.Zone(ctx))}
 	maps.Copy(words, secrets)
-	g, err := m.guest(r.ID, page, address, inner, words, visitor{})
+	g, err := m.guest(r.ID, page, own, inner, words, visitor{})
 	if err != nil {
 		return nil, err
 	}

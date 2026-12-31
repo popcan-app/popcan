@@ -6387,6 +6387,9 @@ Decided by the agent and may be revisited.
 - **An unmet need takes the place of the button.** The button names the part and leads to the switch that helps. It installs nothing.
 - **After the installation a switch leads to the look at the change**, also from the page of the app. The switch says in words what happens, and the lines of the plan that say the same are left out. Whatever else the change gives an app keeps its own line and its tick. In a file nobody checked a new program keeps both too: the words of the switch may not be true of it.
 - **An app with several pages has a list instead of one Open button**, on its page and for people who were let in. Home leads to the page of the app.
-- **An app counts as one without accounts when it has a list of pages.** Its settings offer no other sign-in, and letting somebody in says what they get.
-- **That the first steps were closed is kept in the browser.** They stay at the bottom of the page.
+- **The settings of an app without accounts offer no other sign-in**, and letting somebody in says what they get.
+- **The first steps stay at the bottom of the page** once they are closed.
+- **A version that needs a choice gets it on the page of the versions**, with the update. When the choice brings along what the shown plan did not say, the owner reads the whole change before the yes.
+- **An app whose pack brings more than the app** has one button before the installation, to the page of the pack.
+- **When one page of several does not answer, the panel and the notice name it.** The advice to remove the app would be wrong there.
 - **An agent that sets an app up hears the choice as a sentence with ids** in the wish of the owner, never the names, which are words of strangers. Where no agent can hear it, the choice goes with the plain installation, and Popcan does not set the app up alone. While a setup runs the parts are only shown, and an app with parts gets its yes on its own page, never in the chat.

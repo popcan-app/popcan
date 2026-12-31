@@ -25,6 +25,7 @@ import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { moduleMatrix } from "../wallet-model"
+import { listed } from "../machines/model"
 import { shareIt, usePackOf } from "../packs/links"
 import { packPath } from "../packs/paths"
 import { Act, Ask, Dlg, DlgActions, Flip, Group, OpenRow, Quiet, Row } from "../settings/quiet"
@@ -55,6 +56,7 @@ import {
   isLost,
   lacksData,
   noAccounts,
+  silentPages,
   opensAt,
   pageOf,
   readOverride,
@@ -208,7 +210,11 @@ function Trouble({
     putaway: () => setAsking("remove"),
     again,
   }
-  const words = whyText(code, failed?.missing, detail.server, failed?.kind)
+  const silent = failed ? [] : silentPages(detail)
+  const words =
+    silent.length > 0
+      ? t("serverapps.why.pages", { count: silent.length, names: listed(silent) })
+      : whyText(code, failed?.missing, detail.server, failed?.kind)
   const why = code === "away" && !detail.machine ? <Away>{words}</Away> : words
   const title = undone
     ? t(`serverapps.job.back.${back}`)
@@ -548,7 +554,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
   const draft = detail.state === "draft"
   const missed = detail.job?.status === "back" || detail.job?.status === "failed"
   const title = detail.title || detail.id
-  const steps = useStepsClosed(detail)
+  const steps = useStepsClosed(detail, reload)
   const setup = useSetup(removed ? undefined : detail.id, `${detail.state}:${detail.job?.id}:${detail.job?.status}`)
   const s = setup.data
   const pack = usePackOf(removed || draft ? undefined : detail.id)

@@ -107,7 +107,7 @@ function RemoveApp({ detail, then = MINE_PATH, reload, onClose }: Props) {
   const title = detail.title || detail.id
   const blocked = !look || look.problem !== undefined
   const way = picked ?? firstWay(look)
-  const off = detail.include.filter((x) => !x.use)
+  const off = detail.include.filter((x) => !x.use && x.data)
   const missed = detail.job?.kind === "putaway" && detail.job.status !== "done"
   const remove = (data: boolean) => {
     onClose()

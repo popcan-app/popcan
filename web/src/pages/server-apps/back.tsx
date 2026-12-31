@@ -6,6 +6,7 @@ import { useNow } from "../../lib/use-now"
 import { Act, Ask, Group, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { tried } from "./bits"
+import { switchTexts } from "./include-model"
 
 const MINUTE = 60_000
 
@@ -60,7 +61,7 @@ export function WayBack({
         open={asked}
         onClose={() => setAsked(false)}
         title={said.ask}
-        description={said.text}
+        description={[said.text, ...switchTexts(back.switches)].join(" ")}
         confirm={t("serverapps.back.do")}
         tone={back.loses ? "danger" : "primary"}
         onConfirm={() => void tried(() => serverAppsBack({ app: detail.id }).finally(reload))}

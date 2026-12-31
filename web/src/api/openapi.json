@@ -20859,6 +20859,13 @@
             "description": "There is a sign-in of the app to show",
             "type": "boolean"
           },
+          "pages": {
+            "description": "What it opens, the main page last; absent for an app with one page",
+            "items": {
+              "$ref": "#/components/schemas/MyAppPage"
+            },
+            "type": "array"
+          },
           "title": {
             "type": "string"
           },
@@ -20874,6 +20881,36 @@
           "address",
           "works",
           "login"
+        ],
+        "type": "object"
+      },
+      "MyAppPage": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "description": "Where the panel opens it, a path of this server",
+            "type": "string"
+          },
+          "program": {
+            "description": "The name of the program behind it, absent when no pack says it",
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "up": {
+            "description": "It can be opened now",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "service",
+          "title",
+          "path",
+          "up"
         ],
         "type": "object"
       },
