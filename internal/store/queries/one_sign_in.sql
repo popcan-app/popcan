@@ -53,7 +53,8 @@ UPDATE server_app_sign_ins SET state = '', code = '', step = '', open = 0, begun
 WHERE app = sqlc.arg(app);
 
 -- name: ServerAppSignInRestored :execrows
-UPDATE server_app_sign_ins SET open = 0, done = '', tries = 0, begun_at = CASE WHEN begun_at > sqlc.arg(copied) THEN 0 ELSE begun_at END,
+UPDATE server_app_sign_ins SET open = 0, done = '', tries = 0, state = CASE WHEN state = 'own' AND at > sqlc.arg(copied) THEN '' ELSE state END,
+  begun_at = CASE WHEN begun_at > sqlc.arg(copied) THEN 0 ELSE begun_at END,
   on_at = CASE WHEN on_at > sqlc.arg(copied) THEN 0 ELSE on_at END
 WHERE app = sqlc.arg(app);
 
