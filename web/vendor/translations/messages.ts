@@ -6669,6 +6669,29 @@ export type MessageKey =
   | "serverapps.arrange.people"
   | "serverapps.arrange.settings"
   | "serverapps.arrange.signin"
+  | "serverapps.arranged.accounts"
+  | "serverapps.arranged.anew"
+  | "serverapps.arranged.both"
+  | "serverapps.arranged.done"
+  | "serverapps.arranged.elsewhere"
+  | "serverapps.arranged.enter"
+  | "serverapps.arranged.failed"
+  | "serverapps.arranged.failedMembers"
+  | "serverapps.arranged.failedSettings"
+  | "serverapps.arranged.form"
+  | "serverapps.arranged.formAs"
+  | "serverapps.arranged.formText"
+  | "serverapps.arranged.later"
+  | "serverapps.arranged.learns"
+  | "serverapps.arranged.needsLogin"
+  | "serverapps.arranged.notJoined"
+  | "serverapps.arranged.own"
+  | "serverapps.arranged.page"
+  | "serverapps.arranged.setting.done"
+  | "serverapps.arranged.setting.failed"
+  | "serverapps.arranged.setting.waits"
+  | "serverapps.arranged.setting.yours"
+  | "serverapps.arranged.settings"
   | "serverapps.asks.change"
   | "serverapps.asks.changeHint"
   | "serverapps.asks.look"
@@ -14766,6 +14789,7 @@ export interface MessageArgs {
   "serverapps.app.password": { name: string | number }
   "serverapps.app.qrOf": { title: string | number }
   "serverapps.app.since": { when: string | number }
+  "serverapps.arranged.formAs": { login: string | number }
   "serverapps.away.bringLast": { when: string | number }
   "serverapps.away.bringTitle": { title: string | number }
   "serverapps.away.deleteTitle": { title: string | number }

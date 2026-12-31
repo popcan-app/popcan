@@ -72,6 +72,7 @@ import { RemoveDialog } from "./remove"
 import { SetupFound, SetupFurther, SetupNow, useSetup } from "./setup"
 import { SharedOffer, SharedRow } from "./shared"
 import { StorageLines } from "./storage-line"
+import { SignInRow } from "./signin-row"
 import { AppVersions } from "./versions"
 
 const MINUTE = 60_000
@@ -170,7 +171,9 @@ function Trouble({
   nameOf: (machine: string) => string
   reload: () => void
 }) {
-  const { job, back: way } = detail
+  const { back: way } = detail
+  // How an arrangement went is said by its own row.
+  const job = detail.job?.kind === "arrange" ? undefined : detail.job
   const [asking, setAsking] = useState<"remove" | "password">()
   const now = useNow(MINUTE)
   const away = detail.code === "away"
@@ -180,7 +183,7 @@ function Trouble({
   const told =
     away || detail.state === "failing" || detail.state === "stopped" || (running && detail.code === "part-ended")
   const code = failed?.code || (told ? detail.code : "")
-  if (works(job) || (!failed && !code) || code === "no-data" || (code === "lost" && !way)) return null
+  if (works(detail.job) || (!failed && !code) || code === "no-data" || (code === "lost" && !way)) return null
   const undone = failed?.status === "back"
   const back = failed && isUndone(failed.kind) ? failed.kind : "other"
   const remedy = remedyOf(code, detail, failed)
@@ -257,13 +260,22 @@ function OnPhone({ detail }: { detail: ServerAppDetail }) {
 }
 
 /** Whether Popcan signs the owner in to an app each time without asking, and with which account. */
-function SignsIn({ app, reload }: { app: { id: string; title: string }; reload: () => void }) {
+function SignsIn({
+  app,
+  unasked,
+  reload,
+}: {
+  app: { id: string; title: string }
+  /** Everybody is signed in by Popcan, so there is nothing to choose */
+  unasked: boolean
+  reload: () => void
+}) {
   const q = useQuery(`server-app-signin:${app.id}`, () => serverAppsSignin({ app: app.id }))
   if (!q.data) return null
   const { always, known, login, makes, takes } = q.data
   return (
     <>
-      {known && (
+      {known && !unasked && (
         <Flip
           label={t("serverapps.signin.always")}
           hint={login && t("serverapps.signin.as", { login })}
@@ -338,7 +350,11 @@ function HowToOpen({ detail, reload }: { detail: ServerAppDetail; reload: () => 
                     : "serverapps.app.signInApp",
               )}
             />
-            <SignsIn app={{ id: detail.id, title: detail.title || detail.id }} reload={reload} />
+            <SignsIn
+              app={{ id: detail.id, title: detail.title || detail.id }}
+              unasked={detail.oneSignIn?.state === "on"}
+              reload={reload}
+            />
             {web.open.length > 0 && <Row label={t("serverapps.app.open")} value={web.open.join(", ")} />}
           </>
         )}
@@ -622,6 +638,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
         <>
           {!busy && <SharedOffer detail={detail} />}
           <HowToOpen detail={detail} reload={reload} />
+          <SignInRow detail={detail} reload={reload} />
           <YourData detail={detail} />
           {s && <SetupFound app={{ title }} s={s} />}
           {s?.state === "done" && s.chat && <SetupNow app={detail.id} s={s} reload={setup.reload} />}
