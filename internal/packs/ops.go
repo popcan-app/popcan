@@ -321,6 +321,9 @@ func (s *Service) Back(ctx context.Context, source, pack string) (View, error) {
 		Delete: merged{files: b.mine}.gone(code(have)), pack: b.pack, land: b.mine,
 		Served: j != nil && !j.Settled && !j.Served, Landed: j != nil && !j.Settled && !j.Landed,
 	}
+	if j != nil && j.Do == doBack && !j.Settled {
+		next.Served, next.Landed = j.Served, j.Landed
+	}
 	if next.Away, err = s.away(ctx, pack, filesOf(b.pack)); err != nil {
 		return View{}, err
 	}

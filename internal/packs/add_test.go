@@ -950,3 +950,36 @@ func TestAPackThatLandedUnnoticedIsTakenAwayWhole(t *testing.T) {
 	}
 	w.has(theDir+"index.ts", "")
 }
+
+func withServer(n string) map[string]string {
+	return map[string]string{composeFile: composed("a:" + n), theDir + "index.ts": "i" + n}
+}
+
+func TestAWayBackThatStoppedGoesOnWhereItWas(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(withServer("1"), served)
+	w.offers(2, withServer("2"), served)
+	w.noLand = errors.New("no")
+	if _, err := w.Update(ownerCtx(t), theSource, thePack, yes(w.get())); err != nil {
+		t.Fatal(err)
+	}
+	w.ends()
+	w.edits(theDir+"index.ts", "mine")
+	w.noLand, w.noServer = nil, errors.New("no")
+	if _, err := w.Back(ownerCtx(t), theSource, thePack); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.rests(); v.State != Failed {
+		t.Fatalf("%+v", v)
+	}
+	w.noServer = nil
+	if _, err := w.Back(ownerCtx(t), theSource, thePack); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.rests(); v.State != Added || v.Installed != 1 {
+		t.Fatalf("%+v", v)
+	}
+	w.has(theDir+"index.ts", "mine")
+	w.has(composeFile, composed("a:1"))
+}
