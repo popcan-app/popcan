@@ -27,6 +27,8 @@ const (
 	maxBindingsSeen = 32
 	watchEvery      = time.Second
 	lastingRetries  = 10
+	// maxOldUDP keeps a registration under the 1300 bytes sipgo sends in one packet; the others end with the next one.
+	maxOldUDP = 3
 )
 
 type trunk struct {
@@ -482,6 +484,9 @@ func (t *trunk) register(ctx context.Context, expires int) (int, voice.RegError,
 			t.contact = []string{uri}
 		}
 		old = slices.DeleteFunc(have, func(u string) bool { return slices.Contains(t.contact, u) })
+		if t.acc.Transport == voice.UDP {
+			old = old[:min(len(old), maxOldUDP)]
+		}
 		// The server may take it and the answer get lost.
 		t.p.bindings.change(t.line(), t.age, nil, []string{uri}, t.p.now().Add(time.Duration(expires)*time.Second))
 		if !t.apart {
