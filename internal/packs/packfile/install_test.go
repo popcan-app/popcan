@@ -18,7 +18,7 @@ func solution() files {
 }
 
 func same(a, b files) bool {
-	return maps.EqualFunc(a, b, func(x, y []byte) bool { return bytes.Equal(x, y) })
+	return maps.EqualFunc(a, b, bytes.Equal)
 }
 
 func TestWhatIsInstalled(t *testing.T) {

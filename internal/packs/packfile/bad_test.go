@@ -166,13 +166,13 @@ func badPacks() map[string]bad {
 		for i := 0; i < len(pairs); i += 2 {
 			edit(f, ComposeFile, pairs[i], pairs[i+1])
 		}
-		var loads string
+		var loads strings.Builder
 		for _, name := range stackOf(f[ComposeFile]).Services.names {
 			if name != "notes" {
-				loads += "\n    " + name + ": 0"
+				loads.WriteString("\n    " + name + ": 0")
 			}
 		}
-		return a(edit(f, File, "    notes: 1", "    notes: 1"+loads))
+		return a(edit(f, File, "    notes: 1", "    notes: 1"+loads.String()))
 	}
 	long := strings.Repeat("long-", 10) + "name"
 	const second = "  more:\n    image: registry.example.com/notes:1.2.3@sha256:5f1c0d2b7a9e4c83b6f05d1e2a7c9b40d3e8f6a1c5b2970e4d8f3a6b1c7e9052\n"
@@ -184,13 +184,13 @@ func badPacks() map[string]bad {
 		return comp(append([]string{"x-popcan:\n", second + profiles + "x-popcan:\n  parts:\n" + list}, more...)...)
 	}
 	nine := func() bad {
-		services, list := "", ""
+		var services, list strings.Builder
 		for i := range 9 {
 			n := string(rune('a' + i))
-			services += strings.Replace(second, "more:", n+":", 1) + "    profiles: [" + n + "]\n"
-			list += "    " + n + ": {name: " + n + ", text: One.}\n"
+			services.WriteString(strings.Replace(second, "more:", n+":", 1) + "    profiles: [" + n + "]\n")
+			list.WriteString("    " + n + ": {name: " + n + ", text: One.}\n")
 		}
-		return comp("x-popcan:\n", services+"x-popcan:\n  parts:\n"+list)
+		return comp("x-popcan:\n", services.String()+"x-popcan:\n  parts:\n"+list.String())
 	}
 	note := func(at string) bad { return s(add(smallPack(), at, "An invented file.\n")) }
 	before := func(f files, version string) bad {

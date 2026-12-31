@@ -456,7 +456,7 @@ func TestThePacksBesideOneAreKnown(t *testing.T) {
 func TestEveryChoiceOfPartsIsTried(t *testing.T) {
 	t.Parallel()
 	const text = "name: notes\nservices:\n  notes:\n    image: registry.example.com/notes:1\n  more:\n    image: registry.example.com/more:1\n    profiles: [more]\n    privileged: true\nx-popcan:\n  version: 1\n  web: {service: notes, port: 80}\n  parts:\n    more: {name: More, text: One more.}\n"
-	p := packfile.Pack{Header: packfile.Header{ID: "notes", Name: "Notes", Server: &packfile.ServerApp{}}, Files: files{packfile.ComposeFile: []byte(text)}}
+	p := packfile.Pack{ID: "notes", Name: "Notes", Server: &packfile.ServerApp{}, Files: files{packfile.ComposeFile: []byte(text)}}
 	if rep := checked(t, nil, nil, p); !slices.ContainsFunc(rep.Problems, func(x packfile.Problem) bool {
 		return x.Code == "choice" && x.File == packfile.ComposeFile && x.Line == 8
 	}) {
