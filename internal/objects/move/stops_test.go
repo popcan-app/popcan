@@ -3,6 +3,7 @@ package move
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -22,9 +23,10 @@ type cut struct {
 func (c *cut) step(name string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.name == "" {
+	switch c.name {
+	case "":
 		c.n--
-	} else if c.name == name {
+	case name:
 		c.n, c.name = 0, ""
 	}
 	if c.n == 0 {
@@ -130,7 +132,7 @@ func TestAStopAtEveryStep(t *testing.T) {
 func TestALookIsCut(t *testing.T) {
 	t.Parallel()
 	for n := 1; n <= 7; n++ {
-		t.Run(fmt.Sprint(n), func(t *testing.T) {
+		t.Run(strconv.Itoa(n), func(t *testing.T) {
 			t.Parallel()
 			r := newRig(t)
 			want := r.fill(30)

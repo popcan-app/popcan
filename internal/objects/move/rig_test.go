@@ -329,6 +329,9 @@ func (r *rig) asked(at objects.Side) map[string]string {
 		p, err := c.List(r.t.Context(), at.Bucket, "", "", next, 1000)
 		r.must(err)
 		for _, o := range p.Objects {
+			if strings.HasPrefix(o.Key, objects.Mark) {
+				continue
+			}
 			body, _, err := c.Get(r.t.Context(), at.Bucket, o.Key, objects.Range{})
 			r.must(err)
 			raw, err := io.ReadAll(body)

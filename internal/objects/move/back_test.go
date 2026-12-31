@@ -3,8 +3,8 @@ package move
 import (
 	"bytes"
 	"errors"
-	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -117,9 +117,9 @@ func TestTheNewSideIsDead(t *testing.T) {
 	if !b.Dead || b.New != 2 || b.Changed != 2 {
 		t.Fatalf("%+v %v", b, r.lost())
 	}
-	m, err := r.mover.Back(t.Context(), files, true)
+	_, err = r.mover.Back(t.Context(), files, true)
 	r.must(err)
-	m = r.until(objects.MoveOver)
+	m := r.until(objects.MoveOver)
 	r.holds(before)
 	r.put("goes on", "here")
 	s.Fault(func(f *objectstest.Faults) { f.Silent = false })
@@ -134,7 +134,7 @@ func TestTheNewSideIsDead(t *testing.T) {
 func TestSevenDaysLater(t *testing.T) {
 	t.Parallel()
 	for _, remove := range []bool{true, false} {
-		t.Run(fmt.Sprint(remove), func(t *testing.T) {
+		t.Run(strconv.FormatBool(remove), func(t *testing.T) {
 			t.Parallel()
 			r := newRig(t)
 			want, _ := r.changed()
@@ -314,9 +314,9 @@ func TestTheRoomEnds(t *testing.T) {
 	_, err = r.mover.Pause(t.Context(), files, true)
 	r.must(err)
 	r.set(func() { r.free = own.Floor - 1 })
-	m, err := r.mover.Pause(t.Context(), files, false)
+	_, err = r.mover.Pause(t.Context(), files, false)
 	r.must(err)
-	m = r.wait("room", func(m objects.BucketMove) bool { return m.Code != "" })
+	m := r.wait("room", func(m objects.BucketMove) bool { return m.Code != "" })
 	if m.Code != "room" || m.Side != "to" || m.Since == 0 {
 		t.Fatalf("%+v", m)
 	}

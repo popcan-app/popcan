@@ -64,11 +64,11 @@ type job struct {
 }
 
 type progress struct {
-	began       time.Time
-	total, done amounts
-	compared    int64
-	busy        *objects.BucketMoveBusy
-	uploadsAt   time.Time
+	began     time.Time
+	total     amounts
+	compared  int64
+	busy      *objects.BucketMoveBusy
+	uploadsAt time.Time
 }
 
 func (j *job) set(r db.StorageMove) {

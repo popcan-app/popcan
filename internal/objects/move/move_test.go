@@ -25,8 +25,8 @@ func TestAMoveThereAndBackWhileTheAppWrites(t *testing.T) {
 	r := newRig(t)
 	a := r.app()
 	time.Sleep(300 * time.Millisecond)
-	m := r.start(cloud)
-	m = r.wait("the switch", func(m objects.BucketMove) bool { return m.Step == objects.MoveOpen })
+	r.start(cloud)
+	m := r.wait("the switch", func(m objects.BucketMove) bool { return m.Step == objects.MoveOpen })
 	if at := r.side(); at.Storage != cloud || m.Uses != "to" || !m.OldFiles || !m.NoBackup || m.Until-m.Switched != 7*24*3600 || m.Files == 0 {
 		t.Fatalf("%+v %+v", at, m)
 	}
