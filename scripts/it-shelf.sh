@@ -9,7 +9,8 @@
 # ones is passed over.
 # In place of --newer: --more app... for apps of the public list that nobody checked, which are only installed, opened,
 # started again and removed; --setup app... for those an agent of a script sets up, which has to know the app; --own app...
-# for those of packs that Popcan sets up without any call of a model.
+# for those of packs that Popcan sets up without any call of a model; --storage app... for one that can keep its files in a
+# bucket, which is moved, backed up and removed (needs versitygw of mise.toml in PATH).
 # Exit 75: a registry gave no more images, so not all was tested, and nothing failed.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -25,12 +26,13 @@ while [ $# -gt 0 ]; do
 	--packs) packs="${2:?}"; shift 2 ;;
 	--before) before="${2:?}"; shift 2 ;;
 	--newer) newer=1; shift ;;
-	--more | --setup | --own)
+	--more | --setup | --own | --storage)
 		more=1 kind=More
 		[ "$1" != --setup ] || kind=Setup
 		[ "$1" != --own ] || kind=Own
+		[ "$1" != --storage ] || kind=Storage
 		shift
-		[ $# -gt 0 ] || { echo "it-shelf: --more, --setup and --own need the names of apps" >&2; exit 2; }
+		[ $# -gt 0 ] || { echo "it-shelf: --more, --setup, --own and --storage need the names of apps" >&2; exit 2; }
 		;;
 	-*) echo "it-shelf: $1 is not known" >&2; exit 2 ;;
 	*) break ;;
@@ -139,6 +141,8 @@ if [ -n "$(ls "$work/before/packs")" ]; then
 	servers+=(before)
 fi
 CGO_ENABLED=0 "$go" test -tags it -c -o "$work/shelf.test" ./internal/serverapps/shelf
+: >"$work/versitygw"
+[ "$kind" != Storage ] || cp "$(command -v versitygw)" "$work/versitygw"
 cp -R host/root host/packages host/popcan.conf "$work/"
 scripts/build-again.sh "${root[@]}" docker build -q --target restic -t "$name-server" -f images/popcan/Dockerfile images/popcan >/dev/null
 "${root[@]}" docker create --name "$name-server" "$name-server" true >/dev/null
@@ -190,7 +194,7 @@ cat >"$work/test" <<'SH'
 #!/bin/sh
 first="$(ip -4 route get 192.0.2.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')"
 code=0
-/it/shelf.test -test.v -test.timeout 60m -test.run "^TestIT${2:-Shelf}\$" -app "$1" -packs /it/now -before /it/before -first "$first" -second "${first%.*}.$((254 - ${first##*.} % 100))" || code=$?
+/it/shelf.test -test.v -test.timeout 100m -test.run "^TestIT${2:-Shelf}\$" -app "$1" -packs /it/now -before /it/before -first "$first" -second "${first%.*}.$((254 - ${first##*.} % 100))" || code=$?
 [ "$code" = 0 ] || {
 	podman logs --tail 60 popcan
 	tail -n 20 /var/log/popcan-apps.log /var/log/popcan-wishes.log
@@ -219,7 +223,7 @@ ENTRYPOINT ["/usr/local/bin/popcan"]
 CMD ["server"]
 
 FROM machine
-COPY boot test shelf.test /it/
+COPY boot test shelf.test versitygw /it/
 COPY servers /it/servers
 COPY before /it/before
 COPY now /it/now
