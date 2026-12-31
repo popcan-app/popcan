@@ -32,7 +32,7 @@ const (
 
 // world is everything a pack meets here. The code of its packs is made of words: "can <kind> <what>" is something it can do,
 // "setting <name>" and "needs <name>" are settings, "ran <text>" is a migration, "wants <x>" a test that passes when another
-// file "has <x>", and a take replays while its return stands in the code.
+// file "has <x>", "vogel <x>" a test of the last file that passes when x has that name, and a take replays while its return stands in the code.
 type world struct {
 	t testing.TB
 	*Service
@@ -345,6 +345,9 @@ func (c fakeCode) TestFiles(_ context.Context, _ string, files scripthost.Files)
 	has := words(files, "has")
 	for _, x := range words(files, "wants") {
 		out.Results = append(out.Results, scripthost.TestOutcome{Name: "wants " + x, OK: slices.Contains(has, x), Error: "it is not there"})
+	}
+	for _, x := range words(files, "vogel") {
+		out.Results = append(out.Results, scripthost.TestOutcome{Name: slices.Sorted(maps.Keys(files))[len(files)-1] + " › a letter", OK: strings.Contains(x, "Vogel")})
 	}
 	return out
 }

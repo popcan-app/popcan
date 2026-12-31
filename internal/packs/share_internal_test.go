@@ -384,3 +384,21 @@ func TestAFirstNameAloneIsFoundWhereItIsWrittenAsOne(t *testing.T) {
 		t.Fatalf("%q %v", text, err)
 	}
 }
+
+func TestAnAgentHearsNoNamesOfTestsThatWereLeftOut(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(map[string]string{theDir + "index.ts": sharedCode})
+	w.edits(theDir+"index.ts", sharedCode+"// Of us\n")
+	w.edits(theDir+"fixtures/letter.json", `{"from":"Marta Vogel"}`)
+	w.edits(theDir+"marta-vogel.test.ts", "vogel \"Marta Vogel\"\n")
+	x := w.sharer(&outs{})
+	s, err := x.Begin(ownerCtx(t), thePack)
+	if s = settled(t, x, s, err); !slices.Equal(s.LeftOut, []string{theDir + "marta-vogel.test.ts"}) {
+		t.Fatalf("%+v", s)
+	}
+	s, err = x.Prepare(t.Context(), thePack, skills.Caller{Kind: "agent"}, "An agent", nil, nil, false)
+	if err != nil || !slices.Equal(s.LeftOut, []string{"workflows/tool"}) {
+		t.Fatalf("%v %v", s.LeftOut, err)
+	}
+}

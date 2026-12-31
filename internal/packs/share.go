@@ -342,8 +342,20 @@ func (st *shareState) answer(a FindAnswer) error {
 }
 
 // Prepare is Begin for an agent: it runs what has no take yet when asked to, waits for the work and answers what is missing.
-// The answer has private texts, so whoever shows it to a model takes them out.
+// The answer has private texts, so whoever shows it to a model takes them out. Of tests that were left out it has the folders alone.
 func (x *Sharer) Prepare(ctx context.Context, slug string, by skills.Caller, label string, news *string, params map[string]json.RawMessage, runs bool) (Share, error) {
+	out, err := x.prepare(ctx, slug, by, label, news, params, runs)
+	left := []string{}
+	for _, p := range out.LeftOut {
+		if dir := folderOf(p); !slices.Contains(left, dir) {
+			left = append(left, dir)
+		}
+	}
+	out.LeftOut = left
+	return out, err
+}
+
+func (x *Sharer) prepare(ctx context.Context, slug string, by skills.Caller, label string, news *string, params map[string]json.RawMessage, runs bool) (Share, error) {
 	id, err := x.open(ctx, slug)
 	if err != nil {
 		return Share{}, err
