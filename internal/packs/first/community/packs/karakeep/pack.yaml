@@ -1,8 +1,8 @@
 format: 1
-version: 2
+version: 3
 name: Karakeep
 text: Keeps links, texts and pictures, and finds them again.
-news: The description says what works today.
+news: Pictures, files and the copies of pages can be kept in a storage.
 authors:
   - github: popcan-app
     name: Popcan

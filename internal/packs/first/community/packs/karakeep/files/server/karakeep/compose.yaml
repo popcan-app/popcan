@@ -48,6 +48,17 @@ x-popcan:
     databases:
       - service: web
         kind: sqlite
+  storage:
+    files:
+      ask: Pictures, files and the copies of pages
+      set:
+        web:
+          ASSET_STORE_S3_ENDPOINT: $PopcanS3Address
+          ASSET_STORE_S3_REGION: $PopcanS3Region
+          ASSET_STORE_S3_BUCKET: $PopcanBucket_files
+          ASSET_STORE_S3_ACCESS_KEY_ID: $PopcanS3Key
+          ASSET_STORE_S3_SECRET_ACCESS_KEY: $PopcanS3Secret
+          ASSET_STORE_S3_FORCE_PATH_STYLE: "true"
 x-casaos:
   title:
     en_us: Karakeep
