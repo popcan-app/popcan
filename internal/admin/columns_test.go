@@ -19,7 +19,7 @@ var keyLike = regexp.MustCompile(`key|token|secret|seed|hash|password|sealed|non
 var scrubbed = []string{
 	"api_tokens.token_hash", "device_ca.cert_pem", "device_ca.key_pem", "device_net.token", "devices.sidecar_token", "door_key.key", "door_sessions.hash",
 	"endpoint.seed", "help_links.helper_hash", "help_links.token_hash", "link_exports.seed",
-	"mcp_service_keys.key_hash", "oidc_keys.key", "owner.password_hash", "page_links.key_hash", "people_invites.hash", "people_sessions.token_hash", "recovery_codes.code_hash", "sessions.token_hash", "setup_tokens.token_hash",
+	"mcp_service_keys.key_hash", "oidc_keys.key", "owner.password_hash", "page_links.key_hash", "people_invites.hash", "people_sessions.token_hash", "push_devices.public_key", "push_devices.secret", "recovery_codes.code_hash", "sessions.token_hash", "setup_tokens.token_hash",
 	"signin_requests.nonce", "signin_requests.sealed_key", "tel_accounts.hook_id", "vpn_exits.config",
 }
 
@@ -70,6 +70,8 @@ var kept = map[string]string{
 	"people_logins.secret":           "id of an entry in Stash, whose value stays sealed",
 	"phone_calendars.key":            "a name to look a row up by",
 	"public_pages.secret_fields":     "labels of the fields of a page that ask for a secret, never what is typed",
+	"push_key.public_key":            "a public key",
+	"push_key.secret":                "id of an entry in Stash, whose value stays sealed",
 	"schedule_seed.seed":             "spreads the minutes of schedules",
 	"server_app_away_secrets.secret": "id of an entry in Stash, whose value stays sealed",
 	"server_app_plans.hash":          "a hash of content, to notice a change",

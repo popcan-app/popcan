@@ -322,7 +322,7 @@ func (s *Service) Export(ctx context.Context, w io.Writer) error {
 		"created":  at.Unix(),
 		"version":  s.version,
 		"contains": []string{"database"},
-		"omits":    []string{"sessions", "api tokens", "setup links", "password hash", "passkeys", "recovery codes", "help links", "secret settings", "secrets hidden in widgets", "the phone's certificate and network keys", "VPN configurations", "webhook addresses", "the key that signs the audit log", "the key that signs people in to server apps", "Stash key (Stash values stay sealed)", "backup keys", "device data"},
+		"omits":    []string{"sessions", "api tokens", "setup links", "password hash", "passkeys", "recovery codes", "help links", "browsers that get push notifications", "secret settings", "secrets hidden in widgets", "the phone's certificate and network keys", "VPN configurations", "webhook addresses", "the key that signs the audit log", "the key that signs people in to server apps", "Stash key (Stash values stay sealed)", "backup keys", "device data"},
 	})
 	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(gz)
@@ -368,6 +368,8 @@ var scrubs = []string{
 	"DELETE FROM door_sessions",
 	"DELETE FROM door_key",
 	"DELETE FROM oidc_keys",
+	"DELETE FROM push_devices",
+	"DELETE FROM push_notes",
 	"DELETE FROM recovery_codes",
 	"DELETE FROM help_links",
 	"DELETE FROM page_links",

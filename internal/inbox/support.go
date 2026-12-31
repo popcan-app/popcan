@@ -36,6 +36,7 @@ func reserved(key string) bool {
 func (s *Service) Support(ctx context.Context, ticket string, came bool) error {
 	s.logMu.Lock()
 	defer s.logMu.Unlock()
+	defer s.changed(ctx)
 	now := s.now().Unix()
 	if ticket == "" {
 		return s.q.InboxDoneBySender(ctx, db.InboxDoneBySenderParams{DoneAt: now, SenderKey: SupportKey})
@@ -46,7 +47,7 @@ func (s *Service) Support(ctx context.Context, ticket string, came bool) error {
 	r, err := s.q.InboxSenderOpen(ctx, db.InboxSenderOpenParams{Kind: string(KindMessage), SenderKey: SupportKey})
 	switch {
 	case err == nil && came:
-		return s.q.InboxSupportPut(ctx, db.InboxSupportPutParams{Ref: ticket, CreatedAt: now, ID: r.ID})
+		return s.q.InboxSupportPut(ctx, db.InboxSupportPutParams{Ref: ticket, CreatedAt: now, Came: 1, Push: s.pushed(ctx, PushSupport), ID: r.ID})
 	case err == nil && r.Ref == ticket:
 		return nil
 	case err == nil:
@@ -58,6 +59,6 @@ func (s *Service) Support(ctx context.Context, ticket string, came bool) error {
 	}
 	return s.insert(ctx, db.InboxInsertParams{
 		ID: ids.New("inb_"), Kind: string(KindMessage), Source: "system", Sender: supportSender, SenderKey: SupportKey, Asker: supportAsker, Ref: ticket,
-		Title: supportTitle, Options: "[]", Actions: "[]", Thread: "[]", Status: StatusOpen, CreatedAt: now,
+		Title: supportTitle, Options: "[]", Actions: "[]", Thread: "[]", Status: StatusOpen, CreatedAt: now, Push: s.pushed(ctx, PushSupport),
 	})
 }

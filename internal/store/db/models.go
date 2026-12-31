@@ -852,6 +852,8 @@ type InboxItem struct {
 	Ask        string
 	AnsweredIn string
 	Result     string
+	Push       string
+	Pushed     int64
 }
 
 type InboxMute struct {
@@ -1438,6 +1440,37 @@ type PublishedPage struct {
 	Asked       string
 	AskedItem   string
 	Packages    string
+}
+
+type PushDevice struct {
+	ID          string
+	Endpoint    string
+	PublicKey   []byte
+	Secret      []byte
+	UserAgent   string
+	Words       int64
+	Session     string
+	SessionEnds int64
+	Trouble     string
+	LastAt      int64
+	CreatedAt   int64
+}
+
+type PushKey struct {
+	ID        int64
+	Secret    string
+	PublicKey string
+}
+
+type PushNote struct {
+	Device string
+	Tag    string
+	Item   string
+	State  string
+	Turn   int64
+	Tries  int64
+	NextAt int64
+	Until  int64
 }
 
 type RecoveryCode struct {

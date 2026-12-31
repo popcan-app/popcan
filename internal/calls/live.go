@@ -392,6 +392,9 @@ func (s *Service) handleOffer(ctx context.Context, o voice.Offer) {
 		return
 	}
 	_ = o.Ring(ctx)
+	s.rings(ctx, Notice{Kind: string(wire.Ringing), Call: id, Line: line.ID, Peer: peer, Name: name})
+	ringOver := sync.OnceFunc(func() { s.ringOver(context.WithoutCancel(ctx), id) })
+	defer ringOver()
 
 	ring := wire.RingTime
 	if d := time.Duration(s.ringFor.Load()); d > 0 {
@@ -466,6 +469,7 @@ wait:
 			cl.reply <- nil
 		case <-c.declined:
 			drop()
+			ringOver()
 			if voicemail {
 				s.voicemail(ctx, c, o, wire.EndDeclined)
 				return
@@ -490,6 +494,7 @@ wait:
 				s.finish(context.WithoutCancel(ctx), c, "missed", wire.EndMissed)
 				return
 			}
+			ringOver()
 			if answers {
 				s.answerWaited(ctx, c, o)
 				return
@@ -503,6 +508,7 @@ wait:
 			return
 		}
 	}
+	ringOver()
 	s.answeredBy(c, who)
 	near := joining
 	defer func() { _ = near.Hangup(context.WithoutCancel(ctx)) }()

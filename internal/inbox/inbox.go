@@ -138,6 +138,8 @@ type InboxItem struct {
 
 	Conversation string `json:"conversation,omitempty" doc:"The call or the SMS conversation a message is about; conversations-get takes it"`
 
+	push PushKind
+
 	// names says that it tells who called or was written to.
 	names bool
 	// sends is what a request to send a mail or an SMS is called without its recipient and words.
@@ -331,6 +333,8 @@ type Notification struct {
 	Actions  []string
 	Reply    bool
 	Thread   []InboxMessage
+	// Call says that an app rings, Old that it was on the phone for a while before Popcan saw it.
+	Call, Old bool
 }
 
 type Message struct {
@@ -347,6 +351,8 @@ type Message struct {
 	Event string
 	// Replaces puts the message in the place of the open one with the same SenderKey, without calling the owner again.
 	Replaces bool
+	// Push is why it also goes to the devices of the owner, or nothing.
+	Push PushKind
 }
 
 type InboxCounts struct {
@@ -389,6 +395,8 @@ type Service struct {
 	chats     []func(chat string)
 	policy    agentpolicy.Source
 	kept      func(ctx context.Context) []string
+	pushes    func(ctx context.Context, k PushKind) bool
+	changes   func(ctx context.Context)
 }
 
 // Limit sets the owner's answers about agents and the apps nobody but the owner reads. Without it tokens see no
@@ -461,6 +469,7 @@ func (s *Service) insert(ctx context.Context, it db.InboxInsertParams) error {
 	if err := s.q.InboxInsert(ctx, it); err != nil {
 		return err
 	}
+	defer s.changed(ctx)
 	defer s.chatChanged(it.Chat)
 	n, err := s.q.InboxCount(ctx)
 	if err == nil && n > maxItems {
@@ -516,6 +525,7 @@ func (s *Service) RequestApproval(ctx context.Context, r ApprovalRequest) (Ticke
 		Ref: r.Ref, Asker: r.Asker, GrantKey: grant, Nonce: nonce(), Title: title, Body: textcap.Clean(r.Body, maxBody),
 		Details: textcap.Clean(r.Details, MaxDetails), Options: "[]", Actions: "[]", Thread: "[]", Status: StatusPending,
 		CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat), Ask: askPart{Payment: r.Payment, Limit: r.Limit, Facts: r.Facts}.text(), TaskID: textcap.Line(r.TaskID, maxChatID),
+		Push: string(PushApproval),
 	})
 	if err != nil {
 		return Ticket{}, err
@@ -548,6 +558,7 @@ func (s *Service) Ask(ctx context.Context, r QuestionRequest) (string, error) {
 		Title: title, Body: textcap.Clean(r.Body, maxBody), Details: details, Options: jsonOf(opts), Actions: "[]", Thread: "[]",
 		Status: StatusPending, CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat),
 		Skill: textcap.Line(r.Skill, maxSlug), TaskID: textcap.Line(r.TaskID, maxChatID), Ask: askPart{Fields: r.Fields, Facts: r.Facts}.text(),
+		Push: string(PushQuestion),
 	})
 	return id, err
 }
@@ -580,6 +591,7 @@ func (s *Service) SignIn(ctx context.Context, r SignInItem) (string, error) {
 		ID: id, Kind: string(KindSignIn), Source: "agent", Sender: sender, SenderKey: senderKey(r.SenderKey, "agent", sender),
 		Ref: r.Request, Asker: r.Asker, Nonce: nonce(), Title: title, Body: textcap.Clean(r.Reason, maxBody), Options: "[]", Actions: "[]", Thread: "[]",
 		Status: StatusPending, CreatedAt: now.Unix(), ExpiresAt: now.Add(ttl(r.TTL)).Unix(), Chat: chatOf(ctx, r.Chat), Ask: askPart{Facts: r.Facts}.text(),
+		Push: string(PushSignIn),
 	})
 }
 
@@ -634,9 +646,10 @@ func (s *Service) Notify(ctx context.Context, n Notification) (string, error) {
 			if gainedIncoming(old, merged) || (len(merged) == 0 && (prev.Title != title || prev.Body != body)) {
 				reopen = 1
 			}
+			defer s.changed(ctx)
 			return prev.ID, s.q.InboxUpdateNotification(ctx, db.InboxUpdateNotificationParams{
 				Title: title, Body: body, Actions: actions, Thread: jsonOf(merged), Color: color, Reply: reply, Device: "",
-				Reopen: reopen, Now: s.now().Unix(), ID: prev.ID,
+				Reopen: reopen, Now: s.now().Unix(), ID: prev.ID, Push: s.pushed(ctx, n.push()),
 			})
 		}
 		if !errors.Is(err, sql.ErrNoRows) {
@@ -658,6 +671,7 @@ func (s *Service) Notify(ctx context.Context, n Notification) (string, error) {
 		ID: id, Kind: string(KindNotification), Source: "app", Sender: label, SenderKey: key,
 		Device: "", DeviceID: fleet.PhoneID, Ref: ref, Title: title, Body: body, Options: "[]", Actions: actions,
 		Thread: jsonOf(thread), Color: color, Reply: reply, Status: StatusOpen, CreatedAt: s.now().Unix(),
+		Push: s.pushed(ctx, n.push()),
 	})
 	return id, err
 }
@@ -742,7 +756,7 @@ func (s *Service) Post(ctx context.Context, m Message) (string, error) {
 		ID: id, Kind: string(m.Kind), Source: src, Sender: sender, SenderKey: key, Task: textcap.Line(m.Task, maxTitle),
 		Device: "", Title: title, Body: textcap.Clean(m.Body, maxBody), Options: "[]", Actions: "[]",
 		Thread: "[]", Status: StatusOpen, CreatedAt: s.now().Unix(), Chat: chatOf(ctx, m.Chat), TaskID: textcap.Line(m.TaskID, maxChatID),
-		Asker: asker, Ref: event,
+		Asker: asker, Ref: event, Push: s.pushed(ctx, m.Push),
 	})
 	return id, err
 }
@@ -791,7 +805,7 @@ func toItem(r db.InboxItem) InboxItem {
 		ID: r.ID, Kind: Kind(r.Kind), Source: r.Source, Sender: r.Sender, SenderKey: r.SenderKey, Task: r.Task,
 		Title: r.Title, Body: r.Body, Color: r.Color, Reply: r.Reply == 1, Status: r.Status,
 		Answer: r.Answer, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Unread: r.ReadAt == 0, Chat: r.Chat, Skill: r.Skill, TaskID: r.TaskID,
-		Options: []string{}, Actions: []string{}, Thread: []InboxMessage{}, Stale: r.StaleAt != 0,
+		Options: []string{}, Actions: []string{}, Thread: []InboxMessage{}, Stale: r.StaleAt != 0, push: PushKind(r.Push),
 		FromVisitors: strings.HasPrefix(r.SenderKey, agentdata.KindPage+":"),
 	}
 	if it.Kind == KindQuestion && r.Details == questionText {
@@ -1042,10 +1056,12 @@ func (s *Service) MarkRead(ctx context.Context, id string) error {
 	if _, err := s.Get(ctx, id); err != nil {
 		return err
 	}
+	defer s.changed(ctx)
 	return s.q.InboxMarkRead(ctx, db.InboxMarkReadParams{ReadAt: s.now().Unix(), ID: id})
 }
 
 func (s *Service) MarkAllRead(ctx context.Context) error {
+	defer s.changed(ctx)
 	return s.q.InboxMarkAllRead(ctx, s.now().Unix())
 }
 
@@ -1057,6 +1073,7 @@ func (s *Service) MarkDone(ctx context.Context, id string) error {
 	if it.Status == StatusPending {
 		return ErrNotPending
 	}
+	defer s.changed(ctx)
 	now := s.now().Unix()
 	_, err = s.q.InboxMarkDone(ctx, db.InboxMarkDoneParams{DoneAt: now, ReadAt: now, ID: id})
 	return err
@@ -1163,6 +1180,7 @@ func (s *Service) Answer(ctx context.Context, id, nonce, answer string) error {
 
 func (s *Service) resolve(ctx context.Context, r db.InboxItem, res Resolution) error {
 	defer s.chatChanged(r.Chat)
+	s.changed(ctx)
 	s.mu.RLock()
 	cb := s.callbacks[r.Asker]
 	s.mu.RUnlock()
@@ -1193,6 +1211,7 @@ func (s *Service) Close(ctx context.Context, id, status string) error {
 		return ErrNotPending
 	}
 	s.chatChanged(r.Chat)
+	s.changed(ctx)
 	return nil
 }
 
@@ -1255,6 +1274,7 @@ func (s *Service) end(ctx context.Context, id string, res InboxResult) error {
 
 // Drop takes back what an asker put to the owner with ref, without telling the asker.
 func (s *Service) Drop(ctx context.Context, asker, ref string) error {
+	defer s.changed(ctx)
 	_, err := s.q.InboxDrop(ctx, db.InboxDropParams{Now: s.now().Unix(), Asker: asker, Ref: ref})
 	return err
 }
@@ -1398,6 +1418,7 @@ func (s *Service) Removed(ctx context.Context, key string) {
 	if key == "" {
 		return
 	}
+	defer s.changed(ctx)
 	_, _ = s.q.InboxNotificationGone(ctx, db.InboxNotificationGoneParams{Now: s.now().Unix(), DeviceID: fleet.PhoneID, Ref: NotificationRef(key)})
 }
 
@@ -1413,6 +1434,7 @@ func (s *Service) Resynced(ctx context.Context, keys []string) {
 	for _, k := range keys {
 		on[NotificationRef(k)] = true
 	}
+	defer s.changed(ctx)
 	now := s.now().Unix()
 	for _, r := range rows {
 		if !on[r.Ref] {

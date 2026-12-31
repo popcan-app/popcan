@@ -239,7 +239,7 @@ func (b *bridge) post(ctx context.Context, n deviceapi.Notification, fresh bool)
 		return
 	}
 	hide := b.a.hideText
-	in := inbox.Notification{App: n.Target(), AppLabel: hide(n.AppLabel), Key: n.Key, Title: hide(n.Title), Body: hide(body), Color: n.Color}
+	in := inbox.Notification{App: n.Target(), AppLabel: hide(n.AppLabel), Key: n.Key, Title: hide(n.Title), Body: hide(body), Color: n.Color, Call: n.Category == "call" && n.Ongoing, Old: !fresh}
 	for _, m := range n.Messages {
 		in.Thread = append(in.Thread, inbox.InboxMessage{Out: m.Sender == "", Sender: hide(m.Sender), Text: hide(m.Text)})
 	}

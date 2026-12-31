@@ -101,7 +101,7 @@ func (a *App) tellStorage(ctx context.Context, n care.Notice) {
 		err = a.Store.Q.InboxDoneBySender(ctx, db.InboxDoneBySenderParams{DoneAt: time.Now().Unix(), SenderKey: key})
 	} else {
 		title, body := storageWords(n)
-		_, err = a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Storage", SenderKey: key, Title: title, Body: body, Replaces: true})
+		_, err = a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Storage", SenderKey: key, Title: title, Body: body, Replaces: true, Push: inbox.PushFailure})
 	}
 	if err != nil {
 		a.Log.Warn("the owner was not told about a storage", "err", err)

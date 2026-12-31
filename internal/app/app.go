@@ -58,6 +58,7 @@ import (
 	packsources "github.com/popcan-app/popcan/internal/packs/sources"
 	"github.com/popcan-app/popcan/internal/permpolicy"
 	"github.com/popcan-app/popcan/internal/publish"
+	"github.com/popcan-app/popcan/internal/push"
 	"github.com/popcan-app/popcan/internal/reach"
 	"github.com/popcan-app/popcan/internal/savedfiles"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -131,6 +132,8 @@ type App struct {
 	browserAsks  atomic.Int32
 	coolDown     func(ctx context.Context, id string, more func() bool) (string, error)
 	Notify       *notify.Router
+	Push         *push.Service
+	pushClient   *http.Client
 	Housekeeping *housekeeping.Service
 	// Upkeep is service time: the owner's window for heavy work.
 	Upkeep *upkeep.Service
@@ -244,6 +247,9 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		a.API.Recheck(ctx)
 		if d := a.theDoor(); d != nil {
 			d.Recheck()
+		}
+		if a.Push != nil {
+			a.Push.SignedOut(context.WithoutCancel(ctx))
 		}
 		a.endAsks(context.WithoutCancel(ctx))
 	})

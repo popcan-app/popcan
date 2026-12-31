@@ -416,7 +416,7 @@ func (e *appsEngine) serve(ctx context.Context) {
 
 // tell is about the machine alone: what ends an app the service finds by itself.
 func (e *appsEngine) tell(ctx context.Context, v podman.Event) {
-	m := inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Server apps", SenderKey: "server-apps:disk"}
+	m := inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Server apps", SenderKey: "server-apps:disk", Push: inbox.PushFailure}
 	switch v.Code {
 	case podman.DiskLow:
 		m.Title = "The disk for your server apps is getting full"

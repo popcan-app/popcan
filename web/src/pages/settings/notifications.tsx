@@ -1,19 +1,12 @@
 import { useMemo } from "react"
 import { t } from "../../i18n"
-import type { Settings } from "../../lib/settings"
 import type { BodyProps } from "./body"
 import { useHead } from "./head"
 import { MutedSenders } from "./muted"
+import { PushDevices } from "./push-devices"
 import { Group, Row, SettingPick } from "./quiet"
 
-/** Push does not reach a browser yet, so the server treats it like the Inbox and so does the page. */
-const withoutPush = (s: Settings): Settings => ({
-  ...s,
-  get: (k) => (s.get(k) === "push" ? "inbox" : s.get(k)),
-})
-
-export function Notifications({ s: all }: BodyProps) {
-  const s = withoutPush(all)
+export function Notifications({ s, now }: BodyProps) {
   useHead(useMemo(() => ({ description: t("settings.panel.notify.note") }), []))
   return (
     <>
@@ -24,6 +17,7 @@ export function Notifications({ s: all }: BodyProps) {
           label={t("settings.notify.apps.label")}
           hint={t("settings.notify.apps.description")}
           options={[
+            ["push", t("settings.notify.apps.push")],
             ["inbox", t("settings.notify.inbox")],
             ["off", t("settings.option.off")],
           ]}
@@ -33,6 +27,7 @@ export function Notifications({ s: all }: BodyProps) {
           k="notify.failed"
           label={t("settings.notify.failed.label")}
           options={[
+            ["push", t("settings.notify.failed.push")],
             ["inbox", t("settings.notify.failed.now")],
             ["digest", t("settings.notify.failed.dailyDigest")],
           ]}
@@ -43,6 +38,7 @@ export function Notifications({ s: all }: BodyProps) {
           value={t("settings.notify.questions.value")}
         />
       </Group>
+      <PushDevices now={now} />
       <MutedSenders />
     </>
   )

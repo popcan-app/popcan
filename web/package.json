@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "bun run pages && bun compress.build.ts",
-    "pages": "vite build && bun cards.build.ts"
+    "pages": "vite build && bun push.build.ts && bun cards.build.ts"
   },
   "dependencies": {
     "@popcan/brand": "workspace:*",

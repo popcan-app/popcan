@@ -23,6 +23,10 @@ const NOT_PAGES = [
   "/my-apps",
   "/open/",
   "/etc/",
+  "/push",
+  "/icon-",
+  "/badge.png",
+  "/manifest.webmanifest",
 ]
 
 async function sources(root: string, glob: string): Promise<[string, string][]> {

@@ -61,7 +61,7 @@ func (a *App) wireServer(ctx context.Context) {
 	a.Audit = audit.New(a.Store.Q, now, signer)
 	audit.Register(a.API, a.Audit)
 	a.Notify = notify.New(a.Settings, func(ctx context.Context, f notify.Failure) error {
-		_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: f.Sender, SenderKey: "system:" + strings.ToLower(f.Sender), Title: f.Title, Body: f.Body})
+		_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: f.Sender, SenderKey: "system:" + strings.ToLower(f.Sender), Title: f.Title, Body: f.Body, Push: inbox.PushFailure})
 		return err
 	}, now)
 	a.background(ctx, func(ctx context.Context) {

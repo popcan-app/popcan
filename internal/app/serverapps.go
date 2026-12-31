@@ -128,6 +128,16 @@ func (a *App) serverAppDecided(ctx context.Context, app string) {
 	}
 }
 
+func serverAppPush(kind string) inbox.PushKind {
+	switch kind {
+	case serverapps.NoticeTrouble, serverapps.NoticeJob, serverapps.NoticeEngine, serverapps.NoticeShared, serverapps.NoticeSignIn:
+		return inbox.PushFailure
+	case serverapps.NoticeAsks:
+		return inbox.PushMessage
+	}
+	return ""
+}
+
 func (a *App) tellServerApp(ctx context.Context, n serverapps.Notice) {
 	if n.Machine != "" && n.Kind != serverapps.NoticeEngine {
 		// The machines tell this themselves.
@@ -152,7 +162,7 @@ func (a *App) tellServerApp(ctx context.Context, n serverapps.Notice) {
 	if asks {
 		key += ":asks"
 	}
-	_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Server apps", SenderKey: key, Title: title, Body: body, Replaces: asks})
+	_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Server apps", SenderKey: key, Title: title, Body: body, Replaces: asks, Push: serverAppPush(n.Kind)})
 	if err != nil {
 		a.Log.Warn("the owner was not told about a server app", "app", n.App, "err", err)
 	}

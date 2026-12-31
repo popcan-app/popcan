@@ -101,7 +101,7 @@ func (a *App) allowedMail(ctx context.Context, item, id string, err error) {
 }
 
 func (a *App) allowedMailFailed(ctx context.Context, item, id string, cause error) {
-	m := inbox.Message{Kind: inbox.KindMessage, Sender: "Mail", SenderKey: "mail:failed", Title: "A mail you allowed was not sent", Body: mail.FailReason(cause), Event: id}
+	m := inbox.Message{Kind: inbox.KindMessage, Sender: "Mail", SenderKey: "mail:failed", Title: "A mail you allowed was not sent", Body: mail.FailReason(cause), Event: id, Push: inbox.PushFailure}
 	if errors.Is(cause, mail.ErrUnsure) {
 		m.Title = "A mail you allowed may have been sent"
 	}

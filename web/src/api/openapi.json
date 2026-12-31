@@ -25309,6 +25309,128 @@
         ],
         "type": "object"
       },
+      "Push-device-addRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "key": {
+            "description": "The browser's public key, p256dh, in base64url",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "secret": {
+            "description": "The browser's auth secret in base64url",
+            "maxLength": 40,
+            "type": "string"
+          },
+          "words": {
+            "description": "Show what a notice says, on the locked screen too",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "endpoint",
+          "key",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "Push-device-renewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "endpoint": {
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "key": {
+            "description": "The browser's public key, p256dh, in base64url",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "secret": {
+            "description": "The browser's auth secret in base64url",
+            "maxLength": 40,
+            "type": "string"
+          },
+          "was": {
+            "description": "The address before, when the push service gave a new one",
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "required": [
+          "endpoint",
+          "key",
+          "secret"
+        ],
+        "type": "object"
+      },
+      "Push-device-wordsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "words": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "words"
+        ],
+        "type": "object"
+      },
+      "Push-keyResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "PushDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastAt": {
+            "description": "When its push service last took a notice",
+            "format": "int64",
+            "type": "integer"
+          },
+          "trouble": {
+            "description": "Why the last notice did not get there",
+            "enum": [
+              "refused",
+              "unreached"
+            ],
+            "type": "string"
+          },
+          "userAgent": {
+            "type": "string"
+          },
+          "words": {
+            "description": "Notices there show what they say, on the locked screen too",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "userAgent",
+          "words",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "QueryBody": {
         "additionalProperties": false,
         "properties": {
@@ -68975,6 +69097,264 @@
         "summary": "Sign a person out everywhere (owner only)",
         "tags": [
           "People"
+        ]
+      }
+    },
+    "/api/v1/push/devices": {
+      "get": {
+        "operationId": "push-devices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PushDevice"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Browsers that get push notifications (owner only)",
+        "tags": [
+          "Push"
+        ]
+      },
+      "post": {
+        "operationId": "push-device-add",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Push-device-addRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushDevice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Send push notifications to this browser (owner only)",
+        "tags": [
+          "Push"
+        ]
+      }
+    },
+    "/api/v1/push/devices/{id}": {
+      "delete": {
+        "operationId": "push-device-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "End push notifications to a browser (owner only)",
+        "tags": [
+          "Push"
+        ]
+      },
+      "patch": {
+        "operationId": "push-device-words",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Push-device-wordsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Choose whether notices show what they say there (owner only)",
+        "tags": [
+          "Push"
+        ]
+      }
+    },
+    "/api/v1/push/devices/{id}/test": {
+      "post": {
+        "operationId": "push-device-test",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Send a test notice now (owner only)",
+        "tags": [
+          "Push"
+        ]
+      }
+    },
+    "/api/v1/push/here": {
+      "put": {
+        "operationId": "push-device-renew",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Push-device-renewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushDevice"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say that this browser is still there; 404 when it was ended (owner only)",
+        "tags": [
+          "Push"
+        ]
+      }
+    },
+    "/api/v1/push/key": {
+      "post": {
+        "operationId": "push-key",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Push-keyResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The public key a browser subscribes with, made on the first call (owner only)",
+        "tags": [
+          "Push"
         ]
       }
     },

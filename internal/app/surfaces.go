@@ -89,6 +89,7 @@ func (a *App) wireSurfaces(ctx context.Context) error {
 		return time.Duration(a.Settings.Int(ctx, "stash.revealMinutes")) * time.Minute
 	}, now)
 	a.Shell.Add(count("vault", "stash.read", a.Surfaces.Stash.Count))
+	a.wirePush(ctx)
 
 	a.wireAsks(ctx, now)
 	a.Surfaces.SendLimits = sendlimits.New(a.Store.Q, a.sendLimits, now)

@@ -1,6 +1,6 @@
 -- name: InboxInsert :exec
-INSERT INTO inbox_items (id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, created_at, expires_at, chat, skill, task_id, ask)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO inbox_items (id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, created_at, expires_at, chat, skill, task_id, ask, push)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: InboxGet :one
 SELECT * FROM inbox_items WHERE id = ?;
@@ -114,6 +114,8 @@ SET title = sqlc.arg(title), body = sqlc.arg(body), actions = sqlc.arg(actions),
     created_at = CASE WHEN CAST(sqlc.arg(reopen) AS INTEGER) = 1 THEN sqlc.arg(now) ELSE created_at END,
     read_at = CASE WHEN CAST(sqlc.arg(reopen) AS INTEGER) = 1 THEN 0 ELSE read_at END,
     answered_at = CASE WHEN CAST(sqlc.arg(reopen) AS INTEGER) = 1 THEN 0 ELSE answered_at END,
+    push = CASE WHEN CAST(sqlc.arg(reopen) AS INTEGER) = 1 THEN sqlc.arg(push) ELSE push END,
+    pushed = CASE WHEN CAST(sqlc.arg(reopen) AS INTEGER) = 1 THEN 0 ELSE pushed END,
     stale_at = 0
 WHERE id = sqlc.arg(id);
 
@@ -169,7 +171,10 @@ SELECT * FROM inbox_items WHERE kind = 'info' AND source = 'system' AND ref = ? 
 SELECT * FROM inbox_items WHERE kind = ? AND sender_key = ? AND source = 'system' AND done_at = 0 ORDER BY created_at DESC, id DESC LIMIT 1;
 
 -- name: InboxSupportPut :exec
-UPDATE inbox_items SET ref = ?, created_at = ?, read_at = ? WHERE id = ?;
+UPDATE inbox_items SET ref = sqlc.arg(ref), created_at = sqlc.arg(created_at), read_at = sqlc.arg(read_at),
+  push = CASE WHEN CAST(sqlc.arg(came) AS INTEGER) = 1 THEN sqlc.arg(push) ELSE push END,
+  pushed = CASE WHEN CAST(sqlc.arg(came) AS INTEGER) = 1 THEN 0 ELSE pushed END
+WHERE id = sqlc.arg(id);
 
 -- name: InboxLogAppend :exec
 UPDATE inbox_items SET title = ?, body = ?, created_at = ? WHERE id = ?;

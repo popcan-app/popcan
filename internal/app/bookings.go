@@ -93,5 +93,5 @@ func (d bookingDesk) Withdraw(ctx context.Context, item string) {
 
 func (d bookingDesk) Tell(ctx context.Context, r bookings.Request, title string) {
 	sender, body := bookingWords(r)
-	_, _ = d.in.Post(ctx, inbox.Message{Kind: inbox.KindMessage, Source: "agent", Sender: sender, SenderKey: r.Owner, Title: title, Body: body})
+	_, _ = d.in.Post(ctx, inbox.Message{Kind: inbox.KindMessage, Source: "agent", Sender: sender, SenderKey: r.Owner, Title: title, Body: body, Push: inbox.PushMessage})
 }

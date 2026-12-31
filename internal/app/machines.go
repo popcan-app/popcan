@@ -164,7 +164,7 @@ func (a *App) wireMachines(ctx context.Context, phone devices.Provider) error {
 			return e.Name
 		},
 		Tell: func(ctx context.Context, title, body string) {
-			if _, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Servers", SenderKey: "system:servers", Title: title, Body: body}); err != nil {
+			if _, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Servers", SenderKey: "system:servers", Title: title, Body: body, Push: inbox.PushServers}); err != nil {
 				a.Log.Warn("a message about the servers was not kept", "error", err)
 			}
 		},

@@ -80,7 +80,7 @@ func (a *App) tellAppTrial(ctx context.Context, app string) {
 	}
 	_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{
 		Kind: inbox.KindInfo, Source: "system", Sender: "Server apps", SenderKey: "server-apps:" + app, Title: "A copy of " + textcap.Quote(title, 80) + " did not come back in a trial",
-		Body: "Popcan puts the newest copy of each app back once a month to see whether it would work, beside the app and without a network. This time it did not. The app itself is as it was. Make a new copy and look at it.",
+		Body: "Popcan puts the newest copy of each app back once a month to see whether it would work, beside the app and without a network. This time it did not. The app itself is as it was. Make a new copy and look at it.", Push: inbox.PushFailure,
 	})
 	if err != nil {
 		a.Log.Warn("the owner was not told about a trial", "app", app, "err", err)

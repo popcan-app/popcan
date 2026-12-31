@@ -28,7 +28,13 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     "settings.appearance.blur",
     "settings.appearance.sidebarWidth.label",
   ),
-  ...rows("notifications", "settings.notify.apps.label", "settings.notify.failed.label", "inbox.prefs.muted.title"),
+  ...rows(
+    "notifications",
+    ["settings.notify.push.title", "settings.map.find.push"],
+    "settings.notify.apps.label",
+    "settings.notify.failed.label",
+    "inbox.prefs.muted.title",
+  ),
   ...rows(
     "accessibility",
     "settings.accessibility.profile.title",

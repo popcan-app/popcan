@@ -93,6 +93,9 @@ type Options struct {
 	Settings  Settings
 	Names     func(ctx context.Context) map[string]string
 	Notify    func(ctx context.Context, n Notice)
+	// Rings hears of a call the owner may take now, RingOver that it was taken, given up or refused.
+	Rings    func(ctx context.Context, n Notice)
+	RingOver func(ctx context.Context, call string)
 	// Written hears of every new transcript, at least once, without its text.
 	Written func(ctx context.Context, w Written)
 	// AgentsMay says whether the owner lets agents and skills read calls.
@@ -114,6 +117,8 @@ type Service struct {
 	settings Settings
 	names    func(ctx context.Context) map[string]string
 	notify   func(ctx context.Context, n Notice)
+	rings    func(ctx context.Context, n Notice)
+	ringOver func(ctx context.Context, call string)
 	dir      string
 	now      func() time.Time
 	log      *slog.Logger
@@ -177,6 +182,12 @@ func New(o Options) *Service {
 	if o.Notify == nil {
 		o.Notify = func(context.Context, Notice) {}
 	}
+	if o.Rings == nil {
+		o.Rings = func(context.Context, Notice) {}
+	}
+	if o.RingOver == nil {
+		o.RingOver = func(context.Context, string) {}
+	}
 	if o.Written == nil {
 		o.Written = func(context.Context, Written) {}
 	}
@@ -192,7 +203,7 @@ func New(o Options) *Service {
 	return &Service{
 		waitCode: o.WaitCode, waitStopped: o.WaitStopped, waitRing: wire.WaitRing, waitCall: wire.MaxWaitCall,
 		written: o.Written, agentsMay: o.AgentsMay, kick: make(chan struct{}, 1),
-		st: o.Store, secrets: o.Secrets, phone: o.Phone, soft: o.Softphone, settings: o.Settings, names: o.Names, notify: o.Notify,
+		st: o.Store, secrets: o.Secrets, phone: o.Phone, soft: o.Softphone, settings: o.Settings, names: o.Names, notify: o.Notify, rings: o.Rings, ringOver: o.RingOver,
 		lookup: lookupHost, maxCall: MaxCall, idleCall: MaxIdle,
 		phrases: notice.Sound, maxStorage: MaxStorage,
 		dir: o.Dir, now: o.Now, log: o.Log, live: map[string]*liveCall{}, devices: map[string]*deviceConn{}, backs: map[string]callBack{}, sounds: map[string]*sounding{},

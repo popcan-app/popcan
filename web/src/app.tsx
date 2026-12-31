@@ -27,6 +27,7 @@ import { FailureLine, PageBoundary, PageFailed } from "./shell/failures"
 import { PageStandIn } from "./shell/page-shell"
 import { HelpProvider } from "./shell/help"
 import { PhoneProvider } from "./shell/phone"
+import { PushWatch } from "./shell/push-watch"
 import { Shell } from "./shell/shell"
 import { StatusProvider, useShellStatus } from "./shell/status"
 
@@ -221,6 +222,7 @@ function OwnerApp() {
   return (
     <StatusProvider>
       <PanelWatch onAside={setAside} />
+      <PushWatch />
       <PhoneProvider>
         <HelpProvider>
           <Panel owner={s.data.name} />

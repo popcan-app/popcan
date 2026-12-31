@@ -5835,17 +5835,7 @@ These details were decided by the agent and may be revisited.
 - **What is not known is said.** The programs beside the server (openvpn, rsync, restic, TypeScript), the image that runs skills, the phone and the machine are named as not checked. Popcan never calls anything safe.
 - **CI looks once a week** at the npm packages of the lock file and at the published image, in the workflow `Holes` with `osv-scanner`. It is apart from `CI`, so a hole that became known does not turn `main` red. Images of other repositories are their own business.
 
-## 496. Skills of a pack land together, and their settings are not code (2026-12-30)
-
-- **A setting is a value beside the code.** It has a table of its own, so changing one asks for no approval, survives every update and never widens a right. A setting takes no secret. The routes for the config of views are gone: their names are settings too.
-- **A hook without its setting is off.** An empty sender would otherwise mean every mail.
-- **A sign-in code never leaves by `http.fetch`**, and a host pattern on a suffix where anybody can get a name is refused, for every skill and not only for those of packs.
-- **One yes covers exactly what was read.** The card and the landing ask the same function, and the hash covers each right of each function. If main or the pack moved in between, nothing lands.
-- **What may leave is said as pairs**: something private and a way out, also when one skill writes it down and another one sends it. What an app shows of itself does not count as private there, or every skill would have such a line.
-- **All or nothing.** The skills are checked and tested as they would be on main, then there is one commit. A run that broke in the older version does not have to replay, unlike with a mend by an agent: a new version may go another way.
-- **The owner's own data is set aside, not deleted**, when a pack takes the name of an own skill.
-- **A pause stops everybody but the owner**, as it does while an app is missing. The reason stands beside the skill.
-- **A take comes from a run that began with nothing**, because its replay does. Other runs are refused.
+## 496. The gate in front of the storages (2026-12-30, amends 487)
 
 ## 497. Server apps come out of packs (2026-12-30, amends 427)
 
@@ -5911,8 +5901,6 @@ Decided by the owner as a direction, the details by the agent and may be revisit
 - **Not tried:** sending an SMS and making a telephone on a real box.
 
 ## The gate in front of the storages (2026-12-30, amends 487)
-
-## 496. The gate in front of the storages (2026-12-30, amends 487)
 
 ## 502. The gate in front of the storages (2026-12-30, amends 487)
 
@@ -6099,6 +6087,45 @@ Decided by the agent for the owner and may be revisited.
 - **Members of such an app do not get in while Popcan's sign-in is broken.** The owner does, with the password, and is told. A try that fails before Popcan shut the door leaves it open: members get in as before, and the panel says that instead.
 - **An account somebody made by hand in the app, which Popcan does not know, loses its password sign-in once a person with the same name gets an account there.** Audiobookshelf allows two accounts of one name and finds only one by it. Popcan cannot see the other one. Accepted for now. The news and the README of the pack say it, and another name for the account avoids it.
 - **Nextcloud is not part of this.** It would have to give up a protection of its own to reach Popcan.
+
+## 518. Popcan's own notices reach browsers over Web Push (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **The Inbox stays the one place.** An item carries why it is worth a push, and one worker compares what was sent with the Inbox. Nothing is pushed that is not in the Inbox, except a call that rings.
+- **Requests and calls always go to a device that is on**, since the owner turned it on for them. App notifications, failures and news of servers follow `notify.apps` and `notify.failed`, which had the value `push` already. There is no new setting beside the list of devices.
+- **The encryption and the signature are our own code** on Go's standard library and the JWT library we have. It is short, checked against the example of RFC 8291 and against a push service for tests that decrypts with other code.
+- **Ten seconds pass before anything but a call is sent.** An owner in front of the panel answers in that time and hears nothing on the phone.
+
+## 519. A locked screen says that something came, not what (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **By default a notice has no title of a question, no text and no code**, only its kind and, for a notification of the phone, the name of the app. Each device has a switch to show the words.
+- **Push services see neither.** The content is encrypted for the browser and padded to a multiple of 512 bytes. They do see the address of the server, when a notice goes and how urgent it is.
+
+## 520. A settled notice is replaced, not taken back (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **Web Push has no way to take a notice back**, and Safari ends the subscription of a site whose push shows nothing. So a quiet notice takes its place and says that nothing is left to do. An open panel closes it.
+- **The browser in which the owner settled the matter gets none**, because it closes the old one by itself.
+
+## 521. A device belongs to a sign-in of the owner (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **Signing out ends the notices there**, also from the list of sign-ins on another device. A sign-in that runs out does not: a phone in a pocket would fall silent without a word.
+- **Only the owner has devices.** The people they invite have no Inbox, so there is nothing to send them. Tokens, agents and apps cannot add or read devices.
+- **A device that was ended does not come back by itself.** Its browser learns it with the next visit and gives its subscription up.
+
+## 522. The push worker leaves room for a second sender (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **The panel registers its worker under `/push/`**, where no page lies. A browser holds one key for each registration, so another sender with its own key can take the same file under another scope. Nothing of that is built.
+- **The worker serves no pages and keeps no files.** A panel from a cache of its own would outlive an update.
+- **Only the owner's pages name the manifest.** An invited person who puts their page on the home screen gets that page and not the panel.
 
 ## 534. What somebody wrote stays beside what Popcan understands (2026-12-31, amends 359)
 

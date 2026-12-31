@@ -9128,6 +9128,7 @@ export type MessageKey =
   | "settings.map.find.passkeys"
   | "settings.map.find.password"
   | "settings.map.find.publicAddress"
+  | "settings.map.find.push"
   | "settings.map.find.recovery"
   | "settings.map.find.sessions"
   | "settings.map.find.sites"
@@ -9224,10 +9225,37 @@ export type MessageKey =
   | "settings.network.routing.label"
   | "settings.notify.apps.description"
   | "settings.notify.apps.label"
+  | "settings.notify.apps.push"
   | "settings.notify.failed.dailyDigest"
   | "settings.notify.failed.label"
   | "settings.notify.failed.now"
+  | "settings.notify.failed.push"
   | "settings.notify.inbox"
+  | "settings.notify.push.about"
+  | "settings.notify.push.asks"
+  | "settings.notify.push.denied"
+  | "settings.notify.push.end"
+  | "settings.notify.push.endName"
+  | "settings.notify.push.ended"
+  | "settings.notify.push.here"
+  | "settings.notify.push.homeScreen"
+  | "settings.notify.push.insecure"
+  | "settings.notify.push.last"
+  | "settings.notify.push.noKey"
+  | "settings.notify.push.refused"
+  | "settings.notify.push.since"
+  | "settings.notify.push.start"
+  | "settings.notify.push.test"
+  | "settings.notify.push.testName"
+  | "settings.notify.push.testSent"
+  | "settings.notify.push.thisDevice"
+  | "settings.notify.push.title"
+  | "settings.notify.push.tooMany"
+  | "settings.notify.push.unreached"
+  | "settings.notify.push.unsupported"
+  | "settings.notify.push.words"
+  | "settings.notify.push.wordsHint"
+  | "settings.notify.push.wordsName"
   | "settings.notify.questions.description"
   | "settings.notify.questions.label"
   | "settings.notify.questions.value"
@@ -15265,6 +15293,11 @@ export interface MessageArgs {
   "settings.network.capture.pending": { name: string | number }
   "settings.network.capture.restartLabel": { name: string | number }
   "settings.network.capture.unsupported": { name: string | number }
+  "settings.notify.push.endName": { name: string | number }
+  "settings.notify.push.last": { when: string | number }
+  "settings.notify.push.since": { when: string | number }
+  "settings.notify.push.testName": { name: string | number }
+  "settings.notify.push.wordsName": { name: string | number }
   "settings.option.days": { count: number }
   "settings.option.runs": { count: number }
   "settings.option.year": { count: number }

@@ -6916,6 +6916,46 @@ export type Price = {
   output: number
 }
 
+export type PushDeviceAddRequest = {
+  endpoint: string
+  /** The browser's public key, p256dh, in base64url */
+  key: string
+  /** The browser's auth secret in base64url */
+  secret: string
+  /** Show what a notice says, on the locked screen too */
+  words?: boolean
+}
+
+export type PushDeviceRenewRequest = {
+  endpoint: string
+  /** The browser's public key, p256dh, in base64url */
+  key: string
+  /** The browser's auth secret in base64url */
+  secret: string
+  /** The address before, when the push service gave a new one */
+  was?: string
+}
+
+export type PushDeviceWordsRequest = {
+  words: boolean
+}
+
+export type PushKeyResponse = {
+  key: string
+}
+
+export type PushDevice = {
+  createdAt: number
+  id: string
+  /** When its push service last took a notice */
+  lastAt?: number
+  /** Why the last notice did not get there */
+  trouble?: "refused" | "unreached"
+  userAgent: string
+  /** Notices there show what they say, on the locked screen too */
+  words: boolean
+}
+
 export type QueryBody = {
   params?: unknown[]
   sql: string
@@ -14299,6 +14339,41 @@ export function phonePlace(options?: RequestOptions): Promise<MachinePhonePlace>
 /** Say where a new phone will be made; 409 with the code phone while there is one, or kept while a move left an older one (owner only, recent sign-in) */
 export function phonePlacePut(body: PhonePlacePutRequest, options?: RequestOptions): Promise<MachinePhonePlace> {
   return request<MachinePhonePlace>("PUT", `/api/v1/device/place`, undefined, body, options)
+}
+
+/** Send push notifications to this browser (owner only) */
+export function pushDeviceAdd(body: PushDeviceAddRequest, options?: RequestOptions): Promise<PushDevice> {
+  return request<PushDevice>("POST", `/api/v1/push/devices`, undefined, body, options)
+}
+
+/** End push notifications to a browser (owner only) */
+export function pushDeviceDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/push/devices/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Say that this browser is still there; 404 when it was ended (owner only) */
+export function pushDeviceRenew(body: PushDeviceRenewRequest, options?: RequestOptions): Promise<PushDevice> {
+  return request<PushDevice>("PUT", `/api/v1/push/here`, undefined, body, options)
+}
+
+/** Send a test notice now (owner only) */
+export function pushDeviceTest(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/push/devices/${encodeURIComponent(String(params.id))}/test`, undefined, undefined, options)
+}
+
+/** Choose whether notices show what they say there (owner only) */
+export function pushDeviceWords(params: { id: string }, body: PushDeviceWordsRequest, options?: RequestOptions): Promise<void> {
+  return request<void>("PATCH", `/api/v1/push/devices/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Browsers that get push notifications (owner only) */
+export function pushDevices(options?: RequestOptions): Promise<PushDevice[]> {
+  return request<PushDevice[]>("GET", `/api/v1/push/devices`, undefined, undefined, options)
+}
+
+/** The public key a browser subscribes with, made on the first call (owner only) */
+export function pushKey(options?: RequestOptions): Promise<PushKeyResponse> {
+  return request<PushKeyResponse>("POST", `/api/v1/push/key`, undefined, undefined, options)
 }
 
 /** Set a new password from a recovery link */

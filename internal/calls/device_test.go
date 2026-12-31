@@ -618,3 +618,40 @@ func TestHangingUpWhileAnsweringDeclines(t *testing.T) {
 		t.Fatal("voicemail did not answer")
 	}
 }
+
+func TestTheDevicesHearThatACallRingsAndThatItEnded(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]func(e *env, d *deviceEnd, o *fakeOffer, id string){
+		"cancelled":  func(_ *env, _ *deviceEnd, o *fakeOffer, _ string) { o.cancel() },
+		"declined":   func(_ *env, d *deviceEnd, _ *fakeOffer, id string) { d.send(wire.Decline{Req: 1, Call: id}) },
+		"unanswered": func(e *env, _ *deviceEnd, _ *fakeOffer, _ string) { e.svc.ringFor.Store(int64(time.Millisecond)) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := setupHTTP(t)
+			tr := e.trunk(t, SipTrunkInput{})
+			e.silent(t, tr.Line)
+			if name != "unanswered" {
+				e.steady()
+			}
+			rung, over := make(chan Notice, 2), make(chan string, 2)
+			e.svc.rings = func(_ context.Context, n Notice) { rung <- n }
+			e.svc.ringOver = func(_ context.Context, call string) { over <- call }
+			d := e.device(t, deviceA)
+			o := newOffer(tr.ID, caller("+15550142"), "x")
+			e.phone.in <- o
+			n := <-rung
+			if n.Name != "Mira Okafor" || n.Call == "" {
+				t.Fatalf("%+v", n)
+			}
+			end(e, d, o, n.Call)
+			if got := <-over; got != n.Call {
+				t.Fatal(got)
+			}
+			waitFor(t, "end of the call", func() bool { return len(e.svc.calls()) == 0 })
+			if len(over) != 0 || len(rung) != 0 {
+				t.Fatal("told twice")
+			}
+		})
+	}
+}

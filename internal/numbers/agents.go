@@ -254,7 +254,7 @@ func (s *Service) approvedFailed(ctx context.Context, p db.TelPending, cause err
 	}
 	body += ". " + failReason(cause) + "."
 	if _, err := s.approvals.Post(ctx, inbox.Message{
-		Kind: inbox.KindMessage, Sender: "Numbers", SenderKey: "numbers:failed", Title: failTitle(cause), Body: body, Event: event,
+		Kind: inbox.KindMessage, Sender: "Numbers", SenderKey: "numbers:failed", Title: failTitle(cause), Body: body, Event: event, Push: inbox.PushFailure,
 	}); err != nil {
 		s.log.Warn("numbers inbox message failed", "line", p.LineID)
 	}

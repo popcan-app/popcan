@@ -90,7 +90,7 @@ func (a *App) tellLate(ctx context.Context, late []backup.LateThing, again bool)
 		}
 	}
 	title, body := lateWords(late)
-	_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Backups", SenderKey: lateSender, Title: title, Body: body, Replaces: true})
+	_, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Backups", SenderKey: lateSender, Title: title, Body: body, Replaces: true, Push: inbox.PushFailure})
 	return err
 }
 

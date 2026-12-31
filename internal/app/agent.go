@@ -195,7 +195,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		if a.Surfaces.Inbox == nil {
 			return agenttools.ErrUnavailable
 		}
-		m := inbox.Message{Kind: inbox.KindMessage, Source: "agent", Sender: sender, Title: title, Body: body}
+		m := inbox.Message{Kind: inbox.KindMessage, Source: "agent", Sender: sender, Title: title, Body: body, Push: inbox.PushMessage}
 		if page, ok := pageOf(sender); ok {
 			m.Sender, m.SenderKey = "Visitors of "+page, sender
 		}
@@ -644,7 +644,7 @@ func (a *App) mcpSignInNotice(ctx context.Context, server string, more bool) {
 	}
 	_, _ = a.Surfaces.Inbox.Post(ctx, inbox.Message{
 		Kind: inbox.KindInfo, Source: "system", Sender: "MCP servers", SenderKey: "system:mcp-servers",
-		Title: title, Body: body + " Open Agents, models and tools in Settings and sign in there.",
+		Title: title, Body: body + " Open Agents, models and tools in Settings and sign in there.", Push: inbox.PushFailure,
 	})
 }
 

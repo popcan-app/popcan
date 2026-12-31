@@ -35,7 +35,7 @@ func (a *App) callNotice(ctx context.Context, n calls.Notice) {
 	if l, err := a.Store.Q.TelLineGet(ctx, n.Line); err == nil {
 		line = cmp.Or(l.Label, l.Number, line)
 	}
-	_, _ = a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindMessage, Sender: "Calls", SenderKey: "calls:" + n.Kind, Title: t.title, Body: who + t.did + line + ".", Event: n.Call})
+	_, _ = a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindMessage, Sender: "Calls", SenderKey: "calls:" + n.Kind, Title: t.title, Body: who + t.did + line + ".", Event: n.Call, Push: inbox.PushCall})
 	if err := inbox.CloseEvents(ctx, a.Store.Q, "", time.Now()); err != nil {
 		a.Log.Warn("messages about calls not closed")
 	}
@@ -53,6 +53,10 @@ func (a *App) wireCalls(ctx context.Context, sound *soundport.Holder, phone voic
 		Store: a.Store, Secrets: stash.New(a.Surfaces.Stash), Phone: phone, Softphone: softphone.New(softphone.Options{Sound: sound, Log: a.Log, MaxLegs: calls.MaxLegs}), Settings: a.Settings,
 		Names: a.Surfaces.Numbers.ContactNames, Dir: filepath.Join(a.Config.DataDir, "calls"), Now: time.Now, Log: a.Log,
 		Notify: a.callNotice,
+		Rings: func(ctx context.Context, n calls.Notice) {
+			a.Push.Ring(ctx, n.Call, cmp.Or(n.Name, n.Peer, "A hidden number"))
+		},
+		RingOver: a.Push.RingOver,
 		WaitStopped: func(w calls.WaitStop) {
 			switch {
 			case a.Signals == nil:

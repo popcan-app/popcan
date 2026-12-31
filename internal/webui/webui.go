@@ -40,6 +40,11 @@ func handler(sub fs.FS, apps func(r *http.Request) string) http.Handler {
 			if st, err := fs.Stat(sub, p); err == nil && !st.IsDir() {
 				if strings.HasPrefix(p, "assets/") {
 					w.Header().Set("Cache-Control", immutable)
+				} else {
+					w.Header().Set("Cache-Control", "no-cache")
+				}
+				if strings.HasSuffix(p, ".webmanifest") {
+					w.Header().Set("Content-Type", "application/manifest+json")
 				}
 				files.ServeHTTP(w, r)
 				return
