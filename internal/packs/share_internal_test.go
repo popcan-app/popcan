@@ -253,9 +253,19 @@ func TestAServerAppIsShared(t *testing.T) {
 	h.Server = &packfile.ServerApp{Processors: []string{"amd64"}, Purpose: "notes", MadeBy: []packfile.MadeBy{{Name: "Tool", Site: "https://example.org", Code: "https://example.org/code", Maker: "Greenleaf", Licence: "MIT"}}, Reach: map[string]string{"own": "Its notes."}, Download: map[string]int64{"tool": 100}, Disk: 300}
 	s, err = x.Set(ctx, s.ID, ShareEdit{Header: &h, Recipe: new(`{ "signIn": [{ "method": "GET", "path": "/", "status": 200, "has": ["Marta Vogel"] }], "write": [{ "method": "POST", "path": "/notes", "body": "a", "status": 200 }], "read": [{ "method": "GET", "path": "/notes", "status": 200, "has": ["a"] }] }`)})
 	s = settled(t, x, s, err)
-	if len(s.Finds) != 3 || s.Ready {
+	if len(s.Finds) != 3 || s.Ready || !strings.HasPrefix(s.Readme, packfile.Made) {
 		t.Fatalf("%+v", s)
 	}
+	own := h
+	own.Text, own.GoesWith = "Notes of Marta Vogel.", map[string]string{"letters": "Reads letters."}
+	w.edits("server/tool/old/notes.md", "of before")
+	s, err = x.Set(ctx, s.ID, ShareEdit{Header: &own})
+	if s = settled(t, x, s, err); len(s.Finds) != 4 || !problem(s, "place") || !problem(s, "unknown-pack") {
+		t.Fatalf("%+v", s)
+	}
+	w.drops("server/tool/old/notes.md")
+	s, err = x.Set(ctx, s.ID, ShareEdit{Header: &h})
+	s = settled(t, x, s, err)
 	var in ShareEdit
 	for _, f := range s.Finds {
 		in.Answers = append(in.Answers, FindAnswer{File: f.File, Kind: f.Kind, Text: f.Text, Do: doReplace})

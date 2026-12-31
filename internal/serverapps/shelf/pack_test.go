@@ -43,7 +43,8 @@ func TestAPackIsRefusedForWhatNoServerAppCanHave(t *testing.T) {
 			h.Server.MadeBy = []packfile.MadeBy{{Name: "Demo", Site: "http://demo.example", Maker: "Demo makers", Licence: "MIT"}}
 		}, says: "field of server"},
 		"a file with another name":   {file: file, text: "name: other\nservices:\n  web:\n    image: docker.io/example/demo:1\n", says: "name other"},
-		"a file nobody may run":      {file: file, text: "name: demo\nservices:\n  web:\n    image: docker.io/example/demo:1\n    privileged: true\n", says: "is refused"},
+		"a file nobody may run":      {file: file, text: "name: demo\nservices:\n  web:\n    image: docker.io/example/demo:1\n    privileged: true\n", says: "compose.yaml:5 is refused"},
+		"a setting of nothing":       {file: packfile.SetupFile, text: "settings:\n  - name: a\n    says: A\n    at: other\n    do: [{path: /a}]\n    check: {path: /a}\n", says: "setup.yaml:4 is refused"},
 		"no file":                    {file: file, says: "missing"},
 		"a file beside it":           {file: "files/a.conf", text: "a", says: "a.conf"},
 		"a test that runs a program": {file: "test.json", text: `{"run":"sh"}`, says: "test.json"},
@@ -76,7 +77,7 @@ func TestOneWrongPackLeavesTheOthers(t *testing.T) {
 	from := shelftest.Files(t, nil)
 	from["packs/bad/pack.yaml"] = &fstest.MapFile{Data: []byte("format: 1\n")}
 	all, err := shelf.FromPacks(from)
-	if len(all) != 1 || all[0].App.Name != "demo" || all[0].Version != 1 || err == nil || !strings.HasPrefix(err.Error(), "bad: ") {
+	if len(all) != 1 || all[0].App.Name != "demo" || all[0].Version != 1 || all[0].App.Download != 50_000_000 || all[0].App.Disk != 1_000_000_000 || err == nil || !strings.HasPrefix(err.Error(), "bad: ") {
 		t.Errorf("%+v %v", all, err)
 	}
 	if all, err := shelf.FromPacks(fstest.MapFS{}); len(all) != 0 || err != nil {

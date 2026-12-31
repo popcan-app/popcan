@@ -607,6 +607,12 @@ func TestFilesAndIconOfAPack(t *testing.T) {
 			t.Errorf("%s: %q %v", of, b, err)
 		}
 	}
+	w.offers(3, map[string]string{composeFile: composed("a:1")}, served)
+	for p, want := range map[string]string{composeFile: composed("a:1"), packfile.ComposeFile: strings.Split(composed("a:1"), "\n\n")[0] + "\n"} {
+		if b, err := w.File(ctx, theSource, thePack, p, "new"); err != nil || string(b) != want {
+			t.Errorf("%s: %q %v", p, b, err)
+		}
+	}
 	for _, p := range []string{"workflows/private/index.ts", "../index.ts", "nothing"} {
 		if b, err := w.File(ctx, theSource, thePack, p, "mine"); !errors.Is(err, ErrNotFound) {
 			t.Errorf("%s: %q %v", p, b, err)
