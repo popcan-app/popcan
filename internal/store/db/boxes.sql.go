@@ -34,7 +34,8 @@ func (q *Queries) TelBoxGet(ctx context.Context, accountID string) (TelBox, erro
 }
 
 const telBoxHasTrunk = `-- name: TelBoxHasTrunk :one
-SELECT COUNT(*) FROM tel_box_phones WHERE trunk_id = CAST(?1 AS TEXT)
+SELECT COUNT(*) FROM tel_box_phones p JOIN tel_boxes b ON b.account_id = p.account_id JOIN call_trunks t ON t.account_id = p.trunk_id
+WHERE p.trunk_id = CAST(?1 AS TEXT) AND t.host = b.address
 `
 
 func (q *Queries) TelBoxHasTrunk(ctx context.Context, trunk string) (int64, error) {

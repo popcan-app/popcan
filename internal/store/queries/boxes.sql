@@ -35,7 +35,8 @@ UPDATE tel_box_phones SET trunk_id = ?, secret_id = '' WHERE account_id = ? AND 
 DELETE FROM tel_box_phones WHERE account_id = ? AND number = ?;
 
 -- name: TelBoxHasTrunk :one
-SELECT COUNT(*) FROM tel_box_phones WHERE trunk_id = CAST(sqlc.arg(trunk) AS TEXT);
+SELECT COUNT(*) FROM tel_box_phones p JOIN tel_boxes b ON b.account_id = p.account_id JOIN call_trunks t ON t.account_id = p.trunk_id
+WHERE p.trunk_id = CAST(sqlc.arg(trunk) AS TEXT) AND t.host = b.address;
 
 -- name: TelBoxes :many
 SELECT b.* FROM tel_boxes b ORDER BY b.created_at, b.account_id LIMIT 20;

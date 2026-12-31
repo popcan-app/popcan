@@ -21,7 +21,7 @@ func onBox(t *testing.T, st *store.Store, svc *Service, in SipTrunkInput) (SipTr
 	ctx, q := t.Context(), st.Q
 	if err := errors.Join(
 		q.TelAccountInsert(ctx, db.TelAccountInsertParams{ID: "ta_box", Provider: "fritzbox", Name: "Hall", HookID: "hook-box", CreatedAt: 1}),
-		q.TelBoxInsert(ctx, db.TelBoxInsertParams{AccountID: "ta_box", Address: "192.168.178.1", Certificate: "c", Numbers: "[]", CreatedAt: 1}),
+		q.TelBoxInsert(ctx, db.TelBoxInsertParams{AccountID: "ta_box", Address: in.Host, Certificate: "c", Numbers: "[]", CreatedAt: 1}),
 		q.TelBoxPhoneInsert(ctx, db.TelBoxPhoneInsertParams{AccountID: "ta_box", Number: boxNumber, Username: in.Username, CreatedAt: 1}),
 		q.TelLineUpsert(ctx, db.TelLineUpsertParams{ID: "tl_box", AccountID: "ta_box", Number: boxNumber, Label: "Hall", Accent: "ok", Caps: `["voice"]`, CreatedAt: 1}),
 	); err != nil {
@@ -82,6 +82,12 @@ func TestACodeIsDialledOnTheBoxAndLeavesNoTrace(t *testing.T) {
 		if err := e.svc.DialCode(t.Context(), tr.ID, code); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: %v", code, err)
 		}
+	}
+	if _, err := e.st.Q.TelBoxSetAddress(t.Context(), db.TelBoxSetAddressParams{Address: "192.168.178.1", Certificate: "c", AccountID: "ta_box"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.DialCode(t.Context(), tr.ID, "*13822"); !errors.Is(err, ErrNoVoice) {
+		t.Fatal("a code went to a server that is not the box", err)
 	}
 	if err := e.svc.DialCode(t.Context(), e.trunk.ID, "*13822"); !errors.Is(err, ErrNoVoice) {
 		t.Fatal(err)
