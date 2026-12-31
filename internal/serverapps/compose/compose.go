@@ -159,8 +159,6 @@ func (r *reader) read(files Files) {
 	if base == nil || over == nil {
 		return
 	}
-	lifted(base)
-	lifted(over)
 	name(base, "")
 	name(over, "")
 	if !r.identity(base, over) {

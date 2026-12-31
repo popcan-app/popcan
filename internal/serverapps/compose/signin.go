@@ -37,40 +37,6 @@ func (r *reader) pack(n *node) {
 	}
 }
 
-// lifted reads the sign-in and the settings of packs that still have them in x-popcan. It goes once none does.
-func lifted(root *node) {
-	popcan := root.get(popcanBlock)
-	if popcan == nil {
-		return
-	}
-	old := map[string]bool{}
-	for _, name := range []string{"signin", "settings"} {
-		old[name] = root.get(packBlock).get("setup").get(name) == nil
-	}
-	var moved []field
-	for _, f := range popcan.keys {
-		if old[f.name] {
-			moved = append(moved, f)
-		}
-	}
-	if len(moved) == 0 {
-		return
-	}
-	popcan.leave(old)
-	to := root
-	for _, name := range []string{packBlock, "setup"} {
-		next := to.get(name)
-		if next == nil || next.kind == none {
-			to.leave(map[string]bool{name: true})
-			next = &node{kind: mapping, file: popcan.file, line: popcan.line, column: popcan.column}
-			at := *next
-			to.keys = append(to.keys, field{name, &at, next})
-		}
-		to = next
-	}
-	to.keys = append(to.keys, moved...)
-}
-
 func (r *reader) signIn(n *node) {
 	s := &spec.OneSignIn{}
 	r.packed(n, func() {

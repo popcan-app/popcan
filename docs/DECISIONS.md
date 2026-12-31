@@ -6300,7 +6300,6 @@ Decided by the agent and may be revisited.
 - **A setting may go to another page of the app (`at`) and depend on parts (`with`).** Heads that all its requests need are written once.
 - **What a step leaves out is GET, or POST with something to send, and the answer 200.** The plan has it written out, so its hash does not depend on what is usual.
 - **`there` is no longer needed with a POST.** Without it `check` is asked first, so a setting is still never made twice.
-- **`x-popcan.signin` and `x-popcan.settings` are still read** until the packs have changed over.
 
 ## 545. The first settings may use the secrets of the file (2026-12-31, amends 516)
 

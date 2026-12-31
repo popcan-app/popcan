@@ -527,21 +527,6 @@ x-casaos: {main: web, port_map: "80"}
 	}
 }
 
-func TestTheOldPlaceOfTheSettingsHidesNothing(t *testing.T) {
-	t.Parallel()
-	const old = "  settings: [{name: old, says: Old, do: [{path: /a, body: x}], check: {path: /b}}]\n"
-	twice := strings.Replace(films, "x-popcan-pack:\n", old+"x-popcan-pack:\n", 1)
-	if _, lines := Read(Files{Compose: []byte(twice), Own: filmsOwn()}, berlin); !slices.ContainsFunc(lines, func(l spec.Line) bool {
-		return l.Answer == spec.Refused && l.Code == spec.UnknownLine && l.Path == "x-popcan.settings"
-	}) {
-		t.Errorf("both places count: %+v", lines)
-	}
-	before, _, _ := strings.Cut(films, "x-popcan-pack:\n")
-	if p, lines := Read(Files{Compose: []byte(before + old + "x-popcan-pack:\n"), Own: filmsOwn()}, berlin); len(p.Settings) != 1 {
-		t.Errorf("an empty block takes the settings: %+v", lines)
-	}
-}
-
 func TestTheChoicesLeaveWhatTheOwnerWrote(t *testing.T) {
 	t.Parallel()
 	series := map[string]bool{"series": true}
