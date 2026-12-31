@@ -89,7 +89,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, slow]
+        shard: [1, 2, 3, 4, 5, app-1, app-2, app-3, slow]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,8 +99,12 @@ jobs:
         with:
           name: go-${{ matrix.shard }}
           tools: go bun http:restic http:rest-server http:versitygw
-      - if: matrix.shard != 'slow'
+      - if: matrix.shard != 'slow' && !startsWith(matrix.shard, 'app-')
         run: mise exec go bun -- make test-shard SHARD=${{ matrix.shard }} SHARDS=5
+      - if: startsWith(matrix.shard, 'app-')
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: mise exec go bun -- make test-app PART="${SHARD#app-}" PARTS=3
       - if: matrix.shard == 'slow'
         run: mise exec go bun -- make test-slow
 

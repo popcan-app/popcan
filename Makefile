@@ -13,7 +13,7 @@ SHARDS ?= 5
 
 .PHONY: clean-web release check check-fast go-check ts-check lint vet test cross build fmt fuzz vuln holes-npm holes-image work formula it-podman it-backup it-apps it-shelf it-phone \
 	install fmt-check ts-lint typecheck ts-test vendor-check label translations agents gen gen-check web it network \
-	go-licences web-licences licence-check e2e load test-shard test-slow test-full race-proof files-check strings-check
+	go-licences web-licences licence-check e2e load test-shard test-app test-slow test-full race-proof files-check strings-check
 
 # The panel's build fills folders that Go embeds, so only what comes after it runs side by side.
 check: clean-web gen-check licence-check vendor-check formula
@@ -45,6 +45,10 @@ TEST_SLOW = ^(TestAServerThatStopsAnywhereGoesOn|TestAnEngineThatStopsAtAnyCallG
 
 test-shard: node_modules
 	packages="$$($(BUN) scripts/test-shards.ts $(SHARD) $(SHARDS))" && $(GO) test -race $(RACE_FLAGS) -timeout 10m -skip '$(TEST_SLOW)' $$packages
+
+# internal/app alone is longer than a job of CI may be, so its tests run in parts beside the shards.
+test-app: node_modules
+	GO="$(GO)" bash scripts/test-app.sh $(PART) $(PARTS) -race $(RACE_FLAGS)
 
 test-slow:
 	$(GO) test -race $(RACE_FLAGS) -timeout 10m -run '$(TEST_SLOW)' ./internal/backup

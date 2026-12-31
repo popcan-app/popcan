@@ -33,7 +33,10 @@ if (import.meta.main) {
   const format = "{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}"
   const listed = Bun.spawnSync(["go", "list", "-f", format, "./..."], { stderr: "inherit" })
   if (!listed.success) process.exit(1)
-  const packages = listed.stdout.toString().split("\n").filter(Boolean)
+  const packages = listed.stdout
+    .toString()
+    .split("\n")
+    .filter((name) => name !== "" && !name.endsWith("/internal/app"))
   const weights = parseWeights(await Bun.file(new URL("test-weights.txt", import.meta.url)).text())
   const mine = shards(packages, weights, count)[shard - 1] ?? []
   if (mine.length === 0) throw new Error(`no packages in shard ${shard} of ${count}`)

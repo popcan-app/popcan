@@ -1,6 +1,5 @@
 # Seconds each package took in `go test -race -count=1 -p 4 -json ./...` with the flags of `make test`, 2026-12-25, on a busy Mac:
 # only their proportions matter. A package that is not listed counts as 2.
-128 github.com/popcan-app/popcan/internal/app
 94 github.com/popcan-app/popcan/internal/store
 90 github.com/popcan-app/popcan/internal/machines/machinetest
 60 github.com/popcan-app/popcan/internal/machines/copies

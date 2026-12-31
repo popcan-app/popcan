@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { readFileSync } from "node:fs"
 import { parseWeights, shards } from "./test-shards"
 
 const packages = Array.from({ length: 57 }, (_, i) => `example.com/p${i}`)
@@ -26,7 +27,7 @@ test("long packages are spread out", () => {
 
 test("the Go tests get the TypeScript compiler, without which some are skipped", () => {
   const { MAKEFLAGS: _, ...env } = process.env
-  for (const target of ["test", "test-shard", "test-full"]) {
+  for (const target of ["test", "test-shard", "test-app", "test-full"]) {
     const plan = Bun.spawnSync(["make", "-n", "-W", "package.json", target], { cwd: `${import.meta.dir}/..`, env })
     expect(plan.stdout.toString()).toContain("install --frozen-lockfile")
   }
@@ -44,4 +45,12 @@ test("what the shards leave out runs beside them", () => {
 
 test("a broken line of the weights is refused", () => {
   for (const line of ["a", "0 a", "x a", "5"]) expect(() => parseWeights(line)).toThrow()
+})
+
+test("CI runs every part of the tests of internal/app", () => {
+  const ci = readFileSync(`${import.meta.dir}/../.github/workflows/ci.yml`, "utf8")
+  const parts = Number(/make test-app .* PARTS=(\d+)/.exec(ci)?.[1])
+  const app = [...ci.matchAll(/\bapp-(\d+)/g)].map((m) => Number(m[1]))
+  expect(parts).toBeGreaterThan(1)
+  expect(app).toEqual(Array.from({ length: parts }, (_, i) => i + 1))
 })

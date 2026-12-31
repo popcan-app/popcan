@@ -92,6 +92,7 @@ Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
 
 - `make check`: the gate (generated code fresh, Go lint/vet/tests/cross/build, TS fmt/lint/types/tests, vendored copies intact, `formula check`)
 - `make test`: Go tests with the race detector on everything but the translated C of SQLite (DECISIONS 253); `make test-full` instruments that too and takes several times longer. CI runs it nightly and splits `make test` into shards with `make test-shard SHARD=1 SHARDS=4`
+- `make test-app PART=1 PARTS=3`: a part of the tests of `internal/app`, which alone are longer than a job of CI may be; the shards of `make test-shard` leave that package out
 - `make files-check`: the parts of `make check` that are not Go tests, lint or builds, as one CI job runs them
 - `make strings-check`: words nobody uses, part of `make check`; run it after a change that drops or replaces a text
 - `make gen`: sqlc, the OpenAPI document, the TypeScript client, `web/src/pages/server-apps/fields.gen.ts`, `web/src/i18n/kit.gen.ts`, `kit-widgets.gen.ts`, `internal/skills/widget-fit.gen.js`, `internal/widgetimage/scene.gen.js` with its vectors, and the kit path vectors in `internal/widgetdef/testdata/path-vectors.json`
