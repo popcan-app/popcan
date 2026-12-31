@@ -75,6 +75,25 @@ func TestEachPageOfAnAppHasAPortOfItsOwn(t *testing.T) {
 	}
 }
 
+func TestAPageThatIsOffComesBackWithAnotherPort(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.parts(map[string]bool{"feeds": true, "mail": true})
+	r.parts(map[string]bool{"feeds": true, "mail": false})
+	r.hasPorts("before", 8100, map[string]int64{"notes/feeds": 8101, "notes/mail": 8102})
+	if j := r.ended(putAway(r).ID); j.Status != serverapps.JobDone {
+		t.Fatalf("%+v", j)
+	}
+	r.install("wiki")
+	if err := r.st.Q.PagePortPut(t.Context(), db.PagePortPutParams{App: "wiki", Service: "x", Port: 8102}); err != nil {
+		t.Fatal(err)
+	}
+	if j := r.ended(bringAway(r).ID); j.Status != serverapps.JobDone {
+		t.Fatalf("%+v", j)
+	}
+	r.hasPorts("it came back", 8103, map[string]int64{"notes/feeds": 8101, "notes/mail": 8104, "wiki/x": 8102})
+}
+
 func TestAPageWithoutAPortLeftGetsNone(t *testing.T) {
 	t.Parallel()
 	r := started(t)

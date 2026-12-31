@@ -87,10 +87,20 @@ func portsBack(ctx context.Context, q *db.Queries, k awayKept) error {
 			}
 		}
 	}
+	p := spec.Plan{}
 	if runs := k.runs(); runs != nil {
-		return givePorts(ctx, q, k.App.ID, runs.plan)
+		p = runs.plan
 	}
-	return nil
+	if p.Web == nil && k.App.Port > 0 {
+		p.Web = &spec.Web{}
+	}
+	p.Pages = slices.Clone(p.Pages)
+	for _, x := range k.Ports {
+		if !slices.ContainsFunc(p.Pages, func(had spec.Page) bool { return had.Service == x.Service }) {
+			p.Pages = append(p.Pages, spec.Page{Service: x.Service})
+		}
+	}
+	return givePorts(ctx, q, k.App.ID, p)
 }
 
 // switchPlan says which plan of an app runs from now on. It is false when nobody agreed to that one.
