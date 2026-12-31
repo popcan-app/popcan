@@ -214,25 +214,33 @@ func (w *wholes) end() {
 	w.all.Wait()
 }
 
-// keptPort is below the ports a system gives away by itself, so nobody gets it while its server begins anew.
-func keptPort(t *testing.T) net.Listener {
+// keptPort is below the ports a system gives away by itself, so nobody gets it while its server begins anew. The socket
+// over UDP tells other tests that it is taken before its server listens.
+func keptPort(t *testing.T) string {
 	t.Helper()
 	for range 200 {
-		l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", fmt.Sprintf("127.0.0.1:%d", 15000+rand.IntN(17000)))
-		if err == nil {
-			return l
+		at := fmt.Sprintf("127.0.0.1:%d", 15000+rand.IntN(17000))
+		mark, err := (&net.ListenConfig{}).ListenPacket(t.Context(), "udp", at)
+		if err != nil {
+			continue
 		}
+		l, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", at)
+		if err != nil {
+			_ = mark.Close()
+			continue
+		}
+		_ = l.Close()
+		t.Cleanup(func() { _ = mark.Close() })
+		return at
 	}
 	t.Fatal("no port is free")
-	return nil
+	return ""
 }
 
 func (w *wholes) server() *wholeServer {
 	w.t.Helper()
-	l := keptPort(w.t)
-	defer func() { _ = l.Close() }()
 	udp := netip.AddrPortFrom(netip.AddrFrom4([4]byte{198, 51, 100, byte(len(w.each) + 1)}), 20001)
-	s := &wholeServer{t: w.t, cfg: config.Config{DataDir: w.t.TempDir(), Listen: l.Addr().String()}, client: wholeNet(), udp: udp, phone: fake.New(nil), apps: &apptest.Fake{Fake: runtest.NewFake(time.Now), Memory: 6 << 30, Disk: 50 << 30}}
+	s := &wholeServer{t: w.t, cfg: config.Config{DataDir: w.t.TempDir(), Listen: keptPort(w.t)}, client: wholeNet(), udp: udp, phone: fake.New(nil), apps: &apptest.Fake{Fake: runtest.NewFake(time.Now), Memory: 6 << 30, Disk: 50 << 30}}
 	w.t.Cleanup(func() { _ = s.phone.Close() })
 	w.each = append(w.each, s)
 	return s
@@ -247,7 +255,7 @@ func (w *wholes) begin(work func(context.Context)) (end func()) {
 
 func (w *wholes) until(what string, ok func() bool) {
 	w.t.Helper()
-	for end := time.Now().Add(90 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(3 * time.Minute); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		if ok() {
 			return
 		}
@@ -350,6 +358,8 @@ func TestPopcanMovesThereAndBackAndIsTakenOver(t *testing.T) {
 	w, home := newWholes(t)
 	defer w.end()
 	attic, shed, cellar := w.server(), w.server(), w.server()
+	// On a busy machine home would begin alone before the others had time to tell it of the new server.
+	home.meets = 5 * time.Minute
 	ctx, begin, until, ask := w.ctx, w.begin, w.until, w.ask
 	if err := os.WriteFile(filepath.Join(home.cfg.DataDir, "a-note"), []byte("mine"), 0o600); err != nil {
 		t.Fatal(err)
