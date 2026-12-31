@@ -452,7 +452,10 @@ test("what was found wants an answer, and a secret can not stay", async () => {
     { file: "skills/pizza/index.ts", kind: "mail" as const, line: 4, text: "ada@mail.example" },
     { file: "skills/pizza/index.ts", kind: "secret" as const, line: 9, text: "k1", secret: true },
   ]
-  const sent = await open(SHARE, { "/packs/share/sh1": share({ finds }), "PUT /packs/share/sh1": share() })
+  const sent = await open(SHARE, {
+    "/packs/share/sh1": share({ finds, ready: false }),
+    "PUT /packs/share/sh1": share(),
+  })
   await says("Popcan found 2 things that may be yours")
   expect(
     [...document.querySelectorAll<HTMLElement>('[role="radio"]')].filter((r) => labelOf(r) === "This is fine"),
@@ -463,27 +466,68 @@ test("what was found wants an answer, and a secret can not stay", async () => {
   await says("Use letters and digits, a letter first.")
   expect(sent).toEqual([])
   await type('input[maxlength="40"][spellcheck="false"]', "mail")
+  expect(
+    [...document.querySelectorAll<HTMLElement>('[role="radio"]')].filter((r) => labelOf(r) === "Make it a setting"),
+  ).toHaveLength(1)
   await click(await radio("Replace it", 1))
   await click(await button("Save the answers"))
   await until(() => sent.length === 1, "the answers")
   expect(sent[0]?.body).toEqual({
     answers: [
-      { file: finds[0]?.file, line: 4, text: "ada@mail.example", do: "setting", setting: "mail" },
-      { file: finds[1]?.file, line: 9, text: "k1", do: "replace" },
+      { file: finds[0]?.file, kind: "mail", line: 4, text: "ada@mail.example", do: "setting", setting: "mail" },
+      { file: finds[1]?.file, kind: "secret", line: 9, text: "k1", do: "replace" },
     ],
   })
 })
 
-test("texts that become public are ticked one by one", async () => {
+test("a run that needs one of its texts asks which one may be public", async () => {
   const sent = await open(SHARE, {
-    "/packs/share/sh1": share({ stayed: ["Margherita", "Main street"] }),
+    "/packs/share/sh1": share({
+      keep: ["Naples"],
+      mattered: [{ function: "pizza#find", texts: ["Margherita", "Main street"], why: "it went another way" }],
+      ready: false,
+      stayed: ["open"],
+    }),
     "PUT /packs/share/sh1": share(),
   })
   await says("This becomes public")
+  await says("open")
   await click(await until(() => document.querySelector<HTMLElement>('[role="checkbox"]'), "a tick"))
   await click(await button("These may be public"))
   await until(() => sent.length === 1, "the yes")
-  expect(sent[0]?.body).toEqual({ keep: ["Margherita"] })
+  expect(sent[0]?.body).toEqual({ keep: ["Naples", "Margherita"] })
+})
+
+test("a function is tried from the page, and an answer can be taken back", async () => {
+  const answer = { do: "replace" as const, file: "index.ts", kind: "contact", text: "Ada" }
+  const sent = await open(SHARE, {
+    "/packs/share/sh1": share({
+      answers: [answer],
+      missing: ["pizza#find"],
+      ready: false,
+      tried: [{ error: "The app is closed.", function: "pizza#find" }],
+    }),
+    "PUT /packs/share/sh1": share(),
+  })
+  await says("The app is closed.")
+  await type('input[dir="ltr"]', "[1]")
+  await click(await until(() => named("Try pizza#find now"), "try"))
+  await says("This is no JSON object.")
+  expect(sent).toEqual([])
+  await type('input[dir="ltr"]', '{"city":"Naples"}')
+  await click(await until(() => named("Try pizza#find now"), "try"))
+  await until(() => sent.length === 1, "the try")
+  expect(sent[0]?.body).toEqual({ try: [{ function: "pizza#find", params: { city: "Naples" } }] })
+  await click(await until(() => named("Decide again: Ada"), "again"))
+  await until(() => sent.length === 2, "the answer")
+  expect(sent[1]?.body).toEqual({ answers: [{ ...answer, do: "ask" }] })
+})
+
+test("a share that is worked on says so, and code of a private source is named", async () => {
+  await open(SHARE, { "/packs/share/sh1": share({ private: "Family", ready: false, working: true }) })
+  await says("Popcan tries it, takes out what is private and checks it.")
+  await says("This code came from Family, which is private.")
+  expect(byText("button", "Send")?.hasAttribute("disabled")).toBe(true)
 })
 
 test("the agreement comes before the sending, and the last press is on the other site", async () => {
@@ -500,7 +544,7 @@ test("the agreement comes before the sending, and the last press is on the other
   await click(await until(() => document.querySelector<HTMLElement>('[role="checkbox"]'), "the tick"))
   await click(await button("Send"))
   await says("Open the page and press Create")
-  expect(sent[0]?.body).toEqual({ agreed: true })
+  expect(sent[0]?.body).toEqual({ agreed: true, digest: "d1" })
   expect(document.querySelector('a[href="https://git.example/compare"]')).not.toBeNull()
 })
 
@@ -530,10 +574,11 @@ test("what is missing or wrong is said with the way to the skill", async () => {
   await open(SHARE, {
     "/packs/share/sh1": share({
       missing: ["orderAgain"],
+      ready: false,
       problems: [{ code: "x", file: "index.ts", line: 2, text: "say what it pays" }],
     }),
   })
-  await says("The last step was never tried")
+  await says("Not tried yet")
   await says("index.ts, line 2: say what it pays")
   expect(named("Open the skill", "a")?.getAttribute("href")).toBe("/skills/pizza")
 })

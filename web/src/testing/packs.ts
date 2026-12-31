@@ -67,13 +67,27 @@ export const source = (more: Partial<PackSource> = {}): PackSource => ({
 })
 
 export const share = (more: Partial<PackShare> = {}): PackShare => ({
+  answers: [],
   can: { functions: ["pizza#orderAgain"], hash: "c1", lines: [] },
+  constants: [],
+  digest: "d1",
+  files: [],
   finds: [],
   fork: { address: "https://git.example/me/packs", login: "me", publicKey: "ssh-ed25519 AAAA", source: "community" },
   header: header(),
   id: "sh1",
+  keep: [],
+  leftOut: [],
+  look: [],
+  mattered: [],
   missing: [],
   problems: [],
+  readme: "",
+  ready: true,
+  slug: "pizza",
+  source: "community",
+  sourceName: "Community",
   stayed: [],
+  tried: [],
   ...more,
 })
