@@ -1004,3 +1004,28 @@ func TestAnUpdateThatDropsASkillIsNoticedWhenItLanded(t *testing.T) {
 	}
 	w.has("widgets/tool-now/index.tsx", "w1")
 }
+
+func TestTheWayBackBringsWhatStoodThereAtTheLastYes(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(two("i1", "p1"))
+	w.offers(2, two("i2", "p1"))
+	w.noLand = errors.New("no")
+	if _, err := w.Update(ownerCtx(t), theSource, thePack, yes(w.get())); err != nil {
+		t.Fatal(err)
+	}
+	w.ends()
+	if _, err := w.Back(ownerCtx(t), theSource, thePack); err != nil {
+		t.Fatal(err)
+	}
+	w.rests()
+	w.noLand = nil
+	w.edits(theDir+"parse.ts", "mine")
+	w.updates()
+	if _, err := w.Back(ownerCtx(t), theSource, thePack); err != nil {
+		t.Fatal(err)
+	}
+	w.rests()
+	w.has(theDir+"parse.ts", "mine")
+	w.has(theDir+"index.ts", "i1")
+}

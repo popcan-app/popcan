@@ -193,6 +193,9 @@ func (s *Service) begin(ctx context.Context, x *seen, y Yes, do string) (View, e
 	}
 	now := s.o.Now().Unix()
 	head, err := json.Marshal(p.Header)
+	if err == nil && do == doUpdate {
+		err = s.anew(ctx, x)
+	}
 	if err == nil {
 		err = s.o.Store.Tx(ctx, func(q *db.Queries) error {
 			if do == doAdd {
@@ -217,6 +220,21 @@ func (s *Service) begin(ctx context.Context, x *seen, y Yes, do string) (View, e
 	}
 	s.start(p.ID)
 	return s.Get(ctx, j.Source, p.ID, nil)
+}
+
+// anew brings the state an earlier try kept up to this yes. The file of the server app stays as kept: a try may have changed it.
+func (s *Service) anew(ctx context.Context, x *seen) error {
+	b, err := s.earlier(ctx, x.row.ID)
+	if err != nil || b == nil || b.Row.Version != x.row.Version || b.Row.Digest != x.row.Digest {
+		return err
+	}
+	have := code(x.offer.sides.mine)
+	for p, text := range b.mine {
+		if ofServer(p) {
+			have[p] = text
+		}
+	}
+	return s.keepAs(ctx, x.row, b.pack, have, nil)
 }
 
 func (s *Service) Step(ctx context.Context, source, pack string, in StepDo) (View, error) {
