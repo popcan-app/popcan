@@ -1,6 +1,9 @@
 package spec
 
-import "slices"
+import (
+	"net/http"
+	"slices"
+)
 
 // WaySignIn is where an app asks Popcan who somebody is.
 const WaySignIn = "signin"
@@ -41,11 +44,14 @@ type OneSignIn struct {
 // Setting is something Popcan sets up in the app once. There answers as described when the owner has it already, Check once
 // it is done.
 type Setting struct {
-	Name  string `json:"name"`
-	Says  string `json:"says"`
-	There *Step  `json:"there,omitempty"`
-	Do    []Step `json:"do"`
-	Check *Step  `json:"check"`
+	Name string `json:"name"`
+	Says string `json:"says"`
+	// At is the service whose page is asked, empty for the main one. With are parts that have to be on.
+	At    string   `json:"at,omitempty"`
+	With  []string `json:"with,omitempty"`
+	There *Step    `json:"there,omitempty"`
+	Do    []Step   `json:"do"`
+	Check *Step    `json:"check"`
 }
 
 // Step is a request to the app, a word taken out of another (From), or a question of the app that Popcan answers (Popcan).
@@ -64,6 +70,23 @@ type Step struct {
 	// Leads is the word the head Location is kept as.
 	Leads  string `json:"leads,omitempty"`
 	Popcan string `json:"popcan,omitempty"`
+}
+
+// WithDefaults fills in what a request may leave out: GET, or POST for one that sends something, and the answer 200.
+func (q Step) WithDefaults() Step {
+	if q.Path == "" {
+		return q
+	}
+	if q.Method == "" {
+		q.Method = http.MethodGet
+		if q.Body != "" || q.Form != nil {
+			q.Method = http.MethodPost
+		}
+	}
+	if q.Status == 0 {
+		q.Status = http.StatusOK
+	}
+	return q
 }
 
 // WithSignIn is the plan the containers are made from. The plan itself stays as it is.

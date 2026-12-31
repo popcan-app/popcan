@@ -11,13 +11,14 @@ const FieldTexts = "serverapps.field."
 
 var shapes = map[Form]string{ASize: "size such as 512M", ASpan: "time such as 30s", AFlag: "true or false", AnyShape: "any"}
 
-// FieldsGuide is the list as agents read it: x-popcan in full, since they know it from nowhere else, and the names of
+// FieldsGuide is the list as agents read it: what Popcan alone reads in full, since they know it from nowhere else, and the names of
 // everything else.
 func FieldsGuide() string {
 	var own strings.Builder
 	names := map[Use][]string{}
 	for _, f := range Fields() {
-		path, ours := strings.CutPrefix(f.Path, "x-popcan.")
+		path, ours := strings.CutPrefix(f.Path, popcanBlock+".")
+		ours = ours || strings.HasPrefix(f.Path, packBlock+".")
 		if !ours || f.Use != Used {
 			names[f.Use] = append(names[f.Use], strings.ReplaceAll(f.Path, "services.*.", ""))
 			continue
@@ -36,7 +37,7 @@ func FieldsGuide() string {
 		fmt.Fprintf(&own, "- %s (%s): %s Example: %s\n", path, form, f.Says, f.Example)
 	}
 	list := func(u Use) string { return strings.Join(names[u], ", ") }
-	return "## Every line of x-popcan\n\nA star is a name you choose, [] an item of a list. Any other name is refused.\n\n" + own.String() +
+	return "## Every line of x-popcan and x-popcan-pack\n\nA star is a name you choose, [] an item of a list. Any other name is refused.\n\n" + own.String() +
 		"\n## Every other line\n\nNames without services, volumes, networks or configs before them are those of a service.\n\n- Used: " + list(Used) +
 		".\n- Left out, the app works without: " + list(Dropped) + ".\n- Refused: " + list(Refused) + ".\n"
 }

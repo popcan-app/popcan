@@ -1,0 +1,476 @@
+-- compose.yaml --
+name: films
+services:
+  search:
+    image: example.org/search:1
+    environment: {KEY: $search_key, SERIES: $PopcanPart_series}
+    volumes: ["./search:/config"]
+    depends_on: {torrents: {condition: service_started, required: false}}
+  series:
+    image: example.org/series:1
+    profiles: [series]
+    environment: {KEY: $series_key}
+    volumes: ["./series:/config", "/DATA/Media:/data"]
+  torrents:
+    image: example.org/torrents:1
+    profiles: [torrents]
+    volumes: ["./torrents:/config", "/DATA/Media/Downloads:/downloads"]
+    configs: [limits]
+  usenet:
+    image: example.org/usenet:1
+    profiles: [usenet]
+    environment: {WHERE: here}
+    volumes: ["./usenet:/config"]
+configs: {limits: {content: "key = $torrents_key"}}
+x-popcan:
+  version: 1
+  parts:
+    series: {name: Series, text: Looks for new episodes., default: true, needs: [torrents, usenet]}
+    torrents: {name: Torrents, text: Downloads from other people.}
+    usenet: {name: Usenet, text: Downloads from file servers.}
+  web: {service: search, port: 9696, title: Search sources}
+  pages:
+    series: {port: 8989, title: Series}
+    torrents: {port: 8080, title: Torrents, host: torrents}
+  first: none
+  folders: [/DATA/Media/Series]
+  takes: torrents
+  secrets:
+    search_key: {make: key}
+    series_key: {make: key}
+    torrents_key: {make: key}
+    usenet_key: {make: key}
+    relay: {ask: Password of the mail server}
+  copies:
+    databases:
+      - {service: search, kind: sqlite}
+      - {service: series, kind: sqlite}
+    stop: [torrents]
+    folders: {torrents: skip}
+  connect: [{from: usenet, app: wiki, service: db}]
+  storage:
+    pictures:
+      ask: Pictures
+      set: {search: {A: b}, series: {A: b}}
+x-popcan-pack:
+  title: Films and series
+  setup:
+    settings:
+      - name: folder
+        says: The folder Series
+        at: series
+        heads: {X-Key: "{series_key}"}
+        do: [{path: /api/folder, body: '{"path":"/data/Series"}', status: 201}]
+        check: {path: /api/folder, has: ["/data/Series"]}
+      - name: torrents
+        says: Series fetches with Torrents
+        at: series
+        with: [torrents]
+        heads: {X-Key: "{series_key}"}
+        do:
+          - {path: /api/client, body: '{"key":"{torrents_key}"}', heads: {x-key: other}}
+        check: {path: /api/client}
+      - name: search
+        says: The search is used for Series
+        with: [series]
+        heads: {X-Key: "{search_key}"}
+        do: [{method: PUT, path: /api/app, form: {key: "{series_key}"}}]
+        check: {path: /api/app}
+-- compose.override.yaml --
+x-popcan:
+  parts:
+    series: {use: true}
+    torrents: {use: true}
+-- want --
+said no-restart compose.yaml:4:5 services.search "search"
+asks shared-folder compose.yaml:12:35 services.series.volumes[1] "Media"
+asks shared-folder compose.yaml:16:37 services.torrents.volumes[1] "Media/Downloads"
+{
+ "app": "films",
+ "configs": [
+  {
+   "content": [
+    {
+     "text": "key = "
+    },
+    {
+     "secret": "stash:films/torrents_key"
+    }
+   ],
+   "name": "limits"
+  }
+ ],
+ "copies": {
+  "beforeUpdate": true,
+  "databases": [
+   {
+    "kind": "sqlite",
+    "service": "search"
+   },
+   {
+    "kind": "sqlite",
+    "service": "series"
+   }
+  ],
+  "folders": [
+   {
+    "folder": "torrents",
+    "take": "skip"
+   }
+  ],
+  "stop": [
+   "torrents"
+  ]
+ },
+ "first": "none",
+ "folders": [
+  {
+   "from": "search",
+   "kind": "own",
+   "name": "search"
+  },
+  {
+   "from": "series",
+   "kind": "own",
+   "name": "series"
+  },
+  {
+   "from": "torrents",
+   "kind": "own",
+   "name": "torrents"
+  },
+  {
+   "from": "series",
+   "kind": "shared",
+   "name": "Media"
+  },
+  {
+   "from": "torrents",
+   "kind": "shared",
+   "name": "Media/Downloads"
+  }
+ ],
+ "network": {
+  "exit": "direct"
+ },
+ "order": [
+  "series",
+  "torrents",
+  "search"
+ ],
+ "pages": [
+  {
+   "port": 8989,
+   "service": "series",
+   "title": "Series"
+  },
+  {
+   "host": "torrents",
+   "port": 8080,
+   "service": "torrents",
+   "title": "Torrents"
+  }
+ ],
+ "parts": [
+  {
+   "id": "series",
+   "name": "Series",
+   "needs": [
+    "torrents",
+    "usenet"
+   ],
+   "services": [
+    "series"
+   ],
+   "text": "Looks for new episodes.",
+   "use": true
+  },
+  {
+   "id": "torrents",
+   "name": "Torrents",
+   "services": [
+    "torrents"
+   ],
+   "text": "Downloads from other people.",
+   "use": true
+  },
+  {
+   "id": "usenet",
+   "name": "Usenet",
+   "services": [
+    "usenet"
+   ],
+   "text": "Downloads from file servers."
+  }
+ ],
+ "secrets": [
+  {
+   "ask": "Password of the mail server",
+   "name": "relay",
+   "ref": "stash:films/relay"
+  },
+  {
+   "make": "key",
+   "name": "search_key",
+   "ref": "stash:films/search_key"
+  },
+  {
+   "make": "key",
+   "name": "series_key",
+   "ref": "stash:films/series_key"
+  },
+  {
+   "make": "key",
+   "name": "torrents_key",
+   "ref": "stash:films/torrents_key"
+  },
+  {
+   "make": "key",
+   "name": "usenet_key",
+   "ref": "stash:films/usenet_key"
+  }
+ ],
+ "services": [
+  {
+   "env": [
+    {
+     "name": "KEY",
+     "value": [
+      {
+       "secret": "stash:films/search_key"
+      }
+     ]
+    },
+    {
+     "name": "SERIES",
+     "value": "true"
+    }
+   ],
+   "image": {
+    "source": "example.org/search",
+    "tag": "1"
+   },
+   "limits": {
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "mounts": [
+    {
+     "kind": "own",
+     "name": "search",
+     "target": "/config"
+    }
+   ],
+   "name": "search",
+   "needs": [
+    {
+     "optional": true,
+     "service": "torrents",
+     "until": "started"
+    }
+   ],
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  },
+  {
+   "env": [
+    {
+     "name": "KEY",
+     "value": [
+      {
+       "secret": "stash:films/series_key"
+      }
+     ]
+    }
+   ],
+   "image": {
+    "source": "example.org/series",
+    "tag": "1"
+   },
+   "limits": {
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "mounts": [
+    {
+     "kind": "own",
+     "name": "series",
+     "target": "/config"
+    },
+    {
+     "kind": "shared",
+     "name": "Media",
+     "target": "/data"
+    }
+   ],
+   "name": "series",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  },
+  {
+   "image": {
+    "source": "example.org/torrents",
+    "tag": "1"
+   },
+   "limits": {
+    "memory": 2147483648,
+    "memoryAndSwap": 2147483648,
+    "memoryFrom": "default",
+    "processes": 512
+   },
+   "mounts": [
+    {
+     "kind": "own",
+     "name": "torrents",
+     "target": "/config"
+    },
+    {
+     "kind": "shared",
+     "name": "Media/Downloads",
+     "target": "/downloads"
+    },
+    {
+     "kind": "config",
+     "name": "limits",
+     "readOnly": true,
+     "target": "/limits"
+    }
+   ],
+   "name": "torrents",
+   "restart": {
+    "when": "no"
+   },
+   "stop": {
+    "grace": 10000000000
+   }
+  }
+ ],
+ "settings": [
+  {
+   "at": "series",
+   "check": {
+    "has": [
+     "/data/Series"
+    ],
+    "heads": {
+     "X-Key": "{series_key}"
+    },
+    "method": "GET",
+    "path": "/api/folder",
+    "status": 200
+   },
+   "do": [
+    {
+     "body": "{\"path\":\"/data/Series\"}",
+     "heads": {
+      "X-Key": "{series_key}"
+     },
+     "method": "POST",
+     "path": "/api/folder",
+     "status": 201
+    }
+   ],
+   "name": "folder",
+   "says": "The folder Series"
+  },
+  {
+   "at": "series",
+   "check": {
+    "heads": {
+     "X-Key": "{series_key}"
+    },
+    "method": "GET",
+    "path": "/api/client",
+    "status": 200
+   },
+   "do": [
+    {
+     "body": "{\"key\":\"{torrents_key}\"}",
+     "heads": {
+      "x-key": "other"
+     },
+     "method": "POST",
+     "path": "/api/client",
+     "status": 200
+    }
+   ],
+   "name": "torrents",
+   "says": "Series fetches with Torrents",
+   "with": [
+    "torrents"
+   ]
+  },
+  {
+   "check": {
+    "heads": {
+     "X-Key": "{search_key}"
+    },
+    "method": "GET",
+    "path": "/api/app",
+    "status": 200
+   },
+   "do": [
+    {
+     "form": {
+      "key": "{series_key}"
+     },
+     "heads": {
+      "X-Key": "{search_key}"
+     },
+     "method": "PUT",
+     "path": "/api/app",
+     "status": 200
+    }
+   ],
+   "name": "search",
+   "says": "The search is used for Series",
+   "with": [
+    "series"
+   ]
+  }
+ ],
+ "storage": [
+  {
+   "ask": "Pictures",
+   "name": "pictures",
+   "set": {
+    "search": [
+     {
+      "name": "A",
+      "value": "b"
+     }
+    ],
+    "series": [
+     {
+      "name": "A",
+      "value": "b"
+     }
+    ]
+   }
+  }
+ ],
+ "takes": "torrents",
+ "title": "Films and series",
+ "wanted": [
+  "Media/Series"
+ ],
+ "web": {
+  "path": "/",
+  "port": 9696,
+  "service": "search",
+  "signIn": "popcan",
+  "title": "Search sources"
+ }
+}

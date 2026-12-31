@@ -402,9 +402,11 @@ func (r *reader) order(services *node) {
 			if services.get(n.Service) != nil {
 				return false
 			}
-			if n.Optional {
+			switch _, there := r.complete().Service(n.Service); {
+			case there:
+			case n.Optional:
 				r.say(spec.Dropped, at, spec.UnknownService, n.Service)
-			} else {
+			default:
 				r.refuse(at, spec.UnknownService, n.Service)
 			}
 			return true

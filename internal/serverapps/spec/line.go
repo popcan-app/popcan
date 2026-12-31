@@ -156,6 +156,22 @@ const (
 	OwnFileMissing Code = "own-file-missing"
 	// LooksSecret is what looks like a password, key or token in one of the owner's files.
 	LooksSecret Code = "looks-secret"
+
+	// UnknownPart is a name none of the parts has, EmptyPart a part no service belongs to, TwoParts a service of several.
+	UnknownPart Code = "unknown-part"
+	EmptyPart   Code = "empty-part"
+	TwoParts    Code = "two-parts"
+	// NothingFixed is an app of which every service can be switched off, PageInPart one whose main page can.
+	NothingFixed Code = "nothing-fixed"
+	PageInPart   Code = "page-in-part"
+	// HardNeed is a service that cannot start without one the owner may switch off.
+	HardNeed Code = "hard-need"
+	// WrongPlace is a line that belongs into the other of the two files.
+	WrongPlace Code = "wrong-place"
+	// NoAccounts is what an app without accounts cannot have.
+	NoAccounts Code = "no-accounts"
+	// FolderOutside is a wanted folder that lies in no shared folder the app writes to.
+	FolderOutside Code = "folder-outside"
 )
 
 func Blocked(lines []Line) bool {

@@ -1,0 +1,89 @@
+-- compose.yaml --
+name: films
+services:
+  search:
+    image: example.org/search:1
+    environment: {KEY: $search_key, SERIES: $PopcanPart_series}
+    volumes: ["./search:/config"]
+    depends_on: {torrents: {condition: service_started, required: false}}
+  series:
+    image: example.org/series:1
+    profiles: [series]
+    environment: {KEY: $series_key}
+    volumes: ["./series:/config", "/DATA/Media:/data"]
+  torrents:
+    image: example.org/torrents:1
+    profiles: [torrents]
+    volumes: ["./torrents:/config", "/DATA/Media/Downloads:/downloads"]
+    configs: [limits]
+  usenet:
+    image: example.org/usenet:1
+    profiles: [usenet]
+    environment: {WHERE: here}
+    volumes: ["./usenet:/config"]
+configs: {limits: {content: "key = $torrents_key"}}
+x-popcan:
+  version: 1
+  parts:
+    series: {name: Series, text: Looks for new episodes., default: true, needs: [torrents, usenet]}
+    torrents: {name: Torrents, text: Downloads from other people.}
+    usenet: {name: Usenet, text: Downloads from file servers.}
+  web: {service: search, port: 9696, title: Search sources}
+  pages:
+    serie: {port: 8989, title: Series}
+    torrents: {port: 8080, title: Torrents, host: torrents}
+  first: none
+  folders: [/DATA/Media/Series]
+  takes: torrents
+  secrets:
+    search_key: {make: key}
+    series_key: {make: key}
+    torrents_key: {make: key}
+    usenet_key: {make: key}
+    relay: {ask: Password of the mail server}
+  copies:
+    databases:
+      - {service: search, kind: sqlite}
+      - {service: series, kind: sqlite}
+    stop: [torrents]
+    folders: {torrents: skip}
+  connect: [{from: usenet, app: wiki, service: db}]
+  storage:
+    pictures:
+      ask: Pictures
+      set: {search: {A: b}, series: {A: b}}
+x-popcan-pack:
+  title: Films and series
+  setup:
+    settings:
+      - name: folder
+        says: The folder Series
+        at: series
+        heads: {X-Key: "{series_key}"}
+        do: [{path: /api/folder, body: '{"path":"/data/Series"}', status: 201}]
+        check: {path: /api/folder, has: ["/data/Series"]}
+      - name: torrents
+        says: Series fetches with Torrents
+        at: series
+        with: [torrents]
+        heads: {X-Key: "{series_key}"}
+        do:
+          - {path: /api/client, body: '{"key":"{torrents_key}"}', heads: {x-key: other}}
+        check: {path: /api/client}
+      - name: search
+        says: The search is used for Series
+        with: [series]
+        heads: {X-Key: "{search_key}"}
+        do: [{method: PUT, path: /api/app, form: {key: "{series_key}"}}]
+        check: {path: /api/app}
+-- compose.override.yaml --
+x-popcan:
+  parts:
+    series: {use: true}
+    torrents: {use: maybe}
+-- want --
+said no-restart compose.yaml:4:5 services.search "search"
+asks shared-folder compose.yaml:12:35 services.series.volumes[1] "Media"
+refused unknown-service compose.yaml:32:5 x-popcan.pages.serie "serie"
+refused no-page compose.yaml:60:9 x-popcan-pack.setup.settings[0].at "series"
+refused bad-value compose.override.yaml:4:21 x-popcan.parts.torrents.use "maybe"

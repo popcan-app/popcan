@@ -56,6 +56,9 @@ const (
 	// OneSignInChanged is the block signin, SettingsChanged the block settings.
 	OneSignInChanged What = "one-sign-in"
 	SettingsChanged  What = "settings"
+	PartChanged      What = "part"
+	// FolderWanted is a folder Popcan makes inside a shared one.
+	FolderWanted What = "wanted-folder"
 )
 
 // Change carries names and numbers, never the value of a variable or the content of a file.
@@ -100,7 +103,7 @@ func Diff(old, new Plan) []Change {
 			add(Change{What: ServiceRemoved, Weight: Less, Service: name, Old: o.Image.String()})
 		case !had:
 			w := More
-			if sources[n.Image.Source] {
+			if sources[n.Image.Source] && !old.switchedOff(name) {
 				w = steers
 			}
 			add(Change{What: ServiceAdded, Weight: w, Service: name, New: n.Image.String()})
@@ -143,6 +146,7 @@ func Diff(old, new Plan) []Change {
 		}
 	}
 	web(old.Web, new.Web, add)
+	parts(old, new, add)
 	if old.Takes != new.Takes {
 		add(Change{What: TakesChanged, Weight: Same, Old: old.Takes, New: new.Takes})
 	}
@@ -367,7 +371,7 @@ func web(o, n *Web, add func(Change)) {
 		n = &Web{SignIn: SignInPopcan}
 	}
 	page := func(w Web) Web {
-		return Web{Service: w.Service, Port: w.Port, TLS: w.TLS, Path: w.Path, Name: w.Name, Host: w.Host, Secure: w.Secure, Unforwarded: w.Unforwarded}
+		return Web{Service: w.Service, Port: w.Port, TLS: w.TLS, Path: w.Path, Name: w.Name, Host: w.Host, Secure: w.Secure, Unforwarded: w.Unforwarded, Title: w.Title}
 	}
 	if !equal(page(*o), page(*n)) {
 		add(Change{What: PageChanged, Weight: Same, Service: n.Service, Old: address(*o), New: address(*n)})

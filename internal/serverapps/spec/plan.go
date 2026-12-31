@@ -28,6 +28,12 @@ type Plan struct {
 	// OneSignIn is how people get in with their Popcan, Settings what Popcan sets up in the app once.
 	OneSignIn *OneSignIn `json:"oneSignIn,omitempty"`
 	Settings  []Setting  `json:"settings,omitempty"`
+	// Parts are what the owner can switch on and off, those that are off too. Everything else in the plan is what runs.
+	Parts []AppPart `json:"parts,omitempty"`
+	// Pages are those beside Web.
+	Pages []Page `json:"pages,omitempty"`
+	// Wanted are folders inside the shared ones of the app that have to be there before it starts.
+	Wanted []string `json:"wanted,omitempty"`
 	// kept is the plan WithSignIn was asked of.
 	kept *Plan
 }
@@ -253,13 +259,19 @@ type Web struct {
 	Secure bool `json:"secure,omitzero"`
 	// Unforwarded is an app that refuses the heads of a proxy (X-Forwarded-*).
 	Unforwarded bool `json:"unforwarded,omitzero"`
+	// Title says what this page is, in an app that has several.
+	Title string `json:"title,omitzero"`
 }
 
 // First says who owns an app that makes no account by itself.
 type First string
 
-// FirstSignup: whoever signs up first owns it.
-const FirstSignup First = "signup"
+const (
+	// FirstSignup: whoever signs up first owns it.
+	FirstSignup First = "signup"
+	// FirstNone: it has no accounts, and the door of Popcan is its only sign-in.
+	FirstNone First = "none"
+)
 
 type Admin struct {
 	Login    string `json:"login"`

@@ -6248,3 +6248,42 @@ Decided by the agent and may be revisited.
 - **The panel shows them for one event and says that Popcan does not remind by itself.** It also says that Popcan does not tell the people about a change.
 - **They cannot be edited yet**, neither in the panel nor by an agent.
 - **An imported event marked as free takes no time in bookings**, as one of the phone already did.
+
+## 542. An app can have parts the owner switches on and off (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **A part is a profile of compose that `x-popcan.parts` gives a name and a sentence.** The file stays one that docker compose runs. Rejected: several files for one app, which drift apart, and an app for each program, which then cannot find each other without a connection.
+- **The choice stands in the override, and no line means off.** `default` in the file is only a proposal for the first time, so an update never switches something on by itself.
+- **What names a part that is off is left out by the reader**: pages, databases to copy, first copies, settings, storage and secrets. Whoever writes the file writes it once, for everything on. The folders of a part that is off keep their line, since its data stays.
+- **The whole file is held against the rules, whichever parts are on.** Else a mistake would show only to the owner who switches that part on.
+- **The plan names the services of every part, also of one that is off**, so the panel can say what a switch would start.
+- **A service that comes with a part weighs as more in the comparison**, even from a source the app already has.
+
+## 543. An app without accounts says so, and may have more pages (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **`first: none` is an app that lets in whoever reaches it.** Popcan's door is then its only lock, so such a file cannot ask for a first account, a sign-in of its own, a page outside or a path without sign-in.
+- **`x-popcan.pages` are pages beside the main one, and only such an app may have them.** A second page with accounts of its own would need a second sign-in, which nobody has asked for yet.
+- **A page is called by its app and service in one way everywhere** (`spec.PageKey`).
+- **`x-popcan.folders` names folders inside a shared one.** Some programs refuse a setting whose folder is not there. Only what a service may already write to can be named, so it asks for nothing new.
+
+## 544. What a pack adds has a block of its own (2026-12-31, amends 516)
+
+Decided by the agent and may be revisited.
+
+- **`x-popcan-pack` has the title, the sign-in and the first settings.** `x-popcan` says what an app is, the other block what Popcan does in it. Every file may have both.
+- **A setting may go to another page of the app (`at`) and depend on parts (`with`).** Heads that all its requests need are written once.
+- **What a step leaves out is GET, or POST with something to send, and the answer 200.** The plan has it written out, so its hash does not depend on what is usual.
+- **`there` is no longer needed with a POST.** Without it `check` is asked first, so a setting is still never made twice.
+- **`x-popcan.signin` and `x-popcan.settings` are still read** until the packs have changed over.
+
+## 545. The first settings may use the secrets of the file (2026-12-31, amends 516)
+
+Decided by the agent and may be revisited.
+
+- **A secret of `x-popcan.secrets` is a word of the steps by its name.** Programs of one app are joined by keys, and Popcan made those itself.
+- **It may stand in a head, a body or a form, never in a path**, because programs write paths into their logs, and never in what is compared with an answer or taken out of one.
+- **No secret may have the name of a word Popcan knows**, or one would silently stand for the other. This holds only in a file with steps.
+- **An app without accounts knows only its address, the one before and the time zone** beside its secrets.

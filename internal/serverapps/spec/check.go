@@ -116,7 +116,7 @@ const MaxConnections = 20
 // an image without a digest, a path out of the app's folders or a service without limits never runs.
 func Check(p Plan) error {
 	if !appForm.MatchString(p.App) || len(p.Services) == 0 || len(p.Order) != len(p.Services) ||
-		p.First != "" && (p.First != FirstSignup || p.Admin != nil) {
+		!p.firstOK() || !p.partsOK() || !p.pagesOK() || !p.wantedOK() {
 		return ErrPlan
 	}
 	folders := map[string]bool{}

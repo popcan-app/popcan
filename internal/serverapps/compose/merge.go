@@ -29,39 +29,6 @@ func (r *reader) shape(root *node) {
 	}
 }
 
-// unasked takes out the services that stand under a profile, as docker compose does unless somebody asks for them. The
-// rest of what they say is not looked at, since nothing of it runs.
-func (r *reader) unasked(base, over *node) {
-	services := whole(base, over).get("services")
-	if services == nil {
-		return
-	}
-	left := map[string]bool{}
-	for _, s := range services.keys {
-		for _, f := range s.node.keys {
-			if f.name != "profiles" || f.node.kind != list || len(f.node.items) == 0 {
-				continue
-			}
-			var names []string
-			for _, item := range f.node.items {
-				if item.kind == scalar && item.tag == "!!str" {
-					names = append(names, item.raw)
-				}
-			}
-			if len(names) < len(f.node.items) {
-				continue
-			}
-			r.say(spec.Dropped, f.at, spec.OnlyOnRequest, strings.Join(names, ", "))
-			left[s.name] = true
-		}
-	}
-	for _, root := range []*node{base, over} {
-		if n := root.get("services"); n != nil {
-			n.keys = slices.DeleteFunc(n.keys, func(k field) bool { return left[k.name] })
-		}
-	}
-}
-
 func listed(n *node) {
 	if n.kind != scalar {
 		return

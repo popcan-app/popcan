@@ -546,7 +546,7 @@ func (x *arranging) looks(ctx context.Context, o *session, open []spec.Setting, 
 
 func (x *arranging) setUp(ctx context.Context, o *session, s spec.Setting, was ServerAppSettingState) error {
 	q := x.m.o.Store.Q
-	if was != SettingWanted {
+	if was != SettingWanted || s.There == nil {
 		done, err := o.asks(ctx, *s.Check)
 		if err != nil {
 			return err

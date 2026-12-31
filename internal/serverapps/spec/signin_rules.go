@@ -20,7 +20,8 @@ const (
 	MaxSignIn = 16 << 10
 )
 
-// SignInFault is what is wrong with the sign-in or the settings of a plan. Path is below x-popcan, such as signin.round[1].path.
+// SignInFault is what is wrong with the sign-in or the settings of a plan. Path begins with
+// signin or settings, such as signin.round[1].path, or is secrets and the name of one.
 type SignInFault struct {
 	Path   string
 	Code   Code
@@ -43,6 +44,8 @@ var (
 	answerWords = []string{"back", "backpath", "query", "code", "state"}
 	// hiddenWords stand only in what is sent to the app.
 	hiddenWords = []string{"password", "ownerpassword", "secret"}
+	// bareWords are known in an app without accounts.
+	bareWords = []string{"address", "lastaddress", "tz"}
 	// takenWords can be kept by no step.
 	takenWords = slices.Concat(ownerWords, answerWords, []string{"name", "ownerpassword", "device", "now", "role"})
 )
@@ -54,30 +57,52 @@ const (
 
 // SignInFaults is empty for a sign-in and settings that keep all rules.
 func (p Plan) SignInFaults() []SignInFault {
-	r := signInRules{recipe: map[string]bool{}}
-	r.all(p)
-	return r.faults
+	return rulesOf(p).faults
 }
 
 // RecipeWords are the words the steps take from the sign-in the pack describes for the owner. It has to keep each of them.
 func (p Plan) RecipeWords() []string {
-	r := signInRules{recipe: map[string]bool{}}
+	return slices.Sorted(maps.Keys(rulesOf(p).recipe))
+}
+
+// SecretWords are the secrets of the file whose values the steps send. No report, log or error may show one.
+func (p Plan) SecretWords() []string {
+	return slices.Sorted(maps.Keys(rulesOf(p).secrets))
+}
+
+func rulesOf(p Plan) signInRules {
+	r := signInRules{recipe: map[string]bool{}, secrets: map[string]bool{}}
 	r.all(p)
-	return slices.Sorted(maps.Keys(r.recipe))
+	return r
 }
 
 type signInRules struct {
 	faults []SignInFault
 	recipe map[string]bool
-	steps  int
+	// secrets are those the steps use, words all that they may.
+	secrets map[string]bool
+	words   []string
+	steps   int
 }
 
 // space is what is known where a step stands. The words of the recipe are known to the pack alone, so in the owner's session
 // any other word is taken for one of them.
 type space struct {
-	known []string
-	owner bool
+	known   []string
+	secrets []string
+	owner   bool
+	round   bool
 }
+
+// place is where a text goes. Only what is sent to the app may carry a secret, and one of the file never in a path, which
+// apps write into their logs.
+type place int
+
+const (
+	shown place = iota
+	inPath
+	inside
+)
 
 func (r *signInRules) say(path string, code Code, detail string) {
 	r.faults = append(r.faults, SignInFault{path, code, detail})
@@ -86,6 +111,14 @@ func (r *signInRules) say(path string, code Code, detail string) {
 func (r *signInRules) all(p Plan) {
 	if p.OneSignIn == nil && len(p.Settings) == 0 {
 		return
+	}
+	for _, s := range p.Secrets {
+		switch {
+		case s.Name == wordWho || slices.Contains(takenWords, s.Name):
+			r.say("secrets."+s.Name, NameTaken, s.Name)
+		case wordName.MatchString(s.Name):
+			r.words = append(r.words, s.Name)
+		}
 	}
 	if p.OneSignIn != nil {
 		r.signIn(p, *p.OneSignIn)
@@ -98,7 +131,7 @@ func (r *signInRules) all(p Plan) {
 		if slices.ContainsFunc(p.Settings[:i], func(o Setting) bool { return o.Name == s.Name }) {
 			r.say(at+".name", NameTaken, s.Name)
 		}
-		r.setting(at, s)
+		r.setting(p, at, s)
 	}
 	first := "signin"
 	if p.OneSignIn == nil {
@@ -150,13 +183,13 @@ func (r *signInRules) signIn(p Plan, s OneSignIn) {
 			r.say("signin.set."+name, UnknownService, name)
 		}
 	}
-	owner := func() *space { return &space{known: slices.Clone(ownerWords), owner: true} }
+	owner := func() *space { return r.session(p) }
 	r.one("signin.own", s.Own, owner())
 	r.one("signin.filled", s.Filled, owner())
 	r.list("signin.enable", s.Enable, owner())
 	r.one("signin.still", s.Still, owner())
 	r.list("signin.renew", s.Renew, owner())
-	round := &space{known: slices.Clone(roundWords)}
+	round := &space{known: slices.Clone(roundWords), round: true}
 	r.list("signin.round", s.Round, round)
 	answers := 0
 	for _, q := range s.Round {
@@ -175,7 +208,7 @@ func (r *signInRules) signIn(p Plan, s OneSignIn) {
 			if key == "" || name == "cookies" && !headForm.MatchString(key) {
 				r.say(at, BadName, key)
 			}
-			r.text(at, m[key], round, false)
+			r.text(at, m[key], round, shown)
 		}
 	}
 }
@@ -202,7 +235,15 @@ func (r *signInRules) who(q *Step, round *space) {
 	r.step("signin.who", *q, both, true)
 }
 
-func (r *signInRules) setting(at string, s Setting) {
+// session is what is known where Popcan asks as the owner, or as nobody in an app without accounts.
+func (r *signInRules) session(p Plan) *space {
+	if p.First == FirstNone {
+		return &space{known: slices.Clone(bareWords), secrets: r.words}
+	}
+	return &space{known: slices.Clone(ownerWords), secrets: r.words, owner: true}
+}
+
+func (r *signInRules) setting(p Plan, at string, s Setting) {
 	if !settingForm.MatchString(s.Name) {
 		r.say(at+".name", BadName, s.Name)
 	}
@@ -217,10 +258,19 @@ func (r *signInRules) setting(at string, s Setting) {
 	if s.Check == nil {
 		r.say(at, Missing, "check")
 	}
-	if s.There == nil && slices.ContainsFunc(s.Do, func(q Step) bool { return q.Method == http.MethodPost }) {
-		r.say(at, Missing, "there")
+	if s.At != "" && !p.hasPage(s.At) {
+		code := UnknownService
+		if _, ok := p.Service(s.At); ok {
+			code = NoPage
+		}
+		r.say(at+".at", code, s.At)
 	}
-	owner := func() *space { return &space{known: slices.Clone(ownerWords), owner: true} }
+	for i, id := range s.With {
+		if !p.isOn(id) {
+			r.say(fmt.Sprintf("%s.with[%d]", at, i), UnknownPart, id)
+		}
+	}
+	owner := func() *space { return r.session(p) }
 	r.one(at+".there", s.There, owner())
 	r.list(at+".do", s.Do, owner())
 	r.one(at+".check", s.Check, owner())
@@ -253,7 +303,7 @@ func (r *signInRules) step(at string, q Step, in *space, asks bool) {
 	switch {
 	case q.Popcan != "":
 		m := onlyWord.FindStringSubmatch(q.Popcan)
-		if in.owner || m == nil || !equal(q, Step{Popcan: q.Popcan}) {
+		if !in.round || m == nil || !equal(q, Step{Popcan: q.Popcan}) {
 			r.say(at+".popcan", BadValue, q.Popcan)
 			return
 		}
@@ -265,7 +315,7 @@ func (r *signInRules) step(at string, q Step, in *space, asks bool) {
 			r.say(at, WrongForm, "from")
 			return
 		}
-		if slices.Contains(hiddenWords, q.From) {
+		if slices.Contains(hiddenWords, q.From) || slices.Contains(in.secrets, q.From) {
 			r.say(at+".from", SecretHere, q.From)
 		} else {
 			r.word(at+".from", q.From, in)
@@ -300,16 +350,16 @@ func (r *signInRules) request(at string, q Step, in *space) {
 	if q.Body != "" && q.Form != nil {
 		r.say(at, WrongForm, "form")
 	}
-	r.text(at+".path", q.Path, in, true)
-	r.text(at+".body", q.Body, in, true)
+	r.text(at+".path", q.Path, in, inPath)
+	r.text(at+".body", q.Body, in, inside)
 	for _, key := range slices.Sorted(maps.Keys(q.Heads)) {
 		if !headForm.MatchString(key) {
 			r.say(at+".heads."+key, BadName, key)
 		}
-		r.text(at+".heads."+key, q.Heads[key], in, true)
+		r.text(at+".heads."+key, q.Heads[key], in, inside)
 	}
 	for _, key := range slices.Sorted(maps.Keys(q.Form)) {
-		r.text(at+".form."+key, q.Form[key], in, true)
+		r.text(at+".form."+key, q.Form[key], in, inside)
 	}
 	for name, all := range map[string][]string{"has": q.Has, "lacks": q.Lacks} {
 		for i, x := range all {
@@ -317,19 +367,23 @@ func (r *signInRules) request(at string, q Step, in *space) {
 			if x == "" {
 				r.say(where, BadValue, "")
 			}
-			r.text(where, x, in, false)
+			r.text(where, x, in, shown)
 		}
 	}
 }
 
-// text holds each word of a text against the place it stands in. Only what is sent to the app may carry a secret.
-func (r *signInRules) text(at, s string, in *space, sent bool) {
+// text holds each word of a text against the place it stands in.
+func (r *signInRules) text(at, s string, in *space, to place) {
 	for _, m := range wordForm.FindAllStringSubmatch(s, -1) {
-		if !sent && slices.Contains(hiddenWords, m[1]) {
+		own := slices.Contains(in.secrets, m[1])
+		switch {
+		case to == shown && slices.Contains(hiddenWords, m[1]), to != inside && own:
 			r.say(at, SecretHere, m[1])
-			continue
+		case own:
+			r.secrets[m[1]] = true
+		default:
+			r.word(at, m[1], in)
 		}
-		r.word(at, m[1], in)
 	}
 }
 
@@ -344,7 +398,7 @@ func (r *signInRules) word(at, name string, in *space) {
 }
 
 func (r *signInRules) keeps(at, name string, in *space) {
-	if !wordName.MatchString(name) || slices.Contains(takenWords, name) || name == wordWho && at != "signin.who.keep."+wordWho {
+	if !wordName.MatchString(name) || slices.Contains(takenWords, name) || slices.Contains(r.words, name) || name == wordWho && at != "signin.who.keep."+wordWho {
 		r.say(at, BadName, name)
 		return
 	}

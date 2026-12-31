@@ -2,6 +2,7 @@ package serverapps_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,6 +95,17 @@ func TestWhatTheOwnerChoseComesBackWithTheApp(t *testing.T) {
 	p := did[db.PeopleLogin](t)(q.PersonLoginGet(ctx, db.PersonLoginGetParams{Person: "p1", App: app}))
 	if row.State != string(serverapps.OneSignInOwn) || row.OnAt != now || row.Open != 0 || row.Form != "/login" || len(sets) != 1 || sets[0].State != string(serverapps.SettingDone) || p.GoodAt != now {
 		t.Errorf("%+v %+v %+v", row, sets, p)
+	}
+}
+
+func TestASettingWithoutALookBeforeIsNotMadeTwice(t *testing.T) {
+	t.Parallel()
+	blind := strings.ReplaceAll(firstSettings, "      there: {method: GET, path: /libs, heads: {Authorization: \"Bearer {token}\"}, status: 200, has: ['lib:']}\n", "")
+	a := arranges(t, blind)
+	a.l.change(func() { a.l.libs = []string{"podcasts"} })
+	a.arrange(true)
+	if a.l.has() != "podcasts books" || a.l.times("POST /libs") != 1 {
+		t.Error(a.l.has())
 	}
 }
 

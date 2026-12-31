@@ -111,7 +111,7 @@ func (m *Manager) placed(ctx context.Context, r record, chosen map[string]string
 	if err != nil {
 		return "", false, err
 	}
-	over, err := compose.SetStorage([]byte(f.Override), uses)
+	over, err := compose.SetChoices([]byte(f.Override), nil, uses)
 	if err != nil {
 		return "", false, ErrInvalid
 	}

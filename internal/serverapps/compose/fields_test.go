@@ -16,6 +16,8 @@ const fieldsBase = `name: notes
 services:
   web: {image: example.org/notes:1.4, volumes: ["./data:/data"]}
   db: {image: example.org/db:1.4}
+  more: {image: example.org/more:1.4, profiles: [extra], volumes: ["/DATA/Media:/media"]}
+  most: {image: example.org/most:1.4, profiles: [other]}
 configs: {settings: {content: a}}
 secrets: {db_password: {file: ./files/db_password.txt}}
 x-popcan: {version: 1, secrets: {DB_PASSWORD: {make: password}}}
@@ -26,7 +28,7 @@ var (
 	names = map[string]string{
 		"services": "web", "services.*.depends_on": "db", "services.*.networks": "default", "volumes": "data", "networks": "default",
 		"configs": "settings", "secrets": "db_password", "x-popcan.secrets": "DB_PASSWORD", "x-popcan.copies.folders": "data",
-		"x-popcan.storage": "files", "x-popcan.storage.*.set": "web",
+		"x-popcan.storage": "files", "x-popcan.parts": "extra", "x-popcan.pages": "db", "x-popcan.storage.*.set": "web",
 	}
 	around = map[string]string{
 		"services.*.volumes[]":        "{type: bind, source: ./more, target: /more}",
@@ -37,6 +39,7 @@ var (
 		"services.*.env_file[]":       "{path: ./files/app.env}",
 		"services.*.networks.*":       "{}",
 		"x-popcan.secrets.*":          "{}",
+		"x-popcan.pages.*":            "{port: 8081, title: Tables}",
 		"x-popcan.storage.*":          "{ask: Pictures}",
 		"x-popcan.copies.databases[]": "{service: web, kind: postgres}",
 		"x-popcan.connect[]":          "{from: web, app: wiki, service: db}",
@@ -80,8 +83,14 @@ func at(m *yaml.Node, key string) *yaml.Node {
 func fileWith(t *testing.T, all map[string]Field, f Field) []byte {
 	t.Helper()
 	base := fieldsBase
-	if f.Form == AnyShape && f.Use == Used {
-		base = strings.Replace(base, "{version: 1,", "{version: 1, web: {service: web, port: 8080},", 1)
+	page := "{version: 1, web: {service: web, port: 8080, title: Notes},"
+	switch {
+	case strings.HasPrefix(f.Path, "x-popcan-pack.setup"):
+		base = strings.Replace(base, "{version: 1,", page, 1)
+	case strings.HasPrefix(f.Path, "x-popcan.pages"):
+		base = strings.Replace(base, "{version: 1,", page+" first: none,", 1)
+	case f.Path == "x-popcan.folders":
+		base = strings.Replace(base, ", profiles: [extra]", "", 1)
 	}
 	root := yamlOf(t, base)
 	here, path := root, ""
@@ -175,7 +184,14 @@ func TestTheListOfFieldsIsWhatTheReaderTakes(t *testing.T) {
 	}
 	for _, f := range Fields() {
 		file := bytes.Replace(fileWith(t, all, f), []byte("{content: a, file:"), []byte("{file:"), 1)
-		r := newReader(Files{Compose: file, Own: own}, berlin)
+		over := []byte{}
+		switch f.Path {
+		case "x-popcan.parts.*.use":
+			file, over = fileWith(t, all, all["x-popcan.parts.*"]), []byte("x-popcan: {parts: {extra: {use: true}}}\n")
+		case "x-popcan.parts.*.needs":
+			file = bytes.Replace(file, []byte("parts: {"), []byte("parts: {other: {name: Other, text: More.}, "), 1)
+		}
+		r := newReader(Files{Compose: file, Override: over, Own: own}, berlin)
 		r.trace = trace
 		_, lines := r.answer()
 		is := func(a spec.Answer) bool {

@@ -1,13 +1,10 @@
 package compose
 
 import (
-	"bytes"
 	"maps"
 	"slices"
 	"strconv"
 	"strings"
-
-	"go.yaml.in/yaml/v3"
 
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/textcap"
@@ -131,65 +128,4 @@ func (r *reader) useStorage() {
 			}
 		}
 	}
-}
-
-// SetStorage writes into an override which slots go into a bucket. The rest of it stays.
-func SetStorage(override []byte, uses map[string]bool) ([]byte, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(override, &doc); err != nil {
-		return nil, err
-	}
-	if len(doc.Content) == 0 {
-		doc = yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{{Kind: yaml.MappingNode}}, HeadComment: doc.HeadComment}
-	}
-	slots, err := within(doc.Content[0], "x-popcan", "storage")
-	if err != nil {
-		return nil, err
-	}
-	for _, name := range slices.Sorted(maps.Keys(uses)) {
-		slot, err := within(slots, name)
-		if err != nil {
-			return nil, err
-		}
-		value := &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: strconv.FormatBool(uses[name])}
-		if i := slices.IndexFunc(slot.Content, func(n *yaml.Node) bool { return n.Value == "use" }); i >= 0 && i%2 == 0 {
-			slot.Content[i+1] = value
-			continue
-		}
-		slot.Content = append(slot.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "use"}, value)
-	}
-	var out bytes.Buffer
-	e := yaml.NewEncoder(&out)
-	e.SetIndent(2)
-	if err := e.Encode(&doc); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), e.Close()
-}
-
-// within goes down to a map and makes those that are missing.
-func within(n *yaml.Node, path ...string) (*yaml.Node, error) {
-	for _, key := range path {
-		if n.Kind != yaml.MappingNode {
-			return nil, spec.ErrPlan
-		}
-		var next *yaml.Node
-		for i := 0; i+1 < len(n.Content); i += 2 {
-			if n.Content[i].Value == key {
-				next = n.Content[i+1]
-			}
-		}
-		if next == nil {
-			next = &yaml.Node{Kind: yaml.MappingNode}
-			n.Content = append(n.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, next)
-		}
-		if next.Kind == yaml.ScalarNode && next.Tag == "!!null" {
-			*next = yaml.Node{Kind: yaml.MappingNode}
-		}
-		n = next
-	}
-	if n.Kind != yaml.MappingNode {
-		return nil, spec.ErrPlan
-	}
-	return n, nil
 }

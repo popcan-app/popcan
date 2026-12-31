@@ -98,7 +98,7 @@ func TestTheChoiceIsWrittenIntoTheOverride(t *testing.T) {
 		"the slot": "x-popcan:\n  storage:\n    files:\n      needed: true\n",
 	} {
 		for _, use := range []bool{true, false} {
-			got, err := SetStorage([]byte(was), map[string]bool{"files": use})
+			got, err := SetChoices([]byte(was), nil, map[string]bool{"files": use})
 			if err != nil {
 				t.Fatal(name, err)
 			}
@@ -112,7 +112,7 @@ func TestTheChoiceIsWrittenIntoTheOverride(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{"- a\n", "x-popcan: 3\n", "x-popcan: {storage: [a]}\n", ":\n  - ]"} {
-		if got, err := SetStorage([]byte(bad), map[string]bool{"files": true}); err == nil {
+		if got, err := SetChoices([]byte(bad), nil, map[string]bool{"files": true}); err == nil {
 			t.Errorf("%q: %s", bad, got)
 		}
 	}

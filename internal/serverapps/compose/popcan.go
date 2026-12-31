@@ -90,7 +90,7 @@ func (r *reader) popcan(n *node) {
 		"admin":   r.admin,
 		"first": func(n *node) {
 			v, ok := r.word(n)
-			if ok && v != string(spec.FirstSignup) {
+			if ok && v != string(spec.FirstSignup) && v != string(spec.FirstNone) {
 				r.refuse(n, spec.BadValue, v)
 			}
 			r.plan.First = spec.First(v)
@@ -116,15 +116,17 @@ func (r *reader) popcan(n *node) {
 				},
 			})
 		},
-		"signin":   r.signIn,
-		"settings": r.settings,
-		"api":      later("api"),
-		"connect":  r.connect,
-		"storage":  r.storage,
-		"embed":    later("embed"),
-		"takes":    func(n *node) { r.taking = n },
+		"parts":   func(*node) {},
+		"pages":   func(*node) {},
+		"folders": r.folders,
+		"api":     later("api"),
+		"connect": r.connect,
+		"storage": r.storage,
+		"embed":   later("embed"),
+		"takes":   func(n *node) { r.taking = n },
 	})
-	if r.plan.First != "" && r.plan.Admin != nil {
+	r.pages(n)
+	if r.plan.First != "" && r.plan.First != spec.FirstNone && r.plan.Admin != nil {
 		r.refuse(n.get("first"), spec.BadValue, string(r.plan.First))
 	}
 	if !version {
@@ -147,7 +149,9 @@ func (r *reader) takes() {
 	case !fine || strings.HasPrefix(v, "/") || climbs(v):
 		r.refuse(n, spec.BadValue, v)
 	case !slices.ContainsFunc(r.plan.Folders, func(f spec.Folder) bool { return f.Kind == spec.Own && f.Name == name }):
-		r.refuse(n, spec.UnknownFolder, v)
+		if all := r.complete(); !all.CanTake(name) && !r.unsure() {
+			r.refuse(n, spec.UnknownFolder, v)
+		}
 	case !r.plan.CanTake(name):
 		r.refuse(n, spec.BadValue, v)
 	default:
@@ -235,8 +239,9 @@ func (r *reader) web(n *node) {
 				w.Port = int(v)
 			}
 		},
-		"name": func(n *node) { w.Name, _ = r.match(n, label) },
-		"host": func(n *node) { w.Host, _ = r.match(n, hostForm) },
+		"title": r.said(&w.Title, spec.MaxPageTitle),
+		"name":  func(n *node) { w.Name, _ = r.match(n, label) },
+		"host":  func(n *node) { w.Host, _ = r.match(n, hostForm) },
 		"outside": func(n *node) {
 			if w.Outside, _ = r.flag(n); w.Outside {
 				r.say(spec.Asks, n, spec.OutsideOpen, "")
@@ -474,10 +479,10 @@ func (r *reader) copies(n *node) {
 }
 
 func (r *reader) folder(name string) bool {
-	if r.waits {
+	if r.unsure() {
 		return true
 	}
-	for _, s := range r.plan.Services {
+	for _, s := range r.complete().Services {
 		for _, m := range s.Mounts {
 			if (m.Kind == spec.FromOwn || m.Kind == spec.FromShared) && inside(m.Name, name) {
 				return true

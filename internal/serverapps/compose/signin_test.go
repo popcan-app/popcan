@@ -19,6 +19,9 @@ x-popcan:
   web: {service: web, port: 80}
   secrets:
     KEY: {make: password}
+x-popcan-pack:
+ title: Books and more
+ setup:
   signin:
     way: oidc
     back: [/auth/callback, /sub/auth/callback]
@@ -103,7 +106,7 @@ func TestAVariableInTheOverrideTakesTheSignIn(t *testing.T) {
 	if spec.Blocked(lines) || !p.SignInTaken() || !strings.Contains(env(t, p.WithSignIn(true), "web"), "ISSUER=https://mine.example") {
 		t.Errorf("%+v", lines)
 	}
-	p, lines = Read(Files{Compose: []byte(signing), Override: []byte("x-popcan: {signin: !reset }\n")}, berlin)
+	p, lines = Read(Files{Compose: []byte(signing), Override: []byte("x-popcan-pack: {setup: {signin: !reset }}\n")}, berlin)
 	if spec.Blocked(lines) || p.OneSignIn != nil || len(p.Settings) != 1 {
 		t.Errorf("the owner took it out: %+v", lines)
 	}
@@ -117,45 +120,43 @@ func TestEachRuleOfASignInIsHeld(t *testing.T) {
 		code     spec.Code
 		at       string
 	}{
-		"a path that leaves the app":           {"path: /api/me", "path: \"https://other.example/me\"", spec.BadValue, "x-popcan.signin.who.path"},
-		"a way back that leaves it":            {"/sub/auth/callback", "\"https://other.example/\"", spec.BadValue, "x-popcan.signin.back[1]"},
-		"a way back with a question":           {"/sub/auth/callback", "\"/auth?x=1\"", spec.BadValue, "x-popcan.signin.back[1]"},
-		"a form that is no path":               {"form: /login?auto=0", "form: login", spec.BadValue, "x-popcan.signin.form"},
-		"the secret in an answer":              {`lacks: ['"issuer":"{issuer}"']`, "lacks: ['{secret}']", spec.SecretHere, "x-popcan.signin.own.lacks[0]"},
-		"the password in the browser":          {`session: "{token}"`, `session: "{password}"`, spec.SecretHere, "x-popcan.signin.store.session"},
-		"a word in the text for people":        {"A library for", "A {password} for", spec.BadValue, "x-popcan.settings[0].says"},
-		"the owner's word in a round":          {`path: "/auth/openid?callback=/login"`, `path: "/auth/{other}"`, spec.UnknownVariable, "x-popcan.signin.round[0].path"},
-		"the secret in a round":                {`path: "/auth/openid?callback=/login"`, `path: "/auth/{secret}"`, spec.UnknownVariable, "x-popcan.signin.round[0].path"},
-		"the answer before it is there":        {`path: "/auth/openid?callback=/login"`, `path: "{backpath}"`, spec.BadValue, "x-popcan.signin.round[0].path"},
-		"a word of the owner in the store":     {`session: "{token}"`, `session: "{other}"`, spec.UnknownVariable, "x-popcan.signin.store.session"},
-		"a word of the owner alone in who":     {`path: /api/me, heads: {Authorization: "Bearer {token}"}`, `path: "/api/{other}"`, spec.UnknownVariable, "x-popcan.signin.who.path"},
-		"a word of the answer in who":          {`path: /api/me, heads: {Authorization: "Bearer {token}"}`, `path: "/api/{code}"`, spec.UnknownVariable, "x-popcan.signin.who.path"},
-		"a step that keeps a word of Popcan":   {"keep: {library:", "keep: {issuer:", spec.BadName, "x-popcan.settings[0].do[0].keep.issuer"},
-		"a head kept as one":                   {"leads: page", "leads: address", spec.BadName, "x-popcan.signin.round[2].leads"},
-		"no way back":                          {"    back: [/auth/callback, /sub/auth/callback]\n", "", spec.Missing, "x-popcan.signin"},
-		"no form":                              {"    form: /login?auto=0\n", "", spec.Missing, "x-popcan.signin"},
-		"nothing that asks whether it is on":   {"    still: {method: GET, path: /api/settings, status: 200, has: ['\"issuer\":\"{issuer}\"']}\n", "", spec.Missing, "x-popcan.signin"},
-		"accounts, which come later":           {"way: oidc", "way: accounts", spec.BadValue, "x-popcan.signin.way"},
-		"a round without Popcan":               {"      - {popcan: \"{to}\"}\n", "", spec.BadValue, "x-popcan.signin.round"},
-		"Popcan asked twice":                   {"      - {popcan: \"{to}\"}\n", "      - {popcan: \"{to}\"}\n      - {popcan: \"{to}\"}\n", spec.BadValue, "x-popcan.signin.round"},
-		"Popcan asked for the owner":           {"      - {method: PATCH, path: /api/settings, body: '{\"ask\":\"{address}/.popcan/signin\"}', status: 200}", "      - {popcan: \"{to}\"}", spec.BadValue, "x-popcan.signin.renew[0].popcan"},
-		"who that keeps nothing":               {"keep: {who:", "keep: {whom:", spec.Missing, "x-popcan.signin.who.keep"},
-		"a setting without a check":            {"      check: {method: GET, path: /api/libraries, status: 200, has: ['\"name\":\"Books\"']}\n", "", spec.Missing, "x-popcan.settings[0]"},
-		"something new without a look before":  {"      there: {method: GET, path: /api/libraries, status: 200, has: ['\"kind\"']}\n", "", spec.Missing, "x-popcan.settings[0]"},
-		"a name twice":                         {settings, settings + "      says: Another\n      do: [{method: PUT, path: /x, status: 200}]\n      check: {method: GET, path: /x, status: 200}\n" + settings, spec.NameTaken, "x-popcan.settings[1].name"},
-		"a text that is too long":              {"A library for", strings.Repeat("A long word ", 20), spec.BadValue, "x-popcan.settings[0].says"},
-		"too many steps":                       {"    after:\n", "    after:\n" + strings.Repeat("      - {method: GET, path: /x, status: 200}\n", spec.MaxSignInSteps), spec.TooMuch, "x-popcan.signin"},
-		"too many bytes":                       {`'{"register":true}'`, "'" + strings.Repeat("a", spec.MaxSignIn) + "'", spec.TooMuch, "x-popcan.signin"},
-		"a program":                            {"      - {method: PATCH, path: /api/settings, body: '{\"register\":true}', status: 200}", "      - {run: {service: web, args: [ls]}}", spec.UnknownLine, "x-popcan.signin.after[0].run"},
-		"what comes later":                     {"    way: oidc\n", "    way: oidc\n    fixed: true\n", spec.UnknownLine, "x-popcan.signin.fixed"},
-		"an expression without a group":        {"accessToken=([^&]+)", "accessToken=", spec.BadValue, "x-popcan.signin.round[3].keep.token"},
-		"no status":                            {"path: /api/me, heads: {Authorization: \"Bearer {token}\"}, status: 200", "path: /api/me", spec.BadValue, "x-popcan.signin.who"},
-		"two kinds in one step":                {"{popcan: \"{to}\"}", "{popcan: \"{to}\", path: /x}", spec.WrongForm, "x-popcan.signin.round[1]"},
-		"a value of Popcan nobody gives":       {"$PopcanSignInIssuer/token", "$PopcanSignInIssue", spec.NotGiven, "x-popcan.signin.set.web.ISSUER"},
+		"a path that leaves the app":           {"path: /api/me", "path: \"https://other.example/me\"", spec.BadValue, "x-popcan-pack.setup.signin.who.path"},
+		"a way back that leaves it":            {"/sub/auth/callback", "\"https://other.example/\"", spec.BadValue, "x-popcan-pack.setup.signin.back[1]"},
+		"a way back with a question":           {"/sub/auth/callback", "\"/auth?x=1\"", spec.BadValue, "x-popcan-pack.setup.signin.back[1]"},
+		"a form that is no path":               {"form: /login?auto=0", "form: login", spec.BadValue, "x-popcan-pack.setup.signin.form"},
+		"the secret in an answer":              {`lacks: ['"issuer":"{issuer}"']`, "lacks: ['{secret}']", spec.SecretHere, "x-popcan-pack.setup.signin.own.lacks[0]"},
+		"the password in the browser":          {`session: "{token}"`, `session: "{password}"`, spec.SecretHere, "x-popcan-pack.setup.signin.store.session"},
+		"a word in the text for people":        {"A library for", "A {password} for", spec.BadValue, "x-popcan-pack.setup.settings[0].says"},
+		"the owner's word in a round":          {`path: "/auth/openid?callback=/login"`, `path: "/auth/{other}"`, spec.UnknownVariable, "x-popcan-pack.setup.signin.round[0].path"},
+		"the secret in a round":                {`path: "/auth/openid?callback=/login"`, `path: "/auth/{secret}"`, spec.UnknownVariable, "x-popcan-pack.setup.signin.round[0].path"},
+		"the answer before it is there":        {`path: "/auth/openid?callback=/login"`, `path: "{backpath}"`, spec.BadValue, "x-popcan-pack.setup.signin.round[0].path"},
+		"a word of the owner in the store":     {`session: "{token}"`, `session: "{other}"`, spec.UnknownVariable, "x-popcan-pack.setup.signin.store.session"},
+		"a word of the owner alone in who":     {`path: /api/me, heads: {Authorization: "Bearer {token}"}`, `path: "/api/{other}"`, spec.UnknownVariable, "x-popcan-pack.setup.signin.who.path"},
+		"a word of the answer in who":          {`path: /api/me, heads: {Authorization: "Bearer {token}"}`, `path: "/api/{code}"`, spec.UnknownVariable, "x-popcan-pack.setup.signin.who.path"},
+		"a step that keeps a word of Popcan":   {"keep: {library:", "keep: {issuer:", spec.BadName, "x-popcan-pack.setup.settings[0].do[0].keep.issuer"},
+		"a head kept as one":                   {"leads: page", "leads: address", spec.BadName, "x-popcan-pack.setup.signin.round[2].leads"},
+		"no way back":                          {"    back: [/auth/callback, /sub/auth/callback]\n", "", spec.Missing, "x-popcan-pack.setup.signin"},
+		"no form":                              {"    form: /login?auto=0\n", "", spec.Missing, "x-popcan-pack.setup.signin"},
+		"nothing that asks whether it is on":   {"    still: {method: GET, path: /api/settings, status: 200, has: ['\"issuer\":\"{issuer}\"']}\n", "", spec.Missing, "x-popcan-pack.setup.signin"},
+		"accounts, which come later":           {"way: oidc", "way: accounts", spec.BadValue, "x-popcan-pack.setup.signin.way"},
+		"a round without Popcan":               {"      - {popcan: \"{to}\"}\n", "", spec.BadValue, "x-popcan-pack.setup.signin.round"},
+		"Popcan asked twice":                   {"      - {popcan: \"{to}\"}\n", "      - {popcan: \"{to}\"}\n      - {popcan: \"{to}\"}\n", spec.BadValue, "x-popcan-pack.setup.signin.round"},
+		"Popcan asked for the owner":           {"      - {method: PATCH, path: /api/settings, body: '{\"ask\":\"{address}/.popcan/signin\"}', status: 200}", "      - {popcan: \"{to}\"}", spec.BadValue, "x-popcan-pack.setup.signin.renew[0].popcan"},
+		"who that keeps nothing":               {"keep: {who:", "keep: {whom:", spec.Missing, "x-popcan-pack.setup.signin.who.keep"},
+		"a setting without a check":            {"      check: {method: GET, path: /api/libraries, status: 200, has: ['\"name\":\"Books\"']}\n", "", spec.Missing, "x-popcan-pack.setup.settings[0]"},
+		"a name twice":                         {settings, settings + "      says: Another\n      do: [{method: PUT, path: /x, status: 200}]\n      check: {method: GET, path: /x, status: 200}\n" + settings, spec.NameTaken, "x-popcan-pack.setup.settings[1].name"},
+		"a text that is too long":              {"A library for", strings.Repeat("A long word ", 20), spec.BadValue, "x-popcan-pack.setup.settings[0].says"},
+		"too many steps":                       {"    after:\n", "    after:\n" + strings.Repeat("      - {method: GET, path: /x, status: 200}\n", spec.MaxSignInSteps), spec.TooMuch, "x-popcan-pack.setup.signin"},
+		"too many bytes":                       {`'{"register":true}'`, "'" + strings.Repeat("a", spec.MaxSignIn) + "'", spec.TooMuch, "x-popcan-pack.setup.signin"},
+		"a program":                            {"      - {method: PATCH, path: /api/settings, body: '{\"register\":true}', status: 200}", "      - {run: {service: web, args: [ls]}}", spec.UnknownLine, "x-popcan-pack.setup.signin.after[0].run"},
+		"what comes later":                     {"    way: oidc\n", "    way: oidc\n    fixed: true\n", spec.UnknownLine, "x-popcan-pack.setup.signin.fixed"},
+		"an expression without a group":        {"accessToken=([^&]+)", "accessToken=", spec.BadValue, "x-popcan-pack.setup.signin.round[3].keep.token"},
+		"two kinds in one step":                {"{popcan: \"{to}\"}", "{popcan: \"{to}\", path: /x}", spec.WrongForm, "x-popcan-pack.setup.signin.round[1]"},
+		"a value of Popcan nobody gives":       {"$PopcanSignInIssuer/token", "$PopcanSignInIssue", spec.NotGiven, "x-popcan-pack.setup.signin.set.web.ISSUER"},
 		"the sign-in outside of its block":     {"TZ: $TZ", "TZ: $PopcanSignInSecret", spec.NotGiven, "services.web.environment.TZ"},
-		"variables for a service nobody has":   {"      web:\n        ISSUER", "      wob:\n        ISSUER", spec.UnknownService, "x-popcan.signin.set.wob"},
-		"a scheme that nobody would write new": {"TZ: $TZ", "TZ: $PopcanScheme", spec.Missing, "x-popcan.signin"},
-		"an app without a page":                {"  web: {service: web, port: 80}\n", "", spec.NoPage, "x-popcan.signin"},
+		"variables for a service nobody has":   {"      web:\n        ISSUER", "      wob:\n        ISSUER", spec.UnknownService, "x-popcan-pack.setup.signin.set.wob"},
+		"a scheme that nobody would write new": {"TZ: $TZ", "TZ: $PopcanScheme", spec.Missing, "x-popcan-pack.setup.signin"},
+		"an app without a page":                {"  web: {service: web, port: 80}\n", "", spec.NoPage, "x-popcan-pack.setup.signin"},
 	} {
 		file := strings.Replace(signing, x.old, x.now, 1)
 		if file == signing {
@@ -171,7 +172,7 @@ func TestEachRuleOfASignInIsHeld(t *testing.T) {
 	for i := range spec.MaxSettings + 1 {
 		many = append(many, "    - {name: s"+strings.Repeat("a", i)+", says: A, do: [{method: PUT, path: /x, status: 200}], check: {method: GET, path: /x, status: 200}}")
 	}
-	if _, lines := Read(Files{Compose: []byte(strings.Join(many, "\n"))}, berlin); !slices.ContainsFunc(lines, func(l spec.Line) bool { return l.Code == spec.TooMuch && l.Path == "x-popcan.settings" }) {
+	if _, lines := Read(Files{Compose: []byte(strings.Join(many, "\n"))}, berlin); !slices.ContainsFunc(lines, func(l spec.Line) bool { return l.Code == spec.TooMuch && l.Path == "x-popcan-pack.setup.settings" }) {
 		t.Errorf("%+v", lines)
 	}
 }

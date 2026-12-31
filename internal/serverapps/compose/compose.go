@@ -97,6 +97,13 @@ type reader struct {
 	// trace is for the test that holds the list of fields against this reader.
 	trace  func(path string, readers map[string]func(*node))
 	taking *node
+	// away are the parts that are off. all is the whole file read with everything on, only while one is off, and everything
+	// says that this is that reading.
+	away       map[string]bool
+	all        *reader
+	everything bool
+	// blind says that a volume waits for a value, so not every folder is known.
+	blind bool
 	// unruly says that a line of the sign-in or the settings is refused already.
 	unruly bool
 }
@@ -152,13 +159,15 @@ func (r *reader) read(files Files) {
 	if base == nil || over == nil {
 		return
 	}
+	lifted(base)
+	lifted(over)
 	name(base, "")
 	name(over, "")
 	if !r.identity(base, over) {
 		return
 	}
-	r.unasked(base, over)
 	r.know(base, over)
+	r.parts(base, over)
 	r.fill(base, 0)
 	r.fill(over, 0)
 	r.shape(base)
@@ -167,6 +176,9 @@ func (r *reader) read(files Files) {
 	name(root, "")
 	r.envFiles(root)
 	r.waits, _ = mark(root)
+	if n := root.get("services"); n != nil {
+		r.blind = slices.ContainsFunc(n.keys, func(f field) bool { v := f.node.get("volumes"); return v != nil && v.asked })
+	}
 	r.top(root)
 }
 
@@ -205,18 +217,19 @@ func (r *reader) top(root *node) {
 	r.plan.Folders, r.plan.Configs, r.plan.Secrets = []spec.Folder{}, []spec.Config{}, []spec.Secret{}
 	r.plan.Copies = noCopies()
 	r.plan.Connect = []spec.Connection{}
-	var services, popcan, page *node
+	var services, popcan, page, pack *node
 	r.each(root, map[string]func(*node){
-		"name":     func(*node) {},
-		"version":  r.drop(spec.OldLine, ""),
-		"services": func(n *node) { services = n },
-		"volumes":  r.topVolumes,
-		"networks": r.topNetworks,
-		"configs":  r.topConfigs,
-		"secrets":  r.topSecrets,
-		"include":  r.never(spec.NotSupported, "include"),
-		"x-popcan": func(n *node) { popcan = n },
-		"x-casaos": func(n *node) { page = n; r.say(spec.Dropped, n, spec.OtherBlock, "x-casaos") },
+		"name":      func(*node) {},
+		"version":   r.drop(spec.OldLine, ""),
+		"services":  func(n *node) { services = n },
+		"volumes":   r.topVolumes,
+		"networks":  r.topNetworks,
+		"configs":   r.topConfigs,
+		"secrets":   r.topSecrets,
+		"include":   r.never(spec.NotSupported, "include"),
+		popcanBlock: func(n *node) { popcan = n },
+		packBlock:   func(n *node) { pack = n },
+		"x-casaos":  func(n *node) { page = n; r.say(spec.Dropped, n, spec.OtherBlock, "x-casaos") },
 	})
 	if services.empty() || services.kind != mapping {
 		at := services
@@ -243,13 +256,16 @@ func (r *reader) top(root *node) {
 	r.order(services)
 	r.readCasa(page)
 	r.popcan(popcan)
+	r.pack(pack)
+	r.noAccounts(popcan, pack)
 	r.ownFiles(root)
 	r.bareSecrets()
 	r.missed()
 	r.values(services)
 	r.useStorage()
 	r.declared(services)
-	r.signInRules(popcan)
+	r.signInRules(popcan, pack)
+	r.spare()
 	r.closed()
 	r.staysOff(services)
 	r.suggest()

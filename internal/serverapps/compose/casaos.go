@@ -9,6 +9,8 @@ import (
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
+const maxTitle = 80
+
 type casa struct {
 	main, port, scheme, index string
 }
@@ -31,10 +33,10 @@ func (r *reader) readCasa(n *node) {
 		return
 	}
 	title := n.get("title")
-	r.plan.Title = textcap.Line(title.plain(), 80)
+	r.plan.Title = textcap.Line(title.plain(), maxTitle)
 	for _, language := range []string{"custom", "en_US", "en_us", "en_GB", "en"} {
 		if r.plan.Title == "" {
-			r.plan.Title = textcap.Line(title.get(language).plain(), 80)
+			r.plan.Title = textcap.Line(title.get(language).plain(), maxTitle)
 		}
 	}
 	r.plan.Icon = icon(n.get("icon").plain())

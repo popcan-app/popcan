@@ -6,17 +6,12 @@ services:
 x-popcan:
   version: 1
   web: { service: web, port: 80, signin: { way: oidc }, embed: true }
-  signin: { way: oidc }
   api: { service: web }
   network: { exit: 'vpn:home', home: true }
 -- want --
 said no-restart compose.yaml:4:5 services.web "web"
 refused later compose.yaml:7:34 x-popcan.web.signin "signin"
 refused later compose.yaml:7:57 x-popcan.web.embed "embed"
-refused missing compose.yaml:8:3 x-popcan.signin "back"
-refused missing compose.yaml:8:3 x-popcan.signin "form"
-refused missing compose.yaml:8:3 x-popcan.signin "round"
-refused missing compose.yaml:8:3 x-popcan.signin "who"
-refused later compose.yaml:9:3 x-popcan.api "api"
-refused later compose.yaml:10:14 x-popcan.network.exit "vpn:home"
-refused later compose.yaml:10:32 x-popcan.network.home "home"
+refused later compose.yaml:8:3 x-popcan.api "api"
+refused later compose.yaml:9:14 x-popcan.network.exit "vpn:home"
+refused later compose.yaml:9:32 x-popcan.network.home "home"

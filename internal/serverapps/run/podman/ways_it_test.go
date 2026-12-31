@@ -252,7 +252,7 @@ func TestITServerAppsKarakeepKeepsItsFilesInABucket(t *testing.T) {
 	if !strings.Contains(file, "$PopcanBucket_files") {
 		file = strings.Replace(file, "\nx-casaos:", karakeepStorage+"\nx-casaos:", 1)
 	}
-	over, err := compose.SetStorage(nil, map[string]bool{"files": true})
+	over, err := compose.SetChoices(nil, nil, map[string]bool{"files": true})
 	if err != nil {
 		t.Fatal(err)
 	}

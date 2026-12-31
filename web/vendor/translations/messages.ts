@@ -6868,6 +6868,7 @@ export type MessageKey =
   | "serverapps.change.ownFile"
   | "serverapps.change.ownFolder"
   | "serverapps.change.page"
+  | "serverapps.change.part"
   | "serverapps.change.processes"
   | "serverapps.change.processor"
   | "serverapps.change.protection"
@@ -6883,6 +6884,7 @@ export type MessageKey =
   | "serverapps.change.takes"
   | "serverapps.change.user"
   | "serverapps.change.variables"
+  | "serverapps.change.wantedFolder"
   | "serverapps.copies.about"
   | "serverapps.copies.deleteBack"
   | "serverapps.copies.deleteOf"
@@ -7051,6 +7053,7 @@ export type MessageKey =
   | "serverapps.field.servicesPortsProtocol"
   | "serverapps.field.servicesPortsPublished"
   | "serverapps.field.servicesPortsTarget"
+  | "serverapps.field.servicesProfiles"
   | "serverapps.field.servicesReadOnly"
   | "serverapps.field.servicesRestart"
   | "serverapps.field.servicesSecrets"
@@ -7108,14 +7111,30 @@ export type MessageKey =
   | "serverapps.field.xPopcanCopiesWhen"
   | "serverapps.field.xPopcanFill"
   | "serverapps.field.xPopcanFirst"
+  | "serverapps.field.xPopcanFolders"
   | "serverapps.field.xPopcanNetwork"
   | "serverapps.field.xPopcanNetworkExit"
+  | "serverapps.field.xPopcanPack"
+  | "serverapps.field.xPopcanPackSetup"
+  | "serverapps.field.xPopcanPackSetupSettings"
+  | "serverapps.field.xPopcanPackSetupSignin"
+  | "serverapps.field.xPopcanPackTitle"
+  | "serverapps.field.xPopcanPages"
+  | "serverapps.field.xPopcanPagesHost"
+  | "serverapps.field.xPopcanPagesOne"
+  | "serverapps.field.xPopcanPagesPort"
+  | "serverapps.field.xPopcanPagesTitle"
+  | "serverapps.field.xPopcanParts"
+  | "serverapps.field.xPopcanPartsDefault"
+  | "serverapps.field.xPopcanPartsName"
+  | "serverapps.field.xPopcanPartsNeeds"
+  | "serverapps.field.xPopcanPartsOne"
+  | "serverapps.field.xPopcanPartsText"
+  | "serverapps.field.xPopcanPartsUse"
   | "serverapps.field.xPopcanSecrets"
   | "serverapps.field.xPopcanSecretsAsk"
   | "serverapps.field.xPopcanSecretsMake"
   | "serverapps.field.xPopcanSecretsOne"
-  | "serverapps.field.xPopcanSettings"
-  | "serverapps.field.xPopcanSignin"
   | "serverapps.field.xPopcanStart"
   | "serverapps.field.xPopcanStartFrom"
   | "serverapps.field.xPopcanStartTo"
@@ -7139,6 +7158,7 @@ export type MessageKey =
   | "serverapps.field.xPopcanWebSecure"
   | "serverapps.field.xPopcanWebService"
   | "serverapps.field.xPopcanWebSignin"
+  | "serverapps.field.xPopcanWebTitle"
   | "serverapps.file.answers"
   | "serverapps.file.changed"
   | "serverapps.file.edit"
@@ -7296,6 +7316,7 @@ export type MessageKey =
   | "serverapps.line.badVariable"
   | "serverapps.line.device"
   | "serverapps.line.elsewhere"
+  | "serverapps.line.emptyPart"
   | "serverapps.line.engineSocket"
   | "serverapps.line.extraName"
   | "serverapps.line.fileReadOnly"
@@ -7306,9 +7327,11 @@ export type MessageKey =
   | "serverapps.line.fillLarge"
   | "serverapps.line.fillLeft"
   | "serverapps.line.fillNothing"
+  | "serverapps.line.folderOutside"
   | "serverapps.line.folderTwice"
   | "serverapps.line.fullRights"
   | "serverapps.line.graphics"
+  | "serverapps.line.hardNeed"
   | "serverapps.line.heldSecret"
   | "serverapps.line.hiddenCharacter"
   | "serverapps.line.hostGateway"
@@ -7326,6 +7349,7 @@ export type MessageKey =
   | "serverapps.line.movingTag"
   | "serverapps.line.nameTaken"
   | "serverapps.line.needsItself"
+  | "serverapps.line.noAccounts"
   | "serverapps.line.noFile"
   | "serverapps.line.noImage"
   | "serverapps.line.noPage"
@@ -7334,6 +7358,7 @@ export type MessageKey =
   | "serverapps.line.notGiven"
   | "serverapps.line.notSupported"
   | "serverapps.line.notYaml"
+  | "serverapps.line.nothingFixed"
   | "serverapps.line.numberAsText"
   | "serverapps.line.oldLine"
   | "serverapps.line.oneNetwork"
@@ -7356,6 +7381,7 @@ export type MessageKey =
   | "serverapps.line.ownFileMissing"
   | "serverapps.line.ownNetwork"
   | "serverapps.line.ownRules"
+  | "serverapps.line.pageInPart"
   | "serverapps.line.pathUp"
   | "serverapps.line.placeKept"
   | "serverapps.line.placeholder"
@@ -7379,13 +7405,16 @@ export type MessageKey =
   | "serverapps.line.timeFile"
   | "serverapps.line.tooDeep"
   | "serverapps.line.tooMuch"
+  | "serverapps.line.twoParts"
   | "serverapps.line.unknownFolder"
   | "serverapps.line.unknownLine"
+  | "serverapps.line.unknownPart"
   | "serverapps.line.unknownService"
   | "serverapps.line.unknownTag"
   | "serverapps.line.unknownVariable"
   | "serverapps.line.volumeDriver"
   | "serverapps.line.wrongForm"
+  | "serverapps.line.wrongPlace"
   | "serverapps.list.apps"
   | "serverapps.list.away"
   | "serverapps.list.awayHint"
@@ -14937,6 +14966,7 @@ export interface MessageArgs {
   "serverapps.change.otherApp": { name: string | number }
   "serverapps.change.ownFile": { name: string | number }
   "serverapps.change.ownFolder": { name: string | number }
+  "serverapps.change.part": { name: string | number }
   "serverapps.change.processes": { name: string | number }
   "serverapps.change.processor": { name: string | number }
   "serverapps.change.protection": { name: string | number }
@@ -14948,6 +14978,7 @@ export interface MessageArgs {
   "serverapps.change.storage": { name: string | number }
   "serverapps.change.user": { name: string | number }
   "serverapps.change.variables": { name: string | number }
+  "serverapps.change.wantedFolder": { name: string | number }
   "serverapps.copies.deleteOf": { when: string | number }
   "serverapps.copies.filesHint": { when: string | number }
   "serverapps.copies.last": { when: string | number }
@@ -14988,6 +15019,7 @@ export interface MessageArgs {
   "serverapps.line.badValue": { name: string | number }
   "serverapps.line.badVariable": { name: string | number }
   "serverapps.line.elsewhere": { name: string | number }
+  "serverapps.line.emptyPart": { name: string | number }
   "serverapps.line.fileReadOnly": { name: string | number }
   "serverapps.line.fileUnused": { name: string | number }
   "serverapps.line.fillBinary": { name: string | number }
@@ -14995,7 +15027,9 @@ export interface MessageArgs {
   "serverapps.line.fillLarge": { name: string | number }
   "serverapps.line.fillLeft": { name: string | number }
   "serverapps.line.fillNothing": { name: string | number }
+  "serverapps.line.folderOutside": { name: string | number }
   "serverapps.line.folderTwice": { name: string | number }
+  "serverapps.line.hardNeed": { name: string | number }
   "serverapps.line.heldSecret": { name: string | number }
   "serverapps.line.kernelRight": { name: string | number }
   "serverapps.line.keyTwice": { name: string | number }
@@ -15006,6 +15040,7 @@ export interface MessageArgs {
   "serverapps.line.mountOption": { name: string | number }
   "serverapps.line.movingTag": { name: string | number }
   "serverapps.line.nameTaken": { name: string | number }
+  "serverapps.line.noAccounts": { name: string | number }
   "serverapps.line.noFile": { name: string | number }
   "serverapps.line.noImage": { name: string | number }
   "serverapps.line.noRestart": { name: string | number }
@@ -15024,6 +15059,7 @@ export interface MessageArgs {
   "serverapps.line.ownBeside": { name: string | number }
   "serverapps.line.ownBucket": { name: string | number }
   "serverapps.line.ownFileMissing": { name: string | number }
+  "serverapps.line.pageInPart": { name: string | number }
   "serverapps.line.pathUp": { name: string | number }
   "serverapps.line.placeKept": { name: string | number }
   "serverapps.line.placeholder": { name: string | number }
@@ -15036,11 +15072,14 @@ export interface MessageArgs {
   "serverapps.line.suggestPort": { name: string | number }
   "serverapps.line.suggestTitle": { name: string | number }
   "serverapps.line.targetTwice": { name: string | number }
+  "serverapps.line.twoParts": { name: string | number }
   "serverapps.line.unknownFolder": { name: string | number }
   "serverapps.line.unknownLine": { name: string | number }
+  "serverapps.line.unknownPart": { name: string | number }
   "serverapps.line.unknownService": { name: string | number }
   "serverapps.line.unknownTag": { name: string | number }
   "serverapps.line.unknownVariable": { name: string | number }
+  "serverapps.line.wrongPlace": { name: string | number }
   "serverapps.list.bring.title": { count: number }
   "serverapps.menu.remove": { title: string | number }
   "serverapps.mine.notFound": { query: string | number }

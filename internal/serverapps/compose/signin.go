@@ -2,13 +2,70 @@ package compose
 
 import (
 	"maps"
+	"regexp"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
-const popcanBlock = "x-popcan"
+const (
+	popcanBlock = "x-popcan"
+	packBlock   = "x-popcan-pack"
+)
+
+var sharedHead = regexp.MustCompile(`^(.*\.settings\[\d+\])\.(?:there|check|do\[\d+\])\.heads\.`)
+
+// pack reads the block that a pack adds to its file: its name, and what Popcan does in the app after the start.
+func (r *reader) pack(n *node) {
+	if n == nil {
+		return
+	}
+	title := ""
+	r.strict(n, map[string]func(*node){
+		"title": r.said(&title, maxTitle),
+		"setup": func(n *node) {
+			if n.empty() {
+				r.wrong(n, "")
+				return
+			}
+			r.strict(n, map[string]func(*node){"signin": r.signIn, "settings": r.settings})
+		},
+	})
+	if title != "" {
+		r.plan.Title = title
+	}
+}
+
+// lifted reads the sign-in and the settings of packs that still have them in x-popcan. It goes once none does.
+func lifted(root *node) {
+	popcan := root.get(popcanBlock)
+	if popcan == nil {
+		return
+	}
+	old := map[string]bool{"signin": true, "settings": true}
+	var moved []field
+	for _, f := range popcan.keys {
+		if old[f.name] {
+			moved = append(moved, f)
+		}
+	}
+	if len(moved) == 0 {
+		return
+	}
+	popcan.leave(old)
+	to := root
+	for _, name := range []string{packBlock, "setup"} {
+		next := to.get(name)
+		if next == nil {
+			next = &node{kind: mapping, file: popcan.file, line: popcan.line, column: popcan.column}
+			at := *next
+			to.keys = append(to.keys, field{name, &at, next})
+		}
+		to = next
+	}
+	to.keys = append(to.keys, moved...)
+}
 
 func (r *reader) signIn(n *node) {
 	s := &spec.OneSignIn{}
@@ -39,7 +96,7 @@ func (r *reader) signIn(n *node) {
 func (r *reader) settings(n *node) {
 	r.packed(n, func() {
 		for _, item := range r.items(n) {
-			s := spec.Setting{}
+			s, heads := spec.Setting{}, map[string]string{}
 			r.strict(item, map[string]func(*node){
 				"name": func(n *node) { s.Name, _ = r.word(n) },
 				"says": func(n *node) {
@@ -48,10 +105,14 @@ func (r *reader) settings(n *node) {
 						r.refuse(n, spec.BadValue, "says")
 					}
 				},
+				"at":    func(n *node) { s.At, _ = r.word(n) },
+				"with":  func(n *node) { s.With = r.plainList(n) },
+				"heads": func(n *node) { heads = r.plainMap(n) },
 				"there": r.stepInto(&s.There),
 				"do":    r.stepsInto(&s.Do),
 				"check": r.stepInto(&s.Check),
 			})
+			withHeads(&s, heads)
 			r.plan.Settings = append(r.plan.Settings, s)
 		}
 	})
@@ -131,7 +192,34 @@ func (r *reader) signInStep(n *node) spec.Step {
 		"leads":  text(&s.Leads),
 		"popcan": text(&s.Popcan),
 	})
-	return s
+	return s.WithDefaults()
+}
+
+// withHeads gives every request of a setting its heads. One a step sets itself stays.
+func withHeads(s *spec.Setting, heads map[string]string) {
+	give := func(q *spec.Step) {
+		if q == nil || q.Path == "" {
+			return
+		}
+		own := map[string]bool{}
+		for name := range q.Heads {
+			own[strings.ToLower(name)] = true
+		}
+		for name, value := range heads {
+			if own[strings.ToLower(name)] {
+				continue
+			}
+			if q.Heads == nil {
+				q.Heads = map[string]string{}
+			}
+			q.Heads[name] = value
+		}
+	}
+	give(s.There)
+	give(s.Check)
+	for i := range s.Do {
+		give(&s.Do[i])
+	}
 }
 
 func (r *reader) plainList(n *node) []string {
@@ -155,12 +243,23 @@ func (r *reader) plainMap(n *node) map[string]string {
 }
 
 // signInRules says at the line that breaks a rule which one it is.
-func (r *reader) signInRules(popcan *node) {
-	if r.unruly || popcan == nil {
+func (r *reader) signInRules(popcan, pack *node) {
+	if r.unruly || pack == nil {
 		return
 	}
 	for _, f := range r.plan.SignInFaults() {
-		r.refuse(nearest(popcan, popcanBlock+"."+f.Path), f.Code, f.Detail)
+		root, path := pack, packBlock+".setup."+f.Path
+		if strings.HasPrefix(f.Path, "secrets.") {
+			root, path = popcan, popcanBlock+"."+f.Path
+		}
+		at := nearest(root, path)
+		if at.path != path && sharedHead.MatchString(path) {
+			// A head all steps of a setting share stands there and not in the step.
+			if all := nearest(root, sharedHead.ReplaceAllString(path, "$1.heads.")); strings.Contains(all.path, ".heads") {
+				at = all
+			}
+		}
+		r.refuse(at, f.Code, f.Detail)
 	}
 }
 
