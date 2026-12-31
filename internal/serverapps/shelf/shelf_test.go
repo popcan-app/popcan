@@ -106,7 +106,7 @@ func TestWhatTheTrialsTaughtTheFiles(t *testing.T) {
 }
 
 // TestTheMakersAppsAreNotPromised is about phone apps and extensions: the door asks for the sign-in of Popcan, which only a
-// browser can pass.
+// browser can pass, or for a key, which only an app with heads of its own can send.
 func TestTheMakersAppsAreNotPromised(t *testing.T) {
 	t.Parallel()
 	promises := regexp.MustCompile(`(?i)extensions?\b|(music|news|bitwarden) apps|your phones|every device\b|your devices\b|every screen|computer and phone|with one press|with a link`)
@@ -120,6 +120,12 @@ func TestTheMakersAppsAreNotPromised(t *testing.T) {
 			if promises.MatchString(says) {
 				t.Errorf("%s: %q", a.Name, says)
 			}
+		}
+		if a.Name == "immich" {
+			if says := a.About.Phones; !strings.Contains(says, "with a key") || !strings.Contains(says, "Custom proxy headers") {
+				t.Errorf("%s: %q", a.Name, says)
+			}
+			continue
 		}
 		if says := a.About.Phones; says != "" && (!strings.Contains(says, "cannot sign in here yet") || !strings.Contains(says, "in the browser")) {
 			t.Errorf("%s: %q", a.Name, says)

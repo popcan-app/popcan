@@ -4,13 +4,13 @@ Keeps your photos and videos, and finds them by place, face or what is in them.
 
 ## What it does
 
-- You add photos and videos on its page, from a computer or a phone. They do not come by themselves.
+- You add photos and videos on its page. The Immich app on a phone can send new ones by itself.
 - You find a picture by day, by place, by a face, or by typing what is in it.
 - Albums can be shared with the people in your home.
 
 ## On a phone
 
-The Immich apps for phones cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
+The Immich app gets in with a key for your device. Before you sign in there, open Settings, Advanced, Custom proxy headers, and enter the header and the key. Then enter the address and sign in.
 
 ## What it can reach
 
