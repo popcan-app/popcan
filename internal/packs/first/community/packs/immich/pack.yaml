@@ -1,8 +1,8 @@
 format: 1
-version: 4
+version: 5
 name: Immich
 text: Keeps your photos and videos, and finds them by place, face or what is in them.
-news: Says how to begin, and how to connect the Immich app on a phone with a key for that phone.
+news: Finding people and things can be switched off, for a computer with little memory.
 authors:
   - github: popcan-app
     name: Popcan
@@ -13,6 +13,9 @@ from:
     what: The picture icon.webp, made smaller.
 steps:
   - Drag photos and videos from your computer onto its page, or press Upload.
+know:
+  - Face recognition is switched here, not in the settings of Immich.
+  - Switched on later, it looks only at new photos. For the old ones start Smart Search and Face Detection once under Administration, Job Queues.
 server:
   purpose: photos
   words:

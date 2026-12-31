@@ -9,7 +9,8 @@ services:
       DB_DATABASE_NAME: immich
       DB_PASSWORD: $DB_PASSWORD
       REDIS_HOSTNAME: redis
-      IMMICH_MACHINE_LEARNING_URL: http://recognition:3003
+      IMMICH_CONFIG_MACHINE_LEARNING_ENABLED: $PopcanPart_recognition
+      IMMICH_CONFIG_MACHINE_LEARNING_URLS: http://recognition:3003
       TZ: $TZ
     volumes:
       - ./photos:/data
@@ -17,6 +18,7 @@ services:
       - redis
       - database
   recognition:
+    profiles: [recognition]
     image: ghcr.io/immich-app/immich-machine-learning:v4.0.1@sha256:0d8d2f2fcb6da353f4b1ed033300f96748b4a22153bea0d7c47f95053637ccc5
     restart: unless-stopped
     volumes:
@@ -37,6 +39,11 @@ services:
     shm_size: 128mb
 x-popcan:
   version: 1
+  parts:
+    recognition:
+      name: Find people and things
+      text: Finds faces, and pictures by what is in them. Fetches 3 GB more when it is first used.
+      default: true
   web:
     service: server
     port: 2283
