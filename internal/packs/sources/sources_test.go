@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -949,6 +950,56 @@ func TestALogNeverSaysWhereAPrivateSourceIs(t *testing.T) {
 	for _, part := range []string{"secret-team", "127.0.0.1", "ssh-ed25519", "PRIVATE KEY"} {
 		if strings.Contains(log.String(), part) {
 			t.Errorf("%q is in the log: %s", part, log.String())
+		}
+	}
+}
+
+func TestASlowSourceHoldsUpNoOther(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	names := []string{"a.git", "b.git", "c.git", "d.git", "e.git"}
+	for _, n := range names {
+		newRepo(t, root, n).commit(pack("one", 1))
+	}
+	w := overHTTPS(t, root)
+	b := newBench(t, trusting(w))
+	for _, n := range names {
+		if _, err := b.Add(t.Context(), Add{Name: n, Address: w.URL + "/" + n, Access: Public}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var now, most atomic.Int64
+	together := make(chan struct{})
+	w.answer(func(rw http.ResponseWriter, _ *http.Request) {
+		n := now.Add(1)
+		defer now.Add(-1)
+		for old := most.Load(); n > old && !most.CompareAndSwap(old, n); old = most.Load() {
+		}
+		if n == maxVisits {
+			select {
+			case <-together:
+			default:
+				close(together)
+			}
+		}
+		select {
+		case <-together:
+		case <-time.After(3 * time.Second):
+		}
+		rw.WriteHeader(http.StatusInternalServerError)
+	})
+	b.later(askEvery)
+	b.tick(t.Context())
+	if most.Load() != maxVisits {
+		t.Fatalf("%d at a time", most.Load())
+	}
+	list, err := b.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range list {
+		if !s.Community && s.Error != "unavailable" {
+			t.Errorf("%+v", s)
 		}
 	}
 }

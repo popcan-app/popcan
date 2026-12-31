@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/go-git/go-git/v5/plumbing"
@@ -24,6 +25,7 @@ const (
 	fetchEvery = 24 * time.Hour
 	visitWait  = 15 * time.Minute
 	stateName  = "state.json"
+	maxVisits  = 3
 
 	maxWithdrawn = 5000 // versions of one source
 )
@@ -402,16 +404,24 @@ func (s *Service) tick(ctx context.Context) {
 		s.o.Log.Warn("the sources of packs cannot be listed", "error", err)
 		return
 	}
+	var all sync.WaitGroup
+	defer all.Wait()
+	room := make(chan struct{}, maxVisits)
 	for _, row := range rows {
-		if ctx.Err() != nil {
-			return
-		}
 		if row.IsOff != 0 || !s.due(row.ID) {
 			continue
 		}
-		if err := s.visit(ctx, row.ID, false); err != nil && ctx.Err() == nil && !errors.Is(err, ErrNotFound) {
-			s.o.Log.Warn("a source of packs cannot be read", "source", row.ID, "error", err)
+		select {
+		case room <- struct{}{}:
+		case <-ctx.Done():
+			return
 		}
+		all.Go(func() {
+			defer func() { <-room }()
+			if err := s.visit(ctx, row.ID, false); err != nil && ctx.Err() == nil && !errors.Is(err, ErrNotFound) {
+				s.o.Log.Warn("a source of packs cannot be read", "source", row.ID, "error", err)
+			}
+		})
 	}
 }
 
