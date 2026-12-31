@@ -349,15 +349,15 @@ func landOf(j *job) map[string]string {
 
 // landed says whether the code of a yes is on main, also when the server ended before that was noted.
 func (s *Service) landed(ctx context.Context, j *job) (bool, error) {
-	next := code(j.land)
-	if j.Landed || len(next) == 0 || j.Do == doBack {
+	if j.Landed || j.Do == doBack {
 		return j.Landed, nil
 	}
-	have, err := s.mine(ctx, folders(next))
+	next, was := sums(code(j.land)), code(j.Mine)
+	have, err := s.mine(ctx, folders(next, was))
 	if err != nil {
 		return false, err
 	}
-	return maps.Equal(have, next) && len(j.replaced()) > 0, nil
+	return maps.Equal(sums(have), next) && !maps.Equal(was, next), nil
 }
 
 // replaced are the modules of a yes that had other files, or none, when it was given.

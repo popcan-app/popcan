@@ -983,3 +983,24 @@ func TestAWayBackThatStoppedGoesOnWhereItWas(t *testing.T) {
 	w.has(theDir+"index.ts", "mine")
 	w.has(composeFile, composed("a:1"))
 }
+
+func TestAnUpdateThatDropsASkillIsNoticedWhenItLanded(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(map[string]string{theDir + "index.ts": "i1", "widgets/tool-now/index.tsx": "w1"})
+	w.offers(2, map[string]string{theDir + "index.ts": "i1"})
+	w.noLand = errors.New("no")
+	if _, err := w.Update(ownerCtx(t), theSource, thePack, yes(w.get())); err != nil {
+		t.Fatal(err)
+	}
+	w.ends()
+	w.noLand = nil
+	w.drops("widgets/tool-now/index.tsx")
+	if _, err := w.Back(ownerCtx(t), theSource, thePack); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.rests(); v.State != Added || v.Installed != 1 {
+		t.Fatalf("%+v", v)
+	}
+	w.has("widgets/tool-now/index.tsx", "w1")
+}
