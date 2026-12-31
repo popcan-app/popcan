@@ -53,6 +53,20 @@ func (t tree) copies(j Job, r *Result) error {
 			return err
 		}
 	}
+	if j.Besides != "" {
+		if p, err := parts(j.Besides); err != nil || len(p) != besideParts {
+			return ErrJob
+		}
+		root, err := os.OpenRoot(t.apps)
+		if err != nil {
+			return err
+		}
+		err = besides(root, j.Besides)
+		_ = root.Close()
+		if err != nil {
+			return err
+		}
+	}
 	if j.Put != nil {
 		if err := t.write(j.Put.Path, strings.NewReader(j.Put.Text)); err != nil {
 			return err

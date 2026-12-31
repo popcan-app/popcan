@@ -106,15 +106,22 @@ func (r *Runtime) SwapBucket(ctx context.Context, b run.BucketAt, job string, ba
 }
 
 func (r *Runtime) DropBucket(ctx context.Context, b run.BucketAt, job string) error {
-	to, err := beside(b.Name, job)
-	if err != nil || !spec.IsBucket(b.Name) {
+	if !spec.IsBucket(b.Name) {
 		return run.ErrInvalid
+	}
+	j := folders.Job{Besides: b.Name}
+	if job != "" {
+		to, err := beside(b.Name, job)
+		if err != nil {
+			return err
+		}
+		j = folders.Job{Drop: to}
 	}
 	done, err := r.alone(ctx, b.Name)
 	if err != nil {
 		return err
 	}
 	defer done()
-	_, err = r.work(ctx, folders.Job{Drop: to}, nil, nil)
+	_, err = r.work(ctx, j, nil, nil)
 	return err
 }

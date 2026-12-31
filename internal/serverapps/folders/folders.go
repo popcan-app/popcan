@@ -89,9 +89,10 @@ type Job struct {
 	// Erase empties all three places.
 	Erase bool `json:"erase,omitempty"`
 
-	// Fresh makes a folder beside those of the apps anew, Drop removes one.
-	Fresh string `json:"fresh,omitempty"`
-	Drop  string `json:"drop,omitempty"`
+	// Fresh makes a folder beside those of the apps anew, Drop removes one, Besides all that lie beside that of a name.
+	Fresh   string `json:"fresh,omitempty"`
+	Drop    string `json:"drop,omitempty"`
+	Besides string `json:"besides,omitempty"`
 	// Put writes a small file, Fill one from the standard input, Get reads one.
 	Put  *Text  `json:"put,omitempty"`
 	Fill string `json:"fill,omitempty"`

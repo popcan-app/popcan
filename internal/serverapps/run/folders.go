@@ -103,6 +103,7 @@ type Buckets interface {
 	SaveBucket(ctx context.Context, b BucketAt, v Vault, said func(devices.Fetched)) (Saved, error)
 	BringBucket(ctx context.Context, b BucketAt, job string, v Vault, said func(devices.Fetched)) error
 	SwapBucket(ctx context.Context, b BucketAt, job string, back bool) error
+	// DropBucket needs only the name of b. Without a job it deletes what any of them left beside.
 	DropBucket(ctx context.Context, b BucketAt, job string) error
 }
 

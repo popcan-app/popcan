@@ -258,6 +258,18 @@ func TestACopyFromElsewhereStaysInItsApp(t *testing.T) {
 		t.Errorf("%+v %q", r, text("one.j/app/data/gone.db"))
 	}
 	put("one-more/x", "stays")
+	put("bucket-one-files-/x", "stays")
+	put("bucket-one-files-.j/app/x", "goes")
+	put("bucket-one-files-.k/app/x", "goes")
+	put("bucket-one-files-2-.j/app/x", "stays")
+	for _, bad := range []string{".", "..", "one/x"} {
+		if r := tr.run(Job{Besides: bad}); !errors.Is(r.Fault(), ErrJob) {
+			t.Errorf("%q: %+v", bad, r)
+		}
+	}
+	if r := tr.run(Job{Besides: "bucket-one-files-"}); r.Fault() != nil || text("bucket-one-files-/x") != "stays" || text("bucket-one-files-2-.j/app/x") != "stays" || text("bucket-one-files-.j/app/x")+text("bucket-one-files-.k/app/x") != "" {
+		t.Errorf("%+v", r)
+	}
 	if r := tr.run(Job{Remove: "one"}); r.Fault() != nil || text("one.j/app/data/x") != "" || text("one-more/x") != "stays" {
 		t.Errorf("%+v", r)
 	}

@@ -10,6 +10,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -335,9 +336,15 @@ func (f *Fake) SwapBucket(ctx context.Context, b run.BucketAt, job string, back 
 }
 
 func (f *Fake) DropBucket(ctx context.Context, b run.BucketAt, job string) error {
-	if err := f.holds(ctx, b); err != nil {
+	leave, err := f.enter(ctx)
+	if err != nil {
 		return err
 	}
-	f.folders.drop(b.Name, job)
+	defer leave()
+	for _, k := range f.Beside() {
+		if app, of, _ := strings.Cut(k, " "); app == b.Name && (job == "" || of == job) {
+			f.folders.drop(app, of)
+		}
+	}
 	return nil
 }
