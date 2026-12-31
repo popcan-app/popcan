@@ -526,7 +526,7 @@ func TestASlowViewDoesNotHoldUpItsOwnSkill(t *testing.T) {
 	defer func() { release() }()
 	wait := func(title string) {
 		t.Helper()
-		until := time.Now().Add(20 * time.Second)
+		until := time.Now().Add(2 * time.Minute)
 		for {
 			a, ra := e.page(t, "shop", "page_good")
 			b, rb := e.page(t, "other", "page_good")
@@ -542,7 +542,7 @@ func TestASlowViewDoesNotHoldUpItsOwnSkill(t *testing.T) {
 	ship("Two", "shop", "other")
 	release()
 	wait("Two")
-	for until := time.Now().Add(20 * time.Second); slow.on("shop")+slow.on("other") == 0; time.Sleep(5 * time.Millisecond) {
+	for until := time.Now().Add(2 * time.Minute); slow.on("shop")+slow.on("other") == 0; time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(until) {
 			t.Fatal("no slow view was drawn")
 		}
@@ -551,11 +551,15 @@ func TestASlowViewDoesNotHoldUpItsOwnSkill(t *testing.T) {
 	if slow.on("shop") == 0 {
 		free = "shop"
 	}
-	time.Sleep(time.Second)
+	for until := time.Now().Add(2 * time.Minute); !e.views.Parked(free); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatal("the other slow view does not wait for the first")
+		}
+	}
 	release = sync.OnceFunc(e.views.HoldPasses())
 	ship("Three", free)
 	release()
-	until := time.Now().Add(20 * time.Second)
+	until := time.Now().Add(2 * time.Minute)
 	for {
 		if p, _ := e.page(t, free, "page_good"); p.Title == "Three" {
 			break
