@@ -5162,7 +5162,7 @@ const messages: Messages = {
   "numbers.box.connect.passwordOf": "Password of this user",
   "numbers.box.connect.title": "Connect your FRITZ!Box",
   "numbers.box.connect.user": "User on the box",
-  "numbers.box.disconnect": "{count, plural, =0 {It has no number in Popcan.} one {Its number leaves Popcan, and all messages, calls and recordings of it are deleted from this server.} other {Its # numbers leave Popcan, and all messages, calls and recordings of them are deleted from this server.}} Popcan also removes its user and its telephones from the box when it can reach it. Your numbers and the box stay as they are.",
+  "numbers.box.disconnect": "{count, plural, =0 {It has no number in Popcan.} one {Its number leaves Popcan, and all messages, calls and recordings of it are deleted from this server.} other {Its # numbers leave Popcan, and all messages, calls and recordings of them are deleted from this server.}} Popcan also removes the user and the telephones it made on the box when it can reach it. Your numbers and the box stay as they are.",
   "numbers.box.done.about": "Try it once with another phone.",
   "numbers.box.done.another": "Connect another number",
   "numbers.box.done.calls": "Call this number. It rings in every open panel.",
