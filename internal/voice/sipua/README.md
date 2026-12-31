@@ -13,6 +13,7 @@
 - `DialLimit`: how long `Dial` waits for an answer before `ErrNoAnswer` (3 minutes, also the cap).
 - `Contacts`: a file that keeps the contacts servers may still have; empty keeps them in memory.
 - `RetryMin`, `RetryMax`: registration backoff after a failure (2 s and 5 min).
+- `Awake`: how often a line over UDP behind address translation sends an empty packet (20 s).
 
 ## Guarantees beyond the contract
 
@@ -20,6 +21,7 @@
 - **Media.** Each leg is a route on the shared port `Options.Sound` (a free port of its own when nil), offered as PCMU, PCMA and telephone-event 101. Packets are accepted only from the address in the far side's SDP or its signalling address; the first valid one latches where audio is sent. Incoming payloads are re-chunked into 160-byte frames; at most 50 frames wait for the reader, older ones are dropped. DTMF goes out as RFC 4733 (four updates and three end packets) and comes in from RFC 4733, deduplicated by RTP timestamp, or from SIP INFO (`application/dtmf-relay`, `application/dtmf`). SRTP keys are fresh per leg and SRTP replay protection is on.
 - **Connections.** Over TCP and TLS a registration names the connection in use, and a closed one is noticed within a second. The registration is then `failed` with `connect` and tried again: at once after a connection that lasted ten times `RetryMin`, otherwise after `RetryMin`, twice as long each time up to `RetryMax`. A connection on which a registration got no answer in time is closed, so the next attempt opens a new one.
 - **Behind address translation.** Over TCP and TLS the address the server sees is its own name for the open connection, so a server that calls the contact finds that connection. When its answer names none, the contact is the local address and `Registration.Unseen` is set: calls then arrive only when the server sends them over that connection by itself.
+  Over UDP a line that is seen at another address than its own sends an empty packet every `Awake` (20 s), so that the router keeps the way in. When the server sees the line at a private address, that one is named for the sound.
 - **One live contact.** A new connection makes a new contact. Its first registration also ends the contacts of ours the server may still have, with `expires=0` behind the new one. When the server refuses that, they are ended in a request of their own and the new contact is registered alone. The forms the server gives a contact with our random user count as ours. Only contacts of this phone are named, never `*`, since other phones may use the account.
 - **After a crash.** With `Options.Contacts` the contacts are kept in a file (mode 0600, at most 8 a line, until they expire) and taken back by the next process. A trunk that replaces another takes back that one's contacts, never the other way round.
 - **Caps.** SIP messages 8 KiB, 64 headers, 1–8 Via, Call-ID 128 bytes, exactly one From, To, Call-ID and CSeq; SDP 4 KiB, 128 lines, 8 media sections, 32 formats, 8 crypto lines; RTP packets 1500 bytes. A request over a cap gets 400; an INVITE that repeats a Call-ID and From tag already seen (the last 512) gets 482.

@@ -21,9 +21,10 @@ The account says "Incoming calls may not arrive" when a server over TCP or TLS d
 
 ## A FRITZ!Box
 
-Popcan makes itself a telephone on the box and signs in to it over TCP at port 5060, because the box has no TLS for telephones. The password is one Popcan made for this telephone alone; it never leaves the home network, and neither does the sound between Popcan and the box, which is not encrypted.
+Popcan makes itself a telephone on the box and signs in to it over UDP at port 5060, because the box has no TLS for telephones. The password is one Popcan made for this telephone alone; it never leaves the home network, and neither does the sound between Popcan and the box, which is not encrypted.
 
-- The connection is kept open with a TCP keep-alive every 15 seconds, which also keeps a router between Popcan and the box from forgetting it. After a restart of the box Popcan signs in again by itself.
+- The box calls its telephones over UDP, also when a router stands between: Popcan sends an empty packet every 20 seconds, so that the router does not forget the way in. After a restart of the box Popcan signs in again by itself.
+- Behind such a router the box is told to send the sound to the address it sees Popcan at. Whether the sound arrives depends on the router keeping the port, or on the box answering where the sound comes from.
 - Numbers are dialled with `00` and the country. A caller the box shows without a country gets that of the line.
 - A box lets a new telephone call only numbers of its own country, and one that was not told its country takes every number with `00` for a call abroad. Popcan lifts that rule for its own telephone when it makes it; other telephones keep theirs. Before a call that may cost more Popcan still asks.
 - Emergency numbers are refused as on every line.

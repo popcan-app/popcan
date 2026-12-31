@@ -23,6 +23,8 @@ const (
 	maxRingLimit = 3 * time.Minute
 	maxSeen      = 512
 	closeTimeout = 3 * time.Second
+	// awakeEvery stays below the 30 seconds after which many routers forget a way.
+	awakeEvery = 20 * time.Second
 )
 
 type Options struct {
@@ -39,6 +41,8 @@ type Options struct {
 	DialLimit time.Duration
 	RetryMin  time.Duration
 	RetryMax  time.Duration
+	// Awake is how often a line over UDP behind address translation sends a packet, so that calls find the way in.
+	Awake time.Duration
 }
 
 type Phone struct {
@@ -85,6 +89,9 @@ func New(o Options) *Phone {
 	}
 	if o.RetryMax < o.RetryMin {
 		o.RetryMax = max(5*time.Minute, o.RetryMin)
+	}
+	if o.Awake <= 0 {
+		o.Awake = awakeEvery
 	}
 	if o.Sound == nil {
 		o.Sound = soundport.NewHolder("", func(context.Context) int { return 0 }, o.Log)

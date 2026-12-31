@@ -18,6 +18,7 @@ type stack struct {
 	ua      *sipgo.UserAgent
 	srv     *sipgo.Server
 	cli     *sipgo.Client
+	packets net.PacketConn
 	mu      sync.Mutex
 	closers []func() error
 }
@@ -66,6 +67,7 @@ func (s *stack) handle(methods map[sip.RequestMethod]sipgo.RequestHandler, guard
 }
 
 func (s *stack) serveUDP(c net.PacketConn) {
+	s.packets = c
 	s.onClose(c.Close)
 	go func() { _ = s.srv.ServeUDP(c) }()
 	pool := s.ua.TransportLayer().Pool("udp")

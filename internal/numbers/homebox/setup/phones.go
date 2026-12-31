@@ -326,12 +326,25 @@ func (s *Service) Run(ctx context.Context) {
 	defer s.stop()
 	t := time.NewTicker(lookEvery)
 	defer t.Stop()
+	s.followAll(ctx)
 	for {
 		s.look(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+		}
+	}
+}
+
+func (s *Service) followAll(ctx context.Context) {
+	boxes, err := s.q().TelBoxes(ctx)
+	if err != nil {
+		return
+	}
+	for _, b := range boxes {
+		if c, err := s.find(ctx, b.AccountID); err == nil {
+			s.follow(ctx, c)
 		}
 	}
 }

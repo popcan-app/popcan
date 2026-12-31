@@ -172,6 +172,8 @@ const (
 func (t *trunk) wait(d time.Duration, watch bool) waited {
 	over := time.NewTimer(d)
 	defer over.Stop()
+	awake := time.NewTicker(t.p.opts.Awake)
+	defer awake.Stop()
 	tick := time.NewTicker(max(min(t.p.opts.RetryMin/2, watchEvery), time.Millisecond))
 	defer tick.Stop()
 	until := t.p.now().Round(0).Add(d)
@@ -181,6 +183,8 @@ func (t *trunk) wait(d time.Duration, watch bool) waited {
 			return waitStopped
 		case <-over.C:
 			return waitOver
+		case <-awake.C:
+			t.keepAwake()
 		case <-tick.C:
 			if watch && t.closed() {
 				return waitClosed
@@ -190,6 +194,30 @@ func (t *trunk) wait(d time.Duration, watch bool) waited {
 			}
 		}
 	}
+}
+
+// keepAwake sends what every server takes for nothing (RFC 5626, 3.5.1) while a router stands between.
+func (t *trunk) keepAwake() {
+	t.mu.Lock()
+	st, peer, over := t.st, netip.AddrPortFrom(t.peer, uint16(t.port())), t.registered && t.translatedLocked()
+	t.mu.Unlock()
+	if over && st.packets != nil {
+		_, _ = st.packets.WriteTo([]byte("\r\n\r\n"), net.UDPAddrFromAddrPort(peer))
+	}
+}
+
+func (t *trunk) translatedLocked() bool {
+	return t.contactHost != t.viaHost || t.contactPort != t.viaPort
+}
+
+// soundLocked is the address of this line in the network of its server when a router of the home stands between. An
+// address of the internet is left out: servers there take a private one as the sign to answer where the sound comes from.
+func (t *trunk) soundLocked() netip.Addr {
+	at, err := netip.ParseAddr(t.contactHost)
+	if err != nil || !t.registered || t.unseen || !at.IsPrivate() {
+		return netip.Addr{}
+	}
+	return at
 }
 
 func (t *trunk) closed() bool {
@@ -689,7 +717,7 @@ func (t *trunk) onInvite(req *sip.Request, tx sip.ServerTransaction) {
 	}
 	src := req.Source()
 	t.mu.Lock()
-	rt := t.routeLocked(src)
+	rt, sound := t.routeLocked(src), t.soundLocked()
 	t.mu.Unlock()
 	number, _ := splitUser(req.To().Address.User)
 	t.p.inbound(req, tx, inbound{
@@ -698,6 +726,7 @@ func (t *trunk) onInvite(req *sip.Request, tx sip.ServerTransaction) {
 		to:      cleanNumber(number),
 		secure:  t.acc.Secure,
 		peer:    hostAddr(src),
+		sound:   sound,
 		route:   rt,
 	})
 }
@@ -709,7 +738,7 @@ func (t *trunk) dial(ctx context.Context, r voice.DialRequest) (*leg, error) {
 		return nil, voice.ErrUnreachable
 	}
 	rt := t.routeLocked(t.dest)
-	peer := t.peer
+	peer, sound := t.peer, t.soundLocked()
 	t.mu.Unlock()
 	from := r.From
 	if from == "" {
@@ -728,6 +757,7 @@ func (t *trunk) dial(ctx context.Context, r voice.DialRequest) (*leg, error) {
 		auth:   &sipgo.DigestAuth{Username: user, Password: t.acc.Password},
 		secure: t.acc.Secure,
 		peer:   peer,
+		sound:  sound,
 	})
 	return l, err
 }

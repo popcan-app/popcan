@@ -317,6 +317,21 @@ func TestTheNextServerTakesUpATelephone(t *testing.T) {
 	}
 }
 
+func TestATelephoneOfBeforeGoesOverToUDP(t *testing.T) {
+	e := open(t)
+	b := e.create()
+	b = e.phone(b.ID, b.Numbers[0].Number, "")
+	if _, err := e.st.DB.ExecContext(t.Context(), `UPDATE call_trunks SET transport = 'tcp'`); err != nil {
+		t.Fatal(err)
+	}
+	e.stop()
+	e.start()
+	e.s.followAll(t.Context())
+	if tr, err := e.calls.SipTrunk(t.Context(), b.Numbers[0].Trunk); err != nil || tr.Transport != "udp" || tr.Username == "" || tr.State != "registered" {
+		t.Fatal(tr, err)
+	}
+}
+
 func TestATelephoneRemovedOnTheBoxIsMadeAgain(t *testing.T) {
 	e := open(t)
 	b := e.phone(e.create().ID, fritzboxtest.Number, "")

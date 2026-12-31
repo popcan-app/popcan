@@ -18,6 +18,7 @@ type inbound struct {
 	to      string
 	secure  bool
 	peer    netip.Addr
+	sound   netip.Addr
 	route   route
 }
 
@@ -63,10 +64,7 @@ func (p *Phone) inbound(req *sip.Request, tx sip.ServerTransaction, in inbound) 
 		reply(tx, req, sip.StatusServiceUnavailable, "Service Unavailable")
 		return
 	}
-	local := media.PublicIP
-	if !local.IsValid() {
-		local = localIPFor(in.peer)
-	}
+	local := soundAddr(media, in.sound, in.peer)
 	var key []byte
 	if in.secure || desc.proto == protoSAVP {
 		key = newKey()

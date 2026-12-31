@@ -22,6 +22,7 @@ type target struct {
 	auth   *sipgo.DigestAuth
 	secure bool
 	peer   netip.Addr
+	sound  netip.Addr
 }
 
 func (p *Phone) invite(ctx context.Context, t target) (*leg, int, error) {
@@ -31,10 +32,7 @@ func (p *Phone) invite(ctx context.Context, t target) (*leg, int, error) {
 		return nil, 0, voice.ErrFailed
 	}
 	st := newStream(conn, p.log)
-	local := media.PublicIP
-	if !local.IsValid() {
-		local = localIPFor(t.peer)
-	}
+	local := soundAddr(media, t.sound, t.peer)
 	var key []byte
 	if t.secure {
 		key = newKey()

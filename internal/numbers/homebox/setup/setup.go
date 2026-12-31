@@ -21,6 +21,7 @@ import (
 	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/telephony/fritzbox"
 	"github.com/popcan-app/popcan/internal/textcap"
+	"github.com/popcan-app/popcan/internal/voice"
 )
 
 const reader = "Numbers"
@@ -594,7 +595,7 @@ func (s *Service) moved(ctx context.Context, c connected, address, user string, 
 	return cred, admin, err
 }
 
-// follow gives the SIP accounts of a box its address.
+// follow gives the SIP accounts of a box its address and the way it calls its telephones by.
 func (s *Service) follow(ctx context.Context, c connected) {
 	phones, err := s.q().TelBoxPhones(ctx, c.acc.ID)
 	if err != nil {
@@ -605,15 +606,15 @@ func (s *Service) follow(ctx context.Context, c connected) {
 			continue
 		}
 		t, err := s.calls.SipTrunk(ctx, p.TrunkID.String)
-		if err != nil || t.Host == c.box.Address {
+		if err != nil || t.Host == c.box.Address && t.Transport == string(voice.UDP) {
 			continue
 		}
 		if _, err := s.calls.UpdateTrunk(ctx, t.ID, trunk(c, p, "", "")); err != nil {
-			s.o.Log.Warn("a telephone of a box keeps the old address", "account", c.acc.ID)
+			s.o.Log.Warn("a telephone of a box keeps the old way to it", "account", c.acc.ID)
 		}
 	}
 }
 
 func trunk(c connected, p db.TelBoxPhone, line, password string) calls.SipTrunkInput {
-	return calls.SipTrunkInput{Name: textcap.Line(c.acc.Name+" "+p.Number, 100), Host: c.box.Address, Port: 5060, Transport: "tcp", Username: p.Username, Password: password, Line: line}
+	return calls.SipTrunkInput{Name: textcap.Line(c.acc.Name+" "+p.Number, 100), Host: c.box.Address, Port: 5060, Transport: string(voice.UDP), Username: p.Username, Password: password, Line: line}
 }

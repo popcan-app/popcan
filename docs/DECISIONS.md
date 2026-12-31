@@ -6036,6 +6036,16 @@ Decided by the owner as a direction, the details by the agent and may be revisit
 - Rejected: switching the second confirmation of the box off, since without it the box sends no SMS; registering as an app of the box, which gets no right to its settings; keeping the password of the administrator.
 - **Not tried on a real box:** everything here. It is taken from the scripts of its pages. Open are whether making a user asks for a press, whether an administrator may set up codes for another user, whether an SMS takes them, whether the press for the user does for the telephone too, and whether a user may remove itself.
 
+## 512. A box in the home is spoken to over UDP (2026-12-31)
+
+Decided by the agent and may be revisited.
+
+- **The telephone on a FRITZ!Box signs in over UDP, not over TCP.** On a box behind another router three calls did not come over the TCP connection Popcan held open, though the box listed them. A likely cause is that it opens a new connection, which the router drops. Accounts that exist change over when the server starts.
+- **A line over UDP behind address translation sends an empty packet every 20 seconds.** Many routers forget a way after 30.
+- **A server that sees a line at a private address is told to send the sound there**, before the public address of the settings. A public address the server sees is not named by itself: some servers take a private one as the sign to answer where the sound comes from.
+
+Not verified: a call with sound through a second router.
+
 ## 513. The telephone may call numbers with a country, and an SMS gets its second step (2026-12-31, amends 501)
 
 Decided by the agent and may be revisited.

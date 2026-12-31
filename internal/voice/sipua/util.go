@@ -78,6 +78,16 @@ func withinCaps(req *sip.Request) bool {
 	return vias > 0 && vias <= maxVias
 }
 
+func soundAddr(media voice.Media, seen, peer netip.Addr) netip.Addr {
+	switch {
+	case seen.IsValid():
+		return seen
+	case media.PublicIP.IsValid():
+		return media.PublicIP
+	}
+	return localIPFor(peer)
+}
+
 func localIPFor(remote netip.Addr) netip.Addr {
 	if !remote.IsValid() {
 		return netip.IPv4Unspecified()
