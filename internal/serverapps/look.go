@@ -191,6 +191,14 @@ func (m *Manager) measured(machine string, rows []db.ServerApp, all []run.AppSta
 		if a := pick(all, r.ID); a != nil {
 			news = news || (m.sizes[r.ID].own == 0) != (a.Disk == 0)
 			m.sizes[r.ID] = size{own: a.Disk, shared: a.Shared, images: a.Images}
+			up := []string{}
+			for _, s := range a.Services {
+				if s.State == run.Healthy {
+					up = append(up, s.Service)
+				}
+			}
+			news = news || !slices.Equal(m.up[r.ID], up)
+			m.up[r.ID] = up
 		}
 	}
 	m.mu.Unlock()

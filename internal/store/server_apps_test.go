@@ -171,7 +171,7 @@ func TestWhatAnAppHasAtHome(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 	page := func(app, service string, port int64) error {
-		return q.ServerAppPagePortPut(ctx, db.ServerAppPagePortPutParams{App: app, Service: service, Port: port})
+		return q.PagePortPut(ctx, db.PagePortPutParams{App: app, Service: service, Port: port})
 	}
 	if page("notes", "feeds", 8101) != nil || page("wiki", "feeds", 8101) == nil || page("notes", "feeds", 8102) == nil {
 		t.Fatal("a page has one port, and a port one page")
@@ -193,7 +193,7 @@ func TestWhatAnAppHasAtHome(t *testing.T) {
 	if n(q.ServerAppPortSet(ctx, db.ServerAppPortSetParams{Port: 8100, ID: "wiki"})) != 1 {
 		t.Fatal("the port of an app that is gone stays taken")
 	}
-	if len(must[[]db.ServerAppPagePort](t)(q.ServerAppPagePorts(ctx))) != 0 || page("wiki", "feeds", 8101) != nil {
+	if len(must[[]db.ServerAppPagePort](t)(q.PagePorts(ctx))) != 0 || page("wiki", "feeds", 8101) != nil {
 		t.Fatal("the port of a page of an app that is gone stays taken")
 	}
 	if a, b := must[string](t)(q.DoorKey(ctx, "first")), must[string](t)(q.DoorKey(ctx, "second")); a != "first" || b != "first" {

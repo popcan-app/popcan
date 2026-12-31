@@ -1,59 +1,124 @@
 package serverapps_test
 
 import (
+	"fmt"
+	"maps"
 	"strings"
 	"testing"
 
-	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 func (r *rig) pagePorts() map[string]int64 {
 	r.t.Helper()
-	out := map[string]int64{"": r.row().Port}
-	for _, x := range did[[]db.ServerAppPagePort](r.t)(r.st.Q.ServerAppPagePortsOf(r.t.Context(), app)) {
-		out[x.Service] = x.Port
+	out := map[string]int64{}
+	for _, x := range did[[]db.ServerAppPagePort](r.t)(r.st.Q.PagePorts(r.t.Context())) {
+		out[x.App+"/"+x.Service] = x.Port
 	}
 	return out
 }
 
-func TestEveryPageHasAPortOfItsOwnAndKeepsIt(t *testing.T) {
+func (r *rig) parts(on map[string]bool) {
+	r.t.Helper()
+	c := did[serverapps.ServerAppCheck](r.t)(r.m.PutDraft(r.t.Context(), app, serverapps.ServerAppFiles{Compose: several, Answers: map[string]string{"TOWN": "x"}, Wish: on}, owner))
+	if c.Plan == nil {
+		r.t.Fatalf("%+v", c)
+	}
+	r.done(*did[serverapps.ServerAppApplied](r.t)(r.m.Apply(r.t.Context(), app, serverapps.ServerAppApply{Plan: c.Plan.Hash, Yes: true}, owner)).Job, nil)
+}
+
+func (r *rig) hasPorts(when string, main int64, want map[string]int64) {
+	r.t.Helper()
+	if got := r.pagePorts(); r.rowOf(app).Port != main || !maps.Equal(got, want) {
+		r.t.Errorf("%s: %d %v, want %d %v", when, r.rowOf(app).Port, got, main, want)
+	}
+}
+
+func TestEachPageOfAnAppHasAPortOfItsOwn(t *testing.T) {
 	t.Parallel()
 	r := started(t)
-	first := int64(config.FirstAppPort)
-	// Its first settings would be made at a time of their own.
-	file, _, _ := strings.Cut(bareApp, "x-popcan-pack:")
-	r.keeps(serverapps.ServerAppFiles{Compose: file, Wish: map[string]bool{"feeds": true}}, owner)
-	d := r.get()
-	r.ended(did[serverapps.ServerAppApplied](t)(r.m.Apply(t.Context(), app, serverapps.ServerAppApply{
-		Plan: d.Draft.Hash, Yes: true, Secrets: map[string]string{"web_key": "a", "feeds_key": "b"},
-	}, owner)).Job.ID)
-	ports := map[string]int64{"": first, "feeds": first + 1}
-	same(t, r.pagePorts(), ports)
+	r.parts(map[string]bool{"feeds": true, "mail": false})
+	r.hasPorts("one more page", 8100, map[string]int64{"notes/feeds": 8101})
 	if !r.get().NoAccounts {
 		t.Error("nobody hears that it has no accounts")
 	}
-	r.ended(r.switched(map[string]bool{"feeds": false}).ID)
-	same(t, r.pagePorts(), ports)
-	r.install("other")
-	if got := r.rowOf("other").Port; got != first+2 {
-		t.Error("another app got the port of a page that is off", got)
+	r.install("wiki")
+	if got := r.rowOf("wiki").Port; got != 8102 {
+		t.Error("an app got the port of a page", got)
 	}
-	r.ended(r.switched(map[string]bool{"feeds": true}).ID)
-	same(t, r.pagePorts(), ports)
+	r.parts(map[string]bool{"feeds": true, "mail": true})
+	r.hasPorts("a part is switched on", 8100, map[string]int64{"notes/feeds": 8101, "notes/mail": 8103})
+	r.parts(map[string]bool{"feeds": false, "mail": false})
+	r.hasPorts("the parts are off", 8100, map[string]int64{"notes/feeds": 8101, "notes/mail": 8103})
+	r.parts(map[string]bool{"feeds": true, "mail": true})
+	r.hasPorts("and on again", 8100, map[string]int64{"notes/feeds": 8101, "notes/mail": 8103})
 
 	if j := r.ended(putAway(r).ID); j.Status != serverapps.JobDone {
 		t.Fatalf("%+v", j)
 	}
+	if got := r.pagePorts(); len(got) != 0 {
+		t.Error("an app that is gone holds ports", got)
+	}
 	r.install("later")
-	if got := r.rowOf("later").Port; got != first {
-		t.Error("the ports of an app that is away stay taken", got)
+	if got := r.rowOf("later").Port; got != 8100 {
+		t.Error(got)
 	}
 	if j := r.ended(bringAway(r).ID); j.Status != serverapps.JobDone {
 		t.Fatalf("%+v", j)
 	}
-	same(t, r.pagePorts(), map[string]int64{"": first + 3, "feeds": first + 1})
+	r.hasPorts("it came back", 8104, map[string]int64{"notes/feeds": 8101, "notes/mail": 8103})
+	r.done(r.m.Remove(t.Context(), app, true, owner))
+	if got := r.pagePorts(); len(got) != 0 {
+		t.Error("a removed app holds ports", got)
+	}
+}
+
+func TestAPageWithoutAPortLeftGetsNone(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.install("full")
+	for port := int64(8101); port <= 8162; port++ {
+		if err := r.st.Q.PagePortPut(t.Context(), db.PagePortPutParams{App: "full", Service: fmt.Sprintf("s%d", port), Port: port}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.parts(map[string]bool{"feeds": true, "mail": false})
+	if got := r.pagePorts(); r.rowOf(app).Port != 8163 || got["notes/feeds"] != 0 || len(got) != 62 {
+		t.Error(r.rowOf(app).Port, got)
+	}
+}
+
+func TestTheListSaysWhichPageIsDown(t *testing.T) {
+	t.Parallel()
+	r := started(t)
+	r.parts(map[string]bool{"feeds": true, "mail": false})
+	pages := func() map[string]bool {
+		out := map[string]bool{}
+		for _, p := range did[[]serverapps.ServerApp](t)(r.m.List(t.Context()))[0].Pages {
+			out[p.Service] = p.Up
+		}
+		return out
+	}
+	r.until("both are well", func() bool {
+		r.m.Look(t.Context())
+		return maps.Equal(pages(), map[string]bool{"feeds": true, "web": true})
+	})
+	r.box.mu.Lock()
+	r.box.says = func(a *run.AppState) {
+		a.State = run.Failing
+		for i := range a.Services {
+			if a.Services[i].Service == "feeds" {
+				a.Services[i].State = run.Failing
+			}
+		}
+	}
+	r.box.mu.Unlock()
+	r.until("only one is down", func() bool {
+		r.m.Look(t.Context())
+		return maps.Equal(pages(), map[string]bool{"feeds": false, "web": true})
+	})
 }
 
 func TestTheFirstStepsAreClosedOnce(t *testing.T) {

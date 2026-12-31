@@ -69,7 +69,7 @@ type ServerAppPage struct {
 	Title   string `json:"title" doc:"Plain text of whoever wrote the file"`
 	Program string `json:"program,omitempty" doc:"The name of the program behind it, absent when no pack says it"`
 	Path    string `json:"path" doc:"Where the panel opens it, a path of this server"`
-	Up      bool   `json:"up" doc:"Its program runs and is well. In the list of apps that is said of the app as a whole"`
+	Up      bool   `json:"up" doc:"Its program runs and is well, as the server knew it last"`
 }
 
 // ServerAppGoesWith is another app of the shop this one goes well with.

@@ -187,6 +187,7 @@ type Manager struct {
 	away     map[string]*absence
 	troubled map[string]time.Time
 	sizes    map[string]size
+	up       map[string][]string
 	// shared is what all shared folders of a machine take.
 	shared map[string]int64
 	// looked says that the machines were asked since began, the start of the server or the last look while the part was off.
@@ -234,6 +235,14 @@ type Manager struct {
 
 // size is what an app takes on the disk of its machine, as measured last.
 type size struct{ own, shared, images int64 }
+
+// wellAtLook says which services of an app were well when its machine was asked last, otherwise when it never was.
+func (m *Manager) wellAtLook(app string, otherwise bool) func(string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	up, known := m.up[app]
+	return func(service string) bool { return known && slices.Contains(up, service) || !known && otherwise }
+}
 
 type absence struct {
 	since time.Time
@@ -307,7 +316,7 @@ func New(o Options) *Manager {
 	m := &Manager{
 		o: o, listed: listed, began: o.Now(), wake: make(chan struct{}, 1), asked: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
 		working: map[string]bool{}, stops: map[string]context.CancelFunc{}, fetched: map[string]devices.Fetched{}, shared: map[string]int64{},
-		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]size{}, swept: map[string]time.Time{}, returned: map[string]bool{},
+		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]size{}, up: map[string][]string{}, swept: map[string]time.Time{}, returned: map[string]bool{},
 		trials: map[string]*trial{}, cleared: map[string]bool{}, openings: map[opening]openingEnd{},
 		engines: map[string]*refusal{}, moves: addresses{seen: map[string]string{}, tried: map[string]string{}}, packed: map[packKey]*fromPack{},
 		tries: map[string][]time.Time{}, reads: map[string][]time.Time{}, setups: make(chan struct{}, 1), trialled: map[string]bool{}, following: map[string]bool{},
@@ -595,7 +604,11 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 			}
 		}
 	}
-	out.Pages = pagesOf(r.ID, p, pack, func(string) bool { return out.State == Running && out.Code == "" })
+	up := func(string) bool { return false }
+	if (out.State == Running || out.State == Failing) && out.Code != CodeAway {
+		up = m.wellAtLook(r.ID, out.State == Running && out.Code == "")
+	}
+	out.Pages = pagesOf(r.ID, p, pack, up)
 	return out, nil
 }
 
