@@ -27,6 +27,7 @@ const (
 )
 
 type job struct {
+	step   homebox.Step
 	number string
 	cancel context.CancelFunc
 	done   chan struct{}
@@ -80,6 +81,9 @@ func (s *Service) MakePhone(ctx context.Context, id string, in homebox.NumbersBo
 	if err != nil {
 		return none, err
 	}
+	if c.acc.SecretID == "" {
+		return none, faulted(homebox.FaultOwner)
+	}
 	cred, err := s.cred(ctx, c)
 	if err != nil {
 		return none, faulted(homebox.FaultSecret)
@@ -89,21 +93,19 @@ func (s *Service) MakePhone(ctx context.Context, id string, in homebox.NumbersBo
 		return none, err
 	}
 	jctx, cancel := context.WithCancel(s.ctx)
-	j := &job{number: n.Raw, cancel: cancel, done: make(chan struct{})}
+	j := &job{step: homebox.StepPhone, number: n.Raw, cancel: cancel, done: make(chan struct{})}
 	s.with(id, func(st *state) { st.job, st.phone = j, trouble{} })
 	s.jobs.Go(func() {
 		defer close(j.done)
 		defer cancel()
-		err := s.make(jctx, c, cred, n, row, line, password)
+		err := s.make(jctx, c, cred, nil, n, row, line, password)
 		if err != nil {
 			s.o.Log.Warn("no telephone made on the box", "account", id, "fault", troubleOf(homebox.StepPhone, err).fault)
 		}
-		s.with(id, func(st *state) {
-			st.job, st.phone = nil, troubleOf(homebox.StepPhone, err)
-			if err == nil {
-				st.gone[row.Username], st.made = false, s.o.Now()
-			}
-		})
+		if err == nil {
+			s.made(id, row.Username)
+		}
+		s.with(id, func(st *state) { st.job, st.phone = nil, troubleOf(homebox.StepPhone, err) })
 	})
 	return s.Get(ctx, id)
 }
@@ -193,14 +195,22 @@ func (s *Service) prepare(ctx context.Context, c connected, n fritzbox.Number, l
 	return row, password, err
 }
 
-func (s *Service) make(ctx context.Context, c connected, cred telephony.Credentials, n fritzbox.Number, row db.TelBoxPhone, line, password string) error {
+// make asks for a confirmation only when the one that admin was given does not do; admin may be missing.
+func (s *Service) make(ctx context.Context, c connected, cred telephony.Credentials, admin *fritzbox.Box, n fritzbox.Number, row db.TelBoxPhone, line, password string) error {
 	b, name := s.box.Box(cred), "Popcan"
 	if have, err := b.Phones(ctx); err == nil {
 		for i := 2; slices.ContainsFunc(have, func(p fritzbox.Phone) bool { return p.Name == name && p.User != row.Username }); i++ {
 			name = "Popcan " + strconv.Itoa(i)
 		}
 	}
-	if _, err := b.SetPhone(making(ctx), fritzbox.NewPhone{User: row.Username, Password: password, Name: name, Number: n}); err != nil {
+	phone, err := fritzbox.NewPhone{User: row.Username, Password: password, Name: name, Number: n}, error(nil)
+	if admin != nil {
+		_, err = admin.SetPhone(making(ctx, c.acc.ID, byNobody), phone)
+	}
+	if f, _ := fritzbox.FaultOf(err); admin == nil || err != nil && f == fritzbox.FaultConfirmNobody {
+		_, err = b.SetPhone(making(ctx, c.acc.ID, byAny), phone)
+	}
+	if err != nil {
 		return err
 	}
 	return s.finish(context.WithoutCancel(ctx), c, row, line, password)
@@ -342,8 +352,8 @@ func (s *Service) odd(ctx context.Context, p db.TelBoxPhone) bool {
 	return err == nil && t.State == string(voice.RegFailed) && (t.Error == string(voice.RegAuth) || t.Error == string(voice.RegUnknownUser))
 }
 
-// Drop removes the telephones of a box before it is disconnected and says how many stay. The telephone itself confirms
-// its end, as nobody is asked for a press here.
+// Drop removes the telephones and the user of Popcan before a box is disconnected and says how many telephones stay.
+// Codes or the telephone itself confirm that, as nobody is asked for a press here.
 func (s *Service) Drop(ctx context.Context, id string) int {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), dropLimit)
 	defer cancel()
@@ -376,6 +386,7 @@ func (s *Service) Drop(ctx context.Context, id string) int {
 			s.o.Log.Warn("the SIP account of a removed telephone stays", "account", id)
 		}
 	}
+	user := s.leaveOwn(ctx, c)
 	after := context.WithoutCancel(ctx)
 	for _, r := range rows {
 		if r.SecretID != "" {
@@ -391,8 +402,8 @@ func (s *Service) Drop(ctx context.Context, id string) int {
 	s.mu.Lock()
 	delete(s.state, id)
 	s.mu.Unlock()
-	if left > 0 {
-		s.o.Left(after, c.acc.Name, left)
+	if left > 0 || user != "" {
+		s.o.Left(after, c.acc.Name, left, user)
 	}
 	return left
 }

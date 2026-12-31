@@ -2103,6 +2103,7 @@ type TelBox struct {
 	CodeSecret  string
 	Failed      string
 	CreatedAt   int64
+	OwnUid      string
 }
 
 type TelBoxPhone struct {
@@ -2112,6 +2113,11 @@ type TelBoxPhone struct {
 	SecretID  string
 	TrunkID   sql.NullString
 	CreatedAt int64
+}
+
+type TelBoxUser struct {
+	ID   int64
+	Name string
 }
 
 type TelCall struct {

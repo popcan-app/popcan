@@ -11,7 +11,7 @@ import (
 )
 
 const telBoxGet = `-- name: TelBoxGet :one
-SELECT account_id, address, certificate, plain, offered, numbers, sms, confirms, way, code_secret, failed, created_at FROM tel_boxes WHERE account_id = ?
+SELECT account_id, address, certificate, plain, offered, numbers, sms, confirms, way, code_secret, failed, created_at, own_uid FROM tel_boxes WHERE account_id = ?
 `
 
 func (q *Queries) TelBoxGet(ctx context.Context, accountID string) (TelBox, error) {
@@ -30,6 +30,7 @@ func (q *Queries) TelBoxGet(ctx context.Context, accountID string) (TelBox, erro
 		&i.CodeSecret,
 		&i.Failed,
 		&i.CreatedAt,
+		&i.OwnUid,
 	)
 	return i, err
 }
@@ -243,6 +244,30 @@ func (q *Queries) TelBoxSetOffered(ctx context.Context, arg TelBoxSetOfferedPara
 	return result.RowsAffected()
 }
 
+const telBoxSetOwn = `-- name: TelBoxSetOwn :execrows
+UPDATE tel_boxes SET own_uid = ?, way = ?, code_secret = ? WHERE account_id = ?
+`
+
+type TelBoxSetOwnParams struct {
+	OwnUid     string
+	Way        string
+	CodeSecret string
+	AccountID  string
+}
+
+func (q *Queries) TelBoxSetOwn(ctx context.Context, arg TelBoxSetOwnParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, telBoxSetOwn,
+		arg.OwnUid,
+		arg.Way,
+		arg.CodeSecret,
+		arg.AccountID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const telBoxSetRead = `-- name: TelBoxSetRead :execrows
 UPDATE tel_boxes SET numbers = ?, sms = ?, confirms = ? WHERE account_id = ?
 `
@@ -285,8 +310,28 @@ func (q *Queries) TelBoxSetWay(ctx context.Context, arg TelBoxSetWayParams) (int
 	return result.RowsAffected()
 }
 
+const telBoxUserGet = `-- name: TelBoxUserGet :one
+SELECT name FROM tel_box_user WHERE id = 1
+`
+
+func (q *Queries) TelBoxUserGet(ctx context.Context) (string, error) {
+	row := q.db.QueryRowContext(ctx, telBoxUserGet)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
+const telBoxUserKeep = `-- name: TelBoxUserKeep :exec
+INSERT INTO tel_box_user (id, name) VALUES (1, ?) ON CONFLICT DO NOTHING
+`
+
+func (q *Queries) TelBoxUserKeep(ctx context.Context, name string) error {
+	_, err := q.db.ExecContext(ctx, telBoxUserKeep, name)
+	return err
+}
+
 const telBoxes = `-- name: TelBoxes :many
-SELECT b.account_id, b.address, b.certificate, b.plain, b.offered, b.numbers, b.sms, b.confirms, b.way, b.code_secret, b.failed, b.created_at FROM tel_boxes b ORDER BY b.created_at, b.account_id LIMIT 20
+SELECT b.account_id, b.address, b.certificate, b.plain, b.offered, b.numbers, b.sms, b.confirms, b.way, b.code_secret, b.failed, b.created_at, b.own_uid FROM tel_boxes b ORDER BY b.created_at, b.account_id LIMIT 20
 `
 
 func (q *Queries) TelBoxes(ctx context.Context) ([]TelBox, error) {
@@ -311,6 +356,7 @@ func (q *Queries) TelBoxes(ctx context.Context) ([]TelBox, error) {
 			&i.CodeSecret,
 			&i.Failed,
 			&i.CreatedAt,
+			&i.OwnUid,
 		); err != nil {
 			return nil, err
 		}
@@ -326,7 +372,7 @@ func (q *Queries) TelBoxes(ctx context.Context) ([]TelBox, error) {
 }
 
 const telBoxesAt = `-- name: TelBoxesAt :many
-SELECT account_id, address, certificate, plain, offered, numbers, sms, confirms, way, code_secret, failed, created_at FROM tel_boxes WHERE address = ? ORDER BY created_at, account_id LIMIT 20
+SELECT account_id, address, certificate, plain, offered, numbers, sms, confirms, way, code_secret, failed, created_at, own_uid FROM tel_boxes WHERE address = ? ORDER BY created_at, account_id LIMIT 20
 `
 
 func (q *Queries) TelBoxesAt(ctx context.Context, address string) ([]TelBox, error) {
@@ -351,6 +397,7 @@ func (q *Queries) TelBoxesAt(ctx context.Context, address string) ([]TelBox, err
 			&i.CodeSecret,
 			&i.Failed,
 			&i.CreatedAt,
+			&i.OwnUid,
 		); err != nil {
 			return nil, err
 		}

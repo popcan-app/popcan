@@ -2,6 +2,7 @@ package setup
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/numbers/homebox"
@@ -36,9 +37,9 @@ func (s *Service) Get(ctx context.Context, id string) (homebox.NumbersBox, error
 		st = *known
 	}
 	var until time.Time
-	making := ""
+	making, step := "", homebox.Step("")
 	if st.job != nil {
-		until, making = st.job.until, st.job.number
+		until, making, step = st.job.until, st.job.number, st.job.step
 	}
 	gone := map[string]bool{}
 	for _, p := range phones {
@@ -49,10 +50,10 @@ func (s *Service) Get(ctx context.Context, id string) (homebox.NumbersBox, error
 	s.mu.Unlock()
 
 	out := homebox.NumbersBox{
-		ID: id, Name: c.acc.Name, Address: c.box.Address, User: c.acc.Account, Certificate: c.box.Certificate, Offered: c.box.Offered, Plain: c.box.Plain == 1,
+		ID: id, Name: c.acc.Name, Address: c.box.Address, User: c.acc.Account, Own: c.box.OwnUid != "" || c.acc.SecretID == "", Certificate: c.box.Certificate, Offered: c.box.Offered, Plain: c.box.Plain == 1,
 		Numbers: []homebox.NumbersBoxNumber{},
 		Confirm: homebox.NumbersBoxConfirm{
-			On: c.box.Confirms == 1, Way: c.box.Way, HasCode: c.box.CodeSecret != "", HeldUntil: unix(s.Tries(ctx, c.box.Address).Held(s.o.Now())),
+			On: c.box.Confirms == 1, Way: c.box.Way, HasCode: c.box.CodeSecret != "", NoCode: st.noCode, HeldUntil: unix(s.Tries(ctx, c.box.Address).Held(s.o.Now())),
 		},
 	}
 	if st.pressBy.After(s.o.Now()) {
@@ -81,7 +82,7 @@ func (s *Service) Get(ctx context.Context, id string) (homebox.NumbersBox, error
 		}
 		out.Numbers = append(out.Numbers, v)
 	}
-	out.Steps = append(readSteps(c, st, len(nums)), phoneStep(st, until, len(gone), phones), s.callStep(ctx, phones, len(gone) == 0 && s.o.Now().Sub(st.made) < firstSigns))
+	out.Steps = append(slices.Insert(readSteps(c, st, len(nums)), 1, userStep(c, st, step, until)), phoneStep(st, step == homebox.StepPhone, until, len(gone), phones), s.callStep(ctx, phones, len(gone) == 0 && s.o.Now().Sub(st.made) < firstSigns))
 	return out, nil
 }
 
@@ -120,16 +121,33 @@ func readSteps(c connected, st state, numbers int) []homebox.NumbersBoxStep {
 	return out
 }
 
-func phoneStep(st state, until time.Time, gone int, phones []db.TelBoxPhone) homebox.NumbersBoxStep {
+func userStep(c connected, st state, step homebox.Step, until time.Time) homebox.NumbersBoxStep {
+	v := homebox.NumbersBoxStep{Step: string(homebox.StepUser), State: string(homebox.StateOpen)}
+	switch {
+	case step == homebox.StepUser && !until.IsZero():
+		v.State, v.Until = string(homebox.StateWaiting), until.Unix()
+	case step == homebox.StepUser:
+		v.State = string(homebox.StateRunning)
+	case st.user.fault != "":
+		v.State, v.Fault, v.Until = string(homebox.StateFailed), st.user.fault, unix(st.user.until)
+	case c.acc.SecretID == "":
+		v.State, v.Fault = string(homebox.StateFailed), homebox.FaultOwner
+	case c.box.OwnUid != "":
+		v.State = string(homebox.StateDone)
+	}
+	return v
+}
+
+func phoneStep(st state, making bool, until time.Time, gone int, phones []db.TelBoxPhone) homebox.NumbersBoxStep {
 	v := homebox.NumbersBoxStep{Step: string(homebox.StepPhone), State: string(homebox.StateOpen)}
 	ready := false
 	for _, p := range phones {
 		ready = ready || p.TrunkID.Valid
 	}
 	switch {
-	case st.job != nil && !until.IsZero():
+	case making && !until.IsZero():
 		v.State, v.Until = string(homebox.StateWaiting), until.Unix()
-	case st.job != nil:
+	case making:
 		v.State = string(homebox.StateRunning)
 	case st.phone.fault != "":
 		v.State, v.Fault, v.Until = string(homebox.StateFailed), st.phone.fault, unix(st.phone.until)

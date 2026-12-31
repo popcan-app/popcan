@@ -42,8 +42,10 @@ type Calls interface {
 type Options struct {
 	Store   *store.Store
 	Secrets secrets.Store
-	// Left is told how many telephones stay on a box that was disconnected.
-	Left func(ctx context.Context, box string, left int)
+	// Identity is what lasts and is this installation's own; the name of its user on a box is made from it.
+	Identity func(ctx context.Context) string
+	// Left is told how many telephones and which user stay on a box that was disconnected.
+	Left func(ctx context.Context, box string, phones int, user string)
 	Now  func() time.Time
 	Wait func(ctx context.Context, d time.Duration) error
 	Log  *slog.Logger
@@ -68,6 +70,7 @@ type Service struct {
 type state struct {
 	job     *job
 	read    trouble
+	user    trouble
 	phone   trouble
 	gone    map[string]bool
 	pressBy time.Time
@@ -77,6 +80,11 @@ type state struct {
 	made time.Time
 	// dialled is a code on its way, deaf that the last one confirmed nothing.
 	dialled, deaf bool
+	// coded is a code of an authenticator app on its way, staleAt when the box refused the last one.
+	coded   bool
+	staleAt time.Time
+	// noCode is why the user has no codes.
+	noCode string
 }
 
 type trouble struct {
@@ -96,7 +104,10 @@ func New(ctx context.Context, o Options) *Service {
 		o.Log = store.NopLogger()
 	}
 	if o.Left == nil {
-		o.Left = func(context.Context, string, int) {}
+		o.Left = func(context.Context, string, int, string) {}
+	}
+	if o.Identity == nil {
+		o.Identity = func(context.Context) string { return "" }
 	}
 	if o.Wait == nil {
 		o.Wait = func(ctx context.Context, d time.Duration) error {
@@ -244,7 +255,7 @@ func (s *Service) Create(ctx context.Context, in homebox.NumbersBoxInput) (homeb
 		return none, err
 	}
 	user, ok := cleanUser(in.User)
-	if !ok || in.Password == "" {
+	if !ok && (in.Keep || in.User != "") || in.Password == "" {
 		return none, homebox.ErrInvalid
 	}
 	name := cmp.Or(textcap.Line(in.Name, 100), "FRITZ!Box")
@@ -255,41 +266,65 @@ func (s *Service) Create(ctx context.Context, in homebox.NumbersBoxInput) (homeb
 	} else if n >= numbers.MaxAccounts {
 		return none, homebox.ErrFull
 	}
-	cred := telephony.Credentials{Host: address, Account: user, Secret: in.Password}
-	if cred.Key, err = s.box.Box(cred).Certificate(ctx); err != nil {
+	cred := telephony.Credentials{Host: address}
+	if cred.Key, err = s.box.Once(cred).Certificate(ctx); err != nil {
 		return none, err
 	}
 	if err := s.unknown(ctx, "", address, cred.Key); err != nil {
 		return none, err
 	}
-	if cred.Plain, err = s.box.Box(cred).Plain(ctx); err != nil {
+	if cred.Plain, err = s.box.Once(cred).Plain(ctx); err != nil {
 		return none, err
 	}
-	f, _, err := look(ctx, s.box.Box(cred))
-	if err != nil {
-		return none, err
-	}
-	secret, err := s.o.Secrets.Put(ctx, "", passwordSecret(name, user, in.Password))
-	if err != nil {
-		return none, err
+	cred.Account, cred.Secret = user, in.Password
+	var f found
+	var admin *fritzbox.Box
+	secret, account := "", user
+	if in.Keep {
+		if f, _, err = look(ctx, s.box.Box(cred)); err != nil {
+			return none, err
+		}
+		if secret, err = s.o.Secrets.Put(ctx, "", passwordSecret(name, user, in.Password)); err != nil {
+			return none, err
+		}
+	} else {
+		if admin, cred, f, err = s.administrator(ctx, cred); err != nil {
+			return none, err
+		}
+		defer func() {
+			if admin != nil {
+				s.box.Done(ctx, admin)
+			}
+		}()
+		if account, err = s.ownName(ctx); err != nil {
+			return none, err
+		}
 	}
 	id, now := ids.New("ta_"), s.o.Now().Unix()
 	failed := encodeTries(s.Tries(ctx, address))
 	if err := s.o.Store.Tx(ctx, func(q *db.Queries) error {
 		return errors.Join(
-			q.TelAccountInsert(ctx, db.TelAccountInsertParams{ID: id, Provider: fritzbox.Kind, Name: name, Account: user, SecretID: secret, HookID: ids.New("no_"), CreatedAt: now}),
+			q.TelAccountInsert(ctx, db.TelAccountInsertParams{ID: id, Provider: fritzbox.Kind, Name: name, Account: account, SecretID: secret, HookID: ids.New("no_"), CreatedAt: now}),
 			q.TelBoxInsert(ctx, db.TelBoxInsertParams{AccountID: id, Address: address, Certificate: cred.Key, Plain: b2i(cred.Plain), Numbers: f.stored(), Sms: b2i(f.sms), Confirms: b2i(f.confirms), CreatedAt: now}),
 			q.TelAccountSetError(ctx, db.TelAccountSetErrorParams{CheckedAt: now, ID: id}),
 			second(q.TelBoxSetFailed(ctx, db.TelBoxSetFailedParams{Failed: failed, Address: address})),
 		)
 	}); err != nil {
-		_ = s.o.Secrets.Delete(context.WithoutCancel(ctx), secret)
+		s.forget(context.WithoutCancel(ctx), secret)
 		return none, err
 	}
 	if err := s.numbers.AddNumbers(ctx, id, f.lines()); err != nil {
 		return none, err
 	}
 	s.o.Log.Info("box connected", "account", id, "numbers", len(f.numbers))
+	if admin != nil {
+		c, err := s.find(ctx, id)
+		if err != nil {
+			return none, err
+		}
+		s.begin(c, cred, admin)
+		admin = nil
+	}
 	return s.Get(ctx, id)
 }
 
@@ -314,6 +349,10 @@ func (s *Service) Refresh(ctx context.Context, id string) (homebox.NumbersBox, e
 	if err != nil {
 		return homebox.NumbersBox{}, err
 	}
+	if c.acc.SecretID == "" {
+		return s.Get(ctx, id)
+	}
+	s.with(id, func(st *state) { st.user = trouble{} })
 	if cred, err := s.cred(ctx, c); err == nil {
 		s.box.Box(cred).Retry()
 	}
@@ -410,7 +449,7 @@ func (s *Service) Update(ctx context.Context, id string, in homebox.NumbersBoxCh
 	if s.known(id).job != nil {
 		return none, homebox.ErrBusy
 	}
-	address, user := c.box.Address, c.acc.Account
+	address, user := c.box.Address, ""
 	if in.Address != "" {
 		if address, err = fritzbox.CleanAddress(in.Address); err != nil {
 			return none, err
@@ -418,77 +457,141 @@ func (s *Service) Update(ctx context.Context, id string, in homebox.NumbersBoxCh
 	}
 	if in.User != "" {
 		ok := false
-		if user, ok = cleanUser(in.User); !ok {
+		if user, ok = cleanUser(in.User); !ok || in.Password == "" && !in.Keep {
 			return none, homebox.ErrInvalid
 		}
 	}
-	name := cmp.Or(textcap.Line(in.Name, 100), c.acc.Name)
-	if address != c.box.Address || user != c.acc.Account || in.Password != "" || in.Certificate != "" {
-		if err := s.moved(ctx, c, address, user, in); err != nil {
+	account := c.acc.Account
+	if in.Keep {
+		if user == "" && c.box.OwnUid == "" && c.acc.SecretID != "" {
+			user = account
+		}
+		if user == "" || in.Password == "" && c.box.OwnUid != "" {
+			return none, homebox.ErrInvalid
+		}
+		account = user
+	}
+	c.acc.Name = cmp.Or(textcap.Line(in.Name, 100), c.acc.Name)
+	var admin *fritzbox.Box
+	var cred telephony.Credentials
+	if address != c.box.Address || account != c.acc.Account || in.Password != "" || in.Certificate != "" {
+		if cred, admin, err = s.moved(ctx, c, address, user, in); err != nil {
+			return none, err
+		}
+		defer func() {
+			if admin != nil {
+				s.box.Done(ctx, admin)
+			}
+		}()
+	}
+	secret := c.acc.SecretID
+	if in.Keep && c.box.OwnUid != "" {
+		if left := s.leaveOwn(ctx, c); left != "" {
+			s.o.Left(ctx, c.acc.Name, 0, left)
+		}
+		secret = ""
+	}
+	password := ""
+	if in.Keep {
+		password = in.Password
+	}
+	if secret != "" || password != "" {
+		if secret, err = s.o.Secrets.Put(ctx, secret, passwordSecret(c.acc.Name, account, password)); err != nil {
 			return none, err
 		}
 	}
-	if _, err := s.o.Secrets.Put(ctx, c.acc.SecretID, passwordSecret(name, user, in.Password)); err != nil {
+	if err := s.o.Store.Tx(ctx, func(q *db.Queries) error {
+		err := q.TelAccountUpdate(ctx, db.TelAccountUpdateParams{Name: c.acc.Name, Account: account, SecretID: secret, ID: id})
+		if in.Keep && c.box.OwnUid != "" {
+			err = errors.Join(err, second(q.TelBoxSetOwn(ctx, db.TelBoxSetOwnParams{Way: string(fritzbox.WayPhone), AccountID: id})))
+		}
+		return err
+	}); err != nil {
 		return none, err
 	}
-	if err := s.q().TelAccountUpdate(ctx, db.TelAccountUpdateParams{Name: name, Account: user, SecretID: c.acc.SecretID, ID: id}); err != nil {
-		return none, err
+	if in.Keep {
+		if c.box.OwnUid != "" {
+			s.forget(ctx, c.acc.SecretID)
+			s.forget(ctx, c.box.CodeSecret)
+		}
+		s.with(id, func(st *state) { st.user, st.noCode = trouble{}, "" })
 	}
 	if c, err = s.find(ctx, id); err != nil {
 		return none, err
 	}
 	s.follow(ctx, c)
-	s.read(ctx, c)
+	if admin != nil {
+		s.begin(c, cred, admin)
+		admin = nil
+	} else if c.acc.SecretID != "" {
+		s.read(ctx, c)
+	}
 	return s.Get(ctx, id)
 }
 
-// moved tries another address, sign-in or certificate and stores the first and the last once the box took them.
-func (s *Service) moved(ctx context.Context, c connected, address, user string, in homebox.NumbersBoxChange) error {
+// moved tries another address, sign-in or certificate and stores the first and the last once the box took them. With
+// the password of an administrator it answers the box that person is signed in to.
+func (s *Service) moved(ctx context.Context, c connected, address, user string, in homebox.NumbersBoxChange) (telephony.Credentials, *fritzbox.Box, error) {
 	cred := telephony.Credentials{Host: address, Account: user, Secret: in.Password}
+	owner := in.Password != "" && !in.Keep
 	if cred.Secret == "" {
+		if c.acc.SecretID == "" {
+			return cred, nil, faulted(homebox.FaultOwner)
+		}
 		old, err := s.cred(ctx, c)
 		if err != nil {
-			return faulted(homebox.FaultSecret)
+			return cred, nil, faulted(homebox.FaultSecret)
 		}
-		cred.Secret = old.Secret
+		cred.Account, cred.Secret = cmp.Or(user, old.Account), old.Secret
 	}
 	key := c.box.Certificate
 	if in.Certificate != "" {
 		if in.Certificate != c.box.Offered {
-			return homebox.ErrInvalid
+			return cred, nil, homebox.ErrInvalid
 		}
 		key = in.Certificate
 	}
-	shown, err := s.box.Box(cred).Certificate(ctx)
+	at := telephony.Credentials{Host: address}
+	shown, err := s.box.Once(at).Certificate(ctx)
 	if err != nil {
-		return err
+		return cred, nil, err
 	}
 	if err := s.unknown(ctx, c.acc.ID, address, shown); err != nil {
-		return err
+		return cred, nil, err
 	}
 	if shown != key {
 		if _, err := s.q().TelBoxSetOffered(ctx, db.TelBoxSetOfferedParams{Offered: shown, AccountID: c.acc.ID}); err != nil {
-			return err
+			return cred, nil, err
 		}
-		return faulted(string(fritzbox.FaultCertificate))
+		return cred, nil, faulted(string(fritzbox.FaultCertificate))
 	}
-	cred.Key = key
+	cred.Key, at.Key = key, key
 	// A box that was read over TLS stays so; one that was not may have it by now.
 	if c.box.Plain == 1 {
-		if cred.Plain, err = s.box.Box(cred).Plain(ctx); err != nil {
-			return err
+		if cred.Plain, err = s.box.Once(at).Plain(ctx); err != nil {
+			return cred, nil, err
 		}
 	}
-	b := s.box.Box(cred)
-	b.Retry()
-	if _, _, err := look(ctx, b); err != nil {
-		return err
+	var admin *fritzbox.Box
+	if owner {
+		if admin, cred, _, err = s.administrator(ctx, cred); err != nil {
+			return cred, nil, err
+		}
+	} else {
+		b := s.box.Box(cred)
+		b.Retry()
+		if _, _, err := look(ctx, b); err != nil {
+			return cred, nil, err
+		}
 	}
 	if address == c.box.Address && key == c.box.Certificate && b2i(cred.Plain) == c.box.Plain {
-		return nil
+		return cred, admin, nil
 	}
-	_, err = s.q().TelBoxSetAddress(ctx, db.TelBoxSetAddressParams{Address: address, Certificate: key, Plain: b2i(cred.Plain), AccountID: c.acc.ID})
-	return err
+	if _, err = s.q().TelBoxSetAddress(ctx, db.TelBoxSetAddressParams{Address: address, Certificate: key, Plain: b2i(cred.Plain), AccountID: c.acc.ID}); err != nil && admin != nil {
+		s.box.Done(ctx, admin)
+		admin = nil
+	}
+	return cred, admin, err
 }
 
 // follow gives the SIP accounts of a box its address.

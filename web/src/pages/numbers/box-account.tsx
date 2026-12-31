@@ -24,7 +24,7 @@ import { errorText } from "../../lib/act"
 import { clock } from "../../lib/format"
 import { Quiet, soft, touch, Wrong } from "./bits"
 import { FaultNote, NoBox, PressLeft, useBoxAct, useServerNow, type BoxAct } from "./box"
-import { boxState, numberName, remedyOf, stepOf } from "./box-model"
+import { boxState, isUnfinished, numberName, remedyOf, stepOf } from "./box-model"
 import { useBox, type KnownBox } from "./use-box"
 
 const ways = ["phone", "code", "press"] as const
@@ -188,6 +188,24 @@ function Confirming({ box, action }: { box: NumbersBox; action: BoxAct }) {
   )
 }
 
+/** What Popcan could do by itself on this box and does not yet. */
+function OwnUser({ box, onSetUp }: { box: NumbersBox; onSetUp: () => void }) {
+  const { hasCode, noCode } = box.confirm
+  if (isUnfinished(box) || (box.own && hasCode)) return null
+  return (
+    <div className="grid min-w-0 justify-items-start gap-3">
+      {noCode ? (
+        <FaultNote fault={noCode} />
+      ) : (
+        <Quiet>{box.own ? t("numbers.box.own.again") : t("numbers.box.own.offer")}</Quiet>
+      )}
+      <Button {...soft} onClick={onSetUp}>
+        {t("numbers.box.own.action")}
+      </Button>
+    </div>
+  )
+}
+
 export function BoxAccountDialog({
   account,
   onClose,
@@ -221,7 +239,7 @@ export function BoxAccountDialog({
       </Dialog>
     )
   const state = boxState(box)
-  const remedy = state.is === "failed" ? remedyOf(state.fault) : undefined
+  const remedy = state.is !== "failed" ? undefined : state.step === "user" ? "sign-in" : remedyOf(state.fault)
   const review = remedy === "certificate" && box.offered !== undefined
   const main = review ? onCertificate : remedy === "sign-in" ? onEdit : undefined
   const free = state.is === "ok" || state.is === "failed"
@@ -281,7 +299,10 @@ export function BoxAccountDialog({
               </ul>
             )}
           </section>
-          {stepOf(box, "sms")?.state === "done" && <Confirming box={box} action={action} />}
+          {free && <OwnUser box={box} onSetUp={onEdit} />}
+          {stepOf(box, "sms")?.state === "done" && !(box.own && box.confirm.hasCode) && (
+            <Confirming box={box} action={action} />
+          )}
           <div className="flex flex-wrap gap-2">
             {remedy !== "sign-in" && (
               <Button {...soft} onClick={onEdit}>

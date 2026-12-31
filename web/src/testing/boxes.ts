@@ -25,18 +25,20 @@ export const newBox = (more: Partial<NumbersBox> = {}): NumbersBox => ({
   id: "ta_box",
   name: "FRITZ!Box",
   address: "192.168.178.1",
-  user: "popcan",
+  user: "popcan_abcdefgh",
+  own: true,
   certificate: "ab".repeat(32),
   plain: false,
   steps: [
     { step: "sign-in", state: "done" },
+    { step: "user", state: "done" },
     { step: "numbers", state: "done" },
     { step: "sms", state: "done" },
     { step: "phone", state: "open" },
     { step: "calls", state: "open" },
   ],
   numbers: [boxNumber()],
-  confirm: { on: true, way: "phone", hasCode: false },
+  confirm: { on: true, way: "code", hasCode: true },
   ...more,
 })
 
@@ -44,6 +46,8 @@ type Fault = NonNullable<NumbersBoxStep["fault"]>
 
 /** A FRITZ!Box behind the operations of Numbers, in memory. Somebody presses a button when a test calls `press`. */
 export function boxServer(start: NumbersBox = newBox()) {
+  /** The telephony wants a press of its own. */
+  let apart = false
   let box = start
   let refused: { code: string } | undefined
   const step = (name: NumbersBoxStep["step"], next: Omit<NumbersBoxStep, "step">) => {
@@ -55,6 +59,20 @@ export function boxServer(start: NumbersBox = newBox()) {
   const ended = () => {
     box = { ...box, confirm: { ...box.confirm, pressBy: undefined } }
   }
+  const wait = (name: "user" | "phone") => {
+    const until = seconds() + PRESS_SECONDS
+    box = { ...box, confirm: { ...box.confirm, pressBy: until } }
+    step(name, { state: "waiting", until })
+  }
+  const stateOf = (name: NumbersBoxStep["step"]) => box.steps.find((s) => s.step === name)?.state
+  const making = (number: string, full?: string) => {
+    box = {
+      ...box,
+      numbers: box.numbers.map((n) =>
+        n.number === number ? { ...n, full: n.full ?? full, line: n.line ?? "tl_new", phone: "making" } : n,
+      ),
+    }
+  }
   const answers = (run?: (body: unknown) => void): Route => {
     return (body) => {
       if (refused) return new Refusal(409, { ...refused, detail: "the box did not do this" })
@@ -64,27 +82,25 @@ export function boxServer(start: NumbersBox = newBox()) {
   }
   const routes: Record<string, Route> = {
     "POST /numbers/boxes": answers((body) => {
-      const { name, address, user } = body as NumbersBoxInput
-      box = { ...box, name: name ?? box.name, address, user }
+      const { name, address, user, keep = false } = body as NumbersBoxInput
+      box = { ...box, name: name ?? box.name, address, user: keep ? (user ?? "") : box.user, own: !keep }
+      if (!keep) wait("user")
     }),
     [`GET /numbers/boxes/${box.id}`]: () => box,
     [`PUT /numbers/boxes/${box.id}`]: answers((body) => {
-      const { name, address, user, certificate } = body as NumbersBoxChange
-      box = { ...box, name: name ?? box.name, address: address ?? box.address, user: user ?? box.user }
+      const { name, address, user, password, keep, certificate } = body as NumbersBoxChange
+      box = { ...box, name: name ?? box.name, address: address ?? box.address }
+      if (keep) {
+        box = { ...box, user: user ?? box.user, own: false, confirm: { on: true, way: "phone", hasCode: false } }
+        step("user", { state: "open" })
+      } else if (password) wait("user")
       if (certificate) box = { ...box, certificate, offered: undefined }
     }),
     [`POST /numbers/boxes/${box.id}/refresh`]: answers(),
     [`POST /numbers/boxes/${box.id}/phone`]: answers((body) => {
       const { number, full } = body as NumbersBoxPhoneInput
-      const until = seconds() + PRESS_SECONDS
-      box = {
-        ...box,
-        numbers: box.numbers.map((n) =>
-          n.number === number ? { ...n, full: n.full ?? full, line: n.line ?? "tl_new", phone: "making" } : n,
-        ),
-        confirm: { ...box.confirm, pressBy: until },
-      }
-      step("phone", { state: "waiting", until })
+      making(number, full)
+      wait("phone")
     }),
     [`POST /numbers/boxes/${box.id}/phone/stop`]: answers(() => fail("confirm-expired")),
     [`PUT /numbers/boxes/${box.id}/confirm`]: answers((body) => {
@@ -94,16 +110,32 @@ export function boxServer(start: NumbersBox = newBox()) {
   }
   const fail = (fault: Fault, until?: number) => {
     phone("making", "none")
+    const at = stateOf("user") === "waiting" ? "user" : "phone"
     ended()
-    step("phone", { state: "failed", fault, until })
+    step(at, { state: "failed", fault, until })
   }
   return {
     routes,
     step,
-    /** The telephone is not made. */
+    /** What waits for a press is not made. */
     fail,
-    /** Somebody presses a button; the telephone signs in, or it does not. */
+    /** From now on the telephone needs a second press. */
+    twoPresses: () => {
+      apart = true
+    },
+    /** Somebody presses a button: Popcan has its user, and the telephone signs in, or it does not. */
     press: (calls: Omit<NumbersBoxStep, "step"> = { state: "done" }) => {
+      if (stateOf("user") === "waiting") {
+        box = { ...box, own: true, confirm: { on: true, way: "code", hasCode: true } }
+        step("user", { state: "done" })
+        const first = box.numbers.find((n) => n.sim)
+        if (!first || first.phone === "ready") return
+        making(first.number)
+        if (apart) {
+          wait("phone")
+          return
+        }
+      }
       phone("making", "ready")
       ended()
       step("phone", { state: "done" })

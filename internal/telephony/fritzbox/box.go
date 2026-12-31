@@ -70,13 +70,21 @@ type Box struct {
 	refused   int
 
 	confirming chan struct{}
+	// apart is a box whose telephony takes no confirmation given to its pages.
+	apart bool
+}
+
+type hold struct {
+	err     error
+	until   time.Time
+	refused int
 }
 
 // Rights are what the user may do on the box: 1 is to read, 2 to change.
 type Rights map[string]int
 
-func newBox(cred telephony.Credentials, o Options) *Box {
-	b := &Box{cred: cred, o: o, confirming: make(chan struct{}, 1)}
+func newBox(cred telephony.Credentials, o Options, turn chan struct{}) *Box {
+	b := &Box{cred: cred, o: o, confirming: turn}
 	stay := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	b.pages = &http.Client{Timeout: timeout, CheckRedirect: stay, Transport: &http.Transport{
 		DialContext: o.Dial, DialTLSContext: b.sealed, MaxIdleConns: 2, IdleConnTimeout: time.Minute, MaxResponseHeaderBytes: 64 << 10,
@@ -231,6 +239,7 @@ type session struct {
 	BlockTime int      `xml:"BlockTime"`
 	Names     []string `xml:"Rights>Name"`
 	Access    []int    `xml:"Rights>Access"`
+	Users     []string `xml:"Users>User"`
 }
 
 func readSession(status int, body []byte) (session, error) {

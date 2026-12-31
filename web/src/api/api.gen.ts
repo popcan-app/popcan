@@ -5801,6 +5801,8 @@ export type NumbersBox = {
   numbers: NumbersBoxNumber[]
   /** SHA-256 of another certificate it shows now; nothing is sent to it before the owner accepts that */
   offered?: string
+  /** The user is Popcan's own, made with the password of an administrator */
+  own: boolean
   /** The box had no TLS for its pages at the first contact, so SMS cross the home network readable */
   plain: boolean
   /** In their order */
@@ -5812,8 +5814,10 @@ export type NumbersBoxChange = {
   address?: string
   /** The offered certificate the owner accepts; needs a recent sign-in */
   certificate?: string
+  /** Keep this user and password in Stash in place of a user of Popcan's own */
+  keep?: boolean
   name?: string
-  /** Empty keeps the stored one */
+  /** Of an administrator, to make or renew the user of Popcan's own; it is not stored, except with keep. Empty keeps the sign-in */
   password?: string
   user?: string
 }
@@ -5823,6 +5827,8 @@ export type NumbersBoxConfirm = {
   hasCode: boolean
   /** Two confirmations failed, and Popcan starts no more before this, because the box would lock */
   heldUntil?: number
+  /** Why the user of Popcan's own got no codes: the clock of the box is wrong, or the box did not take them */
+  noCode?: "clock" | "codes"
   /** The box has its second confirmation on, without which it sends no SMS */
   on: boolean
   /** The box waits for a press of any of its buttons until then */
@@ -5839,9 +5845,13 @@ export type NumbersBoxConfirmInput = {
 export type NumbersBoxInput = {
   /** A name or an address in the home network, such as fritz.box or 192.168.178.1 */
   address: string
+  /** Keep this user and password in Stash in place of a user of Popcan's own, for a box that lets it make none */
+  keep?: boolean
   name?: string
+  /** Of an administrator of the box. Popcan makes a user of its own with it and forgets it */
   password: string
-  user: string
+  /** Only when the box does not say who its one user is (fault user-name), or with keep */
+  user?: string
 }
 
 export type NumbersBoxNumber = {
@@ -5866,10 +5876,10 @@ export type NumbersBoxPhoneInput = {
 }
 
 export type NumbersBoxStep = {
-  fault?: "address" | "away" | "certificate" | "apps-off" | "auth" | "sign-in-blocked" | "rights" | "old" | "box" | "refused" | "input" | "no-sms" | "phones-full" | "confirm-off" | "confirm-nobody" | "confirm-busy" | "confirm-expired" | "confirm-held" | "confirm-blocked" | "sip" | "secret" | "number" | "phone-gone"
+  fault?: "address" | "away" | "certificate" | "apps-off" | "auth" | "sign-in-blocked" | "rights" | "old" | "box" | "refused" | "input" | "no-sms" | "phones-full" | "users-full" | "user-name" | "clock" | "codes" | "confirm-off" | "confirm-nobody" | "confirm-busy" | "confirm-expired" | "confirm-held" | "confirm-blocked" | "sip" | "secret" | "number" | "phone-gone" | "owner"
   /** waiting is for a press at the box, none that the box does not have this */
   state: "open" | "running" | "waiting" | "done" | "none" | "failed"
-  step: "sign-in" | "numbers" | "sms" | "phone" | "calls"
+  step: "sign-in" | "user" | "numbers" | "sms" | "phone" | "calls"
   /** When the press runs out, or when it can be tried again */
   until?: number
 }
@@ -13770,7 +13780,7 @@ export function numbersBoxesConfirm(params: { id: string }, body: NumbersBoxConf
   return request<NumbersBox>("PUT", `/api/v1/numbers/boxes/${encodeURIComponent(String(params.id))}/confirm`, undefined, body, options)
 }
 
-/** Sign in to a FRITZ!Box in the home network and read its numbers; makes no telephone yet */
+/** Connect a FRITZ!Box in the home network with the password of its administrator; Popcan makes its own user, codes and a telephone, for which the box may wait about two minutes for a press of any button, so call it when the owner is there */
 export function numbersBoxesCreate(body: NumbersBoxInput, options?: RequestOptions): Promise<NumbersBox> {
   return request<NumbersBox>("POST", `/api/v1/numbers/boxes`, undefined, body, options)
 }
@@ -13785,7 +13795,7 @@ export function numbersBoxesPhone(params: { id: string }, body: NumbersBoxPhoneI
   return request<NumbersBox>("POST", `/api/v1/numbers/boxes/${encodeURIComponent(String(params.id))}/phone`, undefined, body, options)
 }
 
-/** Stop waiting for the press; the box counts it as failed */
+/** Stop the setup that waits for a press; the box counts it as failed */
 export function numbersBoxesPhoneStop(params: { id: string }, options?: RequestOptions): Promise<NumbersBox> {
   return request<NumbersBox>("POST", `/api/v1/numbers/boxes/${encodeURIComponent(String(params.id))}/phone/stop`, undefined, undefined, options)
 }
@@ -13795,7 +13805,7 @@ export function numbersBoxesRefresh(params: { id: string }, options?: RequestOpt
   return request<NumbersBox>("POST", `/api/v1/numbers/boxes/${encodeURIComponent(String(params.id))}/refresh`, undefined, undefined, options)
 }
 
-/** Change the address, the sign-in or the accepted certificate of a box */
+/** Change the address or the accepted certificate of a box, or make Popcan's own user on it anew with the password of the administrator */
 export function numbersBoxesUpdate(params: { id: string }, body: NumbersBoxChange, options?: RequestOptions): Promise<NumbersBox> {
   return request<NumbersBox>("PUT", `/api/v1/numbers/boxes/${encodeURIComponent(String(params.id))}`, undefined, body, options)
 }

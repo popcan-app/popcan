@@ -38,16 +38,24 @@ test("a fault is read from the code of a refusal", () => {
 test("the form suggests the factory address and sends only what changed", () => {
   const f = boxForm(undefined, "FRITZ!Box")
   expect(f.address).toBe("192.168.178.1")
-  expect(boxProblem(f, false)).toBe("user")
-  expect(boxProblem({ ...f, user: "popcan" }, false)).toBe("password")
-  expect(boxProblem({ ...f, user: "popcan" }, true)).toBeUndefined()
-  expect(boxProblem({ ...f, address: " " }, false)).toBe("address")
+  expect(boxProblem(f, undefined)).toBe("password")
+  expect(boxProblem({ ...f, password: "x" }, undefined)).toBeUndefined()
+  expect(boxProblem({ ...f, password: "x" }, undefined, true)).toBe("user")
+  expect(boxProblem({ ...f, password: "x", keep: true }, undefined)).toBe("user")
+  expect(boxProblem({ ...f, address: " " }, undefined)).toBe("address")
   const box = newBox()
   const same = boxForm(box, "")
+  expect(boxProblem(same, box)).toBeUndefined()
+  expect(boxProblem(same, newBox({ steps: steps({ step: "user", state: "failed", fault: "owner" }) }))).toBe("password")
   expect(boxChange(same, box)).toEqual({})
   expect(boxChange({ ...same, address: " fritz.box ", password: "x" }, box)).toEqual({
     address: "fritz.box",
     password: "x",
+  })
+  expect(boxChange({ ...same, keep: true, user: "guest", password: "x" }, box)).toEqual({
+    user: "guest",
+    password: "x",
+    keep: true,
   })
 })
 

@@ -21,6 +21,7 @@ type Step string
 
 const (
 	StepSignIn  Step = "sign-in"
+	StepUser    Step = "user"
 	StepNumbers Step = "numbers"
 	StepSMS     Step = "sms"
 	StepPhone   Step = "phone"
@@ -45,20 +46,24 @@ const (
 	FaultNumber = "number"
 	// FaultPhoneGone is a telephone somebody removed on the box.
 	FaultPhoneGone = "phone-gone"
+	// FaultOwner is a user of Popcan's own that was not made to the end; it needs the administrator's password again.
+	FaultOwner = "owner"
 )
 
 type NumbersBoxInput struct {
 	Name     string `json:"name,omitempty" maxLength:"100"`
 	Address  string `json:"address" maxLength:"253" doc:"A name or an address in the home network, such as fritz.box or 192.168.178.1"`
-	User     string `json:"user" maxLength:"64"`
-	Password string `json:"password" maxLength:"128"`
+	User     string `json:"user,omitempty" maxLength:"64" doc:"Only when the box does not say who its one user is (fault user-name), or with keep"`
+	Password string `json:"password" maxLength:"128" doc:"Of an administrator of the box. Popcan makes a user of its own with it and forgets it"`
+	Keep     bool   `json:"keep,omitempty" doc:"Keep this user and password in Stash in place of a user of Popcan's own, for a box that lets it make none"`
 }
 
 type NumbersBoxChange struct {
 	Name        string `json:"name,omitempty" maxLength:"100"`
 	Address     string `json:"address,omitempty" maxLength:"253"`
 	User        string `json:"user,omitempty" maxLength:"64"`
-	Password    string `json:"password,omitempty" maxLength:"128" doc:"Empty keeps the stored one"`
+	Password    string `json:"password,omitempty" maxLength:"128" doc:"Of an administrator, to make or renew the user of Popcan's own; it is not stored, except with keep. Empty keeps the sign-in"`
+	Keep        bool   `json:"keep,omitempty" doc:"Keep this user and password in Stash in place of a user of Popcan's own"`
 	Certificate string `json:"certificate,omitempty" pattern:"^([0-9a-f]{64})?$" doc:"The offered certificate the owner accepts; needs a recent sign-in"`
 }
 
@@ -77,6 +82,7 @@ type NumbersBox struct {
 	Name        string `json:"name"`
 	Address     string `json:"address"`
 	User        string `json:"user"`
+	Own         bool   `json:"own" doc:"The user is Popcan's own, made with the password of an administrator"`
 	Certificate string `json:"certificate" doc:"SHA-256 of the certificate the box is known by, in hex"`
 	Offered     string `json:"offered,omitempty" doc:"SHA-256 of another certificate it shows now; nothing is sent to it before the owner accepts that"`
 	Plain       bool   `json:"plain" doc:"The box had no TLS for its pages at the first contact, so SMS cross the home network readable"`
@@ -87,9 +93,9 @@ type NumbersBox struct {
 }
 
 type NumbersBoxStep struct {
-	Step  string `json:"step" enum:"sign-in,numbers,sms,phone,calls"`
+	Step  string `json:"step" enum:"sign-in,user,numbers,sms,phone,calls"`
 	State string `json:"state" enum:"open,running,waiting,done,none,failed" doc:"waiting is for a press at the box, none that the box does not have this"`
-	Fault string `json:"fault,omitempty" enum:"address,away,certificate,apps-off,auth,sign-in-blocked,rights,old,box,refused,input,no-sms,phones-full,confirm-off,confirm-nobody,confirm-busy,confirm-expired,confirm-held,confirm-blocked,sip,secret,number,phone-gone"`
+	Fault string `json:"fault,omitempty" enum:"address,away,certificate,apps-off,auth,sign-in-blocked,rights,old,box,refused,input,no-sms,phones-full,users-full,user-name,clock,codes,confirm-off,confirm-nobody,confirm-busy,confirm-expired,confirm-held,confirm-blocked,sip,secret,number,phone-gone,owner"`
 	Until int64  `json:"until,omitempty" doc:"When the press runs out, or when it can be tried again"`
 }
 
@@ -106,6 +112,7 @@ type NumbersBoxConfirm struct {
 	On        bool   `json:"on" doc:"The box has its second confirmation on, without which it sends no SMS"`
 	Way       string `json:"way" enum:"phone,code,press"`
 	HasCode   bool   `json:"hasCode" doc:"The secret of an authenticator app is stored"`
+	NoCode    string `json:"noCode,omitempty" enum:"clock,codes" doc:"Why the user of Popcan's own got no codes: the clock of the box is wrong, or the box did not take them"`
 	HeldUntil int64  `json:"heldUntil,omitempty" doc:"Two confirmations failed, and Popcan starts no more before this, because the box would lock"`
 	PressBy   int64  `json:"pressBy,omitempty" doc:"The box waits for a press of any of its buttons until then"`
 }

@@ -350,11 +350,33 @@ func (b *Box) confirmed(ctx context.Context, action string, args ...arg) error {
 	if !errors.Is(err, errConfirm) {
 		return err
 	}
+	b.mu.Lock()
+	apart := b.apart
+	b.mu.Unlock()
+	if apart {
+		ctx = withoutCode(ctx)
+	}
 	c, err := b.ready(ctx)
 	if err != nil {
 		return err
 	}
-	defer c.free()
+	defer func() { c.free() }()
+	if c.way == WayCode {
+		if err := b.confirmSession(ctx, c); err != nil {
+			return err
+		}
+		if _, err = b.call(ctx, voip, action, "", args...); !errors.Is(err, errConfirm) {
+			return err
+		}
+		b.mu.Lock()
+		b.apart = true
+		b.mu.Unlock()
+		c.free()
+		if c, err = b.ready(withoutCode(ctx)); err != nil {
+			c.free = func() {}
+			return err
+		}
+	}
 	began := b.count(ctx)
 	st, err := b.call(ctx, auth, "SetConfig", "", arg{"Action", "start"})
 	if err != nil {

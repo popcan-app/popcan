@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/numbers/homebox"
-	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/telephony"
 	"github.com/popcan-app/popcan/internal/telephony/fritzbox"
@@ -18,13 +17,30 @@ import (
 // codeLeft is how long a code has to be good for still when it is sent.
 const codeLeft = 5 * time.Second
 
+// codeLate is how far into its time a new code is sent, for a box whose clock is a little behind.
+const codeLate = 2 * time.Second
+
 var errNobody = errors.New("homebox: nobody confirms")
 
 type makingKey struct{}
 
-// making marks the job of a telephone, for which the owner stands at the box.
-func making(ctx context.Context) context.Context {
-	return context.WithValue(ctx, makingKey{}, true)
+// Who confirms in a job.
+const (
+	byAny    = "any"
+	byPress  = "press"
+	byNobody = "nobody"
+)
+
+type maker struct{ id, by string }
+
+// making marks a job of this account, for which the owner stands at the box.
+func making(ctx context.Context, id, by string) context.Context {
+	return context.WithValue(ctx, makingKey{}, maker{id, by})
+}
+
+func makerIn(ctx context.Context) maker {
+	m, _ := ctx.Value(makingKey{}).(maker)
+	return m
 }
 
 type confirmer struct {
@@ -36,6 +52,9 @@ type confirmer struct {
 func (s *Service) Confirmer(cred telephony.Credentials) fritzbox.Confirmer { return confirmer{s, cred} }
 
 func (c confirmer) find(ctx context.Context) (connected, error) {
+	if m := makerIn(ctx); m.id != "" {
+		return c.s.find(ctx, m.id)
+	}
 	boxes, err := c.s.q().TelBoxesAt(ctx, c.cred.Host)
 	if err != nil {
 		return connected{}, err
@@ -75,7 +94,18 @@ func (c confirmer) Ready(ctx context.Context) (fritzbox.Way, error) {
 		return "", err
 	}
 	deaf := c.s.known(got.acc.ID).deaf
-	if ctx.Value(makingKey{}) != nil {
+	code := got.box.CodeSecret != "" && !fritzbox.NoCode(ctx) && !c.s.stale(got.acc.ID)
+	switch makerIn(ctx).by {
+	case byNobody:
+		return "", errNobody
+	case byPress:
+		return fritzbox.WayPress, nil
+	case byAny:
+		if code {
+			if way, err := c.coded(ctx, got); err == nil {
+				return way, nil
+			}
+		}
 		if !deaf && c.phone(ctx, got.acc.ID) != "" {
 			return fritzbox.WayPhone, nil
 		}
@@ -83,14 +113,19 @@ func (c confirmer) Ready(ctx context.Context) (fritzbox.Way, error) {
 	}
 	switch fritzbox.Way(got.box.Way) {
 	case fritzbox.WayPhone:
-		if (!deaf || got.box.CodeSecret == "") && c.phone(ctx, got.acc.ID) != "" {
+		if (!deaf || !code) && c.phone(ctx, got.acc.ID) != "" {
 			return fritzbox.WayPhone, nil
 		}
-		if got.box.CodeSecret != "" {
+		if code {
 			return c.coded(ctx, got)
 		}
 	case fritzbox.WayCode:
-		return c.coded(ctx, got)
+		if code {
+			return c.coded(ctx, got)
+		}
+		if c.phone(ctx, got.acc.ID) != "" {
+			return fritzbox.WayPhone, nil
+		}
 	case fritzbox.WayPress:
 		if telephony.PersonWaits(ctx) {
 			return fritzbox.WayPress, nil
@@ -145,13 +180,13 @@ func (c confirmer) Code(ctx context.Context) (string, error) {
 		fresh := false
 		c.s.with(got.acc.ID, func(st *state) {
 			if fresh = !st.codeAt.Equal(issued) && next.Sub(now) >= codeLeft; fresh {
-				st.codeAt = issued
+				st.codeAt, st.coded = issued, true
 			}
 		})
 		if fresh {
 			return code, nil
 		}
-		if err := c.s.o.Wait(ctx, next.Sub(now)); err != nil {
+		if err := c.s.o.Wait(ctx, next.Sub(now)+codeLate); err != nil {
 			return "", err
 		}
 	}
@@ -165,7 +200,7 @@ func (c confirmer) Waiting(ctx context.Context, until time.Time) {
 	}
 	c.s.with(got.acc.ID, func(st *state) {
 		st.pressBy = until
-		if st.job != nil && ctx.Value(makingKey{}) != nil {
+		if st.job != nil && makerIn(ctx).id != "" {
 			st.job.until = until
 		}
 	})
@@ -221,6 +256,15 @@ func (s *Service) SetTries(ctx context.Context, host string, t fritzbox.Tries) {
 	for _, b := range boxes {
 		s.with(b.AccountID, func(st *state) {
 			st.pressBy = time.Time{}
+			if st.job != nil {
+				st.job.until = time.Time{}
+			}
+			if st.coded {
+				st.coded, st.staleAt = false, time.Time{}
+				if !worked {
+					st.staleAt = s.o.Now()
+				}
+			}
 			if st.dialled {
 				st.dialled, st.deaf = false, !worked
 			}
@@ -241,10 +285,11 @@ func (s *Service) SetConfirm(ctx context.Context, id string, in homebox.NumbersB
 		if _, err := totp.ParseSecret(in.Secret); err != nil {
 			return none, faulted(homebox.FaultSecret)
 		}
-		kept, err = s.o.Secrets.Put(ctx, kept, secrets.Secret{Kind: secrets.KindKey, Name: "Numbers · " + c.acc.Name + " codes", Username: c.acc.Account, Value: in.Secret, Note: "Used by Popcan to confirm SMS on the FRITZ!Box"})
+		kept, err = s.o.Secrets.Put(ctx, kept, codeSecret(c, in.Secret))
 		if err != nil {
 			return none, err
 		}
+		s.with(id, func(st *state) { st.staleAt, st.noCode = time.Time{}, "" })
 	}
 	switch fritzbox.Way(in.Way) {
 	case fritzbox.WayPhone, fritzbox.WayPress:

@@ -6020,3 +6020,18 @@ Decided by the agent and may be revisited.
 - **The side a restored bucket leaves is among the old files**, with the date of the mark and the size the database knew.
 
 Not verified: with Podman and restic on a real server.
+
+## 511. Popcan makes its own user on a FRITZ!Box (2026-12-31, amends 501)
+
+Decided by the owner as a direction, the details by the agent and may be revisited.
+
+- **The setup asks for the password of an administrator, uses it once and forgets it.** With it Popcan makes the user `popcan_<8 letters>`, codes of an authenticator app for it, and its first telephone. Afterwards it confirms by those codes. The user is asked for only when the box names none or several.
+- **The letters come from the popcan.app ID** and are kept from the first time on, so the same installation finds its user again, also on a new server. Whoever sees the name learns nothing; only somebody who has the ID already could compare. A user that is there gets a new password and no second one is made.
+- **The user is an administrator from the home network.** The box offers codes only to a user with that right, and its log needs it; which one the pages of SMS need is not known. No files, no VPN, nothing from the internet. The panel says that what Stash holds can change everything on the box.
+- **One press is the aim, two or three are possible.** A confirmation holds for the session of the pages. The panel asks again only when the box does.
+- **The first telephone is for the SIM card or the only number**, without asking, so that it falls into the same press. With several numbers and no SIM card the owner chooses.
+- **A step the box refuses does not end the setup** where there is another way: without codes the telephone dials, without a user the owner makes one by hand and Popcan keeps that one (`keep`).
+- **After a refused code Popcan sends no other for an hour**, and a code is never used twice.
+- **Disconnecting removes the telephones, then the user**, and a message names what stays. The administrator is not asked for again for that.
+- Rejected: switching the second confirmation of the box off, since without it the box sends no SMS; registering as an app of the box, which gets no right to its settings; keeping the password of the administrator.
+- **Not tried on a real box:** everything here. It is taken from the scripts of its pages. Open are whether making a user asks for a press, whether an administrator may set up codes for another user, whether an SMS takes them, whether the press for the user does for the telephone too, and whether a user may remove itself.

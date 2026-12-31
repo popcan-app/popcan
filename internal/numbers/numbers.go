@@ -960,12 +960,16 @@ func (s *Service) pollKinds(ctx context.Context, which func(kind string) bool) {
 
 // pollAccount reads the messages of an account's lines and answers its error. seen is what a frequent poll knows.
 func (s *Service) pollAccount(ctx context.Context, a db.TelAccount, p telephony.Poller, lines []db.TelLine, seen *homeSeen) string {
+	home := a.Provider == fritzbox.Kind
+	if home && a.SecretID == "" {
+		// Popcan has no user on this box yet.
+		return ""
+	}
 	cred, err := s.creds(ctx, a)
 	if err != nil {
 		s.pollSaid(ctx, a, errSecret, seen)
 		return errSecret
 	}
-	home := a.Provider == fritzbox.Kind
 	failed := ""
 	for _, l := range lines {
 		if l.AccountID != a.ID || l.Enabled != 1 || l.Sms != 1 || !strings.Contains(l.Caps, `"sms"`) {

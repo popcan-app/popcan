@@ -25,6 +25,10 @@ const (
 	FaultInput          Fault = "input"
 	FaultNoSMS          Fault = "no-sms"
 	FaultPhonesFull     Fault = "phones-full"
+	FaultUsersFull      Fault = "users-full"
+	FaultUserName       Fault = "user-name"
+	FaultClock          Fault = "clock"
+	FaultCodes          Fault = "codes"
 	FaultConfirmOff     Fault = "confirm-off"
 	FaultConfirmNobody  Fault = "confirm-nobody"
 	FaultConfirmBusy    Fault = "confirm-busy"
@@ -37,7 +41,7 @@ const (
 func Faults() []Fault {
 	return []Fault{
 		FaultAddress, FaultAway, FaultCertificate, FaultApps, FaultAuth, FaultSignInBlocked, FaultRights, FaultOld, FaultBox, FaultRefused, FaultInput, FaultNoSMS,
-		FaultPhonesFull, FaultConfirmOff, FaultConfirmNobody, FaultConfirmBusy, FaultConfirmExpired, FaultConfirmHeld, FaultConfirmBlocked,
+		FaultPhonesFull, FaultUsersFull, FaultUserName, FaultClock, FaultCodes, FaultConfirmOff, FaultConfirmNobody, FaultConfirmBusy, FaultConfirmExpired, FaultConfirmHeld, FaultConfirmBlocked,
 	}
 }
 

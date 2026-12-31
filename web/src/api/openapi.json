@@ -21192,6 +21192,10 @@
             "description": "SHA-256 of another certificate it shows now; nothing is sent to it before the owner accepts that",
             "type": "string"
           },
+          "own": {
+            "description": "The user is Popcan's own, made with the password of an administrator",
+            "type": "boolean"
+          },
           "plain": {
             "description": "The box had no TLS for its pages at the first contact, so SMS cross the home network readable",
             "type": "boolean"
@@ -21212,6 +21216,7 @@
           "name",
           "address",
           "user",
+          "own",
           "certificate",
           "plain",
           "steps",
@@ -21232,12 +21237,16 @@
             "pattern": "^([0-9a-f]{64})?$",
             "type": "string"
           },
+          "keep": {
+            "description": "Keep this user and password in Stash in place of a user of Popcan's own",
+            "type": "boolean"
+          },
           "name": {
             "maxLength": 100,
             "type": "string"
           },
           "password": {
-            "description": "Empty keeps the stored one",
+            "description": "Of an administrator, to make or renew the user of Popcan's own; it is not stored, except with keep. Empty keeps the sign-in",
             "maxLength": 128,
             "type": "string"
           },
@@ -21259,6 +21268,14 @@
             "description": "Two confirmations failed, and Popcan starts no more before this, because the box would lock",
             "format": "int64",
             "type": "integer"
+          },
+          "noCode": {
+            "description": "Why the user of Popcan's own got no codes: the clock of the box is wrong, or the box did not take them",
+            "enum": [
+              "clock",
+              "codes"
+            ],
+            "type": "string"
           },
           "on": {
             "description": "The box has its second confirmation on, without which it sends no SMS",
@@ -21315,22 +21332,27 @@
             "maxLength": 253,
             "type": "string"
           },
+          "keep": {
+            "description": "Keep this user and password in Stash in place of a user of Popcan's own, for a box that lets it make none",
+            "type": "boolean"
+          },
           "name": {
             "maxLength": 100,
             "type": "string"
           },
           "password": {
+            "description": "Of an administrator of the box. Popcan makes a user of its own with it and forgets it",
             "maxLength": 128,
             "type": "string"
           },
           "user": {
+            "description": "Only when the box does not say who its one user is (fault user-name), or with keep",
             "maxLength": 64,
             "type": "string"
           }
         },
         "required": [
           "address",
-          "user",
           "password"
         ],
         "type": "object"
@@ -21411,6 +21433,10 @@
               "input",
               "no-sms",
               "phones-full",
+              "users-full",
+              "user-name",
+              "clock",
+              "codes",
               "confirm-off",
               "confirm-nobody",
               "confirm-busy",
@@ -21420,7 +21446,8 @@
               "sip",
               "secret",
               "number",
-              "phone-gone"
+              "phone-gone",
+              "owner"
             ],
             "type": "string"
           },
@@ -21439,6 +21466,7 @@
           "step": {
             "enum": [
               "sign-in",
+              "user",
               "numbers",
               "sms",
               "phone",
@@ -65370,7 +65398,7 @@
             ]
           }
         ],
-        "summary": "Sign in to a FRITZ!Box in the home network and read its numbers; makes no telephone yet",
+        "summary": "Connect a FRITZ!Box in the home network with the password of its administrator; Popcan makes its own user, codes and a telephone, for which the box may wait about two minutes for a press of any button, so call it when the owner is there",
         "tags": [
           "Numbers"
         ]
@@ -65482,7 +65510,7 @@
             ]
           }
         ],
-        "summary": "Change the address, the sign-in or the accepted certificate of a box",
+        "summary": "Change the address or the accepted certificate of a box, or make Popcan's own user on it anew with the password of the administrator",
         "tags": [
           "Numbers"
         ]
@@ -65658,7 +65686,7 @@
             ]
           }
         ],
-        "summary": "Stop waiting for the press; the box counts it as failed",
+        "summary": "Stop the setup that waits for a press; the box counts it as failed",
         "tags": [
           "Numbers"
         ]

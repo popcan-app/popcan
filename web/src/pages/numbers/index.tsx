@@ -335,7 +335,12 @@ function Page({
         />
       )}
       {open?.at === "edit" && account && isBox(account) && (
-        <EditBoxDialog id={account.id} onClose={close} onChanged={reload} />
+        <EditBoxDialog
+          id={account.id}
+          onClose={close}
+          onChanged={reload}
+          onReview={() => setOpen({ at: "certificate", id: account.id })}
+        />
       )}
       {open?.at === "certificate" && account && isBox(account) && (
         <BoxCertificateDialog id={account.id} onClose={close} onChanged={reload} />

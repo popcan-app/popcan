@@ -150,10 +150,12 @@ const send = () => document.querySelector<HTMLButtonElement>("button[type=submit
 
 async function signIn() {
   await row(t("numbers.box.about"))
-  await type(t("numbers.box.connect.user"), "popcan")
   await type(t("numbers.box.connect.password"), "x")
   await press(t("numbers.connect.action"))
 }
+
+const byHand = (more: Partial<NumbersBox> = {}) =>
+  newBox({ own: false, user: "guest", confirm: { on: true, way: "phone", hasCode: false }, ...more })
 
 test("a server that cannot connect a box does not offer it", async () => {
   overview = empty(false)
@@ -162,62 +164,112 @@ test("a server that cannot connect a box does not offer it", async () => {
   expect(document.body.textContent).not.toContain(t("numbers.box.about"))
 })
 
-test("a box with one number is connected, pressed and tried", async () => {
+test("the administrator password and one press connect a box", async () => {
   show()
   await row(t("numbers.box.about"))
   expect((await field(t("numbers.box.connect.address"))).value).toBe("192.168.178.1")
-  await says(t("numbers.box.connect.own"))
+  await says(t("numbers.box.connect.about"))
+  await says(t("numbers.box.connect.once"))
+  expect(dialog()?.textContent).not.toContain(t("numbers.box.connect.user"))
   await press(t("numbers.connect.action"))
-  await says(t("numbers.box.problem.user"))
+  await says(t("numbers.box.problem.password"))
   expect(web.sent("POST", at)).toEqual([])
-  await type(t("numbers.box.connect.user"), "popcan")
   await type(t("numbers.box.connect.password"), "x")
   await press(t("numbers.connect.action"))
-  await says(t("numbers.box.go.about"))
-  expect(web.sent("POST", at)).toEqual([{ name: "FRITZ!Box", address: "192.168.178.1", user: "popcan", password: "x" }])
-  expect(web.sent("POST", `${at}/ta_box/phone`)).toEqual([])
-  await press(t("numbers.box.go.start"))
   await says(t("numbers.box.press.title"))
-  expect(web.sent("POST", `${at}/ta_box/phone`)).toEqual([{ number: "+37060000000" }])
+  await says(t("numbers.box.press.about"))
+  expect(web.sent("POST", at)).toEqual([{ name: "FRITZ!Box", address: "192.168.178.1", password: "x" }])
   expect(dialog()?.querySelector("[role=meter]")?.getAttribute("aria-valuetext")).toMatch(/^(2:00|1:5\d)$/)
   box.press()
   await says(t("numbers.box.done.title", { number: "+37060000000" }))
   await says(t("numbers.box.done.calls"))
   await says(t("numbers.box.done.sms"))
+  expect(web.sent("POST", `${at}/ta_box/phone`)).toEqual([])
   await press(t("common.action.done"))
   await says(t("numbers.firstCalls.title"))
 })
 
-test("of several numbers one is chosen, and one without its country is asked for", async () => {
+test("a second press is asked for when the telephone needs one", async () => {
+  show()
+  box.twoPresses()
+  await signIn()
+  await says(t("numbers.box.press.about"))
+  box.press()
+  await says(t("numbers.box.press.again"))
+  box.press()
+  await says(t("numbers.box.done.calls"))
+})
+
+test("the user is asked for only when the box does not name it", async () => {
+  show()
+  box.refuse("user-name")
+  await signIn()
+  await says(fault("user-name", "next"))
+  await press(t("numbers.connect.action"))
+  await says(t("numbers.box.problem.user"))
+  box.refuse(undefined)
+  await type(t("numbers.box.connect.user"), "example")
+  await press(t("numbers.connect.action"))
+  await says(t("numbers.box.press.title"))
+  expect(web.sent("POST", at).at(-1)).toEqual({
+    name: "FRITZ!Box",
+    address: "192.168.178.1",
+    user: "example",
+    password: "x",
+  })
+})
+
+test("a box that lets Popcan make no user takes one the owner made", async () => {
+  show()
+  await signIn()
+  await says(t("numbers.box.press.title"))
+  box.fail("refused")
+  await says(fault("refused"))
+  await press(t("common.action.retry"))
+  await press(t("numbers.box.connect.byHand"))
+  await says(t("numbers.box.connect.own"))
+  await says(t("numbers.box.connect.kept"))
+  await type(t("numbers.box.connect.user"), "guest")
+  await type(t("numbers.box.connect.passwordOf"), "y")
+  await press(t("common.action.save"))
+  await says(t("numbers.box.go.about"))
+  expect(web.sent("PUT", `${at}/ta_box`)).toEqual([{ user: "guest", password: "y", keep: true }])
+})
+
+test("a further number is connected with a code, and one without its country is asked for", async () => {
   show(
     newBox({
       numbers: [boxNumber(), boxNumber({ number: "030123", full: undefined, sim: false, line: undefined })],
     }),
   )
   await signIn()
+  await says(t("numbers.box.press.title"))
+  box.press()
+  await press(t("numbers.box.done.another"))
   await says(t("numbers.box.choose.sim"))
   await row("030123")
   await press(t("numbers.box.choose.next"))
-  await press(t("numbers.box.go.start"))
+  await says(t("numbers.box.go.codes"))
+  await press(t("numbers.box.numbers.connect"))
   await says(t("numbers.box.problem.number"))
   expect(web.sent("POST", `${at}/ta_box/phone`)).toEqual([])
   await type(t("numbers.box.go.full"), "+370 600 00001")
-  await press(t("numbers.box.go.start"))
-  await says(t("numbers.box.press.title"))
+  await press(t("numbers.box.numbers.connect"))
+  await until(() => web.sent("POST", `${at}/ta_box/phone`).length === 1, "the telephone")
   expect(web.sent("POST", `${at}/ta_box/phone`)).toEqual([{ number: "030123", full: "+37060000001" }])
   box.press()
   await says(t("numbers.box.done.noSms"))
-  await press(t("numbers.box.done.another"))
-  await says(t("numbers.box.choose.title"))
 })
 
 test("a box without a number says where to set one up", async () => {
   show(newBox({ numbers: [] }))
   await signIn()
+  await says(t("numbers.box.press.title"))
+  box.press()
   await says(t("numbers.box.none.about"))
   box.change({ numbers: [boxNumber()] })
   await press(t("numbers.box.check"))
-  await says(t("numbers.box.go.about"))
+  await says(t("numbers.box.go.codes"))
 })
 
 test("every fault at the sign-in says what to do, and nothing is lost", async () => {
@@ -228,6 +280,8 @@ test("every fault at the sign-in says what to do, and nothing is lost", async ()
   for (const f of Object.keys(faultWords) as (keyof typeof faultWords)[]) {
     box.refuse(f)
     await type(t("numbers.box.connect.password"), `for ${f}`)
+    if (find(t("numbers.connect.action")) && dialog()?.textContent?.includes(t("numbers.box.connect.user")))
+      await type(t("numbers.box.connect.user"), "example")
     await press(t("numbers.connect.action"))
     await says(fault(f))
     await says(fault(f, "next"))
@@ -239,25 +293,27 @@ test("every fault at the sign-in says what to do, and nothing is lost", async ()
   box.refuse(undefined)
   await type(t("numbers.box.connect.password"), "right")
   await press(t("numbers.connect.action"))
-  await says(t("numbers.box.go.about"))
+  await says(t("numbers.box.press.title"))
 })
 
-test("Stop ends the wait, and the next try begins with the way to the box", async () => {
+test("Stop ends the wait, and the next try begins with the password", async () => {
   show()
   await signIn()
-  await press(t("numbers.box.go.start"))
   await press(t("common.action.stop"))
   await says(fault("confirm-expired"))
   expect(web.sent("POST", `${at}/ta_box/phone/stop`)).toHaveLength(1)
   await press(t("common.action.retry"))
-  await says(t("numbers.box.go.about"))
-  expect(web.sent("POST", `${at}/ta_box/phone`)).toHaveLength(1)
+  await type(t("numbers.box.connect.password"), "x")
+  await press(t("common.action.save"))
+  await says(t("numbers.box.press.title"))
+  expect(web.sent("PUT", `${at}/ta_box`)).toEqual([{ password: "x" }])
 })
 
 test("no confirmation is started while Popcan waits so that the box does not lock", async () => {
   const later = seconds() + 1800
-  show(newBox({ confirm: { on: true, way: "phone", hasCode: false, heldUntil: later } }))
-  await signIn()
+  connected(byHand({ confirm: { on: true, way: "phone", hasCode: false, heldUntil: later } }))
+  await row(t("numbers.box.accounts.about", { count: 1 }))
+  await press(t("numbers.box.numbers.connectOf", { number: "+37060000000" }))
   await says(fault("confirm-held", "next"))
   await says(t("numbers.box.again", { time: clock(later) }))
   expect(find(t("numbers.box.go.start"))?.hasAttribute("disabled")).toBe(true)
@@ -266,14 +322,13 @@ test("no confirmation is started while Popcan waits so that the box does not loc
 test("a telephone that does not sign in is checked again without another press", async () => {
   show()
   await signIn()
-  await press(t("numbers.box.go.start"))
   await says(t("numbers.box.press.title"))
   box.press({ state: "failed", fault: "sip" })
   await says(fault("sip"))
   box.step("calls", { state: "done" })
   await press(t("common.action.retry"))
   await says(t("numbers.box.done.calls"))
-  expect(web.sent("POST", `${at}/ta_box/phone`)).toHaveLength(1)
+  expect(web.sent("POST", at)).toHaveLength(1)
   expect(web.sent("POST", `${at}/ta_box/refresh`)).toHaveLength(1)
 })
 
@@ -283,7 +338,6 @@ test("a telephone that signs in after all is seen without a press", async () => 
   try {
     show()
     await signIn()
-    await press(t("numbers.box.go.start"))
     await says(t("numbers.box.press.title"))
     box.press({ state: "failed", fault: "sip" })
     await says(fault("sip"))
@@ -310,7 +364,7 @@ test("the page of a number shows the state of its box and leads to its telephone
 test("from the page of a number its telephone is made", async () => {
   connected(undefined, "/calls/numbers?line=tl_box")
   await press(t("numbers.box.numbers.connect"))
-  await says(t("numbers.box.go.about"))
+  await says(t("numbers.box.go.codes"))
 })
 
 test("the page of a number shows a wait for a press, with Stop", async () => {
@@ -356,12 +410,12 @@ test("a telephone somebody removed on the box is made again from its account", a
   await press(t("numbers.box.numbers.connectOf", { number: "+37060000000" }))
   await says(fault("phone-gone"))
   await press(t("common.action.retry"))
-  await press(t("numbers.box.go.start"))
+  await press(t("numbers.box.numbers.connect"))
   await says(t("numbers.box.press.title"))
 })
 
 test("the way to confirm an SMS is chosen, a code only with its secret", async () => {
-  connected()
+  connected(byHand())
   await row(t("numbers.box.accounts.about", { count: 1 }))
   await says(t("numbers.box.confirm.phone.need"))
   await click(await radio(1))
@@ -401,6 +455,44 @@ test("a refused password is entered again, and only that is sent", async () => {
   await press(t("common.action.save"))
   await until(() => web.sent("PUT", `${at}/ta_box`).length === 1, "the change")
   expect(web.sent("PUT", `${at}/ta_box`)).toEqual([{ password: "new" }])
+})
+
+test("a box from before gets a user of Popcan's own", async () => {
+  connected(byHand({ numbers: [boxNumber({ phone: "ready" })] }))
+  await row(t("numbers.box.accounts.about", { count: 1 }))
+  await says(t("numbers.box.own.offer"))
+  await press(t("numbers.box.own.action"))
+  await says(t("numbers.box.connect.passwordAgain"))
+  await type(t("numbers.box.connect.password"), "x")
+  await press(t("common.action.save"))
+  await says(t("numbers.box.press.title"))
+  expect(web.sent("PUT", `${at}/ta_box`)).toEqual([{ password: "x" }])
+  box.press()
+  await until(() => !dialog()?.textContent?.includes(t("numbers.box.press.title")), "the end of the press")
+})
+
+test("a setup that was cut off asks for the password again", async () => {
+  connected()
+  box.step("user", { state: "failed", fault: "owner" })
+  await row(t("numbers.box.accounts.about", { count: 1 }))
+  await says(fault("owner", "next"))
+  await press(t("numbers.account.edit"))
+  await press(t("common.action.save"))
+  await says(t("numbers.box.problem.password"))
+})
+
+test("the account says why there are no codes, and nothing when there are", async () => {
+  connected()
+  await row(t("numbers.box.accounts.about", { count: 1 }))
+  await says(t("numbers.box.state.ok"))
+  expect(dialog()?.textContent).not.toContain(t("numbers.box.confirm.title"))
+  expect(find(t("numbers.box.own.action"))).toBeUndefined()
+  app?.unmount()
+  web.stop()
+  connected(newBox({ confirm: { on: true, way: "phone", hasCode: false, noCode: "clock" } }))
+  await row(t("numbers.box.accounts.about", { count: 1 }))
+  await says(fault("clock", "next"))
+  await says(t("numbers.box.confirm.title"))
 })
 
 test("a box is disconnected together with its telephones", async () => {

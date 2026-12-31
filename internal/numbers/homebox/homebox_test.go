@@ -93,7 +93,7 @@ func TestAFaultIsTheCode(t *testing.T) {
 
 func TestEveryFaultHasAPlaceInTheAnswer(t *testing.T) {
 	f, _ := reflect.TypeFor[homebox.NumbersBoxStep]().FieldByName("Fault")
-	want := []string{homebox.FaultSIP, homebox.FaultSecret, homebox.FaultNumber, homebox.FaultPhoneGone}
+	want := []string{homebox.FaultSIP, homebox.FaultSecret, homebox.FaultNumber, homebox.FaultPhoneGone, homebox.FaultOwner}
 	for _, x := range fritzbox.Faults() {
 		want = append(want, string(x))
 	}

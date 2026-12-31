@@ -43,3 +43,12 @@ SELECT b.* FROM tel_boxes b ORDER BY b.created_at, b.account_id LIMIT 20;
 
 -- name: TelBoxPhoneSetSecret :execrows
 UPDATE tel_box_phones SET secret_id = ? WHERE account_id = ? AND number = ?;
+
+-- name: TelBoxSetOwn :execrows
+UPDATE tel_boxes SET own_uid = ?, way = ?, code_secret = ? WHERE account_id = ?;
+
+-- name: TelBoxUserGet :one
+SELECT name FROM tel_box_user WHERE id = 1;
+
+-- name: TelBoxUserKeep :exec
+INSERT INTO tel_box_user (id, name) VALUES (1, ?) ON CONFLICT DO NOTHING;

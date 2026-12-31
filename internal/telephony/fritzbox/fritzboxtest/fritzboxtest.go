@@ -29,7 +29,6 @@ import (
 	"github.com/icholy/digest"
 
 	"github.com/popcan-app/popcan/internal/telephony"
-	"github.com/popcan-app/popcan/internal/totp"
 )
 
 const (
@@ -61,7 +60,25 @@ type Phone struct {
 	Incoming                       string
 }
 
+// Person is a user of the box. Secret is that of an authenticator app, Ready that its first code was taken.
+type Person struct {
+	UID, Name, Password string
+	Admin, Phone        int
+	Enabled, Ready      bool
+	Secret              []byte
+}
+
 type Faults struct {
+	// Hidden leaves the users out of the sign-in.
+	Hidden bool
+	// NoUsers is a box without the newer pages, UsersRefused one that makes no user, UsersFull one with twenty.
+	NoUsers, UsersRefused, UsersFull bool
+	// NoCodes takes no code of a new authenticator app, CodesBySelf sets one up only for whoever is signed in.
+	NoCodes, CodesBySelf bool
+	// WrongClock is a box that does not know the time.
+	WrongClock bool
+	// Apart is a telephony that wants a confirmation of its own, Stays a user that cannot remove itself.
+	Apart, Stays                                                bool
 	NoGSM, NoTFA, NoCountry, Redirect, Garbage, Huge, NoMethods bool
 	// CutSend closes the connection after the SMS was taken.
 	CutSend bool
@@ -80,6 +97,8 @@ type Faults struct {
 type confirmation struct {
 	owner, code, state string
 	began              time.Time
+	// sid is the session of the pages that began it.
+	sid string
 }
 
 type Box struct {
@@ -88,9 +107,16 @@ type Box struct {
 	pages, sealed, soap *httptest.Server
 	t                   testing.TB
 
-	mu        sync.Mutex
-	now       time.Time
-	sids      map[string]bool
+	mu     sync.Mutex
+	now    time.Time
+	sids   map[string]string
+	people []Person
+	uids   int
+	// open are the sessions a confirmation of the pages holds for, with its time.
+	open      map[string]time.Time
+	used      map[string]bool
+	startErr  string
+	presses   int
 	n         int
 	challenge string
 	wrong     int
@@ -107,7 +133,8 @@ type Box struct {
 }
 
 func New(t testing.TB) *Box {
-	b := &Box{t: t, now: time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC), sids: map[string]bool{}, TOTP: []byte("0123456789abcdefghij")}
+	b := &Box{t: t, now: time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC), sids: map[string]string{}, open: map[string]time.Time{}, used: map[string]bool{}, TOTP: []byte("0123456789abcdefghij")}
+	b.people = []Person{{UID: "boxuser10", Name: User, Password: Password, Admin: 3, Phone: 3, Enabled: true, Ready: true, Secret: b.TOTP}}
 	quiet := log.New(io.Discard, "", 0)
 	b.pages = httptest.NewUnstartedServer(http.HandlerFunc(b.servePages))
 	b.sealed = httptest.NewUnstartedServer(http.HandlerFunc(b.servePages))
@@ -182,6 +209,13 @@ func (b *Box) Clock() time.Time {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.now
+}
+
+// SetClock is for whoever lives in the real time.
+func (b *Box) SetClock(at time.Time) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.now = at
 }
 
 func (b *Box) Wait(ctx context.Context, d time.Duration) error {
@@ -263,12 +297,46 @@ func (b *Box) answered(ok func(c *confirmation) bool) bool {
 	if b.confirm == nil || b.confirm.state != "waiting" || !ok(b.confirm) {
 		return false
 	}
-	b.confirm.state = "done"
-	b.failed = nil
+	b.finish()
 	return true
 }
 
-func (b *Box) Press() bool { return b.answered(func(*confirmation) bool { return true }) }
+func (b *Box) Press() bool {
+	return b.answered(func(*confirmation) bool {
+		b.presses++
+		return true
+	})
+}
+
+// Presses counts the presses that confirmed something.
+func (b *Box) Presses() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.presses
+}
+
+func (b *Box) People() []Person {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]Person{}, b.people...)
+}
+
+func (b *Box) AddPerson(p Person) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.uids++
+	p.UID = fmt.Sprintf("boxuser%d", 10+b.uids)
+	b.people = append(b.people, p)
+}
+
+func (b *Box) person(name string) *Person {
+	for i := range b.people {
+		if b.people[i].Name == name {
+			return &b.people[i]
+		}
+	}
+	return nil
+}
 
 func (b *Box) DialCode(code string) bool {
 	return b.answered(func(c *confirmation) bool { return code == c.code })
@@ -287,6 +355,13 @@ func (b *Box) settle() {
 	}
 	for len(b.failed) > 0 && b.now.Sub(b.failed[0]) >= time.Hour {
 		b.failed = b.failed[1:]
+	}
+}
+
+func (b *Box) finish() {
+	b.confirm.state, b.failed = "done", nil
+	if b.confirm.sid != "" {
+		b.open[b.confirm.sid] = b.now
 	}
 }
 
@@ -326,11 +401,20 @@ func derive(challenge, password string) string {
 
 func (b *Box) session(w http.ResponseWriter, sid string) {
 	block := max(0, int(b.blocked.Sub(b.now)/time.Second))
-	rights := ""
-	if sid != noSession {
+	rights, names := "", ""
+	if p := b.person(b.sids[sid]); p != nil && p.Admin == 0 {
+		rights = "<Name>Phone</Name><Access>2</Access>"
+	} else if sid != noSession {
 		rights = "<Name>Phone</Name><Access>2</Access><Name>Dial</Name><Access>2</Access><Name>BoxAdmin</Name><Access>2</Access><Name>App</Name><Access>2</Access>"
 	}
-	_, _ = fmt.Fprintf(w, `<?xml version="1.0" encoding="utf-8"?><SessionInfo><SID>%s</SID><Challenge>%s</Challenge><BlockTime>%d</BlockTime><Rights>%s</Rights><Users><User last="1">%s</User></Users></SessionInfo>`, sid, b.challenge, block, rights, User)
+	if !b.faults.Hidden {
+		var l strings.Builder
+		for i, p := range b.people {
+			_, _ = fmt.Fprintf(&l, `<User last="%d">%s</User>`, max(0, 1-i), p.Name)
+		}
+		names = l.String()
+	}
+	_, _ = fmt.Fprintf(w, `<?xml version="1.0" encoding="utf-8"?><SessionInfo><SID>%s</SID><Challenge>%s</Challenge><BlockTime>%d</BlockTime><Rights>%s</Rights><Users>%s</Users></SessionInfo>`, sid, b.challenge, block, rights, names)
 }
 
 func (b *Box) login(w http.ResponseWriter, r *http.Request) {
@@ -342,11 +426,11 @@ func (b *Box) login(w http.ResponseWriter, r *http.Request) {
 		if b.now.Before(b.blocked) {
 			break
 		}
-		if r.Form.Get("username") == User && b.challenge != "" && r.Form.Get("response") == derive(b.challenge, Password) {
+		if p := b.person(r.Form.Get("username")); p != nil && p.Enabled && b.challenge != "" && r.Form.Get("response") == derive(b.challenge, p.Password) {
 			b.n++
 			b.wrong, b.challenge = 0, ""
 			sid := fmt.Sprintf("%016x", 0xabc000+b.n)
-			b.sids[sid] = true
+			b.sids[sid] = p.Name
 			b.session(w, sid)
 			return
 		}
@@ -369,7 +453,10 @@ func (b *Box) servePages(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/login_sid.lua":
 		b.login(w, r)
 		return
-	case !b.sids[r.Form.Get("sid")]:
+	case strings.HasPrefix(r.URL.Path, "/api/v0/"):
+		b.serveREST(w, r)
+		return
+	case b.sids[r.Form.Get("sid")] == "":
 		w.Header().Set("Content-Type", "text/html")
 		_, _ = io.WriteString(w, people)
 		return
@@ -456,6 +543,9 @@ func (b *Box) page(r *http.Request) any {
 			data["apply"] = b.faults.SendState
 			delete(data, "new_uid")
 		}
+	case b.confirmed(r.Form.Get("sid")):
+		b.sent = append(b.sent, SMS{UID: 500 + len(b.sent), To: r.Form.Get("recipient"), Text: r.Form.Get("newMessage"), Status: "sent"})
+		data["apply"], data["new_uid"] = "ok", 500+len(b.sent)-1
 	default:
 		methods, refused := b.begin(owner)
 		data["apply"], data["twofactor"] = "twofactor", methods
@@ -475,8 +565,9 @@ func (b *Box) twofactor(r *http.Request) any {
 		waiting = false
 	}
 	if code := r.Form.Get("tfa_googleauth"); waiting && code != "" {
-		if want, _ := totp.Code(b.TOTP, b.now); want == code {
-			b.confirm.state, b.failed, waiting = "done", nil, false
+		if p := b.person(b.sids[r.Form.Get("sid")]); p != nil && b.takes(p, code) {
+			b.finish()
+			waiting = false
 		}
 	}
 	return map[string]any{"done": b.confirm != nil && b.confirm.state == "done", "active": waiting}
@@ -487,14 +578,20 @@ func soapFault(w http.ResponseWriter, code string) {
 	_, _ = fmt.Fprintf(w, `<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError xmlns="urn:schemas-upnp-org:control-1-0"><errorCode>%s</errorCode><errorDescription>refused</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>`, code)
 }
 
-func trusted(r *http.Request) bool {
+func (b *Box) trusted(r *http.Request) bool {
 	c, err := digest.ParseCredentials(r.Header.Get("Authorization"))
 	if err != nil {
 		return false
 	}
+	b.mu.Lock()
+	p := Person{}
+	if found := b.person(c.Username); found != nil {
+		p = *found
+	}
+	b.mu.Unlock()
 	want, err := digest.Digest(&digest.Challenge{Realm: realm, Nonce: nonce, QOP: []string{"auth"}, Algorithm: "MD5"},
-		digest.Options{Method: r.Method, URI: r.URL.RequestURI(), Count: c.Nc, Cnonce: c.Cnonce, Username: User, Password: Password})
-	return err == nil && c.Username == User && c.Response == want.Response
+		digest.Options{Method: r.Method, URI: r.URL.RequestURI(), Count: c.Nc, Cnonce: c.Cnonce, Username: p.Name, Password: p.Password})
+	return err == nil && p.Name != "" && p.Enabled && c.Response == want.Response
 }
 
 func texts(body []byte) map[string]string {
@@ -526,7 +623,7 @@ func escaped(s string) string {
 
 func (b *Box) serveSOAP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-	if !trusted(r) {
+	if !b.trusted(r) {
 		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Digest realm=%q, nonce=%q, algorithm=MD5, qop="auth"`, realm, nonce))
 		w.WriteHeader(http.StatusUnauthorized)
 		return
@@ -555,11 +652,14 @@ func (b *Box) serveSOAP(w http.ResponseWriter, r *http.Request) {
 		}
 		out[own+"ClientList"] = "<List>" + l.String() + "</List>"
 	case "X_AVM-DE_SetClient4", "X_AVM-DE_DeleteClient":
-		if b.confirm == nil || b.confirm.state != "done" || in["token"] == "" || b.confirm.owner != in["token"] {
-			soapFault(w, "866")
-			return
+		c, _ := digest.ParseCredentials(r.Header.Get("Authorization"))
+		if b.faults.Apart || c == nil || !b.confirmedBy(c.Username) {
+			if b.confirm == nil || b.confirm.state != "done" || in["token"] == "" || b.confirm.owner != in["token"] {
+				soapFault(w, "866")
+				return
+			}
+			b.confirm = nil
 		}
-		b.confirm = nil
 		var i int
 		_, _ = fmt.Sscan(in[own+"ClientIndex"], &i)
 		keep := b.phones[:0:0]

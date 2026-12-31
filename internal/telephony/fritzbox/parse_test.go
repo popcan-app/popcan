@@ -58,6 +58,7 @@ func FuzzAnswers(f *testing.F) {
 	f.Add("2$1$5A1711$1$5A1722")
 	f.Add("2026-12-30T20:51:40+1")
 	f.Add("button,dtmf;*13822")
+	f.Add("button,dtmf,googleauth;3822")
 	f.Add("<List><Item><Number>1</Number><X_AVM-DE_InComingNumbers><Item><Number>2</Number></Item></X_AVM-DE_InComingNumbers></Item></List>")
 	f.Add("</List><a><b><c>x</c></b></a>")
 	f.Fuzz(func(t *testing.T, s string) {
@@ -66,6 +67,9 @@ func FuzzAnswers(f *testing.F) {
 		}
 		readDate(s)
 		if a := ParseAsk(s); a.Dial != "" && !dialled.MatchString(a.Dial) {
+			t.Fatal(a.Dial)
+		}
+		if a := parseState(s); a.Dial != "" && !dialled.MatchString(a.Dial) {
 			t.Fatal(a.Dial)
 		}
 		if l, _ := items(s, 5); len(l) > 5 {

@@ -1,4 +1,15 @@
-import { Button, ChoiceRows, Dialog, DialogContent, Field, formatDuration, Input, Meter, StatusLabel } from "@popcan/ui"
+import {
+  Button,
+  ChoiceRows,
+  Dialog,
+  DialogContent,
+  Field,
+  formatDuration,
+  Input,
+  Meter,
+  StatusLabel,
+  TextButton,
+} from "@popcan/ui"
 import { useId, useState, type ReactNode } from "react"
 import {
   numbersBoxesCreate,
@@ -28,6 +39,8 @@ import {
   faultOf,
   faultWords,
   fullNumber,
+  isUnfinished,
+  isWorking,
   numberName,
   remedyOf,
   stageOf,
@@ -125,19 +138,26 @@ function BoxSignIn({
   const [tried, setTried] = useState(false)
   const [busy, setBusy] = useState(false)
   const [wrong, setWrong] = useState<ReturnType<typeof refusal>>()
+  const [named, setNamed] = useState(false)
   const editing = box !== undefined
-  const problem = tried ? boxProblem(f, editing) : undefined
+  const fresh = !box || isUnfinished(box)
+  const byHand = f.keep || (box !== undefined && (!box.own || isUnfinished(box))) || (wrong && "fault" in wrong)
+  const problem = tried ? boxProblem(f, box, named) : undefined
   const edit = (k: keyof BoxForm) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }))
   const says = (field: "address" | "user" | "password") =>
     problem === field ? t(`numbers.box.problem.${field}`) : undefined
   const submit = () => {
     setTried(true)
-    if (boxProblem(f, editing)) return
+    if (boxProblem(f, box, named)) return
     setBusy(true)
     setWrong(undefined)
     ;(box ? numbersBoxesUpdate({ id: box.id }, boxChange(f, box)) : numbersBoxesCreate(boxInput(f)))
       .then(onDone)
-      .catch((e: unknown) => setWrong(refusal(e)))
+      .catch((e: unknown) => {
+        const why = refusal(e)
+        setWrong(why)
+        if ("fault" in why && why.fault === "user-name") setNamed(true)
+      })
       .finally(() => setBusy(false))
   }
   return (
@@ -145,7 +165,7 @@ function BoxSignIn({
       {...kitProps.dialogContent}
       className={touch}
       title={box ? t("numbersp.account.edit.title", { name: box.name }) : t("numbers.box.connect.title")}
-      description={editing ? undefined : t("numbers.box.connect.about")}
+      description={fresh && !f.keep ? t("numbers.box.connect.about") : undefined}
       footer={
         <>
           {onBack ? (
@@ -183,7 +203,8 @@ function BoxSignIn({
             onChange={edit("address")}
           />
         </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
+        {f.keep && <Quiet>{t("numbers.box.connect.own")}</Quiet>}
+        {(f.keep || named) && (
           <Field label={t("numbers.box.connect.user")} error={says("user")}>
             <Input
               dir="ltr"
@@ -195,22 +216,40 @@ function BoxSignIn({
               onChange={edit("user")}
             />
           </Field>
-          <Field
-            label={t("numbers.box.connect.password")}
-            description={editing ? t("numbersp.account.field.secret.keep") : undefined}
-            error={says("password")}
+        )}
+        <Field
+          label={f.keep ? t("numbers.box.connect.passwordOf") : t("numbers.box.connect.password")}
+          description={
+            f.keep
+              ? editing && !box.own && t("numbersp.account.field.secret.keep")
+              : fresh
+                ? t("numbers.box.connect.passwordAbout")
+                : t("numbers.box.connect.passwordAgain")
+          }
+          error={says("password")}
+        >
+          <Input
+            dir="ltr"
+            type="password"
+            autoComplete="new-password"
+            maxLength={128}
+            value={f.password}
+            onChange={edit("password")}
+          />
+        </Field>
+        {byHand && (
+          <TextButton
+            type="button"
+            className="justify-self-start max-md:min-h-11"
+            onClick={() => {
+              setTried(false)
+              setWrong(undefined)
+              setF((x) => ({ ...x, keep: !x.keep, password: "", user: !x.keep && box && !box.own ? box.user : "" }))
+            }}
           >
-            <Input
-              dir="ltr"
-              type="password"
-              autoComplete="new-password"
-              maxLength={128}
-              value={f.password}
-              onChange={edit("password")}
-            />
-          </Field>
-        </div>
-        <Quiet>{t("numbers.box.connect.own")}</Quiet>
+            {f.keep ? t("numbers.box.connect.byItself") : t("numbers.box.connect.byHand")}
+          </TextButton>
+        )}
         {editing && (
           <Field
             label={t("numbers.connect.name")}
@@ -221,23 +260,44 @@ function BoxSignIn({
           </Field>
         )}
         {wrong && <WrongNote wrong={wrong} />}
-        {!editing && <Quiet className="text-xs">{t("numbers.box.connect.once")}</Quiet>}
+        <Quiet className="text-xs">{f.keep ? t("numbers.box.connect.kept") : t("numbers.box.connect.once")}</Quiet>
       </form>
     </DialogContent>
   )
 }
 
-export function EditBoxDialog({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+export function EditBoxDialog({
+  id,
+  onClose,
+  onChanged,
+  onReview,
+}: {
+  id: string
+  onClose: () => void
+  onChanged: () => void
+  onReview: () => void
+}) {
   const { box, error, reload } = useBox(id)
+  const [started, setStarted] = useState<NumbersBox>()
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      {box ? (
+      {started ? (
+        <BoxSetup
+          id={id}
+          first={started}
+          onChanged={onChanged}
+          onReview={onReview}
+          onClose={onClose}
+          onDone={onClose}
+        />
+      ) : box ? (
         <BoxSignIn
           box={box}
           onClose={onClose}
-          onDone={() => {
+          onDone={(next) => {
             onChanged()
-            onClose()
+            if (isWorking(next)) setStarted(next)
+            else onClose()
           }}
         />
       ) : (
@@ -445,7 +505,12 @@ function BoxSetup({
         />,
       )
     case "failed": {
-      const remedy = stage.fault === "certificate" && !box.offered ? "again" : remedyOf(stage.fault)
+      const remedy =
+        stage.asks === "user"
+          ? "sign-in"
+          : stage.fault === "certificate" && !box.offered
+            ? "again"
+            : remedyOf(stage.fault)
       const again = () => (stage.asks === "press" ? setSeen(true) : refresh())
       return page(
         t("numbers.box.stopped.title"),
@@ -458,7 +523,7 @@ function BoxSetup({
             </Button>
           ) : remedy === "sign-in" ? (
             <Button variant="neutral" onClick={() => setEditing(true)}>
-              {t("numbers.account.edit")}
+              {stage.asks === "user" ? t("common.action.retry") : t("numbers.account.edit")}
             </Button>
           ) : (
             <Button variant="neutral" loading={busy === "refresh"} onClick={again}>
@@ -503,8 +568,8 @@ function BoxSetup({
           {t("common.action.stop")}
         </Button>,
         <>
-          <p role="alert">{t("numbers.box.press.about")}</p>
-          <PressLeft until={box.confirm.pressBy ?? stepOf(box, "phone")?.until} />
+          <p role="alert">{stage.again ? t("numbers.box.press.again") : t("numbers.box.press.about")}</p>
+          <PressLeft until={box.confirm.pressBy ?? stepOf(box, stage.again ? "phone" : "user")?.until} />
           <Quiet className="text-xs">{t("numbers.box.press.stop")}</Quiet>
         </>,
       )
@@ -555,17 +620,18 @@ function Go({
   const full = number.full ? undefined : fullNumber(typed)
   const missing = !number.full && !full
   const sms = number.sim && stepOf(box, "sms")?.state === "done"
+  const codes = box.own && box.confirm.hasCode
   return (
     <DialogContent
       {...kitProps.dialogContent}
       className={touch}
-      title={t("numbers.box.go.title")}
-      description={t("numbers.box.go.about")}
+      title={codes ? t("numbers.box.numbers.connectOf", { number: numberName(number) }) : t("numbers.box.go.title")}
+      description={codes ? t("numbers.box.go.codes") : t("numbers.box.go.about")}
       footer={
         <>
           <Button onClick={onClose}>{t("numbers.box.go.later")}</Button>
           <Button variant="neutral" type="submit" form={form} loading={busy} disabled={held}>
-            {t("numbers.box.go.start")}
+            {codes ? t("numbers.box.numbers.connect") : t("numbers.box.go.start")}
           </Button>
         </>
       }
@@ -608,7 +674,7 @@ function Go({
             <FaultNote fault="confirm-held" until={box.confirm.heldUntil} />
           </div>
         ) : (
-          <Quiet>{t("numbers.box.go.only")}</Quiet>
+          !codes && <Quiet>{t("numbers.box.go.only")}</Quiet>
         )}
         <Quiet>{sms && number.line ? t("numbers.box.go.laterSms") : t("numbers.box.go.calls")}</Quiet>
         {error}

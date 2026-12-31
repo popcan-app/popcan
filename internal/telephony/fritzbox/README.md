@@ -4,6 +4,14 @@ A FRITZ!Box in the owner's home network as a provider of numbers: its numbers, t
 
 Credentials: `Host` is the address, `Account` and `Secret` the user and the password of the box, `Key` the SHA-256 of its certificate, `Plain` that its pages have no TLS. `Provider.Box(cred)` is the one `Box` for them, so that the poll, a send and the setup share a session and one lock.
 
+## A user of Popcan's own
+
+With an administrator signed in, `SetUser` makes the user `popcan_<8 letters>` (`UserName`) or gives the one that is there a new password, `MakeCodes` sets up an authenticator app for it and answers the secret, `DropUser` removes it. They never touch a user with another kind of name. The box offers codes only to an administrator, so the user is one, from the home network only, with telephony and the smart home, which the page of the box switches on together with that; no files and no VPN.
+
+`Provider.Once` is a box whose credentials nothing keeps, for that administrator; `Done` signs it out and remembers only that a password was refused. `Names` are the users the box shows before a sign-in.
+
+These calls go to the newer pages (`/api/v0/`). A confirmation given there holds for the session, so one press does for all three. TR-064 may want its own: Popcan then first confirms its session with a code and asks again, and remembers when that is no use.
+
 ## What it guarantees
 
 - **Only the home network.** Private addresses alone are reached, checked on the address a connection opens, so a name that leads elsewhere is refused (`address`). Redirects are not followed. `CleanAddress` reads what an owner types.
@@ -22,6 +30,6 @@ A message has the id `<uid>-<time>`, because a box may give a uid again. One wit
 
 ## Not known yet
 
-Read on a real box: that port 443 has the pages with the certificate of TR-064, the sign-in, the list of SMS, the numbers, and that a telephone needs a confirmation. Taken from the script of its page or from what others wrote, and not tried: all of sending an SMS, `GetVoIPCommonCountryCode`, the names inside the list of telephones, removing a telephone, whether the box takes the next free index for a new one, and that the client id has to be empty. An answer `confirm` to a send is taken for a refusal, because nobody knows what it would ask. An authenticator code confirms SMS only; for a telephone the first way is a press.
+Read on a real box: that port 443 has the pages with the certificate of TR-064, the sign-in, the list of SMS, the numbers, and that a telephone needs a confirmation. Taken from the script of its page or from what others wrote, and not tried: all of sending an SMS, `GetVoIPCommonCountryCode`, the names inside the list of telephones, removing a telephone, whether the box takes the next free index for a new one, and that the client id has to be empty. An answer `confirm` to a send is taken for a refusal, because nobody knows what it would ask. Of the user of Popcan's own all is taken from the scripts of the pages and nothing was tried: whether making a user asks for a press, whether an administrator may set up codes for another user, whether an SMS takes such a code, whether a confirmation of the pages does for a telephone, and whether a user can remove itself.
 
 Tests use the fake in [fritzboxtest](fritzboxtest/README.md).

@@ -36,6 +36,9 @@ type Provider struct {
 	mu    sync.Mutex
 	boxes map[[sha256.Size]byte]*Box
 	order [][sha256.Size]byte
+	// turns hold one confirmation at a time for each address, whoever is signed in.
+	turns map[string]chan struct{}
+	holds map[[sha256.Size]byte]hold
 }
 
 func New(o Options) *Provider {
@@ -51,7 +54,7 @@ func New(o Options) *Provider {
 	if o.Keeper == nil {
 		o.Keeper = &memory{tries: map[string]Tries{}}
 	}
-	return &Provider{o: o, boxes: map[[sha256.Size]byte]*Box{}}
+	return &Provider{o: o, boxes: map[[sha256.Size]byte]*Box{}, turns: map[string]chan struct{}{}, holds: map[[sha256.Size]byte]hold{}}
 }
 
 func wait(ctx context.Context, d time.Duration) error {
@@ -85,9 +88,54 @@ func (m *memory) SetTries(_ context.Context, host string, t Tries) {
 	m.tries[host] = t
 }
 
+func keyOf(cred telephony.Credentials) [sha256.Size]byte {
+	return sha256.Sum256([]byte(strings.Join([]string{cred.Host, cred.Account, cred.Secret, cred.Key, strconv.FormatBool(cred.Plain)}, "\x00")))
+}
+
+// turn needs p.mu.
+func (p *Provider) turn(host string) chan struct{} {
+	c := p.turns[host]
+	if c == nil {
+		c = make(chan struct{}, 1)
+		p.turns[host] = c
+	}
+	return c
+}
+
+// Once is a box for credentials that nothing keeps: whoever asks for it ends it with Done.
+func (p *Provider) Once(cred telephony.Credentials) *Box {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	b := newBox(cred, p.o, p.turn(cred.Host))
+	if h, ok := p.holds[keyOf(cred)]; ok {
+		b.held, b.heldUntil, b.refused = h.err, h.until, h.refused
+	}
+	return b
+}
+
+// Done signs a box of Once out. That its password was refused is remembered, the password is not.
+func (p *Provider) Done(ctx context.Context, b *Box) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+	defer cancel()
+	b.SignOut(ctx)
+	b.mu.Lock()
+	h, key := hold{b.held, b.heldUntil, b.refused}, keyOf(b.cred)
+	b.mu.Unlock()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if h.err == nil {
+		delete(p.holds, key)
+		return
+	}
+	if len(p.holds) >= maxBoxes {
+		clear(p.holds)
+	}
+	p.holds[key] = h
+}
+
 // Box is the one box for these credentials.
 func (p *Provider) Box(cred telephony.Credentials) *Box {
-	key := sha256.Sum256([]byte(strings.Join([]string{cred.Host, cred.Account, cred.Secret, cred.Key, strconv.FormatBool(cred.Plain)}, "\x00")))
+	key := keyOf(cred)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if b, ok := p.boxes[key]; ok {
@@ -97,7 +145,7 @@ func (p *Provider) Box(cred telephony.Credentials) *Box {
 		delete(p.boxes, p.order[0])
 		p.order = p.order[1:]
 	}
-	b := newBox(cred, p.o)
+	b := newBox(cred, p.o, p.turn(cred.Host))
 	p.boxes[key] = b
 	p.order = append(p.order, key)
 	return b
