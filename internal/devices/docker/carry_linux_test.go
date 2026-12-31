@@ -96,7 +96,7 @@ func TestOneSideOfACopyOfThePhone(t *testing.T) {
 	}
 }
 
-func TestACopyOfThePhoneIsSlowedDownBeforeItsMemoryEnds(t *testing.T) {
+func TestACopyIsSlowedDownInTime(t *testing.T) {
 	r := newTrial(t)
 	carrying(t, r)
 	r.f.podman = true
