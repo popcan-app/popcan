@@ -143,3 +143,12 @@ func TestAUserWhosePasswordWasNotKeptIsTold(t *testing.T) {
 		t.Fatal(err, e.leftUser)
 	}
 }
+
+func TestAUserThatIsGoneIsNotSaidToStay(t *testing.T) {
+	e := open(t)
+	b := e.connect()
+	e.box.RemovePerson(b.User)
+	if _, err := e.numbers.Disconnect(t.Context(), b.ID, false); err != nil || e.leftUser != "" || e.left != 1 {
+		t.Fatal(err, e.leftUser, e.left)
+	}
+}

@@ -298,6 +298,9 @@ func (s *Service) leaveOwn(ctx context.Context, c connected) string {
 		err = s.box.Box(cred).DropUser(ctx, c.acc.Account)
 	}
 	if err != nil {
+		if names, e := s.box.Box(cred).Names(ctx); e == nil && len(names) > 0 && !slices.Contains(names, c.acc.Account) {
+			return ""
+		}
 		s.o.Log.Warn("popcan's own user stays on the box", "account", c.acc.ID)
 		return c.acc.Account
 	}
