@@ -37,8 +37,8 @@ func (s *slow) Read(b []byte) (int, error) {
 	if s.left == 0 {
 		return 0, io.EOF
 	}
-	time.Sleep(time.Second)
 	n := min(len(b), s.second, s.left)
+	time.Sleep(time.Duration(n) * time.Second / time.Duration(s.second))
 	s.left -= n
 	return n, nil
 }
