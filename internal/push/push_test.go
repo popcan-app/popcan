@@ -341,6 +341,26 @@ func TestSigningOutEndsTheNotices(t *testing.T) {
 	}
 }
 
+func TestSigningOutOfALongerSignInEndsTheNotices(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	ctx := t.Context()
+	e.browser("phone", false)
+	longer := e.now.Add(60 * 24 * time.Hour).Unix()
+	if _, err := e.st.Q.ExtendSession(ctx, db.ExtendSessionParams{ExpiresAt: longer, TokenHash: auth.HashToken("phone"), ExpiresAt_2: e.now.Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.Pass(ctx)
+	e.now = e.now.Add(40 * 24 * time.Hour)
+	if err := e.st.Q.DeleteSession(ctx, auth.HashToken("phone")); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.SignedOut(ctx)
+	if all, err := e.svc.Devices(ctx); err != nil || len(all) != 0 {
+		t.Errorf("%+v %v", all, err)
+	}
+}
+
 func TestANewAddressKeepsTheDevice(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)

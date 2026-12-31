@@ -368,6 +368,7 @@ func (s *Service) Run(ctx context.Context) {
 // Pass does what is due and answers when to come again.
 func (s *Service) Pass(ctx context.Context) time.Duration {
 	now := s.o.Now()
+	_ = s.o.Q.PushDevicesExtended(ctx)
 	wait := s.take(ctx, now)
 	_ = s.o.Q.PushNotesUnsent(ctx)
 	_ = s.o.Q.PushNotesSettled(ctx, now.Unix())

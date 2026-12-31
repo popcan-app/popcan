@@ -41,6 +41,10 @@ DELETE FROM push_devices;
 -- name: PushDevicesSignedOut :execrows
 DELETE FROM push_devices WHERE session_ends > sqlc.arg(now) AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = push_devices.session);
 
+-- name: PushDevicesExtended :exec
+UPDATE push_devices SET session_ends = (SELECT s.expires_at FROM sessions s WHERE s.token_hash = push_devices.session)
+WHERE EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = push_devices.session AND s.expires_at > push_devices.session_ends);
+
 -- name: PushFresh :many
 SELECT id, push, created_at FROM inbox_items WHERE push != '' AND pushed = 0 ORDER BY created_at, id LIMIT 200;
 

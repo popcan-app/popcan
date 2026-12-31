@@ -220,6 +220,16 @@ func (q *Queries) PushDevicesDrop(ctx context.Context) error {
 	return err
 }
 
+const pushDevicesExtended = `-- name: PushDevicesExtended :exec
+UPDATE push_devices SET session_ends = (SELECT s.expires_at FROM sessions s WHERE s.token_hash = push_devices.session)
+WHERE EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = push_devices.session AND s.expires_at > push_devices.session_ends)
+`
+
+func (q *Queries) PushDevicesExtended(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, pushDevicesExtended)
+	return err
+}
+
 const pushDevicesSignedOut = `-- name: PushDevicesSignedOut :execrows
 DELETE FROM push_devices WHERE session_ends > ?1 AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = push_devices.session)
 `
