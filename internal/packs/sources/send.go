@@ -169,7 +169,7 @@ func (s *Service) Send(ctx context.Context, fork Fork, p packfile.Pack, extra ma
 			return "", ctx.Err()
 		}
 		if Reason(err) == "" && !errors.Is(err, ErrBehind) && !errors.Is(err, ErrInvalid) && !errors.Is(err, secrets.ErrUnavailable) {
-			s.o.Log.Debug("a pack was not sent", "source", f.Source, "error", err)
+			s.o.Log.Debug("a pack was not sent", "source", f.Source, "why", cause(err))
 			return "", ErrUnavailable
 		}
 		return "", err

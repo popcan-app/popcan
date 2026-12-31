@@ -172,6 +172,7 @@ func (s *Service) begin(ctx context.Context, x *seen, y Yes, do string) (View, e
 	j := &job{
 		Do: do, Source: x.view.Source, SourceName: x.view.SourceName, Header: p.Header, Digest: p.Digest, CanHash: x.card.can.Hash,
 		Delete: x.card.gone(code(x.offer.sides.mine)), Settings: y.Settings, Fresh: x.offer.fresh && x.view.OwnSkill, pack: texts(p.Files), land: x.card.files,
+		Mine: sums(x.offer.sides.mine),
 	}
 	for _, l := range x.card.can.Lines {
 		if l.Kind == "slot" && !slices.Contains(j.Slots, l.What) {
@@ -379,7 +380,7 @@ func (s *Service) Keep(ctx context.Context, source, pack string) (View, error) {
 	}
 	s.halt(pack)
 	if r.State == string(Stopped) {
-		if err := s.pause(ctx, pack, ""); err != nil {
+		if err := s.pause(ctx, pack, j, ""); err != nil {
 			return View{}, err
 		}
 	}
@@ -394,17 +395,24 @@ func (s *Service) Anyway(ctx context.Context, source, pack string) (View, error)
 	if err := s.may(ctx); err != nil {
 		return View{}, err
 	}
-	r, _, err := s.onIts(ctx, source, pack)
+	r, j, err := s.onIts(ctx, source, pack)
 	if err != nil {
 		return View{}, err
 	}
-	if r.Stopped == "" {
+	switch {
+	case r.Stopped == "":
 		return View{}, ErrState
+	case s.working(pack):
+		return View{}, ErrBusy
 	}
-	if _, err := s.o.Store.Q.PackStoppedSet(ctx, db.PackStoppedSetParams{State: string(Added), RunAnyway: 1, UpdatedAt: s.o.Now().Unix(), ID: pack}); err != nil {
+	state := State(r.State)
+	if state == Stopped {
+		state = Added
+	}
+	if _, err := s.o.Store.Q.PackStoppedSet(ctx, db.PackStoppedSetParams{State: string(state), RunAnyway: 1, UpdatedAt: s.o.Now().Unix(), ID: pack}); err != nil {
 		return View{}, err
 	}
-	if err := s.pause(ctx, pack, ""); err != nil {
+	if err := s.pause(ctx, pack, j, ""); err != nil {
 		return View{}, err
 	}
 	return s.Get(ctx, source, pack, nil)
@@ -477,12 +485,26 @@ func (s *Service) Remove(ctx context.Context, source, pack string, data bool) er
 	return s.forget(ctx, pack)
 }
 
-func (s *Service) pause(ctx context.Context, pack, why string) error {
+// runsNow are the modules on main that came with a pack, those of a yes that is not through yet too.
+func (s *Service) runsNow(ctx context.Context, pack string, j *job) ([]string, error) {
 	base, err := s.base(ctx, pack)
+	if err != nil {
+		return nil, err
+	}
+	out := slugs(filesOf(base))
+	if j != nil && j.Landed {
+		out = append(out, slugs(code(j.land))...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+func (s *Service) pause(ctx context.Context, pack string, j *job, why string) error {
+	of, err := s.runsNow(ctx, pack, j)
 	if err != nil {
 		return err
 	}
-	if of := slugs(filesOf(base)); len(of) > 0 {
+	if len(of) > 0 {
 		return s.o.Code.PausePack(ctx, of, why)
 	}
 	return nil

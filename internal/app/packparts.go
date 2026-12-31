@@ -32,6 +32,8 @@ const (
 	// packLanguageWait is short, since the list of packs waits for it.
 	packLanguageWait = 2 * time.Second
 	packLanguageFor  = time.Minute
+	// packLanguageAgain is how long a phone that did not answer is left alone.
+	packLanguageAgain = 10 * time.Second
 	// packAppUser stands for whoever an app runs as. Nothing it wishes for hangs on the number.
 	packAppUser = "1000"
 )
@@ -94,6 +96,7 @@ type knownLanguage struct {
 	mu   sync.Mutex
 	at   time.Time
 	text string
+	lost time.Time
 }
 
 // phoneLanguage is the one apps run in, empty while the phone does not answer. A list of packs asks for each of them, so the
@@ -108,14 +111,20 @@ func (a *App) phoneLanguage(ctx context.Context) string {
 	if time.Since(k.at) < packLanguageFor {
 		return k.text
 	}
-	ctx, stop := context.WithTimeout(ctx, packLanguageWait)
+	if time.Since(k.lost) < packLanguageAgain {
+		return ""
+	}
+	within, stop := context.WithTimeout(ctx, packLanguageWait)
 	defer stop()
 	var st deviceapi.DeviceState
-	err := a.Fleet.Do(ctx, func(c *deviceapi.Client) (err error) {
-		st, err = c.State(ctx)
+	err := a.Fleet.Do(within, func(c *deviceapi.Client) (err error) {
+		st, err = c.State(within)
 		return err
 	})
 	if err != nil {
+		if !errors.Is(ctx.Err(), context.Canceled) {
+			k.lost = time.Now()
+		}
 		return ""
 	}
 	first, _, _ := strings.Cut(st.Locales, ",")
@@ -429,6 +438,18 @@ func (s packServer) Update(ctx context.Context, app string) error {
 	}
 	if v.Plan == nil {
 		return errors.New("app: the server app has no plan for the version of its pack")
+	}
+	text, _, err := s.wants(ctx, m, app)
+	if err != nil {
+		return err
+	}
+	seen, err := s.Look(ctx, app, text)
+	if err != nil {
+		return err
+	}
+	// The yes was given to these wishes. Anything else the owner sees on the page of the app.
+	if !slices.Equal(v.Plan.Wishes, seen.Wishes) {
+		return packs.ErrWaits
 	}
 	j, err := m.Update(ctx, app, serverapps.ServerAppUpdate{Plan: v.Plan.Hash, Yes: true}, asOwner)
 	if err != nil {

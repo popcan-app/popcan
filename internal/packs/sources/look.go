@@ -103,7 +103,7 @@ func (s *Service) gather(ctx context.Context, row db.PackSource, before *shelf, 
 	if _, disk := errors.AsType[*fs.PathError](err); disk {
 		return f, err
 	}
-	s.o.Log.Debug("a source of packs did not answer as it should", "source", row.ID, "error", err)
+	s.o.Log.Debug("a source of packs did not answer as it should", "source", row.ID, "why", cause(err))
 	return f, ErrUnavailable
 }
 

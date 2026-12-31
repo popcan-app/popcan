@@ -23,6 +23,8 @@ const (
 	kindWork   = "work"
 	kindBefore = "before"
 	kindJoin   = "join"
+	// kindGone is what a server app was of when it left. One that was put away may come back.
+	kindGone = "gone"
 
 	inPack = "pack/"
 	inLand = "land/"
@@ -44,6 +46,8 @@ type job struct {
 	Settings   map[string]any  `json:"settings,omitempty"`
 	Fresh      bool            `json:"fresh,omitempty"`
 	Skipped    []string        `json:"skipped,omitempty"`
+	// Mine are the sums of the files of the owner at the yes, by path.
+	Mine map[string]string `json:"mine,omitempty"`
 	// Served and Landed are the halves that are done, Settled says that the version counts as installed.
 	Served  bool `json:"served,omitempty"`
 	Landed  bool `json:"landed,omitempty"`
@@ -211,6 +215,14 @@ func takesOf(files map[string]string) map[string]string {
 		if at, ok := strings.CutPrefix(p, packfile.TakesFolder+"/"); ok {
 			out[at] = s
 		}
+	}
+	return out
+}
+
+func sums(files map[string]string) map[string]string {
+	out := make(map[string]string, len(files))
+	for p, text := range files {
+		out[p] = sum(text)
 	}
 	return out
 }

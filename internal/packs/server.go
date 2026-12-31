@@ -217,6 +217,12 @@ func (s *Service) adopt(ctx context.Context, app string, version int) error {
 	if err != nil {
 		return err
 	}
+	if back, err := s.returned(ctx, app, version, have); back || err != nil {
+		if back {
+			s.withdrawn(ctx, app)
+		}
+		return err
+	}
 	listed, err := s.o.From.Packs(ctx)
 	if err != nil {
 		return err
@@ -255,6 +261,28 @@ func (s *Service) adopt(ctx context.Context, app string, version int) error {
 	return nil
 }
 
+// returned takes an app back that left with this version, though its source may have moved on.
+func (s *Service) returned(ctx context.Context, app string, version int, have map[string]string) (bool, error) {
+	var was before
+	pack, _, ok, err := s.record(ctx, app, kindGone, &was)
+	if err != nil || !ok || int(was.Row.Version) != version || have[composeAt(app)] == "" {
+		return false, err
+	}
+	if err := s.o.Code.SetPackBase(ctx, app, pack); err != nil {
+		return false, err
+	}
+	w := was.Row
+	return true, s.o.Store.Tx(ctx, func(q *db.Queries) error {
+		if err := q.PackWorkForget(ctx, app); err != nil {
+			return err
+		}
+		return q.PackPut(ctx, db.PackPutParams{
+			ID: app, Source: w.Source, SourceName: w.SourceName, Version: w.Version, Digest: w.Digest, CommitHash: w.CommitHash, Header: w.Header, BaseRef: w.BaseRef,
+			State: string(Added), RunAnyway: w.RunAnyway, AddedAt: w.AddedAt, UpdatedAt: s.o.Now().Unix(),
+		})
+	})
+}
+
 func foreign(source string) int {
 	if source == sources.Community {
 		return 0
@@ -270,10 +298,23 @@ func (s *Service) lower(ctx context.Context, r *db.Pack, version int) error {
 		if err != nil || len(code(filesOf(base))) > 0 {
 			return err
 		}
+		if len(base) > 0 {
+			if err := keep(ctx, s.o.Store.Q, r.ID, kindGone, before{Row: *r}, base, nil); err != nil {
+				return err
+			}
+		}
 		if err := s.o.Code.SetPackBase(ctx, r.ID, nil); err != nil {
 			return err
 		}
-		return s.forget(ctx, r.ID)
+		return s.o.Store.Tx(ctx, func(q *db.Queries) error {
+			for _, kind := range []string{kindWork, kindBefore, kindJoin} {
+				if err := q.PackWorkDelete(ctx, db.PackWorkDeleteParams{Pack: r.ID, Kind: kind}); err != nil {
+					return err
+				}
+			}
+			_, err := q.PackDelete(ctx, r.ID)
+			return err
+		})
 	}
 	b, err := s.earlier(ctx, r.ID)
 	if err != nil {
@@ -323,6 +364,10 @@ func (s *Service) Updated(ctx context.Context, app string, version int) error {
 	if err != nil {
 		return err
 	}
+	b, err := s.earlier(ctx, app)
+	if err != nil {
+		return err
+	}
 	// The files of the app are the new ones already, those before are the installed ones.
 	was, err := s.mine(ctx, folders(code(filesOf(base))))
 	if err != nil {
@@ -333,8 +378,10 @@ func (s *Service) Updated(ctx context.Context, app string, version int) error {
 			was[at] = text
 		}
 	}
-	if err := s.keepAs(ctx, r, base, was); err != nil {
-		return err
+	if b == nil || b.Row.Version != r.Version || b.Row.Digest != r.Digest {
+		if err := s.keepAs(ctx, r, base, was); err != nil {
+			return err
+		}
 	}
 	if err := s.o.Code.SetPackBase(ctx, app, texts(p.Files)); err != nil {
 		return err

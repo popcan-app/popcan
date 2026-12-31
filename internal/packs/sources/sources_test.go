@@ -1,6 +1,7 @@
 package sources
 
 import (
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"io"
@@ -909,6 +910,45 @@ func TestCommunityBeforeItExists(t *testing.T) {
 		}
 		if s := b.look(t, Community); s.Error != "" || s.Packs != 1 || log.Len() > 0 {
 			t.Fatalf("%+v %s", s, log.String())
+		}
+	}
+}
+
+func TestALogNeverSaysWhereAPrivateSourceIs(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	h, w := overSSH(t, root), overHTTPS(t, root)
+	newRepo(t, root, "secret-team/packs.git").commit(pack("one", 1))
+	newRepo(t, root, "secret-team/others.git").commit(pack("one", 1))
+	var log strings.Builder
+	b := newBench(t, func(o *Options) {
+		o.net.roots = w.roots()
+		o.Log = slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	})
+	private := b.addKey(t, h, "secret-team/packs.git")
+	h.let(private.PublicKey)
+	if s := b.look(t, private.ID); s.Error != "" {
+		t.Fatalf("%+v", s)
+	}
+	public, err := b.Add(t.Context(), Add{Name: "Other", Address: w.URL + "/secret-team/others.git", Access: Public})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, broken := range []func(){
+		func() { b.Service.o.net.roots = x509.NewCertPool() },
+		func() { _ = h.ln.Close(); w.CloseClientConnections(); w.Close() },
+	} {
+		broken()
+		for _, id := range []string{private.ID, public.ID} {
+			b.look(t, id)
+		}
+	}
+	if s := b.look(t, private.ID); s.Error != "unavailable" || log.Len() == 0 {
+		t.Fatalf("%+v %q", s, log.String())
+	}
+	for _, part := range []string{"secret-team", "127.0.0.1", "ssh-ed25519", "PRIVATE KEY"} {
+		if strings.Contains(log.String(), part) {
+			t.Errorf("%q is in the log: %s", part, log.String())
 		}
 	}
 }

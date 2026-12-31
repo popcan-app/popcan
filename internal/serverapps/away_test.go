@@ -732,10 +732,10 @@ func TestAnAppWhoseJobIsForgottenIsPutAwayAgain(t *testing.T) {
 func TestAnAppComesBackToAShelfWithANewerFile(t *testing.T) {
 	t.Parallel()
 	one, two := pinned("1", "1", ""), pinned("2", "2", "")
-	r := shelved(t, checkedApp(t, one, nil), serverapps.ServerAppFiles{Compose: one}, checkedApp(t, one, nil))
+	r := withPack(t, checkedApp(one, nil), serverapps.ServerAppFiles{Compose: one}, checkedApp(one, nil))
 	r.ended(putAway(r).ID)
 	r.isGone()
-	r.shelf = checkedApp(t, two, nil, one)
+	r.packs = checkedApp(two, nil, one)
 	r.server()
 	r.serve()
 	if j := r.ended(bringAway(r).ID); j.Status != serverapps.JobDone {

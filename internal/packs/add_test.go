@@ -657,3 +657,126 @@ func TestAServerAppIsReadOnceForEachOfItsVersions(t *testing.T) {
 		t.Fatal(got, w.asked)
 	}
 }
+
+func TestCodeWhoseServerAppStillWaitsIsStoppedToo(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.offers(1, map[string]string{composeFile: composed("a:1"), theDir + "index.ts": "i1"}, served)
+	w.noServer = ErrWaits
+	if _, err := w.add(); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.rests(); states(v)[stepLand] != "done" || states(v)[stepServer] != isAsking {
+		t.Fatalf("%+v", v)
+	}
+	w.taken[theSource] = withdraw(1)
+	w.Withdraw(t.Context(), theSource)
+	if w.paused["tool"] == "" || len(w.told) == 0 || w.told[0].Kind != TellWithdrawn {
+		t.Fatalf("it runs on: %v %+v", w.paused, w.told)
+	}
+	clear(w.paused)
+	w.restart()
+	w.ends()
+	if w.paused["tool"] == "" {
+		t.Fatal("it runs after a restart")
+	}
+	w.noServer = nil
+	if v := w.again(stepServer, "again"); v.State != Failed || w.paused["tool"] == "" {
+		t.Fatalf("%+v", v)
+	}
+	told := len(w.told)
+	if v, err := w.Anyway(ownerCtx(t), theSource, thePack); err != nil || v.State != Failed || len(w.paused) != 0 {
+		t.Fatalf("%+v %v", v, err)
+	}
+	if v := w.again(stepServer, "again"); v.State != Added || !v.Anyway || len(w.paused) != 0 || len(w.told) != told {
+		t.Fatalf("%+v %v %+v", v, w.paused, w.told)
+	}
+}
+
+func TestWhatTheOwnerChangesAfterTheYesIsNotWrittenOver(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	files := func(n string) map[string]string {
+		return map[string]string{composeFile: composed("a:" + n), theDir + "index.ts": "i" + n, theDir + "parse.ts": "p1"}
+	}
+	w.added(files("1"), served)
+	w.offers(2, files("2"), served)
+	w.noServer = errors.New("not now")
+	if _, err := w.Update(ownerCtx(t), theSource, thePack, yes(w.get())); err != nil {
+		t.Fatal(err)
+	}
+	w.ends()
+	w.edits(theDir+"more.ts", "a new file of mine")
+	w.edits(theDir+"index.ts", "mine")
+	w.noServer = nil
+	v := w.again(stepServer, "again")
+	if i := slices.IndexFunc(v.Steps, func(x Step) bool { return x.Name == stepLand }); v.State != Failed || v.Steps[i].Code != "changed" {
+		t.Fatalf("%+v", v)
+	}
+	w.has(theDir+"index.ts", "mine")
+	w.edits(theDir+"index.ts", "i1")
+	if v := w.again(stepLand, "again"); v.State != Added || v.Installed != 2 {
+		t.Fatalf("%+v", v)
+	}
+	w.has(theDir+"index.ts", "i2")
+	w.has(theDir+"more.ts", "a new file of mine")
+}
+
+func TestAServerAppThatWasPutAwayComesBackAsItsPack(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(map[string]string{composeFile: composed("a:1")}, served)
+	w.drops(composeFile)
+	if err := w.Updated(t.Context(), thePack, 0); err != nil || w.get().State != Free {
+		t.Fatal(err)
+	}
+	w.offers(3, map[string]string{composeFile: composed("a:3")}, served)
+	w.edits(composeFile, composed("a:1"))
+	w.taken[theSource] = withdraw(1)
+	if err := w.Updated(t.Context(), thePack, 1); err != nil {
+		t.Fatal(err)
+	}
+	if v := w.get(); v.State != Added || v.Installed != 1 || v.Waiting != 3 || v.Withdrawn == nil || len(w.told) != 1 {
+		t.Fatalf("%+v %+v", v, w.told)
+	}
+	if text, ok := w.Base(t.Context(), thePack); !ok || text != composed("a:1") {
+		t.Errorf("%q", text)
+	}
+}
+
+func TestAnUpdateNotedTwiceKeepsTheWayBack(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.added(map[string]string{composeFile: composed("a:1")}, served)
+	was, err := w.row(t.Context(), thePack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := w.offers(2, map[string]string{composeFile: composed("a:2")}, served)
+	w.edits(composeFile, composed("a:2"))
+	if err := w.keepBefore(t.Context(), was); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.o.Code.SetPackBase(t.Context(), thePack, texts(next.Files)); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Updated(t.Context(), thePack, 2); err != nil {
+		t.Fatal(err)
+	}
+	b, err := w.earlier(t.Context(), thePack)
+	if err != nil || b.pack["files/"+composeFile] != composed("a:1") || w.get().Installed != 2 {
+		t.Fatalf("%+v %v", b, err)
+	}
+}
+
+func TestTheListOfServerAppsAsksNoPhone(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.offers(1, two("i1", "p1"), func(h *packfile.Header) { h.App = &packfile.PhoneApp{Package: "com.example"} })
+	if w.Apps(t.Context()); w.phoned != 0 {
+		t.Fatalf("the phone was asked %d times", w.phoned)
+	}
+	if rows, err := w.List(t.Context(), Query{}); err != nil || len(rows) != 1 || w.phoned != 1 {
+		t.Fatalf("%+v %v %d", rows, err, w.phoned)
+	}
+}

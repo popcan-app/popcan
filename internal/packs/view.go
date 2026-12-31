@@ -136,6 +136,10 @@ func (s *Service) List(ctx context.Context, q Query) ([]Row, error) {
 	out, seen := []Row{}, map[string]bool{}
 	for _, l := range listed {
 		i := slices.IndexFunc(have, func(r db.Pack) bool { return r.ID == l.Header.ID && r.Source == l.Source })
+		// Whether it fits asks about the phone, and the pages of server apps ask for this list all the time.
+		if i < 0 && !q.wants(l.Header) {
+			continue
+		}
 		row := Row{Source: l.Source, SourceName: called[l.Source], Header: l.Header, Mark: markOf(l.Source, l.Header), State: Free}
 		if len(l.Problems) > 0 {
 			row.Fits = fitsRefused

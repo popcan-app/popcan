@@ -6,12 +6,14 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/netip"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/go-git/go-git/v5/plumbing"
@@ -195,6 +197,27 @@ func webError(err error) error {
 		return err
 	}
 	return ErrMissing
+}
+
+// cause is what went wrong in a word. The error itself has the address in it, and that of a private source stays out of the log.
+func cause(err error) string {
+	var dns *net.DNSError
+	var number syscall.Errno
+	var cert *tls.CertificateVerificationError
+	var ne net.Error
+	switch {
+	case errors.As(err, &dns):
+		return "its name is not known"
+	case errors.As(err, &cert):
+		return "its certificate is not valid"
+	case errors.As(err, &number):
+		return number.Error()
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
+		return "it took too long"
+	case away(err):
+		return "the connection ended"
+	}
+	return fmt.Sprintf("%T", err)
 }
 
 func away(err error) bool {

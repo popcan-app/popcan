@@ -1,9 +1,11 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"testing"
+	"time"
 
 	"github.com/popcan-app/popcan/internal/packs"
 	"github.com/popcan-app/popcan/internal/scripthost"
@@ -88,5 +90,37 @@ func TestTheFunctionsOfAPackRunForTheOwner(t *testing.T) {
 	}
 	if err := r.First(ctx, "tool#breaks"); err == nil {
 		t.Error("what broke went well")
+	}
+}
+
+func TestAPhoneThatDoesNotAnswerIsLeftAloneForAWhile(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	a := bridgeApp(t)
+	f := withFakeFleet(t, a, nil)
+	if err := errors.Join(f.m.Start(ctx), f.m.WaitReady(ctx, 10*time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if a.phoneLanguage(ctx) == "" {
+		t.Fatal("the phone says no language")
+	}
+	a.language.at = time.Time{}
+	gone, stop := context.WithCancel(ctx)
+	stop()
+	_ = a.phoneLanguage(gone)
+	if !a.language.lost.IsZero() {
+		t.Fatal("a page that was closed counts as a phone that is lost")
+	}
+	late, end := context.WithTimeout(ctx, -time.Second)
+	defer end()
+	if got := a.phoneLanguage(late); got != "" {
+		t.Fatal(got)
+	}
+	if got := a.phoneLanguage(ctx); got != "" {
+		t.Fatalf("it was asked again at once: %q", got)
+	}
+	a.language.lost = time.Now().Add(-packLanguageAgain)
+	if a.phoneLanguage(ctx) == "" {
+		t.Fatal("it is never asked again")
 	}
 }

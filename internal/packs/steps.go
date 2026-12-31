@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/popcan-app/popcan/internal/skills"
@@ -231,7 +232,7 @@ func (s *Service) half(ctx context.Context, r *db.Pack, j *job, next string) err
 		return nil
 	}
 	if r.Stopped != "" {
-		if err := s.pause(ctx, r.ID, ""); err != nil {
+		if err := s.pause(ctx, r.ID, j, ""); err != nil {
 			return err
 		}
 	}
@@ -243,6 +244,10 @@ func (s *Service) half(ctx context.Context, r *db.Pack, j *job, next string) err
 		return err
 	}
 	j.Settled = true
+	anyway := int64(0)
+	if j.Do == doAdd {
+		anyway = r.RunAnyway
+	}
 	return s.o.Store.Tx(ctx, func(q *db.Queries) error {
 		if j.Do == doBack {
 			if err := q.PackWorkDelete(ctx, db.PackWorkDeleteParams{Pack: r.ID, Kind: kindBefore}); err != nil {
@@ -254,7 +259,7 @@ func (s *Service) half(ctx context.Context, r *db.Pack, j *job, next string) err
 		}
 		if err := q.PackPut(ctx, db.PackPutParams{
 			ID: r.ID, Source: j.Source, SourceName: j.SourceName, Version: int64(j.Header.Version), Digest: j.Digest, CommitHash: j.Commit, Header: string(head),
-			BaseRef: r.ID, State: r.State, Step: r.Step, AddedAt: r.AddedAt, UpdatedAt: s.o.Now().Unix(),
+			BaseRef: r.ID, State: r.State, Step: r.Step, RunAnyway: anyway, AddedAt: r.AddedAt, UpdatedAt: s.o.Now().Unix(),
 		}); err != nil {
 			return err
 		}
@@ -268,7 +273,7 @@ func (s *Service) half(ctx context.Context, r *db.Pack, j *job, next string) err
 }
 
 func (s *Service) do(ctx context.Context, r *db.Pack, j *job) error {
-	if j.Do != doBack && !j.Settled && r.Step != stepDone && s.withdrawal(ctx, j.Source, r.ID, j.Header.Version) != nil {
+	if j.Do != doBack && !j.Settled && r.Step != stepDone && (j.Do != doAdd || r.RunAnyway == 0) && s.withdrawal(ctx, j.Source, r.ID, j.Header.Version) != nil {
 		return &stepError{code: fitsWithdrawn, err: ErrStopped}
 	}
 	switch r.Step {
@@ -374,11 +379,36 @@ func (s *Service) doKeys(ctx context.Context, j *job) error {
 	return nil
 }
 
+// untouched refuses to write over what the owner changed since the yes. Files that are the new ones already come from a try
+// that was cut off.
+func (s *Service) untouched(ctx context.Context, j *job, counts func(p string) bool) error {
+	if j.Do == doBack {
+		return nil
+	}
+	have, err := s.mine(ctx, slices.DeleteFunc(folders(j.land, j.Mine), func(dir string) bool { return !counts(dir + "/") }))
+	if err != nil {
+		return err
+	}
+	for _, p := range slices.Concat(slices.Collect(maps.Keys(j.land)), j.Delete) {
+		now, there := have[p]
+		if !counts(p) || there && sum(now) == j.Mine[p] || !there && j.Mine[p] == "" {
+			continue
+		}
+		if next, lands := j.land[p]; there != lands || now != next {
+			return &stepError{code: "changed", err: fmt.Errorf("packs: %s changed since the owner said yes", p)}
+		}
+	}
+	return nil
+}
+
 func (s *Service) doServer(ctx context.Context, r *db.Pack, j *job) error {
 	if j.Served {
 		return nil
 	}
-	var err error
+	err := s.untouched(ctx, j, ofServer)
+	if err != nil {
+		return err
+	}
 	switch j.Do {
 	case doAdd:
 		err = s.o.Server.Install(ctx, r.ID)
@@ -437,6 +467,9 @@ func (s *Service) keepAs(ctx context.Context, r *db.Pack, base, mine map[string]
 
 func (s *Service) doLand(ctx context.Context, r *db.Pack, j *job) error {
 	if !j.Landed {
+		if err := s.untouched(ctx, j, func(p string) bool { return !ofServer(p) }); err != nil {
+			return err
+		}
 		if j.Do == doUpdate {
 			if err := s.keepBefore(ctx, r); err != nil {
 				return err

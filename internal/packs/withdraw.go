@@ -27,10 +27,15 @@ func (s *Service) withdrawn(ctx context.Context, id string) {
 	if err != nil || r == nil || r.RunAnyway != 0 {
 		return
 	}
-	if j, err := s.work(ctx, id); err != nil || j != nil && j.Do == doAdd && !j.Settled {
+	j, err := s.work(ctx, id)
+	if err != nil || j != nil && j.Do == doAdd && !j.Settled && !j.Landed {
 		return
 	}
 	h := headerOf(*r)
+	if j != nil && !j.Settled && j.Landed && j.Do != doBack {
+		// Its code runs already, whatever the rest of the yes waits for.
+		h = j.Header
+	}
 	w := s.withdrawal(ctx, r.Source, id, h.Version)
 	if w == nil && r.Stopped == "" {
 		return
@@ -39,14 +44,14 @@ func (s *Service) withdrawn(ctx context.Context, id string) {
 	if w != nil {
 		why = w.Why
 	}
-	base, err := s.base(ctx, id)
+	of, err := s.runsNow(ctx, id, j)
 	if err != nil {
 		s.o.Log.Error("a pack its source took back could not be stopped", "pack", id, "error", err)
 		return
 	}
-	code := len(slugs(filesOf(base))) > 0
+	code := len(of) > 0
 	if code {
-		if err := s.pause(ctx, id, why); err != nil {
+		if err := s.o.Code.PausePack(ctx, of, why); err != nil {
 			s.o.Log.Error("a pack its source took back could not be stopped", "pack", id, "error", err)
 			return
 		}

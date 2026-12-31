@@ -43,6 +43,7 @@ type world struct {
 	taken     map[string][]packfile.Withdrawal
 	sourceOff bool
 	looks     int
+	phoned    int
 	asked     int
 	onLook    func()
 
@@ -449,7 +450,7 @@ func (f files) Declared(_ context.Context, all map[string]string) (map[string][]
 type phone struct{ w *world }
 
 func (p phone) App(context.Context, string) (AppHere, error) {
-	return locked(p.w, func() AppHere { return p.w.app }), nil
+	return locked(p.w, func() AppHere { p.w.phoned++; return p.w.app }), nil
 }
 
 func (p phone) Install(ctx context.Context, _, _ string) error {
