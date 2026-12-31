@@ -18478,7 +18478,7 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "line is a slow one, move that this version cannot move a phone from or to it, taken that a phone lies there which only the owner may delete or take, engine that nothing there runs server apps, starting that this is still made ready and works in a moment; shared and connected are about an app on another machine, storage is an app with files in a bucket, which only the server of Popcan gives",
+            "description": "line is a slow one, move that this version cannot move a phone from or to it, taken that a phone lies there which only the owner may delete or take, engine that nothing there runs server apps, starting that this is still made ready and works in a moment; shared and connected are about an app on another machine, storage is an app with files in a bucket, which only the server of Popcan gives, signin is an app people get into with their Popcan, which works only on that server",
             "enum": [
               "away",
               "outdated",
@@ -18494,7 +18494,8 @@
               "starting",
               "shared",
               "connected",
-              "storage"
+              "storage",
+              "signin"
             ],
             "type": "string"
           },
@@ -26899,6 +26900,16 @@
         ],
         "type": "object"
       },
+      "ServerAppArrange": {
+        "additionalProperties": false,
+        "properties": {
+          "anew": {
+            "description": "Begin as the first time, also where the owner has another sign-in in the app or switched this one off",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "ServerAppAway": {
         "additionalProperties": false,
         "properties": {
@@ -27880,6 +27891,10 @@
           "newer": {
             "description": "The last look found a newer version of a service",
             "type": "boolean"
+          },
+          "oneSignIn": {
+            "$ref": "#/components/schemas/ServerAppOneSignIn",
+            "description": "The sign-in with Popcan and the first settings; only for the owner, absent when the file has neither"
           },
           "opens": {
             "description": "The address with the path of its first page, for a link to press",
@@ -28937,6 +28952,79 @@
         ],
         "type": "object"
       },
+      "ServerAppOneSignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When this changed last",
+            "format": "int64",
+            "type": "integer"
+          },
+          "code": {
+            "description": "What it waits for, account or address, or why it failed",
+            "type": "string"
+          },
+          "form": {
+            "description": "The address where the owner signs in with the password, empty while there is none",
+            "type": "string"
+          },
+          "members": {
+            "description": "Other people may open the app too",
+            "type": "boolean"
+          },
+          "notJoined": {
+            "description": "The names of people who have an account in the app that Popcan could not join with them",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/ServerAppSetting"
+            },
+            "type": "array"
+          },
+          "state": {
+            "description": "own: the owner set up another sign-in or switched this one off. elsewhere: the app is on another server. Absent before the first time",
+            "enum": [
+              "waits",
+              "on",
+              "own",
+              "elsewhere",
+              "fails"
+            ],
+            "type": "string"
+          },
+          "step": {
+            "description": "Where it failed",
+            "enum": [
+              "account",
+              "signin",
+              "people",
+              "settings"
+            ],
+            "type": "string"
+          },
+          "way": {
+            "description": "oidc: the app asks Popcan who somebody is, and members have no password there. accounts: Popcan makes an account for each. Absent when the app has only first settings",
+            "enum": [
+              "oidc",
+              "accounts"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "form",
+          "members",
+          "notJoined",
+          "settings",
+          "at"
+        ],
+        "type": "object"
+      },
       "ServerAppOwnFile": {
         "additionalProperties": false,
         "properties": {
@@ -29222,7 +29310,9 @@
               "by-hand",
               "known",
               "no-trial",
-              "no-copies"
+              "no-copies",
+              "one-signin",
+              "settings"
             ],
             "type": "string"
           },
@@ -29475,6 +29565,35 @@
           "memory",
           "memoryFrom",
           "outOfMemory"
+        ],
+        "type": "object"
+      },
+      "ServerAppSetting": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "says": {
+            "description": "What it is, plain text of the file",
+            "type": "string"
+          },
+          "state": {
+            "description": "yours: the owner had it already, so nothing was changed",
+            "enum": [
+              "wanted",
+              "begun",
+              "done",
+              "yours",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "says",
+          "state"
         ],
         "type": "object"
       },
@@ -30136,7 +30255,8 @@
               "downgrade",
               "move",
               "reclaim",
-              "putaway"
+              "putaway",
+              "arrange"
             ],
             "type": "string"
           },
@@ -30177,7 +30297,11 @@
               "swap",
               "trial",
               "confirm",
-              "prove"
+              "prove",
+              "account",
+              "signin",
+              "people",
+              "settings"
             ],
             "type": "string"
           },
@@ -69606,6 +69730,58 @@
           }
         ],
         "summary": "Install an app or change it to its newest plan. 409 with the code yes when the owner did not agree to what it wants; a token asks them instead",
+        "tags": [
+          "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/arrange": {
+      "post": {
+        "operationId": "server-apps-arrange",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppArrange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Set up the sign-in with Popcan and the first settings of an app again (owner only)",
         "tags": [
           "Server apps"
         ]

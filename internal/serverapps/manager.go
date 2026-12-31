@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/objects"
+	"github.com/popcan-app/popcan/internal/oidc"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/serverapps/carry"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
@@ -103,6 +104,8 @@ type Options struct {
 	Keeper BucketKeeper
 	// Storage makes buckets for apps. Without it none gets one.
 	Storage objects.ForApps
+	// OneSignIn is what apps ask who somebody is. Without it nobody is signed in that way.
+	OneSignIn oidc.Service
 	// Offers and Buckets are read for the owner alone. copies is what the file of the app says about its
 	// backups, buckets how many kinds of files it has.
 	Offers  func(ctx context.Context, app string, copies spec.Copies, buckets int) ([]objects.StorageOffer, error)
@@ -154,6 +157,8 @@ const (
 	NoticeShared = "shared"
 	// NoticeAwayEnds is an app that was put away and is deleted for good at Until.
 	NoticeAwayEnds = "away-ends"
+	// NoticeSignIn is an app whose sign-in with Popcan does not work, so its members do not get in.
+	NoticeSignIn = "signin"
 )
 
 // Manager is the Service. Nothing it wrote down is done before Run.
@@ -220,6 +225,8 @@ type Manager struct {
 	booking sync.Mutex
 
 	left leftSides
+
+	arranger arranger
 }
 
 // size is what an app takes on the disk of its machine, as measured last.
@@ -294,7 +301,8 @@ func New(o Options) *Manager {
 		trials: map[string]*trial{}, cleared: map[string]bool{}, openings: map[opening]openingEnd{},
 		engines: map[string]*refusal{}, moves: addresses{seen: map[string]string{}, tried: map[string]string{}}, packed: map[packKey]*fromPack{},
 		tries: map[string][]time.Time{}, reads: map[string][]time.Time{}, setups: make(chan struct{}, 1), trialled: map[string]bool{}, following: map[string]bool{},
-		left: leftSides{wake: make(chan struct{}, 1), tried: map[string]time.Time{}},
+		left:     leftSides{wake: make(chan struct{}, 1), tried: map[string]time.Time{}},
+		arranger: unarranged{},
 	}
 }
 
@@ -658,6 +666,9 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 	}
 	out.First = out.Card != nil && out.Card.Seen == 0
 	out.Buckets = m.bucketsOf(ctx, app, p)
+	if out.OneSignIn, err = m.arranger.state(ctx, app); err != nil {
+		return ServerAppDetail{}, err
+	}
 	out.Known = knownFor(knownOf(r.ServerApp, p))
 	out.QR = qrOf(out.Opens)
 	if r.newest != nil && (r.newest.Hash != r.Plan || a.State == Removed) {

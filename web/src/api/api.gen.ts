@@ -5031,8 +5031,8 @@ export type MachinePlace = {
 }
 
 export type MachineProblem = {
-  /** line is a slow one, move that this version cannot move a phone from or to it, taken that a phone lies there which only the owner may delete or take, engine that nothing there runs server apps, starting that this is still made ready and works in a moment; shared and connected are about an app on another machine, storage is an app with files in a bucket, which only the server of Popcan gives */
-  code: "away" | "outdated" | "leaving" | "processor" | "binder" | "memory" | "disk" | "line" | "move" | "taken" | "engine" | "starting" | "shared" | "connected" | "storage"
+  /** line is a slow one, move that this version cannot move a phone from or to it, taken that a phone lies there which only the owner may delete or take, engine that nothing there runs server apps, starting that this is still made ready and works in a moment; shared and connected are about an app on another machine, storage is an app with files in a bucket, which only the server of Popcan gives, signin is an app people get into with their Popcan, which works only on that server */
+  code: "away" | "outdated" | "leaving" | "processor" | "binder" | "memory" | "disk" | "line" | "move" | "taken" | "engine" | "starting" | "shared" | "connected" | "storage" | "signin"
   /** It cannot be placed there */
   hard: boolean
   /** What is there, in bytes */
@@ -7370,6 +7370,11 @@ export type ServerAppApply = {
   yes?: boolean
 }
 
+export type ServerAppArrange = {
+  /** Begin as the first time, also where the owner has another sign-in in the app or switched this one off */
+  anew?: boolean
+}
+
 export type ServerAppAway = {
   /** The id it had, and has again once it is back */
   app: string
@@ -7675,6 +7680,8 @@ export type ServerAppDetail = {
   machine: string
   /** The last look found a newer version of a service */
   newer: boolean
+  /** The sign-in with Popcan and the first settings; only for the owner, absent when the file has neither */
+  oneSignIn?: ServerAppOneSignIn
   /** The address with the path of its first page, for a link to press */
   opens?: string
   /** The app has a page to open */
@@ -7983,6 +7990,26 @@ export type ServerAppOffered = {
   words: string[]
 }
 
+export type ServerAppOneSignIn = {
+  /** When this changed last */
+  at: number
+  /** What it waits for, account or address, or why it failed */
+  code: string
+  /** The address where the owner signs in with the password, empty while there is none */
+  form: string
+  /** Other people may open the app too */
+  members: boolean
+  /** The names of people who have an account in the app that Popcan could not join with them */
+  notJoined: string[]
+  settings: ServerAppSetting[]
+  /** own: the owner set up another sign-in or switched this one off. elsewhere: the app is on another server. Absent before the first time */
+  state?: "waits" | "on" | "own" | "elsewhere" | "fails"
+  /** Where it failed */
+  step?: "account" | "signin" | "people" | "settings"
+  /** oidc: the app asks Popcan who somebody is, and members have no password there. accounts: Popcan makes an account for each. Absent when the app has only first settings */
+  way?: "oidc" | "accounts"
+}
+
 export type ServerAppOwnFile = {
   /** Values are put into it on the server */
   fill: boolean
@@ -8063,7 +8090,7 @@ export type ServerAppPort = {
 }
 
 export type ServerAppProved = {
-  code: "runs" | "signin" | "replaced" | "page" | "copy" | "install" | "refused" | "by-hand" | "known" | "no-trial" | "no-copies"
+  code: "runs" | "signin" | "replaced" | "page" | "copy" | "install" | "refused" | "by-hand" | "known" | "no-trial" | "no-copies" | "one-signin" | "settings"
   list: "works" | "fails" | "left"
 }
 
@@ -8132,6 +8159,14 @@ export type ServerAppService = {
   outOfMemory: boolean
   since: number
   state: "prepared" | "starting" | "healthy" | "failing" | "stopped" | "unknown"
+}
+
+export type ServerAppSetting = {
+  name: string
+  /** What it is, plain text of the file */
+  says: string
+  /** yours: the owner had it already, so nothing was changed */
+  state: "wanted" | "begun" | "done" | "yours" | "failed"
 }
 
 export type ServerAppSetup = {
@@ -8336,13 +8371,13 @@ export type ServerJob = {
   /** The machine a move leaves; empty is the one of the server */
   from?: string
   id: string
-  kind: "install" | "change" | "start" | "stop" | "restart" | "remove" | "copy" | "restore" | "update" | "downgrade" | "move" | "reclaim" | "putaway"
+  kind: "install" | "change" | "start" | "stop" | "restart" | "remove" | "copy" | "restore" | "update" | "downgrade" | "move" | "reclaim" | "putaway" | "arrange"
   /** How many bytes of memory are missing, 0 when that is not known */
   missing: number
   started: number
   /** back undid what it had begun */
   status: "running" | "done" | "failed" | "back"
-  step: "check" | "pull" | "prepare" | "stop" | "start" | "switch" | "sweep" | "remove" | "warm" | "copy" | "last" | "compare" | "bring" | "swap" | "trial" | "confirm" | "prove"
+  step: "check" | "pull" | "prepare" | "stop" | "start" | "switch" | "sweep" | "remove" | "warm" | "copy" | "last" | "compare" | "bring" | "swap" | "trial" | "confirm" | "prove" | "account" | "signin" | "people" | "settings"
   /** All steps of this kind in their order */
   steps: string[]
   stopping: boolean
@@ -14267,6 +14302,11 @@ export function sendLimits(params: { task?: string } = {}, options?: RequestOpti
 /** Install an app or change it to its newest plan. 409 with the code yes when the owner did not agree to what it wants; a token asks them instead */
 export function serverAppsApply(params: { app: string }, body: ServerAppApply, options?: RequestOptions): Promise<ServerAppApplied> {
   return request<ServerAppApplied>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/apply`, undefined, body, options)
+}
+
+/** Set up the sign-in with Popcan and the first settings of an app again (owner only) */
+export function serverAppsArrange(params: { app: string }, body: ServerAppArrange, options?: RequestOptions): Promise<ServerJob> {
+  return request<ServerJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/arrange`, undefined, body, options)
 }
 
 /** Bring an app back with its data, settings, files and passwords. 409 with the code there while another app has its name (owner only) */

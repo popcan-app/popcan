@@ -6066,3 +6066,35 @@ Decided by the agent and may be revisited.
 - **The code of the pack is updated and goes back alone**, and the card says so. When the app comes back at an older version, the update is offered again.
 - **An app whose side of the server only starts counts as here**, so its code does not run ahead of it.
 - **Going back names the files the owner changed or added since the update** before the yes. A file that was deleted since is not named, it comes back. An update made before this change names none.
+
+## 515. Popcan is the sign-in of server apps (2026-12-31, amends 383, 455)
+
+Decided by the agent and may be revisited. The contract, the tables and the words are there; the provider, the arrangement and the first pack follow.
+
+- **An app asks Popcan who somebody is, with OpenID Connect.** The provider is our own and small (`internal/oidc`). A ready one wants to own all addresses and a page to sign in at. Here the question is answered at the door and the rest over a socket.
+- **The question is asked at the app's own address**, `/.popcan/signin`, where the door knows the visitor and the right already. It needs no domain, works in a frame and at a home port, and nobody sees another page. Rejected: the address of the panel, which refuses frames and needs a second check of the session.
+- **All else goes over a socket of this app alone**, at `http://popcan.internal:9001`, the same for all apps and for ever. The connection says which app it is, so none can speak for another, whatever secret it sends.
+- **Nobody is asked for consent.** The owner gave the right to the app, and it hears a name and nothing else. It never hears the real mail address: some apps join accounts by address without looking whether it is proved.
+- **Each app hears another id and another address of the same person**, so two apps cannot compare their people and nobody can prepare an account for somebody else.
+- **An app never hears a login Popcan knows as somebody else's there**, the owner's too. Audiobookshelf lets two accounts have one name, and then the password of the older one stops working.
+- **The key is made once and is in the backups, never in an export.** A new one would cut every account off from its person.
+
+## 516. Popcan sets up the sign-in and the first settings of an app (2026-12-31, amends 455, 456)
+
+Decided by the agent and may be revisited.
+
+- **Two ways.** `oidc` is for apps that have it built in and hold a person by something that cannot change. For the others Popcan makes an account for each person and signs them in with the recipe. A name in a head from the door is no third way: whoever reaches the port of the app could be anyone.
+- **The steps stand in `x-popcan` of the compose file**, so they belong to the version that runs and go back with it. Every file may have them, not only our packs. They reach nothing the app does not reach itself.
+- **The job `arrange` does it**, after an installation, an update, a restore, a move and a new address. The app goes on meanwhile.
+- **The first account is made at the installation**, not at the first opening. An app without an owner is worse than one with, and the first settings need an account.
+- **Until the accounts that were there are joined, nobody but Popcan gets in this way.** An app that still joins by name could else give the account of one person to another.
+- **What the owner made stays.** Another sign-in in the app, or Popcan's switched off, is left alone until they press "Set up again". Each first setting is made once in the life of the data, and never beside something of the same kind.
+- **The password of the owner always works**, and no question is asked at the first opening of an app that has this sign-in.
+
+## 517. What the sign-in with Popcan cannot do yet (2026-12-31)
+
+Decided by the agent for the owner and may be revisited.
+
+- **An app that signs people in with Popcan is not moved to another server** until the way to Popcan reaches there. Its members have no password and would be locked out. The panel says so in one sentence. A restore after a lost server is not refused, since the data matters more.
+- **Members of such an app do not get in while Popcan's sign-in is broken.** The owner does, with the password, and is told.
+- **Nextcloud is not part of this.** It would have to give up a protection of its own to reach Popcan.

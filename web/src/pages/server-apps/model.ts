@@ -290,6 +290,8 @@ const CARRIES: ReadonlySet<ServerJob["kind"]> = new Set(["copy", "restore", "upd
 
 const STEPS = ["check", "pull", "prepare", "stop", "start", "switch", "sweep", "remove"] as const
 
+const ARRANGES = ["account", "signin", "people", "settings"] as const
+
 export function phasesOf(job: ServerJob, to: string): Phase[] {
   const again: Phase = { label: t("serverapps.phase.again"), steps: ["switch", "confirm", "sweep"] }
   const start: Phase = { label: t("serverapps.phase.start"), steps: ["start"] }
@@ -345,6 +347,8 @@ export function phasesOf(job: ServerJob, to: string): Phase[] {
         { label: t("serverapps.phase.startOn", { name: to }), steps: ["trial"] },
         again,
       ]
+    case "arrange":
+      return ARRANGES.map((step) => ({ label: t(`serverapps.arrange.${step}`), steps: [step] }))
     case "reclaim":
       return [
         { label: t("serverapps.phase.ready", { name: to }), steps: ["check", "prepare"] },

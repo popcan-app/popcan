@@ -70,7 +70,8 @@ SELECT person, app FROM people_apps ORDER BY person, app;
 
 -- name: PersonLoginPut :exec
 INSERT INTO people_logins (person, app, login, secret) VALUES (?, ?, ?, ?)
-ON CONFLICT (person, app) DO UPDATE SET login = excluded.login, secret = excluded.secret;
+ON CONFLICT (person, app) DO UPDATE SET login = excluded.login, secret = excluded.secret,
+  good_at = CASE WHEN login = excluded.login AND good_at > 0 THEN good_at ELSE 0 END;
 
 -- name: PersonLoginGet :one
 SELECT * FROM people_logins WHERE person = ? AND app = ?;

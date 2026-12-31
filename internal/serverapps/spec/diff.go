@@ -53,6 +53,9 @@ const (
 	MoreFiles      What = "more-files"
 	StartFile      What = "start-file"
 	StorageChanged What = "storage"
+	// OneSignInChanged is the block signin, SettingsChanged the block settings.
+	OneSignInChanged What = "one-sign-in"
+	SettingsChanged  What = "settings"
 )
 
 // Change carries names and numbers, never the value of a variable or the content of a file.

@@ -25,6 +25,9 @@ type Plan struct {
 	Takes string `json:"takes,omitzero"`
 	// Storage are the files the app can keep in buckets instead of its own folders.
 	Storage []Storage `json:"storage,omitempty"`
+	// OneSignIn is how people get in with their Popcan, Settings what Popcan sets up in the app once.
+	OneSignIn *OneSignIn `json:"oneSignIn,omitempty"`
+	Settings  []Setting  `json:"settings,omitempty"`
 }
 
 type Service struct {

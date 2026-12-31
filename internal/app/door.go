@@ -51,8 +51,18 @@ func (a *App) newDoor(dialer appdoor.Dialer) *appdoor.Door {
 	a.serverSide.names = known
 	return appdoor.New(appdoor.Options{
 		Q: a.Store.Q, Names: known, Ports: known, Apps: known, Rights: known, Dialer: dialer, Panel: panel, PanelPort: home.panelPort, On: a.serverAppsOn, Now: time.Now, Log: a.Log,
-		SignIns: appEntries{a},
+		SignIns: appEntries{a}, OneSignIn: a.serverSide.oneSignIn, Seen: a.appSeen,
 	})
+}
+
+// appSeen keeps where the owner opened an app.
+func (a *App) appSeen(ctx context.Context, app, address string) {
+	if a.serverSide.manager == nil {
+		return
+	}
+	if err := a.serverSide.manager.Seen(ctx, app, address); err != nil {
+		a.Log.Warn("where a server app was opened was not kept", "app", app, "err", err)
+	}
 }
 
 // appEntries signs people in to apps once there is a manager.

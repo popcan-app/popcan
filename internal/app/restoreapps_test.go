@@ -139,6 +139,8 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 		"DELETE FROM people WHERE id = 'ben'", "DELETE FROM people_sessions WHERE token_hash = 'sa'",
 		addSess+"('sa2', 'anna', 1, 9999999999, 1)",
 		"DELETE FROM sessions WHERE token_hash = 'o1'",
+		"INSERT INTO oidc_keys VALUES (1, X'01', X'02', 'me', 1)", "INSERT INTO people_names VALUES ('anna')", "UPDATE people SET login = 'anna' WHERE id = 'anna'",
+		"INSERT INTO server_app_sign_ins (app, state, open, at) VALUES ('notes', 'on', 1, 1)", "INSERT INTO server_app_settings VALUES ('notes', 'books', 'done', 1)",
 		"UPDATE storage_buckets SET storage = 'there', bucket = 'notes-x', gen = 2", "UPDATE stash_entries SET sealed = X'15' WHERE id = 'k1'",
 		"INSERT INTO storage_moves (id, bucket, from_storage, from_bucket, to_storage, to_bucket, step, old, began_at, step_at) VALUES ('m', 'notes-files', 'here', 'notes-files', 'there', 'notes-x', 'open', 'there', 1, 1)",
 		"UPDATE stash_entries SET name = 'changed', slug = 'other' WHERE id = 'mine'", "UPDATE stash_entries SET slug = 'm' WHERE id = 's3'",
@@ -164,7 +166,10 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 		"SELECT id FROM storage_places":                                                                   "here there",
 		"SELECT storage || ':' || bucket || ':' || gen || ':' || closed FROM storage_buckets":             "there:notes-x:2:",
 		"SELECT k.id || ':' || hex(s.sealed) FROM storage_keys k JOIN stash_entries s ON s.id = k.secret": "PC1:15",
-		"SELECT id || ':' || step FROM storage_moves":                                                     "m:open",
+		"SELECT hex(key) || ':' || owner FROM oidc_keys":                                                  "01:me",
+		"SELECT p.login || ':' || n.name FROM people p, people_names n":                                   "anna:anna",
+		"SELECT s.app || ':' || s.state || ':' || s.open || ':' || t.name FROM server_app_sign_ins s JOIN server_app_settings t USING (app)": "notes:on:1:books",
+		"SELECT id || ':' || step FROM storage_moves": "m:open",
 	} {
 		if got := rows(t, a, query); got != want {
 			t.Errorf("%s: %q, want %q", query, got, want)

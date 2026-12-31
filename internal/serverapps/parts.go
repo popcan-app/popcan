@@ -63,6 +63,8 @@ func partOf(kind JobKind) (part, bool) {
 		return reclaimPart(), true
 	case PutAway:
 		return putAwayPart(), true
+	case Arrange:
+		return unarranged{}.part(), true
 	}
 	return part{}, false
 }

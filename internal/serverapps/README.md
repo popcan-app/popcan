@@ -60,7 +60,7 @@ A registry that has some trouble is asked twice more, and is `registry` or `regi
 `parts.go` has the kinds of job with a file of their own: copies (`copies.go`, `copying.go`, `api_copies.go`), new versions (`update.go`, `api_update.go`) and moves (`move.go`, `api_move.go`). Their steps are in `Steps`. One without work ends as failed with the code `not-built` and leaves the app as it was.
 
 - A `part` says what a step does, what its failure means, how to go back and until when the owner can stop it. `job.go` does the rest: it writes the step down before it begins, takes it up again and ends the job.
-- `stops_test.go` leaves out the kinds that `copies_test.go`, `update_test.go` and `move_test.go` list as not built. Whoever builds one takes it out there and gives it a scene.
+- `stops_test.go` leaves out the kinds that `copies_test.go`, `update_test.go`, `move_test.go` and `arrange_types_test.go` list as not built. Whoever builds one takes it out there and gives it a scene.
 - `ways_back` has the way back of a move or an update for 7 days, one row for each job that opened one. After a move it is the old side with its data, after an update the plan and the copy of before. `GoBack` takes the newest.
 - A move needs room for the data and shared folders, a tenth of them, the images and 1 GiB; only the tenth and 1 GiB while the old side is still there. `Targets` says so, and `Move` answers `ErrFit`.
 - Every move and every way back gets a new placement, in the transaction that writes the job. The app has it only from `switch` on (`ServerAppMove`).
@@ -71,6 +71,8 @@ A registry that has some trouble is asked twice more, and is `registry` or `regi
 - `browse` looks for new versions once a day for each app, an hour after a registry did not answer, and soon after the plan that runs changed: `change` forgets what was found before, and whoever switches a plan elsewhere has to do the same. It begins the updates the owner lets happen alone, and closes ways back of updates that are over. A plan a way back needs is not pruned.
 - `compose.SetImages` writes other images into the files of an app and leaves the rest as it is.
 - `Copier`, `Tags`, `carry.Opener` and `LineSpeed` are what the parts stand on; `serverappstest` and `carry/carrytest` have fakes.
+
+`Arrange` sets up the sign-in with Popcan and the first settings in an app (DECISIONS 515 to 517). `arrange_types.go` has the contract `arranger`, `signins_state.go` what the panel gets and the operation `server-apps-arrange`. `unarranged` stands in until the work is there: the job is `not-built`, every opening uses the recipe.
 
 ## Copies
 

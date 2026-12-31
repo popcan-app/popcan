@@ -113,7 +113,7 @@ func (q *Queries) PersonAppsClear(ctx context.Context, person string) error {
 }
 
 const personByHandle = `-- name: PersonByHandle :one
-SELECT id, name, email, webauthn_id, created_at, seen_at FROM people WHERE webauthn_id = ?
+SELECT id, name, email, webauthn_id, created_at, seen_at, login FROM people WHERE webauthn_id = ?
 `
 
 func (q *Queries) PersonByHandle(ctx context.Context, webauthnID []byte) (Person, error) {
@@ -126,6 +126,7 @@ func (q *Queries) PersonByHandle(ctx context.Context, webauthnID []byte) (Person
 		&i.WebauthnID,
 		&i.CreatedAt,
 		&i.SeenAt,
+		&i.Login,
 	)
 	return i, err
 }
@@ -166,7 +167,7 @@ func (q *Queries) PersonDelete(ctx context.Context, id string) (int64, error) {
 }
 
 const personGet = `-- name: PersonGet :one
-SELECT id, name, email, webauthn_id, created_at, seen_at FROM people WHERE id = ?
+SELECT id, name, email, webauthn_id, created_at, seen_at, login FROM people WHERE id = ?
 `
 
 func (q *Queries) PersonGet(ctx context.Context, id string) (Person, error) {
@@ -179,6 +180,7 @@ func (q *Queries) PersonGet(ctx context.Context, id string) (Person, error) {
 		&i.WebauthnID,
 		&i.CreatedAt,
 		&i.SeenAt,
+		&i.Login,
 	)
 	return i, err
 }
@@ -273,7 +275,7 @@ func (q *Queries) PersonInvites(ctx context.Context, expiresAt int64) ([]PeopleI
 }
 
 const personList = `-- name: PersonList :many
-SELECT id, name, email, webauthn_id, created_at, seen_at FROM people ORDER BY name COLLATE NOCASE, id
+SELECT id, name, email, webauthn_id, created_at, seen_at, login FROM people ORDER BY name COLLATE NOCASE, id
 `
 
 func (q *Queries) PersonList(ctx context.Context) ([]Person, error) {
@@ -292,6 +294,7 @@ func (q *Queries) PersonList(ctx context.Context) ([]Person, error) {
 			&i.WebauthnID,
 			&i.CreatedAt,
 			&i.SeenAt,
+			&i.Login,
 		); err != nil {
 			return nil, err
 		}
@@ -324,7 +327,7 @@ func (q *Queries) PersonLoginDelete(ctx context.Context, arg PersonLoginDeletePa
 }
 
 const personLoginGet = `-- name: PersonLoginGet :one
-SELECT person, app, login, secret FROM people_logins WHERE person = ? AND app = ?
+SELECT person, app, login, secret, good_at FROM people_logins WHERE person = ? AND app = ?
 `
 
 type PersonLoginGetParams struct {
@@ -340,13 +343,15 @@ func (q *Queries) PersonLoginGet(ctx context.Context, arg PersonLoginGetParams) 
 		&i.App,
 		&i.Login,
 		&i.Secret,
+		&i.GoodAt,
 	)
 	return i, err
 }
 
 const personLoginPut = `-- name: PersonLoginPut :exec
 INSERT INTO people_logins (person, app, login, secret) VALUES (?, ?, ?, ?)
-ON CONFLICT (person, app) DO UPDATE SET login = excluded.login, secret = excluded.secret
+ON CONFLICT (person, app) DO UPDATE SET login = excluded.login, secret = excluded.secret,
+  good_at = CASE WHEN login = excluded.login AND good_at > 0 THEN good_at ELSE 0 END
 `
 
 type PersonLoginPutParams struct {
@@ -367,7 +372,7 @@ func (q *Queries) PersonLoginPut(ctx context.Context, arg PersonLoginPutParams) 
 }
 
 const personLogins = `-- name: PersonLogins :many
-SELECT person, app, login, secret FROM people_logins WHERE person = ? ORDER BY app
+SELECT person, app, login, secret, good_at FROM people_logins WHERE person = ? ORDER BY app
 `
 
 func (q *Queries) PersonLogins(ctx context.Context, person string) ([]PeopleLogin, error) {
@@ -384,6 +389,7 @@ func (q *Queries) PersonLogins(ctx context.Context, person string) ([]PeopleLogi
 			&i.App,
 			&i.Login,
 			&i.Secret,
+			&i.GoodAt,
 		); err != nil {
 			return nil, err
 		}
@@ -431,7 +437,7 @@ func (q *Queries) PersonLoginsAll(ctx context.Context) ([]PersonLoginsAllRow, er
 }
 
 const personLoginsOfApp = `-- name: PersonLoginsOfApp :many
-SELECT person, app, login, secret FROM people_logins WHERE app = ? ORDER BY person
+SELECT person, app, login, secret, good_at FROM people_logins WHERE app = ? ORDER BY person
 `
 
 func (q *Queries) PersonLoginsOfApp(ctx context.Context, app string) ([]PeopleLogin, error) {
@@ -448,6 +454,7 @@ func (q *Queries) PersonLoginsOfApp(ctx context.Context, app string) ([]PeopleLo
 			&i.App,
 			&i.Login,
 			&i.Secret,
+			&i.GoodAt,
 		); err != nil {
 			return nil, err
 		}

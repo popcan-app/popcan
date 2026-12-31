@@ -19,7 +19,7 @@ var keyLike = regexp.MustCompile(`key|token|secret|seed|hash|password|sealed|non
 var scrubbed = []string{
 	"api_tokens.token_hash", "device_ca.cert_pem", "device_ca.key_pem", "device_net.token", "devices.sidecar_token", "door_key.key", "door_sessions.hash",
 	"endpoint.seed", "help_links.helper_hash", "help_links.token_hash", "link_exports.seed",
-	"mcp_service_keys.key_hash", "owner.password_hash", "page_links.key_hash", "people_invites.hash", "people_sessions.token_hash", "recovery_codes.code_hash", "sessions.token_hash", "setup_tokens.token_hash",
+	"mcp_service_keys.key_hash", "oidc_keys.key", "owner.password_hash", "page_links.key_hash", "people_invites.hash", "people_sessions.token_hash", "recovery_codes.code_hash", "sessions.token_hash", "setup_tokens.token_hash",
 	"signin_requests.nonce", "signin_requests.sealed_key", "tel_accounts.hook_id", "vpn_exits.config",
 }
 
@@ -188,8 +188,12 @@ func TestAnExportHoldsNoScrubbedColumn(t *testing.T) {
 		for _, c := range all[table] {
 			names, holes = append(names, quote(c.name)), append(holes, "?")
 			switch full := table + "." + c.name; {
+			case slices.Contains(scrubbed, full) && c.kind == "BLOB":
+				values = append(values, []byte(mark(full)))
 			case slices.Contains(scrubbed, full):
 				values = append(values, mark(full))
+			case c.kind == "BLOB":
+				values = append(values, []byte("1"))
 			case c.kind == "INTEGER":
 				values = append(values, 1)
 			default:

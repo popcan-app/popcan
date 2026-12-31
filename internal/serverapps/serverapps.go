@@ -97,6 +97,8 @@ const (
 	Reclaim   JobKind = "reclaim"
 	// PutAway makes a last copy and takes the app away. A Restore brings it back.
 	PutAway JobKind = "putaway"
+	// Arrange sets up the sign-in with Popcan and the first settings in the app, which goes on meanwhile.
+	Arrange JobKind = "arrange"
 )
 
 type Step string
@@ -123,6 +125,12 @@ const (
 	StepConfirm Step = "confirm"
 	// StepProve puts the last copy back beside the app once, before the app goes.
 	StepProve Step = "prove"
+	// StepAccount finds or makes the owner's account, StepSignIn connects the app with Popcan, StepPeople joins the accounts
+	// of members, StepSettings makes the first settings.
+	StepAccount  Step = "account"
+	StepSignIn   Step = "signin"
+	StepPeople   Step = "people"
+	StepSettings Step = "settings"
 )
 
 // Steps are the steps of each kind in their order. StepCopy of an Update stops the app itself, once the copy has its turn.
@@ -141,6 +149,7 @@ var Steps = map[JobKind][]Step{
 	Move:      {StepCheck, StepPull, StepPrepare, StepWarm, StepStop, StepLast, StepCompare, StepTrial, StepSwitch, StepConfirm, StepSweep},
 	Reclaim:   {StepCheck, StepPrepare, StepStart, StepSwitch, StepSweep},
 	PutAway:   {StepCheck, StepWarm, StepCopy, StepProve, StepSwitch, StepRemove, StepSweep},
+	Arrange:   {StepAccount, StepSignIn, StepPeople, StepSettings},
 }
 
 type JobStatus string
@@ -156,8 +165,8 @@ const (
 type ServerJob struct {
 	ID     string    `json:"id"`
 	App    string    `json:"app"`
-	Kind   JobKind   `json:"kind" enum:"install,change,start,stop,restart,remove,copy,restore,update,downgrade,move,reclaim,putaway"`
-	Step   Step      `json:"step" enum:"check,pull,prepare,stop,start,switch,sweep,remove,warm,copy,last,compare,bring,swap,trial,confirm,prove"`
+	Kind   JobKind   `json:"kind" enum:"install,change,start,stop,restart,remove,copy,restore,update,downgrade,move,reclaim,putaway,arrange"`
+	Step   Step      `json:"step" enum:"check,pull,prepare,stop,start,switch,sweep,remove,warm,copy,last,compare,bring,swap,trial,confirm,prove,account,signin,people,settings"`
 	Steps  []Step    `json:"steps" doc:"All steps of this kind in their order"`
 	Status JobStatus `json:"status" enum:"running,done,failed,back" doc:"back undid what it had begun"`
 	Code   string    `json:"code" doc:"Why it failed or went back; while it runs, what it waits for or why it goes back"`
@@ -264,10 +273,11 @@ type ServerAppDetail struct {
 	SharedDisk int64          `json:"sharedDisk" doc:"What lies in them, in bytes; 0 when that is not known"`
 	Files      ServerAppFiles `json:"files" doc:"The newest draft"`
 	// Draft is there when the newest plan is not the one that runs.
-	Draft   *ServerAppPlan    `json:"draft,omitempty"`
-	Places  []ServerAppPlace  `json:"places" doc:"The machines the draft can go to; empty while there is only one, for an app that has data on one, and for everybody but the owner"`
-	Back    *ServerAppBack    `json:"back,omitempty" doc:"The way back that is open now; only for the owner"`
-	Buckets []ServerAppBucket `json:"buckets,omitempty" doc:"Where files of the app lie that are not in its folders; only for the owner"`
+	Draft     *ServerAppPlan      `json:"draft,omitempty"`
+	Places    []ServerAppPlace    `json:"places" doc:"The machines the draft can go to; empty while there is only one, for an app that has data on one, and for everybody but the owner"`
+	Back      *ServerAppBack      `json:"back,omitempty" doc:"The way back that is open now; only for the owner"`
+	OneSignIn *ServerAppOneSignIn `json:"oneSignIn,omitempty" doc:"The sign-in with Popcan and the first settings; only for the owner, absent when the file has neither"`
+	Buckets   []ServerAppBucket   `json:"buckets,omitempty" doc:"Where files of the app lie that are not in its folders; only for the owner"`
 }
 
 // ServerAppCheck is what became of a file. Without a plan either a line was refused or a value is missing.
@@ -384,6 +394,7 @@ type Service interface {
 	MoveService
 	ShelfService
 	SignInService
+	ArrangeService
 	SetupService
 	FileService
 	// Events tells an open panel to read again.

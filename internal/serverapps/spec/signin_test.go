@@ -1,0 +1,73 @@
+package spec_test
+
+import (
+	"testing"
+
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
+)
+
+func signedIn() spec.Plan {
+	return spec.Plan{
+		App:      "shelf",
+		Services: []spec.Service{{Name: "web", Env: []spec.Var{{Name: "TZ", Value: spec.Plain("UTC")}}}, {Name: "db"}},
+		OneSignIn: &spec.OneSignIn{
+			Way: spec.WayOIDC, Back: []string{"/back"}, Set: map[string][]spec.Var{"web": {{Name: "ISSUER", Value: spec.Plain("popcan")}}},
+			Round: []spec.Step{{Method: "GET", Path: "/in", Status: 302, Leads: "to"}, {Popcan: "{to}"}, {From: "to", Keep: map[string]string{"token": "t=(.+)"}}},
+		},
+		Settings: []spec.Setting{{Name: "books", Says: "A library", Do: []spec.Step{{Method: "POST", Path: "/x", Status: 200}}, Check: &spec.Step{Method: "GET", Path: "/x", Status: 200, Lacks: []string{"none"}}}},
+	}
+}
+
+func TestTheSignInIsOnlyInTheContainersOfNow(t *testing.T) {
+	p := signedIn()
+	before, err := spec.Hash(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := p.WithSignIn(true)
+	if env := on.Services[0].Env; !on.OneSignIn.Use || len(env) != 2 || env[1].Name != "ISSUER" || len(on.Services[1].Env) != 0 {
+		t.Errorf("%+v", on)
+	}
+	if off := p.WithSignIn(false); off.OneSignIn.Use || len(off.Services[0].Env) != 1 {
+		t.Errorf("%+v", off)
+	}
+	if after, err := spec.Hash(p); err != nil || after != before || p.OneSignIn.Use || len(p.Services[0].Env) != 1 {
+		t.Errorf("the kept plan changed: %+v %v", p, err)
+	}
+	if back, err := spec.Hash(on.WithSignIn(false)); err != nil || back == before {
+		t.Errorf("the variables of the containers are gone: %v", err)
+	}
+	b, err := spec.Encode(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := spec.Decode(b); err != nil || again.OneSignIn.Round[2].From != "to" || again.Settings[0].Check.Lacks[0] != "none" {
+		t.Errorf("%+v %v", again, err)
+	}
+}
+
+func TestAVariableOfTheOwnerStays(t *testing.T) {
+	p := signedIn()
+	if p.SignInTaken() {
+		t.Error("nobody set it")
+	}
+	p.Services[0].Env = append(p.Services[0].Env, spec.Var{Name: "ISSUER", Value: spec.Plain("mine")})
+	if env := p.WithSignIn(true).Services[0].Env; !p.SignInTaken() || len(env) != 2 || env[1].Value.String() != "mine" {
+		t.Errorf("%+v", env)
+	}
+}
+
+func TestWhatFollowsTheAddress(t *testing.T) {
+	p := signedIn()
+	if p.HoldsAddress() || !p.FollowsAddress() {
+		t.Error("its settings follow, its containers do not")
+	}
+	p.OneSignIn.Way = spec.WayAccounts
+	if p.FollowsAddress() {
+		t.Error("accounts know no address")
+	}
+	p.OneSignIn = nil
+	if p.FollowsAddress() || p.SignInTaken() || p.WithSignIn(true).OneSignIn != nil {
+		t.Error("it has no sign-in")
+	}
+}

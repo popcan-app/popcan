@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +14,8 @@ import (
 	"github.com/popcan-app/popcan/internal/agentpolicy"
 	"github.com/popcan-app/popcan/internal/calls"
 	appdoor "github.com/popcan-app/popcan/internal/door"
+	"github.com/popcan-app/popcan/internal/objects"
+	"github.com/popcan-app/popcan/internal/oidc"
 	"github.com/popcan-app/popcan/internal/people"
 	"github.com/popcan-app/popcan/internal/reach"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -30,6 +33,8 @@ type serverSide struct {
 	people people.Service
 	door   appdoor.Service
 	names  *appdoor.Stored
+	// oneSignIn is what the door, the apps and the manager ask. While it is nil no app signs people in with Popcan.
+	oneSignIn oidc.Service
 	// ground is what the three stand on, this machine's engine when it is nil.
 	ground *serverAppGround
 	engine *appsEngine
@@ -58,8 +63,8 @@ func (a *App) wireServerSide(ctx context.Context) {
 		}
 	}
 	a.makeObjects(*s.ground)
-	if s.engine != nil && a.objects.built {
-		s.engine.inward = a.objects.inward
+	if in := a.inwards(); s.engine != nil && len(in) > 0 {
+		s.engine.inward = in
 	}
 	if s.ground.files == nil {
 		s.ground.files = serverFiles{a.Agents.Skills}
@@ -87,6 +92,16 @@ func (a *App) wireServerSide(ctx context.Context) {
 	reach.RegisterApps(a.API, a.serverAppsOn, a.appsNow)
 	a.wireObjects()
 	a.API.SetMembers(s.people)
+}
+
+// inwards are all the ways apps have to Popcan.
+func (a *App) inwards() objects.Inwards {
+	out := objects.Inwards{}
+	maps.Copy(out, a.objects.inward)
+	if s := a.serverSide.oneSignIn; s != nil {
+		out[spec.WaySignIn] = s
+	}
+	return out
 }
 
 // serveServerSide does what only a server that runs does: the port for pages and the engine of the apps.

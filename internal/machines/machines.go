@@ -179,11 +179,13 @@ const (
 	ProblemConnected ProblemCode = "connected"
 	// ProblemStorage: only apps on the machine of the server get a bucket.
 	ProblemStorage ProblemCode = "storage"
+	// ProblemSignIn: people get into the app with their Popcan, which only apps on the machine of the server can ask.
+	ProblemSignIn ProblemCode = "signin"
 )
 
 // Problem speaks against placing something on a machine. A hard one forbids it, any other is said first.
 type Problem struct {
-	Code ProblemCode `json:"code" enum:"away,outdated,leaving,processor,binder,memory,disk,line,move,taken,engine,starting,shared,connected,storage" doc:"line is a slow one, move that this version cannot move a phone from or to it, taken that a phone lies there which only the owner may delete or take, engine that nothing there runs server apps, starting that this is still made ready and works in a moment; shared and connected are about an app on another machine, storage is an app with files in a bucket, which only the server of Popcan gives"`
+	Code ProblemCode `json:"code" enum:"away,outdated,leaving,processor,binder,memory,disk,line,move,taken,engine,starting,shared,connected,storage,signin" doc:"line is a slow one, move that this version cannot move a phone from or to it, taken that a phone lies there which only the owner may delete or take, engine that nothing there runs server apps, starting that this is still made ready and works in a moment; shared and connected are about an app on another machine, storage is an app with files in a bucket, which only the server of Popcan gives, signin is an app people get into with their Popcan, which works only on that server"`
 	Hard bool        `json:"hard" doc:"It cannot be placed there"`
 	Need int64       `json:"need,omitempty" doc:"What memory or disk it needs, in bytes"`
 	Have int64       `json:"have,omitempty" doc:"What is there, in bytes"`

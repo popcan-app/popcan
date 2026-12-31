@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api"
+	"github.com/popcan-app/popcan/internal/oidc"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/visitorpage"
@@ -37,6 +38,10 @@ type Options struct {
 	Dialer Dialer
 	// SignIns is nil where nobody is signed in to an app.
 	SignIns SignIns
+	// OneSignIn answers the apps that ask who somebody is. It is nil where none does.
+	OneSignIn oidc.Service
+	// Seen hears where the owner opened an app, only from a valid session of theirs.
+	Seen func(ctx context.Context, app, address string)
 	// Panel is the address of the panel, or nothing.
 	Panel func(ctx context.Context) string
 	// PanelPort is the port the panel has beside those of the apps, or 0.

@@ -75,7 +75,7 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 		Zone: func(ctx context.Context) string { return a.Settings.Get(ctx, "server.timeZone") },
 		Hide: a.hideText, Tell: a.tellServerApp, Decided: a.serverAppDecided, Held: a.serverAppHeld, Waits: a.serverAppWaits, Empty: a.serverAppEmpty, Now: time.Now, Log: a.Log,
 		Agreed: shop.agreed, Picture: shop.picture,
-		Copier: g.copies(a.appCopier()), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed, EngineAgain: g.again,
+		Copier: g.copies(a.appCopier()), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed, EngineAgain: g.again, OneSignIn: a.serverSide.oneSignIn,
 	}
 	if d := a.objects.desk; d != nil {
 		o.Storage, o.Offers, o.Buckets, o.Keeper = d.ForApps(), d.Offers, d, a.objects.care
@@ -234,6 +234,8 @@ func serverAppNotice(n serverapps.Notice, home string) (title, body string) {
 		return "Server app " + name + " is ready", "You find it in Apps, On the server."
 	case serverapps.NoticeAwayEnds:
 		return "Server app " + name + " is deleted for good soon", "You put it away some time ago. On " + time.Unix(n.Until, 0).UTC().Format("2 January 2006") + " Popcan deletes its copies and passwords. Bring it back or keep it longer if you still want it."
+	case serverapps.NoticeSignIn:
+		return "Popcan’s sign-in does not work in server app " + name, "Until it does, only you get in, with your password. Open the page of the app in Popcan and try again."
 	case serverapps.NoticeShared:
 		if n.Job == serverapps.Restore {
 			return "The shared folders were not brought back", why + " Files that were there before are still there."
@@ -266,7 +268,7 @@ func serverAppNotice(n serverapps.Notice, home string) (title, body string) {
 			serverapps.Install: "installed", serverapps.Change: "changed", serverapps.Start: "started",
 			serverapps.Stop: "stopped", serverapps.Restart: "restarted", serverapps.Remove: "removed", serverapps.Copy: "copied", serverapps.Restore: "restored",
 			serverapps.Update: "updated", serverapps.Downgrade: "brought back to the version before",
-			serverapps.Move: "moved", serverapps.Reclaim: "brought back", serverapps.PutAway: "put away",
+			serverapps.Move: "moved", serverapps.Reclaim: "brought back", serverapps.PutAway: "put away", serverapps.Arrange: "set up",
 		}[n.Job]
 		body = why
 		if n.Back && (n.Job == serverapps.Change || n.Job == serverapps.Update || n.Job == serverapps.Downgrade || n.Job == serverapps.Restore || n.Job == serverapps.Move || n.Job == serverapps.PutAway) {

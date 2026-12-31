@@ -1101,6 +1101,14 @@ type NpmLock struct {
 	UsedAt    int64
 }
 
+type OidcKey struct {
+	ID     int64
+	Key    []byte
+	Salt   []byte
+	Owner  string
+	MadeAt int64
+}
+
 type Owner struct {
 	ID           int64
 	Name         string
@@ -1269,6 +1277,11 @@ type PeopleLogin struct {
 	App    string
 	Login  string
 	Secret string
+	GoodAt int64
+}
+
+type PeopleName struct {
+	Name string
 }
 
 type PeoplePasskey struct {
@@ -1296,6 +1309,7 @@ type Person struct {
 	WebauthnID []byte
 	CreatedAt  int64
 	SeenAt     int64
+	Login      string
 }
 
 type PhoneCalendar struct {
@@ -1550,6 +1564,13 @@ type ServerAppSecret struct {
 	Secret string
 }
 
+type ServerAppSetting struct {
+	App   string
+	Name  string
+	State string
+	At    int64
+}
+
 type ServerAppSetup struct {
 	App     string
 	Kind    string
@@ -1567,6 +1588,22 @@ type ServerAppSetup struct {
 	Handed  string
 	Pages   int64
 	Alone   int64
+}
+
+type ServerAppSignIn struct {
+	App     string
+	State   string
+	Code    string
+	Step    string
+	Open    int64
+	BegunAt int64
+	OnAt    int64
+	Done    string
+	Address string
+	Seen    string
+	Form    string
+	Tries   int64
+	At      int64
 }
 
 type ServerAppVersion struct {

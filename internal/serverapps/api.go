@@ -170,7 +170,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 		func(ctx context.Context, in *AppPath) (*body[ServerAppDetail], error) {
 			d, err := svc.Get(ctx, in.App)
 			if !byOf(ctx).Owner {
-				d.Places, d.Back, d.Card, d.Known, d.First, d.Buckets = []ServerAppPlace{}, nil, nil, nil, false, nil
+				d.Places, d.Back, d.Card, d.Known, d.First, d.Buckets, d.OneSignIn = []ServerAppPlace{}, nil, nil, nil, false, nil, nil
 			}
 			return answer(d, err)
 		})
@@ -281,6 +281,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 	registerMoves(s, svc, op, recent)
 	registerShelf(s, svc, op)
 	registerSignIn(s, svc, op)
+	registerArrange(s, svc, op)
 	registerSetup(s, svc, op)
 
 	job := func(id, method, path, summary, scope string) huma.Operation {

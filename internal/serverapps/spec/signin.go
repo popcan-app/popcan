@@ -1,0 +1,112 @@
+package spec
+
+import "slices"
+
+// WaySignIn is where an app asks Popcan who somebody is.
+const WaySignIn = "signin"
+
+type SignInWay string
+
+const (
+	// WayOIDC is an app that asks Popcan itself. WayAccounts is one where Popcan makes an account for each person.
+	WayOIDC     SignInWay = "oidc"
+	WayAccounts SignInWay = "accounts"
+)
+
+// OneSignIn is how everybody the owner lets in gets an account of their own in the app.
+type OneSignIn struct {
+	Way SignInWay `json:"way"`
+	// Back are the paths of the app a sign-in may come back to. Form is where somebody signs in with a password.
+	Back []string `json:"back,omitempty"`
+	Form string   `json:"form,omitempty"`
+	// Set is what each service gets once Use says so. The names of the services are the keys.
+	Set map[string][]Var `json:"set,omitempty"`
+	// Own answers as described when somebody set up another sign-in, Still while the one of Popcan is on.
+	Own    *Step  `json:"own,omitempty"`
+	Enable []Step `json:"enable,omitempty"`
+	Still  *Step  `json:"still,omitempty"`
+	Renew  []Step `json:"renew,omitempty"`
+	// Round is one sign-in as a new browser, Who keeps the word who: the app's own id of whoever is signed in.
+	Round   []Step            `json:"round,omitempty"`
+	Who     *Step             `json:"who,omitempty"`
+	After   []Step            `json:"after,omitempty"`
+	Store   map[string]string `json:"store,omitempty"`
+	Cookies map[string]string `json:"cookies,omitempty"`
+	// Use is in no kept plan. WithSignIn sets it for the containers that are made now.
+	Use bool `json:"use,omitempty"`
+}
+
+// Setting is something Popcan sets up in the app once. There answers as described when the owner has it already, Check once
+// it is done.
+type Setting struct {
+	Name  string `json:"name"`
+	Says  string `json:"says"`
+	There *Step  `json:"there,omitempty"`
+	Do    []Step `json:"do"`
+	Check *Step  `json:"check"`
+}
+
+// Step is a request to the app, a word taken out of another (From), or a question of the app that Popcan answers (Popcan).
+type Step struct {
+	Method string            `json:"method,omitempty"`
+	Path   string            `json:"path,omitempty"`
+	Heads  map[string]string `json:"heads,omitempty"`
+	Body   string            `json:"body,omitempty"`
+	Form   map[string]string `json:"form,omitempty"`
+	Status int               `json:"status,omitempty"`
+	Has    []string          `json:"has,omitempty"`
+	Lacks  []string          `json:"lacks,omitempty"`
+	// Keep takes the first group of each expression out of the answer, or out of the word From.
+	Keep map[string]string `json:"keep,omitempty"`
+	From string            `json:"from,omitempty"`
+	// Leads is the word the head Location is kept as.
+	Leads  string `json:"leads,omitempty"`
+	Popcan string `json:"popcan,omitempty"`
+}
+
+// WithSignIn is the plan the containers are made from. The plan itself stays as it is.
+func (p Plan) WithSignIn(on bool) Plan {
+	if p.OneSignIn == nil {
+		return p
+	}
+	s := *p.OneSignIn
+	s.Use = on
+	p.OneSignIn = &s
+	if !on || len(s.Set) == 0 {
+		return p
+	}
+	p.Services = slices.Clone(p.Services)
+	for i := range p.Services {
+		to := &p.Services[i]
+		to.Env = slices.Clone(to.Env)
+		for _, v := range s.Set[to.Name] {
+			if !to.sets(v.Name) {
+				to.Env = append(to.Env, v)
+			}
+		}
+	}
+	return p
+}
+
+// SignInTaken says that the file or the owner gives one of the variables of the sign-in already.
+func (p Plan) SignInTaken() bool {
+	if p.OneSignIn == nil {
+		return false
+	}
+	for name, vars := range p.OneSignIn.Set {
+		s, _ := p.Service(name)
+		if slices.ContainsFunc(vars, func(v Var) bool { return s.sets(v.Name) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// FollowsAddress says that something in the app has to change with its address: in its containers, or in its settings.
+func (p Plan) FollowsAddress() bool {
+	return p.HoldsAddress() || p.OneSignIn != nil && p.OneSignIn.Way == WayOIDC
+}
+
+func (s Service) sets(name string) bool {
+	return slices.ContainsFunc(s.Env, func(v Var) bool { return v.Name == name })
+}

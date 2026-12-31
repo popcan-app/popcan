@@ -33,11 +33,14 @@ const (
 	ProvedKnown    ProvedCode = "known"
 	ProvedNoTrial  ProvedCode = "no-trial"
 	ProvedNoCopies ProvedCode = "no-copies"
+	// ProvedOneSignIn is the sign-in with Popcan, ProvedSettings the first settings.
+	ProvedOneSignIn ProvedCode = "one-signin"
+	ProvedSettings  ProvedCode = "settings"
 )
 
 type ServerAppProved struct {
 	List ProvedList `json:"list" enum:"works,fails,left"`
-	Code ProvedCode `json:"code" enum:"runs,signin,replaced,page,copy,install,refused,by-hand,known,no-trial,no-copies"`
+	Code ProvedCode `json:"code" enum:"runs,signin,replaced,page,copy,install,refused,by-hand,known,no-trial,no-copies,one-signin,settings"`
 }
 
 // proved turns what Popcan checked itself into lines of a report.
