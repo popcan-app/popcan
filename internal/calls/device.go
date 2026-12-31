@@ -421,7 +421,7 @@ func (s *Service) may(key string, c *liveCall, act wire.Action) wire.ErrorCode {
 	return wire.CodeRefused
 }
 
-// on1 does something with one call at once. The answer is on its way before anything changes.
+// on1 does something with one call at once. The answer says that it is done, and goes before the state that shows it.
 func (s *Service) on1(k *deviceConn, req int64, call string, act wire.Action, do func(*liveCall)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -430,8 +430,8 @@ func (s *Service) on1(k *deviceConn, req int64, call string, act wire.Action, do
 		k.fail(req, code)
 		return
 	}
-	k.ok(req)
 	do(c)
+	k.ok(req)
 }
 
 func (s *Service) recordFrom(ctx context.Context, k *deviceConn, m wire.Record) {
