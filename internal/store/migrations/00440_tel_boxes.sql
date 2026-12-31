@@ -3,6 +3,7 @@ CREATE TABLE tel_boxes (
   account_id TEXT PRIMARY KEY REFERENCES tel_accounts (id) ON DELETE CASCADE,
   address TEXT NOT NULL,
   certificate TEXT NOT NULL,
+  plain INTEGER NOT NULL DEFAULT 0 CHECK (plain IN (0, 1)),
   offered TEXT NOT NULL DEFAULT '',
   numbers TEXT NOT NULL DEFAULT '[]',
   sms INTEGER NOT NULL DEFAULT 0 CHECK (sms IN (0, 1)),

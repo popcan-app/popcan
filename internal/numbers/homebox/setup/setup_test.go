@@ -350,7 +350,7 @@ func TestAnotherPasswordAndAnotherCertificate(t *testing.T) {
 	if _, err := e.st.DB.ExecContext(t.Context(), `UPDATE tel_boxes SET certificate = ?`, strings.Repeat("a", 64)); err != nil {
 		t.Fatal(err)
 	}
-	if b, err = e.s.Refresh(t.Context(), b.ID); err != nil || b.Steps[1].Fault != "certificate" || b.Offered != e.box.Certificate() {
+	if b, err = e.s.Refresh(t.Context(), b.ID); err != nil || b.Steps[0].Fault != "certificate" || b.Offered != e.box.Certificate() {
 		t.Fatal(steps(b), b.Offered, err)
 	}
 	if _, err := e.s.Update(t.Context(), b.ID, homebox.NumbersBoxChange{Certificate: strings.Repeat("b", 64)}); !errors.Is(err, homebox.ErrInvalid) {
@@ -450,5 +450,49 @@ func TestABoxThatIgnoresTheTelephoneIsConfirmedAnotherWay(t *testing.T) {
 	e.press.Store(true)
 	if b = e.phone(b.ID, fritzboxtest.Landline, ""); steps(b) != "done done done done done" {
 		t.Fatal("the press was not used", steps(b))
+	}
+}
+
+func TestTLSIsDecidedOnceAndNeverGivenUp(t *testing.T) {
+	e := open(t)
+	b := e.create()
+	if b.Plain || e.box.Plain() != 0 {
+		t.Fatal("read without TLS")
+	}
+	e.box.Set(func(f *fritzboxtest.Faults) { f.NoTLS = true })
+	e.stop()
+	e.start()
+	got, err := e.s.Refresh(t.Context(), b.ID)
+	if err != nil || got.Plain || got.Steps[0].Fault != "away" {
+		t.Fatal(steps(got), err)
+	}
+	_, err = e.s.Update(t.Context(), b.ID, homebox.NumbersBoxChange{Address: "fritz.box", Password: fritzboxtest.Password})
+	fault(t, err, "away")
+	e.numbers.PollAll(t.Context())
+	if e.box.Plain() != 0 {
+		t.Fatal("a closed port led to a connection without TLS")
+	}
+}
+
+func TestABoxWithoutTLSMayGetIt(t *testing.T) {
+	e := open(t)
+	e.box.Set(func(f *fritzboxtest.Faults) { f.NoTLS = true })
+	b := e.create()
+	if !b.Plain || e.box.Plain() == 0 {
+		t.Fatal(b.Plain)
+	}
+	e.box.Set(func(f *fritzboxtest.Faults) { f.NoTLS = false })
+	b, err := e.s.Refresh(t.Context(), b.ID)
+	if err != nil || !b.Plain {
+		t.Fatal(b.Plain, err)
+	}
+	b, err = e.s.Update(t.Context(), b.ID, homebox.NumbersBoxChange{Password: fritzboxtest.Password})
+	if err != nil || b.Plain || b.Steps[0].State != "done" {
+		t.Fatal(b.Plain, steps(b), err)
+	}
+	before := e.box.Plain()
+	e.numbers.PollAll(t.Context())
+	if e.box.Plain() != before {
+		t.Fatal("still read without TLS")
 	}
 }

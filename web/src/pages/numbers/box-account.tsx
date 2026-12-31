@@ -251,6 +251,7 @@ export function BoxAccountDialog({
             <Fact label={t("numbers.box.fact.user")} value={box.user} />
             <Fact label={t("numbers.box.fact.sms")} value={smsText(box)} />
           </dl>
+          {box.plain && stepOf(box, "sms")?.state === "done" && <Quiet>{t("numbers.box.sms.plain")}</Quiet>}
           <section className="grid min-w-0 gap-2">
             <h3 className="text-sm font-medium">{t("numbers.box.numbers.title")}</h3>
             {box.numbers.length === 0 ? (

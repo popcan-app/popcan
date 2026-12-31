@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -86,7 +87,7 @@ func (m *memory) SetTries(_ context.Context, host string, t Tries) {
 
 // Box is the one box for these credentials.
 func (p *Provider) Box(cred telephony.Credentials) *Box {
-	key := sha256.Sum256([]byte(strings.Join([]string{cred.Host, cred.Account, cred.Secret, cred.Key}, "\x00")))
+	key := sha256.Sum256([]byte(strings.Join([]string{cred.Host, cred.Account, cred.Secret, cred.Key, strconv.FormatBool(cred.Plain)}, "\x00")))
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if b, ok := p.boxes[key]; ok {

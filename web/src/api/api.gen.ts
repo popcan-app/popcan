@@ -5790,6 +5790,8 @@ export type NumbersBox = {
   numbers: NumbersBoxNumber[]
   /** SHA-256 of another certificate it shows now; nothing is sent to it before the owner accepts that */
   offered?: string
+  /** The box had no TLS for its pages at the first contact, so SMS cross the home network readable */
+  plain: boolean
   /** In their order */
   steps: NumbersBoxStep[]
   user: string

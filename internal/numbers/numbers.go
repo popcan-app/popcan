@@ -423,7 +423,7 @@ func (s *Service) creds(ctx context.Context, r db.TelAccount) (telephony.Credent
 		if err != nil {
 			return telephony.Credentials{}, err
 		}
-		c.Host, c.Key = b.Address, b.Certificate
+		c.Host, c.Key, c.Plain = b.Address, b.Certificate, b.Plain == 1
 	}
 	return c, nil
 }

@@ -5264,6 +5264,7 @@ export type MessageKey =
   | "numbers.box.sms.failed"
   | "numbers.box.sms.none"
   | "numbers.box.sms.open"
+  | "numbers.box.sms.plain"
   | "numbers.box.state.held"
   | "numbers.box.state.loading"
   | "numbers.box.state.off"

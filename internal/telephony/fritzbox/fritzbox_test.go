@@ -569,3 +569,71 @@ func TestNoPressIsAskedForOnceTheOwnerLeft(t *testing.T) {
 		t.Fatal(err, b.Started())
 	}
 }
+
+func use(t *testing.T, b *fritzboxtest.Box, h *hand, cred telephony.Credentials) error {
+	t.Helper()
+	p := provider(b, h)
+	_, err := p.Poll(t.Context(), cred, fritzboxtest.Number, time.Time{})
+	if _, sent := p.Send(t.Context(), cred, fritzboxtest.Number, "+37060000001", "hi"); (sent == nil) != (err == nil) || errors.Is(sent, telephony.ErrUnsure) {
+		t.Errorf("read %v, sent %v", err, sent)
+	}
+	p.Box(cred).SignOut(t.Context())
+	return err
+}
+
+func TestThePagesComeOverTLS(t *testing.T) {
+	b, h, p := start(t)
+	if plain, err := p.Box(b.Cred()).Plain(t.Context()); plain || err != nil || b.SignIns() != 0 {
+		t.Fatal(plain, err)
+	}
+	if err := use(t, b, h, b.Cred()); err != nil || len(b.Sent()) != 1 {
+		t.Fatal(err)
+	}
+	if b.Plain() != 0 {
+		t.Fatal("something went without TLS")
+	}
+}
+
+func TestOnlyTheFirstContactFindsABoxWithoutTLS(t *testing.T) {
+	for name, set := range map[string]func(*fritzboxtest.Faults){
+		"closed": func(f *fritzboxtest.Faults) { f.NoTLS = true },
+		"other":  func(f *fritzboxtest.Faults) { f.OtherTLS = true },
+	} {
+		b, h, p := start(t)
+		b.Set(set)
+		cred := b.Cred()
+		plain, err := p.Box(cred).Plain(t.Context())
+		if !plain || err != nil || b.Plain() != 0 {
+			t.Fatal(name, plain, err)
+		}
+		cred.Plain = plain
+		if err := use(t, b, h, cred); err != nil || b.Plain() == 0 || len(b.Sent()) != 1 {
+			t.Fatal(name, err)
+		}
+	}
+	b, _, p := start(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if plain, err := p.Box(b.Cred()).Plain(ctx); plain || err == nil {
+		t.Fatal("a look that was broken off decided")
+	}
+	cred := b.Cred()
+	cred.Key = ""
+	_, err := p.Box(cred).Plain(t.Context())
+	want(t, err, fritzbox.FaultCertificate, telephony.ErrConnect)
+}
+
+func TestNothingLeadsBackFromTLS(t *testing.T) {
+	b, h, _ := start(t)
+	if err := use(t, b, h, b.Cred()); err != nil {
+		t.Fatal(err)
+	}
+	signIns := b.SignIns()
+	b.Set(func(f *fritzboxtest.Faults) { f.NoTLS = true })
+	want(t, use(t, b, h, b.Cred()), fritzbox.FaultAway, telephony.ErrConnect)
+	b.Set(func(f *fritzboxtest.Faults) { f.NoTLS, f.OtherTLS = false, true })
+	want(t, use(t, b, h, b.Cred()), fritzbox.FaultCertificate, telephony.ErrConnect)
+	if b.Plain() != 0 || b.SignIns() != signIns {
+		t.Fatal(b.Plain(), b.SignIns())
+	}
+}

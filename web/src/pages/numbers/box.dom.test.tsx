@@ -318,6 +318,18 @@ test("the account of a box says what holds SMS back", async () => {
   await says(t("numbers.box.state.off"))
 })
 
+test("the account of a box says when SMS are not encrypted at home, and only then", async () => {
+  connected()
+  await row(t("numbers.box.accounts.about", { count: 1 }))
+  await says(t("numbers.box.sms.done"))
+  expect(dialog()?.textContent).not.toContain(t("numbers.box.sms.plain"))
+  app?.unmount()
+  web.stop()
+  connected(newBox({ plain: true }))
+  await row(t("numbers.box.accounts.about", { count: 1 }))
+  await says(t("numbers.box.sms.plain"))
+})
+
 test("a telephone somebody removed on the box is made again from its account", async () => {
   connected()
   box.step("phone", { state: "failed", fault: "phone-gone" })

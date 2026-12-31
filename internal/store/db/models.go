@@ -2094,6 +2094,7 @@ type TelBox struct {
 	AccountID   string
 	Address     string
 	Certificate string
+	Plain       int64
 	Offered     string
 	Numbers     string
 	Sms         int64

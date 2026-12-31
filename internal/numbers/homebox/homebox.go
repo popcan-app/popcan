@@ -79,6 +79,7 @@ type NumbersBox struct {
 	User        string `json:"user"`
 	Certificate string `json:"certificate" doc:"SHA-256 of the certificate the box is known by, in hex"`
 	Offered     string `json:"offered,omitempty" doc:"SHA-256 of another certificate it shows now; nothing is sent to it before the owner accepts that"`
+	Plain       bool   `json:"plain" doc:"The box had no TLS for its pages at the first contact, so SMS cross the home network readable"`
 
 	Steps   []NumbersBoxStep   `json:"steps" doc:"In their order"`
 	Numbers []NumbersBoxNumber `json:"numbers"`

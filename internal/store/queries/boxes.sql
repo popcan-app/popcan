@@ -1,5 +1,5 @@
 -- name: TelBoxInsert :exec
-INSERT INTO tel_boxes (account_id, address, certificate, numbers, sms, confirms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO tel_boxes (account_id, address, certificate, plain, numbers, sms, confirms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: TelBoxGet :one
 SELECT * FROM tel_boxes WHERE account_id = ?;
@@ -8,7 +8,7 @@ SELECT * FROM tel_boxes WHERE account_id = ?;
 SELECT * FROM tel_boxes WHERE address = ? ORDER BY created_at, account_id LIMIT 20;
 
 -- name: TelBoxSetAddress :execrows
-UPDATE tel_boxes SET address = ?, certificate = ?, offered = '' WHERE account_id = ?;
+UPDATE tel_boxes SET address = ?, certificate = ?, plain = ?, offered = '' WHERE account_id = ?;
 
 -- name: TelBoxSetOffered :execrows
 UPDATE tel_boxes SET offered = ? WHERE account_id = ?;

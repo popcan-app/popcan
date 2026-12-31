@@ -11,7 +11,7 @@ import (
 )
 
 const telBoxGet = `-- name: TelBoxGet :one
-SELECT account_id, address, certificate, offered, numbers, sms, confirms, way, code_secret, failed, created_at FROM tel_boxes WHERE account_id = ?
+SELECT account_id, address, certificate, plain, offered, numbers, sms, confirms, way, code_secret, failed, created_at FROM tel_boxes WHERE account_id = ?
 `
 
 func (q *Queries) TelBoxGet(ctx context.Context, accountID string) (TelBox, error) {
@@ -21,6 +21,7 @@ func (q *Queries) TelBoxGet(ctx context.Context, accountID string) (TelBox, erro
 		&i.AccountID,
 		&i.Address,
 		&i.Certificate,
+		&i.Plain,
 		&i.Offered,
 		&i.Numbers,
 		&i.Sms,
@@ -46,13 +47,14 @@ func (q *Queries) TelBoxHasTrunk(ctx context.Context, trunk string) (int64, erro
 }
 
 const telBoxInsert = `-- name: TelBoxInsert :exec
-INSERT INTO tel_boxes (account_id, address, certificate, numbers, sms, confirms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO tel_boxes (account_id, address, certificate, plain, numbers, sms, confirms, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type TelBoxInsertParams struct {
 	AccountID   string
 	Address     string
 	Certificate string
+	Plain       int64
 	Numbers     string
 	Sms         int64
 	Confirms    int64
@@ -64,6 +66,7 @@ func (q *Queries) TelBoxInsert(ctx context.Context, arg TelBoxInsertParams) erro
 		arg.AccountID,
 		arg.Address,
 		arg.Certificate,
+		arg.Plain,
 		arg.Numbers,
 		arg.Sms,
 		arg.Confirms,
@@ -183,17 +186,23 @@ func (q *Queries) TelBoxPhones(ctx context.Context, accountID string) ([]TelBoxP
 }
 
 const telBoxSetAddress = `-- name: TelBoxSetAddress :execrows
-UPDATE tel_boxes SET address = ?, certificate = ?, offered = '' WHERE account_id = ?
+UPDATE tel_boxes SET address = ?, certificate = ?, plain = ?, offered = '' WHERE account_id = ?
 `
 
 type TelBoxSetAddressParams struct {
 	Address     string
 	Certificate string
+	Plain       int64
 	AccountID   string
 }
 
 func (q *Queries) TelBoxSetAddress(ctx context.Context, arg TelBoxSetAddressParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, telBoxSetAddress, arg.Address, arg.Certificate, arg.AccountID)
+	result, err := q.db.ExecContext(ctx, telBoxSetAddress,
+		arg.Address,
+		arg.Certificate,
+		arg.Plain,
+		arg.AccountID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -277,7 +286,7 @@ func (q *Queries) TelBoxSetWay(ctx context.Context, arg TelBoxSetWayParams) (int
 }
 
 const telBoxes = `-- name: TelBoxes :many
-SELECT b.account_id, b.address, b.certificate, b.offered, b.numbers, b.sms, b.confirms, b.way, b.code_secret, b.failed, b.created_at FROM tel_boxes b ORDER BY b.created_at, b.account_id LIMIT 20
+SELECT b.account_id, b.address, b.certificate, b.plain, b.offered, b.numbers, b.sms, b.confirms, b.way, b.code_secret, b.failed, b.created_at FROM tel_boxes b ORDER BY b.created_at, b.account_id LIMIT 20
 `
 
 func (q *Queries) TelBoxes(ctx context.Context) ([]TelBox, error) {
@@ -293,6 +302,7 @@ func (q *Queries) TelBoxes(ctx context.Context) ([]TelBox, error) {
 			&i.AccountID,
 			&i.Address,
 			&i.Certificate,
+			&i.Plain,
 			&i.Offered,
 			&i.Numbers,
 			&i.Sms,
@@ -316,7 +326,7 @@ func (q *Queries) TelBoxes(ctx context.Context) ([]TelBox, error) {
 }
 
 const telBoxesAt = `-- name: TelBoxesAt :many
-SELECT account_id, address, certificate, offered, numbers, sms, confirms, way, code_secret, failed, created_at FROM tel_boxes WHERE address = ? ORDER BY created_at, account_id LIMIT 20
+SELECT account_id, address, certificate, plain, offered, numbers, sms, confirms, way, code_secret, failed, created_at FROM tel_boxes WHERE address = ? ORDER BY created_at, account_id LIMIT 20
 `
 
 func (q *Queries) TelBoxesAt(ctx context.Context, address string) ([]TelBox, error) {
@@ -332,6 +342,7 @@ func (q *Queries) TelBoxesAt(ctx context.Context, address string) ([]TelBox, err
 			&i.AccountID,
 			&i.Address,
 			&i.Certificate,
+			&i.Plain,
 			&i.Offered,
 			&i.Numbers,
 			&i.Sms,

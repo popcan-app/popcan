@@ -27,6 +27,7 @@ export const newBox = (more: Partial<NumbersBox> = {}): NumbersBox => ({
   address: "192.168.178.1",
   user: "popcan",
   certificate: "ab".repeat(32),
+  plain: false,
   steps: [
     { step: "sign-in", state: "done" },
     { step: "numbers", state: "done" },

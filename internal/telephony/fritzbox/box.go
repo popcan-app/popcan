@@ -36,7 +36,7 @@ const (
 	// minRounds keeps a stranger at the address from getting an answer that is quick to guess a password from.
 	minRounds = 1000
 
-	portPages = "80"
+	portPages = "443"
 	portSOAP  = "49443"
 	noSession = "0000000000000000"
 )
@@ -77,7 +77,7 @@ func newBox(cred telephony.Credentials, o Options) *Box {
 	b := &Box{cred: cred, o: o, confirming: make(chan struct{}, 1)}
 	stay := func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	b.pages = &http.Client{Timeout: timeout, CheckRedirect: stay, Transport: &http.Transport{
-		DialContext: o.Dial, MaxIdleConns: 2, IdleConnTimeout: time.Minute, MaxResponseHeaderBytes: 64 << 10,
+		DialContext: o.Dial, DialTLSContext: b.sealed, MaxIdleConns: 2, IdleConnTimeout: time.Minute, MaxResponseHeaderBytes: 64 << 10,
 	}}
 	b.soap = &http.Client{Timeout: timeout, CheckRedirect: stay, Transport: &digest.Transport{Username: cred.Account, Password: cred.Secret, Transport: &http.Transport{
 		DialContext: o.Dial, TLSClientConfig: pinned(cred.Key), MaxIdleConns: 2, IdleConnTimeout: time.Minute, MaxResponseHeaderBytes: 64 << 10,
@@ -100,6 +100,46 @@ func pinned(want string) *tls.Config {
 		}
 		return nil
 	}}
+}
+
+// sealed opens a connection to the pages that the pinned certificate protects. Its failures are those of a dial, as
+// nothing was sent yet.
+func (b *Box) sealed(ctx context.Context, network, address string) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	conn, err := b.o.Dial(ctx, network, address)
+	if err != nil {
+		return nil, err
+	}
+	c := tls.Client(conn, pinned(b.cred.Key))
+	if err := c.HandshakeContext(ctx); err != nil {
+		_ = conn.Close()
+		return nil, &net.OpError{Op: "dial", Net: network, Err: err}
+	}
+	return c, nil
+}
+
+// Plain says at the first contact whether the pages can only be read without TLS, because their port does not answer
+// or shows another certificate than the pinned one. Nothing is sent. The answer belongs into the credentials for good.
+func (b *Box) Plain(ctx context.Context) (bool, error) {
+	if b.cred.Key == "" {
+		return false, fault(FaultCertificate, telephony.ErrConnect)
+	}
+	var err error
+	for range 2 {
+		var conn net.Conn
+		if conn, err = b.sealed(ctx, "tcp", net.JoinHostPort(b.cred.Host, portPages)); err == nil {
+			_ = conn.Close()
+			return false, nil
+		}
+		if ctx.Err() != nil || errors.Is(err, errOutside) {
+			return false, netFault(err)
+		}
+		if errors.Is(err, errOther) {
+			break
+		}
+	}
+	return true, nil
 }
 
 // Certificate is the SHA-256 of the certificate the box shows, for the first contact. Nothing is sent to it.
@@ -162,7 +202,10 @@ func (b *Box) url(path string) string {
 	if strings.Contains(host, ":") {
 		host = "[" + host + "]"
 	}
-	return "http://" + host + path
+	if b.cred.Plain {
+		return "http://" + host + path
+	}
+	return "https://" + host + path
 }
 
 func (b *Box) post(ctx context.Context, path string, form url.Values) (int, []byte, error) {

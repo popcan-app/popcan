@@ -177,7 +177,7 @@ func (s *Service) cred(ctx context.Context, c connected) (telephony.Credentials,
 	if err != nil {
 		return telephony.Credentials{}, err
 	}
-	return telephony.Credentials{Host: c.box.Address, Account: c.acc.Account, Secret: password, Key: c.box.Certificate}, nil
+	return telephony.Credentials{Host: c.box.Address, Account: c.acc.Account, Secret: password, Key: c.box.Certificate, Plain: c.box.Plain == 1}, nil
 }
 
 // found is what a sign-in reads.
@@ -260,6 +260,9 @@ func (s *Service) Create(ctx context.Context, in homebox.NumbersBoxInput) (homeb
 	if err := s.unknown(ctx, "", address, cred.Key); err != nil {
 		return none, err
 	}
+	if cred.Plain, err = s.box.Box(cred).Plain(ctx); err != nil {
+		return none, err
+	}
 	f, _, err := look(ctx, s.box.Box(cred))
 	if err != nil {
 		return none, err
@@ -273,7 +276,7 @@ func (s *Service) Create(ctx context.Context, in homebox.NumbersBoxInput) (homeb
 	if err := s.o.Store.Tx(ctx, func(q *db.Queries) error {
 		return errors.Join(
 			q.TelAccountInsert(ctx, db.TelAccountInsertParams{ID: id, Provider: fritzbox.Kind, Name: name, Account: user, SecretID: secret, HookID: ids.New("no_"), CreatedAt: now}),
-			q.TelBoxInsert(ctx, db.TelBoxInsertParams{AccountID: id, Address: address, Certificate: cred.Key, Numbers: f.stored(), Sms: b2i(f.sms), Confirms: b2i(f.confirms), CreatedAt: now}),
+			q.TelBoxInsert(ctx, db.TelBoxInsertParams{AccountID: id, Address: address, Certificate: cred.Key, Plain: b2i(cred.Plain), Numbers: f.stored(), Sms: b2i(f.sms), Confirms: b2i(f.confirms), CreatedAt: now}),
 			q.TelAccountSetError(ctx, db.TelAccountSetErrorParams{CheckedAt: now, ID: id}),
 			second(q.TelBoxSetFailed(ctx, db.TelBoxSetFailedParams{Failed: failed, Address: address})),
 		)
@@ -468,15 +471,21 @@ func (s *Service) moved(ctx context.Context, c connected, address, user string, 
 		return faulted(string(fritzbox.FaultCertificate))
 	}
 	cred.Key = key
+	// A box that was read over TLS stays so; one that was not may have it by now.
+	if c.box.Plain == 1 {
+		if cred.Plain, err = s.box.Box(cred).Plain(ctx); err != nil {
+			return err
+		}
+	}
 	b := s.box.Box(cred)
 	b.Retry()
 	if _, _, err := look(ctx, b); err != nil {
 		return err
 	}
-	if address == c.box.Address && key == c.box.Certificate {
+	if address == c.box.Address && key == c.box.Certificate && b2i(cred.Plain) == c.box.Plain {
 		return nil
 	}
-	_, err = s.q().TelBoxSetAddress(ctx, db.TelBoxSetAddressParams{Address: address, Certificate: key, AccountID: c.acc.ID})
+	_, err = s.q().TelBoxSetAddress(ctx, db.TelBoxSetAddressParams{Address: address, Certificate: key, Plain: b2i(cred.Plain), AccountID: c.acc.ID})
 	return err
 }
 

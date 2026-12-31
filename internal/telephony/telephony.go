@@ -45,6 +45,8 @@ type Credentials struct {
 	Key     string
 	// Host is the address of a provider that stands in the owner's home, and Key then the certificate it is known by.
 	Host string
+	// Plain reads the pages of such a provider without TLS; only the first contact decides that.
+	Plain bool
 }
 
 type Number struct {

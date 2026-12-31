@@ -21163,6 +21163,10 @@
             "description": "SHA-256 of another certificate it shows now; nothing is sent to it before the owner accepts that",
             "type": "string"
           },
+          "plain": {
+            "description": "The box had no TLS for its pages at the first contact, so SMS cross the home network readable",
+            "type": "boolean"
+          },
           "steps": {
             "description": "In their order",
             "items": {
@@ -21180,6 +21184,7 @@
           "address",
           "user",
           "certificate",
+          "plain",
           "steps",
           "numbers",
           "confirm"

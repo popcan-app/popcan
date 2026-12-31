@@ -49,7 +49,7 @@ func (s *Service) Get(ctx context.Context, id string) (homebox.NumbersBox, error
 	s.mu.Unlock()
 
 	out := homebox.NumbersBox{
-		ID: id, Name: c.acc.Name, Address: c.box.Address, User: c.acc.Account, Certificate: c.box.Certificate, Offered: c.box.Offered,
+		ID: id, Name: c.acc.Name, Address: c.box.Address, User: c.acc.Account, Certificate: c.box.Certificate, Offered: c.box.Offered, Plain: c.box.Plain == 1,
 		Numbers: []homebox.NumbersBoxNumber{},
 		Confirm: homebox.NumbersBoxConfirm{
 			On: c.box.Confirms == 1, Way: c.box.Way, HasCode: c.box.CodeSecret != "", HeldUntil: unix(s.Tries(ctx, c.box.Address).Held(s.o.Now())),

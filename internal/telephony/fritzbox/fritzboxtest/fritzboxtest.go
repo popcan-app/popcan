@@ -2,8 +2,13 @@ package fritzboxtest
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/pbkdf2"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
@@ -11,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -65,6 +71,8 @@ type Faults struct {
 	LockAfterSend bool
 	// SendState is what sending answers instead of ok, SecondState the same for the second step.
 	SendState, SecondState string
+	// NoTLS closes the port of the pages with TLS, OtherTLS gives it another certificate.
+	NoTLS, OtherTLS bool
 }
 
 type confirmation struct {
@@ -75,8 +83,8 @@ type confirmation struct {
 type Box struct {
 	TOTP []byte
 
-	pages, soap *httptest.Server
-	t           testing.TB
+	pages, sealed, soap *httptest.Server
+	t                   testing.TB
 
 	mu        sync.Mutex
 	now       time.Time
@@ -93,19 +101,45 @@ type Box struct {
 	confirm   *confirmation
 	started   int
 	failed    []time.Time
+	plain     int
 }
 
 func New(t testing.TB) *Box {
 	b := &Box{t: t, now: time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC), sids: map[string]bool{}, TOTP: []byte("0123456789abcdefghij")}
 	quiet := log.New(io.Discard, "", 0)
 	b.pages = httptest.NewUnstartedServer(http.HandlerFunc(b.servePages))
+	b.sealed = httptest.NewUnstartedServer(http.HandlerFunc(b.servePages))
 	b.soap = httptest.NewUnstartedServer(http.HandlerFunc(b.serveSOAP))
-	b.pages.Config.ErrorLog, b.soap.Config.ErrorLog = quiet, quiet
+	b.pages.Config.ErrorLog, b.sealed.Config.ErrorLog, b.soap.Config.ErrorLog = quiet, quiet, quiet
+	other := another(t)
+	b.sealed.TLS = &tls.Config{MinVersion: tls.VersionTLS12, GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		if b.faults.OtherTLS {
+			return other, nil
+		}
+		return nil, nil
+	}}
 	b.pages.Start()
+	b.sealed.StartTLS()
 	b.soap.StartTLS()
 	t.Cleanup(b.pages.Close)
+	t.Cleanup(b.sealed.Close)
 	t.Cleanup(b.soap.Close)
 	return b
+}
+
+func another(t testing.TB) *tls.Config {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &x509.Certificate{SerialNumber: big.NewInt(1), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, c, c, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
 }
 
 // Dial leads the ports of the box to it.
@@ -114,9 +148,15 @@ func (b *Box) Dial(ctx context.Context, network, address string) (net.Conn, erro
 	if err != nil {
 		return nil, err
 	}
-	to := map[string]*httptest.Server{"80": b.pages, "49443": b.soap}[port]
-	if to == nil {
-		return nil, errors.New("no such port")
+	to := map[string]*httptest.Server{"80": b.pages, "443": b.sealed, "49443": b.soap}[port]
+	b.mu.Lock()
+	closed := port == "443" && b.faults.NoTLS
+	if port == "80" {
+		b.plain++
+	}
+	b.mu.Unlock()
+	if to == nil || closed {
+		return nil, &net.OpError{Op: "dial", Net: network, Err: errors.New("no such port")}
 	}
 	return new(net.Dialer).DialContext(ctx, network, to.Listener.Addr().String())
 }
@@ -177,6 +217,13 @@ func (b *Box) AddPhone(p Phone) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.phones = append(b.phones, p)
+}
+
+// Plain counts the connections to the pages without TLS.
+func (b *Box) Plain() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.plain
 }
 
 // SignIns counts the passwords the box was sent, Started the confirmations it began, Failed those that failed lately.

@@ -5249,6 +5249,7 @@ const messages: Messages = {
   "numbers.box.sms.failed": "Not read",
   "numbers.box.sms.none": "None, there is no SIM card in the box",
   "numbers.box.sms.open": "Not checked yet",
+  "numbers.box.sms.plain": "SMS are not encrypted between the box and Popcan, so other devices in your home network could read them.",
   "numbers.box.state.held": "SMS and new telephones wait until {time}. Two confirmations failed, and at the third the box would lock.",
   "numbers.box.state.loading": "Asking for the state of the box",
   "numbers.box.state.off": "The box sends no SMS, because its additional confirmation is off. Turn it on in the box under System, FRITZ!Box Users, Additional Confirmation. SMS still arrive.",
