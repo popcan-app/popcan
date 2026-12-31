@@ -19,6 +19,7 @@ const (
 	// Block holds in an installed compose file what the other files of its pack said.
 	Block = "x-popcan-pack"
 
+	popcanBlock = "x-popcan"
 	otherBlock  = "x-casaos"
 	setupIndent = "    "
 )
@@ -30,7 +31,7 @@ var (
 	codeFolders = []string{workspace.Apps, workspace.Sites, workspace.Workflows, workspace.Widgets, workspace.Services, workspace.Public}
 
 	errPlace = errors.New("packfile: this has no place in a pack")
-	errBlock = errors.New("packfile: the block " + Block + " is not as Popcan writes it")
+	errBlock = errors.New("packfile: the block " + Block + " is not as Popcan writes it; every line somebody adds to its setup begins with four spaces")
 	errJoin  = errors.New("packfile: this server app cannot be installed")
 )
 
@@ -127,6 +128,10 @@ func apart(b []byte) (text, setup []byte, set bool, err error) {
 	to := from + 1
 	for to < len(lines) && (lines[to][0] == ' ' || lines[to][0] == '\n') {
 		to++
+	}
+	// A line at the edge that somebody wrote into the block would leave the rest of it in the compose file.
+	if next := slices.IndexFunc(lines[to:], func(l []byte) bool { return l[0] != '#' && l[0] != '\n' }); next >= 0 && lines[to+next][0] == ' ' {
+		return nil, nil, false, errBlock
 	}
 	head := lines[:from]
 	if len(head) > 0 && string(head[len(head)-1]) == "\n" {

@@ -102,7 +102,7 @@ func Community(p packfile.Pack, others []packfile.Header) []packfile.Problem {
 	}
 	for _, id := range slices.Sorted(maps.Keys(p.GoesWith)) {
 		if _, ok := names[id]; !ok || id == p.ID {
-			out = append(out, packfile.Problem{File: packfile.File, Code: codeWith, Text: fmt.Sprintf("goes_with names %q, which is no other pack here.", id)})
+			out = append(out, packfile.Problem{File: packfile.File, Line: packfile.LineOf(p.Files[packfile.File], "goes_with."+id), Code: codeWith, Text: fmt.Sprintf("goes_with names %q, which is no other pack here.", id)})
 		}
 	}
 	if !bytes.Equal(p.Files[packfile.ReadmeFile], packfile.Readme(p.Header, p.Files, names)) {

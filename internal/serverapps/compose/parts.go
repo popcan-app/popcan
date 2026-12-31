@@ -58,7 +58,7 @@ func (r *reader) parts(base, over *node) {
 	}
 	r.plan.Parts = defined
 	if len(defined) > 0 {
-		r.partRules(root, needs, member, left, fixed)
+		r.partRules(root, base.get(popcanBlock).get("parts"), needs, member, left, fixed)
 	}
 	if services != nil && len(services.keys)-len(left) > MaxServices {
 		r.refuse(services, spec.TooMuch, "services")
@@ -195,8 +195,8 @@ func profilesOf(service *node) (*node, []string) {
 }
 
 // partRules holds the whole file against the rules of parts, whichever are on.
-func (r *reader) partRules(root *node, needs map[string]*node, member map[string]string, left map[string]bool, fixed bool) {
-	services, defined := root.get("services"), root.get(popcanBlock).get("parts")
+func (r *reader) partRules(root, defined *node, needs map[string]*node, member map[string]string, left map[string]bool, fixed bool) {
+	services := root.get("services")
 	for _, p := range r.plan.Parts {
 		if len(p.Services) == 0 {
 			r.refuse(defined.key(p.ID), spec.EmptyPart, p.ID)

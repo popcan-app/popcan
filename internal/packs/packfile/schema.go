@@ -81,6 +81,9 @@ func schemaOf(t reflect.Type, form string) map[string]any {
 		if is.zero {
 			s["minimum"] = 0
 		}
+		if is.most > 0 {
+			s["maximum"] = is.most
+		}
 		if form == "format" {
 			delete(s, "minimum")
 			s["const"] = Format

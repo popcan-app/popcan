@@ -21,6 +21,8 @@ type rule struct {
 	keys  *regexp.Regexp
 	// zero lets a number be 0.
 	zero bool
+	// most is the highest number, 0 for none.
+	most int64
 	link bool
 }
 
@@ -36,6 +38,7 @@ const (
 	maxSteps    = 5
 	maxGoesWith = 4
 	maxMadeBy   = 12
+	maxMega     = 1_000_000
 )
 
 var (
@@ -102,8 +105,8 @@ var headerRules = map[string]rule{
 	"server.replaces":   {max: 12, about: "services it can stand in for."},
 	"server.replaces[]": {need: true, max: 40, form: wordForm, say: sayWord, about: "one service."},
 	"server.download":   {need: true, max: compose.MaxServices, keys: serviceForm, say: "Write the name of a service of compose.yaml.", about: "what the image of each service takes on the line, in whole MB of 1,000,000 bytes, rounded up. Services with one image: the number at the first, 0 at the others."},
-	"server.download.*": {zero: true, about: "whole MB."},
-	"server.disk":       {need: true, about: "what it needs on the disk to begin with, in whole MB."},
+	"server.download.*": {zero: true, most: maxMega, about: "whole MB."},
+	"server.disk":       {need: true, most: maxMega, about: "what it needs on the disk to begin with, in whole MB."},
 	"server.processors": {need: true, max: 2, about: "the processors it was tested on, amd64 and arm64."},
 	"server.does":       {max: 4, about: "what happens with it, at most four sentences."},
 	"server.does[]":     {need: true, max: maxSentence, about: "one sentence."},

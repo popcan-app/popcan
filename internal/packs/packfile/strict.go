@@ -229,6 +229,10 @@ func (r *reading) take(n *yaml.Node, to reflect.Value, path, form string) {
 			r.refuse(n.Line, "too-small", "%s must be 1 or more.", name)
 			return
 		}
+		if is.most > 0 && v > is.most {
+			r.refuse(n.Line, "too-large", "%s must be %d or less.", name, is.most)
+			return
+		}
 		to.SetInt(v)
 	case reflect.Bool:
 		if n.Kind != yaml.ScalarNode || n.Value != "true" && n.Value != "false" || n.Tag != "!!bool" {

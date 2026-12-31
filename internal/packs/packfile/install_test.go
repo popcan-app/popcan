@@ -102,6 +102,11 @@ func TestPackedTakesTheBlockOutOfAChangedFile(t *testing.T) {
 			t.Errorf("%q was taken apart", block)
 		}
 	}
+	for _, x := range [][2]string{{"    settings:\n", "# mine\n    settings:\n"}, {"      - name: start\n", "      - name: start\n\n# mine\n"}} {
+		if back, err := Packed(server, files{at: edit(files{at: got[at]}, at, x[0], x[1])[at]}); err == nil {
+			t.Errorf("a part of the setup was left in the compose file:\n%s", back[ComposeFile])
+		}
+	}
 	_, err = Packed(server, files{"server/other/compose.yaml": nil, "server/notes-example/GUIDE.md": nil, "pack.yaml": nil})
 	if err == nil || strings.Count(err.Error(), "no place in a pack") != 3 {
 		t.Error(err)
@@ -176,6 +181,18 @@ func TestTheReaderSeesWhatIsInstalled(t *testing.T) {
 	}
 	p, problems := Read("", without(serverPack(), "none"), true)
 	if len(problems) > 0 || !reflect.DeepEqual(slices.Sorted(maps.Keys(p.Installed())), []string{"server/notes-example/compose.yaml"}) {
+		t.Error(problems)
+	}
+}
+
+func TestFoldersInsideTheAgreedOnesAreTaken(t *testing.T) {
+	t.Parallel()
+	const more = "/DATA/Media/Downloads/usenet/complete"
+	f := edit(edit(serverPack(), ComposeFile, "./data:/data", "/DATA/Media:/data"), ComposeFile, "  version: 1\n", "  version: 1\n  folders: [/DATA/Media/Films, "+more+"]\n")
+	if _, problems := Read(server, f, true); len(problems) > 0 {
+		t.Error(problems)
+	}
+	if _, problems := Read(server, edit(f, ComposeFile, more, "/DATA/Media/Downloads2"), true); len(problems) != 1 || problems[0].Code != "folder" {
 		t.Error(problems)
 	}
 }

@@ -223,6 +223,7 @@
       "properties": {
         "disk": {
           "description": "What it needs on the disk to begin with, in whole MB.",
+          "maximum": 1000000,
           "minimum": 1,
           "type": "integer"
         },
@@ -240,6 +241,7 @@
         "download": {
           "additionalProperties": {
             "description": "Whole MB.",
+            "maximum": 1000000,
             "minimum": 0,
             "type": "integer"
           },

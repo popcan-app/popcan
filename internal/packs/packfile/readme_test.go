@@ -129,10 +129,12 @@ func TestWordsOfAReadmeStayWords(t *testing.T) {
 	h := headOf(t, "town-library", f)
 	h.Name = "# a | [b](https://evil.example)"
 	h.Text = "<img src=x> `code` *bold* &lt; ![x](y)"
+	h.Server.MadeBy = append(h.Server.MadeBy, MadeBy{Name: "Nowhere"})
+	edit(f, ComposeFile, "text: Keeps who has which book.", `text: "Keeps\r\r# books\n\n# too"`)
 	h.Know = []string{"- a list", "1. a number", "a\\b"}
 	got := string(Readme(h, f, map[string]string{server: "](x)"}))
 	for _, want := range []string{
-		"\n# \\# a \\| \\[b\\](https://evil.example)\n", "\n\\<img src=x\\> \\`code\\` \\*bold\\* \\&lt; !\\[x\\](y)\n", "\n- \\- a list\n", "\n- 1\\. a number\n", "\n- a\\\\b\n", "- [\\](x)](../notes-example/README.md)",
+		"\n# \\# a \\| \\[b\\](https://evil.example)\n", "\n\\<img src=x\\> \\`code\\` \\*bold\\* \\&lt; !\\[x\\](y)\n", "\n- \\- a list\n", "\n- 1\\. a number\n", "\n- a\\\\b\n", "| Keeps  # books  # too |", "\nAlways there: Shelves, Clock.\n", "- [\\](x)](../notes-example/README.md)",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q is not in\n%s", want, got)

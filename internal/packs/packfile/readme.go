@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/popcan-app/popcan/internal/workspace"
 )
@@ -30,11 +31,17 @@ var (
 	entity    = regexp.MustCompile(`&([#A-Za-z0-9])`)
 	listStart = regexp.MustCompile(`^([0-9]+)([.)])( |$)`)
 	inLink    = strings.NewReplacer("(", "%28", ")", "%29", "|", "%7C", "[", "%5B", "]", "%5D")
-	inText    = strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "<", `\<`, ">", `\>`, "|", `\|`, "~", `\~`, "$", `\$`, "\n", " ")
+	inText    = strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "]", `\]`, "<", `\<`, ">", `\>`, "|", `\|`, "~", `\~`, "$", `\$`)
 )
 
 // md writes the words of a stranger so that they stay words in Markdown.
 func md(s string) string {
+	s = strings.Map(func(c rune) rune {
+		if unicode.IsControl(c) {
+			return ' '
+		}
+		return c
+	}, s)
 	s = entity.ReplaceAllString(inText.Replace(s), `\&$1`)
 	if s != "" && strings.ContainsRune("#+-=", rune(s[0])) {
 		return `\` + s
@@ -178,7 +185,7 @@ func (s stack) always(h Header) (out []string) {
 	for _, name := range s.Popcan.Pages.names {
 		add(name, s.Popcan.Pages.by[name].Title)
 	}
-	return append(out, s.programs(h, func(x string) bool { return !shownAt[x] && len(s.of(x)) == 0 })...)
+	return append(out, s.programs(h, func(x string) bool { return x != "" && !shownAt[x] && len(s.of(x)) == 0 })...)
 }
 
 func either(of []string) string {

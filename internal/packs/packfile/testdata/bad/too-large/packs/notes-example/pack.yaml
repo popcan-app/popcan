@@ -1,0 +1,19 @@
+format: 1
+version: 1
+name: Notes example
+text: Keeps short notes on your server.
+authors:
+  - github: ada-example
+popcan: 0.1.0
+server:
+  purpose: notes
+  download:
+    notes: 1
+  disk: 9999999999999999
+  processors:
+    - amd64
+  made_by:
+    - name: Notes
+      code: https://example.com/notes
+      maker: Example
+      licence: MIT

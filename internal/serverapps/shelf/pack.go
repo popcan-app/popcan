@@ -139,11 +139,11 @@ func (t Test) serves(p spec.Plan) error {
 	return nil
 }
 
-// reads wants a file whose plan holds whatever the owner answers, and which asks them little.
+// reads wants a file whose plan holds with all of its parts and whatever the owner answers, and which asks them little.
 func (a App) reads(files map[string][]byte) (spec.Plan, error) {
-	answers := map[string]string{}
+	answers, on := map[string]string{}, packfile.AllOn(files)
 	read := func() (spec.Plan, []spec.Line) {
-		return compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC", Answers: answers})
+		return compose.Read(compose.Files{Compose: []byte(a.Compose), Override: on}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC", Answers: answers})
 	}
 	_, lines := read()
 	open := spec.Unanswered(lines)

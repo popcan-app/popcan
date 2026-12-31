@@ -32,13 +32,24 @@ func (p *pack) server() {
 	setup, set := p.files[SetupFile]
 	p.problems = append(p.problems, plainYAML(ComposeFile, text)...)
 	p.problems = append(p.problems, plainYAML(SetupFile, setup)...)
-	if root := yamlRoot(text); root != nil {
-		for i := 0; i < len(root.Content); i += 2 {
-			switch root.Content[i].Value {
+	// Read as a whole, a file also has the fields it takes over with <<.
+	var top map[string]yaml.Node
+	if yaml.Unmarshal(text, &top) == nil {
+		for _, name := range slices.Sorted(maps.Keys(top)) {
+			switch name {
 			case Block:
-				p.at(ComposeFile, root.Content[i].Line, "not-here", "Popcan writes this block itself when it installs the pack. Its texts stand in pack.yaml, its steps in setup.yaml.")
+				p.at(ComposeFile, p.stack.line(name), "not-here", "Popcan writes this block itself when it installs the pack. Its texts stand in pack.yaml, its steps in setup.yaml.")
 			case otherBlock:
-				p.at(ComposeFile, root.Content[i].Line, "not-here", "Take this block out. The name of the app stands in pack.yaml, and what to do first in steps there.")
+				p.at(ComposeFile, p.stack.line(name), "not-here", "Take this block out. The name of the app stands in pack.yaml, and what to do first in steps there.")
+			case popcanBlock:
+				var in map[string]yaml.Node
+				of := top[name]
+				_ = of.Decode(&in)
+				for _, field := range []string{"signin", "settings"} {
+					if _, ok := in[field]; ok {
+						p.at(ComposeFile, p.stack.line(name, field), "not-here", "Move %s to setup.yaml. This file says what runs, and that one what Popcan does in it.", field)
+					}
+				}
 			}
 		}
 	}
@@ -62,7 +73,11 @@ func (p *pack) server() {
 			break
 		}
 	}
-	p.images(ComposeFile, text)
+	if err := p.stack.err; err != nil {
+		p.at(ComposeFile, lineOf(err), "compose", "Popcan cannot tell parts, pages and images from this file. Write true and false without quotes, a list as a list, and each name once.")
+		return
+	}
+	p.images()
 }
 
 func (p *pack) wrong(file string) bool {
@@ -108,8 +123,17 @@ func Choice(parts, on []string) []byte {
 	for _, id := range parts {
 		use[id] = map[string]bool{"use": slices.Contains(on, id)}
 	}
-	b, _ := json.Marshal(map[string]any{"x-popcan": map[string]any{"parts": use}})
+	b, _ := json.Marshal(map[string]any{popcanBlock: map[string]any{"parts": use}})
 	return b
+}
+
+// AllOn is the override of an app with all of its parts on, nil for one that has none.
+func AllOn(files map[string][]byte) []byte {
+	names := stackOf(files[ComposeFile]).Popcan.Parts.names
+	if len(names) == 0 {
+		return nil
+	}
+	return Choice(names, names)
 }
 
 // Choices tries every choice of parts an owner can make.
@@ -136,38 +160,18 @@ func Choices(p Pack) []Problem {
 }
 
 // images wants every image with its tag and its digest, so that what was tested is what is installed.
-func (p *pack) images(file string, text []byte) {
-	var doc struct {
-		Services map[string]struct {
-			Image string `yaml:"image"`
-		} `yaml:"services"`
-	}
-	if yaml.Unmarshal(text, &doc) != nil {
-		p.at(file, 0, "compose", "Popcan cannot find the images in this file.")
-		return
-	}
-	for _, name := range slices.Sorted(maps.Keys(doc.Services)) {
-		image := doc.Services[name].Image
+func (p *pack) images() {
+	for _, name := range slices.Sorted(maps.Keys(p.stack.Services.by)) {
+		image, line := p.stack.Services.by[name].Image, p.stack.line("services", name, "image")
 		whole, digest, _ := strings.Cut(image, "@")
 		_, tag, _ := strings.Cut(whole[strings.LastIndex(whole, "/")+1:], ":")
-		line := lineWith(text, image)
 		switch {
 		case strings.Contains(image, "$"):
-			p.at(file, line, "image", "The image of %s must be written out, without a variable.", shown(name))
+			p.at(ComposeFile, line, "image", "The image of %s must be written out, without a variable.", shown(name))
 		case tag == "" || tag == "latest":
-			p.at(file, line, "image", "The image of %s needs the tag of one version, such as :1.38.0, and not latest.", shown(name))
+			p.at(ComposeFile, line, "image", "The image of %s needs the tag of one version, such as :1.38.0, and not latest.", shown(name))
 		case !strings.HasPrefix(digest, "sha256:") || !sumForm.MatchString(strings.TrimPrefix(digest, "sha256:")):
-			p.at(file, line, "image", "The image of %s needs its digest after the tag, as @sha256: and 64 digits.", shown(name))
+			p.at(ComposeFile, line, "image", "The image of %s needs its digest after the tag, as @sha256: and 64 digits.", shown(name))
 		}
 	}
-}
-
-func lineWith(text []byte, what string) int {
-	n := 0
-	for l := range strings.SplitSeq(string(text), "\n") {
-		if n++; what != "" && strings.Contains(l, what) {
-			return n
-		}
-	}
-	return 0
 }

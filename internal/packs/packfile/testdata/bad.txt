@@ -60,7 +60,7 @@ compose.part-all
   compose.yaml:9 compose: Popcan does not run an app with this line: nothing-fixed.
   compose.yaml:12 compose: Popcan does not run an app with this line: page-in-part, "notes".
 compose.part-empty
-  compose.yaml:1 compose: Popcan does not run an app with this line: empty-part, "a".
+  compose.yaml:11 compose: Popcan does not run an app with this line: empty-part, "a".
 compose.part-hard
   compose.yaml:5 compose: Popcan does not run an app with this line: hard-need, "more".
 compose.part-itself
@@ -71,9 +71,11 @@ compose.part-nine
   compose.yaml:36 compose: Popcan does not run an app with this line: too-much, "8".
 compose.part-two
   compose.yaml:9 compose: Popcan does not run an app with this line: two-parts, "more".
-  compose.yaml:1 compose: Popcan does not run an app with this line: empty-part, "b".
+  compose.yaml:13 compose: Popcan does not run an app with this line: empty-part, "b".
 compose.part-use
   compose.yaml:12 compose: Popcan does not run an app with this line: wrong-place, "use".
+compose.plain
+  compose.yaml:15 compose: Popcan cannot tell parts, pages and images from this file. Write true and false without quotes, a list as a list, and each name once.
 compose.secret-word
   compose.yaml:8 compose: Popcan does not run an app with this line: name-taken, "login".
 compose.setup-at
@@ -94,7 +96,7 @@ empty-file
 file-too-big
   pack.yaml:0 file-too-big: The file has 32969 bytes. At most 32768 are read, so make the texts shorter.
 folder
-  compose.yaml:8 folder: "/DATA/Media/Movies" is not one of the folders packs agreed on: /DATA/Media/Films, /DATA/Media/Series, /DATA/Media/Music, /DATA/Media/Audiobooks, /DATA/Media/Podcasts, /DATA/Media/Downloads.
+  compose.yaml:8 folder: "/DATA/Media/Movies" is not in one of the folders packs agreed on: /DATA/Media/Films, /DATA/Media/Series, /DATA/Media/Music, /DATA/Media/Audiobooks, /DATA/Media/Podcasts, /DATA/Media/Downloads.
 guide
   workflows/weather-note/AGENTS.md:0 guide: Agents follow what stands in such a file, so a pack never brings one. Tell people in know of pack.yaml and other authors in comments.
 guide.folder
@@ -153,6 +155,11 @@ not-here
   compose.yaml:7 not-here: Popcan writes this block itself when it installs the pack. Its texts stand in pack.yaml, its steps in setup.yaml.
 not-here.casaos
   compose.yaml:7 not-here: Take this block out. The name of the app stands in pack.yaml, and what to do first in steps there.
+not-here.steps
+  compose.yaml:8 not-here: Move settings to setup.yaml. This file says what runs, and that one what Popcan does in it.
+not-here.taken
+  compose.yaml:5 not-here: Take this block out. The name of the app stands in pack.yaml, and what to do first in steps there.
+  compose.yaml:5 not-here: Popcan writes this block itself when it installs the pack. Its texts stand in pack.yaml, its steps in setup.yaml.
 not-text
   workflows/weather-note/data.txt:0 not-text: This is not a text file in UTF-8. Remove it, or save it as UTF-8.
 not-yaml
@@ -172,7 +179,7 @@ owners-file
 owners-file.override
   compose.override.yaml:0 owners-file: This file holds what the owner of one server changed or answered, so a pack never brings it.
 page-name
-  compose.yaml:7 page-name: The page "long-long-long-long-long-long-long-long-long-long-name" would have the address "notes-example-long-long-long-long-long-long-long-long-long-long-name" with 68 letters, and 63 fit. Give the service a shorter name.
+  compose.yaml:11 page-name: The page "long-long-long-long-long-long-long-long-long-long-name" would have the address "notes-example-long-long-long-long-long-long-long-long-long-long-name" with 68 letters, and 63 fit. Give the service a shorter name.
 same-version
   pack.yaml:2 same-version: The pack changed without a new version. Write version: 3.
 second-document
@@ -197,6 +204,10 @@ task
   tasks/evening/prompt.md:0 task: A pack brings no tasks for agents. Write a function and let the owner put it on a schedule.
 too-deep
   pack.yaml:5 too-deep: This is nested too deep.
+too-large
+  pack.yaml:12 too-large: server.disk must be 1000000 or less.
+too-large.download
+  pack.yaml:11 too-large: server.download.notes must be 1000000 or less.
 too-long
   pack.yaml:3 too-long: name has 54 characters, at most 40 fit. Make it shorter.
 too-many
@@ -228,6 +239,8 @@ unknown-file.folder
 unknown-part
   compose.yaml:2 compose: Popcan does not run an app with this line: missing, "services".
   compose.yaml:5 unknown-part: "notes" belongs to the part "archive", which x-popcan.parts does not have. Nobody could switch it on.
+unknown-part.second
+  compose.yaml:12 unknown-part: "third" belongs to the part "archive", which x-popcan.parts does not have. Nobody could switch it on.
 unknown-ref
   pack.yaml:19 unknown-ref: setup.first names com-greenleaf-exampel#promos, but the pack has no folder of the skill com-greenleaf-exampel.
 unknown-service

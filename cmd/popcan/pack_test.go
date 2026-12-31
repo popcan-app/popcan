@@ -127,6 +127,44 @@ func TestPackReadmeWritesWhatTheCheckWants(t *testing.T) {
 	if out, err := packCommand(t, "readme", "--check", at); err != nil || out != "" || check() != nil {
 		t.Fatal(out, err, check())
 	}
+	letters := filepath.Join(root, "packs", "letters")
+	if err := os.CopyFS(letters, os.DirFS(badPacks+"/unknown-pack/packs/parcels")); err != nil {
+		t.Fatal(err)
+	}
+	head := filepath.Join(letters, "pack.yaml")
+	text, err := os.ReadFile(head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(head, []byte(strings.Replace(strings.Replace(string(text), "name: Parcels", "name: Post", 1), "  letters:", "  parcels:", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := packCommand(t, "readme", letters); err != nil {
+		t.Fatal(out, err)
+	}
+	main := filepath.Join(t.TempDir(), "packs")
+	if err := os.CopyFS(filepath.Join(main, "parcels"), os.DirFS(at)); err != nil {
+		t.Fatal(err)
+	}
+	beside := func() string {
+		out, _ := packCommand(t, "check", "--static", "--community", "--against", filepath.Dir(main), letters)
+		return out
+	}
+	if out := beside(); strings.Contains(out, "goes_with") || strings.Contains(out, "README.md") {
+		t.Fatal(out)
+	}
+	if err := os.Rename(at, filepath.Join(t.TempDir(), "gone")); err != nil {
+		t.Fatal(err)
+	}
+	if out := beside(); !strings.Contains(out, "pack.yaml:") || !strings.Contains(out, "goes_with names") {
+		t.Fatal("a pack this change takes away counts as there", out)
+	}
+	if err := os.CopyFS(at, os.DirFS(filepath.Join(main, "parcels"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(letters); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := packCommand(t, "readme", "--lists", root); err == nil {
 		t.Fatal("a repository without its texts")
 	}

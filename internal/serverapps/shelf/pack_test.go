@@ -26,6 +26,8 @@ func TestAPackIsRefusedForWhatNoServerAppCanHave(t *testing.T) {
 	if len(problems) > 0 {
 		t.Fatal(problems)
 	}
+	const parted = "name: demo\nservices:\n  web:\n    image: docker.io/example/demo:1\n  more:\n    image: docker.io/example/more:1\n    profiles: [more]\n" +
+		"    environment: {A: $A, B: $B, C: $C, D: $D}\nx-popcan:\n  version: 1\n  web: {service: web, port: 80}\n  parts:\n    more: {name: More, text: One more.}\n"
 	const one = `[{"method":"GET","path":"/","status":200}]`
 	enters := func(step string) string {
 		return `{"signIn":` + one + `,"write":` + one + `,"read":` + one + `,"enter":{"steps":[` + step + `]}}`
@@ -45,6 +47,7 @@ func TestAPackIsRefusedForWhatNoServerAppCanHave(t *testing.T) {
 		"a file with another name":   {file: file, text: "name: other\nservices:\n  web:\n    image: docker.io/example/demo:1\n", says: "name other"},
 		"a file nobody may run":      {file: file, text: "name: demo\nservices:\n  web:\n    image: docker.io/example/demo:1\n    privileged: true\n", says: "compose.yaml:5 is refused"},
 		"a setting of nothing":       {file: packfile.SetupFile, text: "settings:\n  - name: a\n    says: A\n    at: other\n    do: [{path: /a}]\n    check: {path: /a}\n", says: "setup.yaml:4 is refused"},
+		"questions of a part":        {file: file, text: parted, says: "asks the owner 4 things"},
 		"no file":                    {file: file, says: "missing"},
 		"a file beside it":           {file: "files/a.conf", text: "a", says: "a.conf"},
 		"a test that runs a program": {file: "test.json", text: `{"run":"sh"}`, says: "test.json"},

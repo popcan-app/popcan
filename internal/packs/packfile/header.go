@@ -27,6 +27,12 @@ func Parse(id string, text []byte) (Header, []Problem) {
 	return h, r.problems
 }
 
+// LineOf is the line of a field of pack.yaml, such as server.disk.
+func LineOf(text []byte, field string) int {
+	_, r := parse("", text)
+	return r.line(field)
+}
+
 func parse(id string, text []byte) (Header, *reading) {
 	r := &reading{file: File, rules: headerRules, lines: map[string]int{}}
 	h := Header{ID: id}

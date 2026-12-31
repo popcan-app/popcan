@@ -45,7 +45,7 @@ take-fails.call
 test-fails
   workflows/parcels/parse.test.ts:0 test-fails: The test "parse.test.ts › counts nothing at first" fails: scripthost: script error: expected 0 to be 1
 unknown-pack
-  pack.yaml:0 unknown-pack: goes_with names "letters", which is no other pack here.
+  pack.yaml:9 unknown-pack: goes_with names "letters", which is no other pack here.
 untested.scene
   workflows/parcels/index.ts:0 untested: parcels#count has neither a take nor a test that calls it.
 untested.take

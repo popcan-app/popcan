@@ -345,6 +345,17 @@ func TestEachRuleOfPartsIsHeld(t *testing.T) {
 	}
 }
 
+func TestAFaultOfAPartStandsInTheFileOfTheApp(t *testing.T) {
+	t.Parallel()
+	file := strings.Replace(films, "  web: {service: search", "    empty: {name: A, text: B}\n  web: {service: search", 1)
+	before, _, _ := strings.Cut(file, "    empty:")
+	at := strings.Count(before, "\n") + 1
+	_, lines := Read(Files{Compose: []byte(file), Override: []byte("x-popcan: {parts: {empty: {use: true}}}\n"), Own: filmsOwn()}, berlin)
+	if !slices.ContainsFunc(lines, func(l spec.Line) bool { return l.Code == spec.EmptyPart && l.File == File && l.Line == at }) {
+		t.Errorf("%+v", lines)
+	}
+}
+
 func TestPagesAndFoldersAndNoAccounts(t *testing.T) {
 	t.Parallel()
 	var many strings.Builder

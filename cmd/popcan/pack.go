@@ -100,10 +100,11 @@ func runPack(ctx context.Context, args []string, stdout, stderr io.Writer) error
 			return err
 		}
 		p, problems := packfile.Read(id, files, *community)
-		beside := slices.Clone(others)
+		beside, here := slices.Clone(others), siblings(dir)
 		for _, other := range set.Args() {
 			if other != dir {
-				beside = append(beside, headerOf(other, *community))
+				h := headerOf(other, *community)
+				beside, here = append(beside, h), append(here, h)
 			}
 		}
 		rep := check.Report{Pack: id, Problems: problems, Look: []string{}}
@@ -113,7 +114,7 @@ func runPack(ctx context.Context, args []string, stdout, stderr io.Writer) error
 			}
 		}
 		if *community {
-			rep.Problems = append(rep.Problems, check.Community(p, append(beside, siblings(dir)...))...)
+			rep.Problems = append(rep.Problems, check.Community(p, here)...)
 		} else if p.Licence == "" {
 			rep.Look = append(rep.Look, "It names no licence. The one of its repository counts; without one nobody may pass it on.")
 		}
