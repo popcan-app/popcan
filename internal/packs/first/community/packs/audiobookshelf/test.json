@@ -22,7 +22,7 @@
       "method": "POST",
       "path": "/api/libraries",
       "heads": { "Authorization": "Bearer {token}" },
-      "body": "{\"name\":\"Popcan shelf\",\"folders\":[{\"fullPath\":\"/audiobooks\"}],\"mediaType\":\"book\",\"provider\":\"google\",\"icon\":\"database\"}",
+      "body": "{\"name\":\"Popcan shelf\",\"folders\":[{\"fullPath\":\"/audiobooks/Popcan shelf\"}],\"mediaType\":\"book\",\"provider\":\"google\",\"icon\":\"database\"}",
       "status": 200
     }
   ],
@@ -36,9 +36,6 @@
     }
   ],
   "enter": {
-    "store": {
-      "token": "{token}"
-    },
     "frame": true
   }
 }

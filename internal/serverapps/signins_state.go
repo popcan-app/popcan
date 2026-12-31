@@ -80,9 +80,6 @@ func registerArrange(s *api.Server, svc ArrangeService, op operation) {
 		})
 }
 
-func (m *Manager) Arrange(ctx context.Context, app string, _ ServerAppArrange, _ By) (ServerJob, error) {
-	if _, err := m.find(ctx, app); err != nil {
-		return ServerJob{}, err
-	}
-	return ServerJob{}, ErrNotBuilt
+func (m *Manager) Arrange(ctx context.Context, app string, in ServerAppArrange, by By) (ServerJob, error) {
+	return m.orderArrange(ctx, app, in.Anew, by)
 }

@@ -227,6 +227,7 @@ type Manager struct {
 	left leftSides
 
 	arranger arranger
+	follow   func(ctx context.Context)
 	// arranged are the tries of the arrangements that are due, by app. Manager.mu guards it.
 	arranged map[string]*arrangeTry
 }
@@ -303,7 +304,7 @@ func New(o Options) *Manager {
 		}
 		return taken, err
 	})
-	return &Manager{
+	m := &Manager{
 		o: o, listed: listed, began: o.Now(), wake: make(chan struct{}, 1), asked: make(chan struct{}, 1), wait: pause, hook: func(Step, string) {},
 		working: map[string]bool{}, stops: map[string]context.CancelFunc{}, fetched: map[string]devices.Fetched{}, shared: map[string]int64{},
 		heavy: map[string]chan struct{}{}, away: map[string]*absence{}, troubled: map[string]time.Time{}, sizes: map[string]size{}, swept: map[string]time.Time{}, returned: map[string]bool{},
@@ -311,8 +312,10 @@ func New(o Options) *Manager {
 		engines: map[string]*refusal{}, moves: addresses{seen: map[string]string{}, tried: map[string]string{}}, packed: map[packKey]*fromPack{},
 		tries: map[string][]time.Time{}, reads: map[string][]time.Time{}, setups: make(chan struct{}, 1), trialled: map[string]bool{}, following: map[string]bool{},
 		left:     leftSides{wake: make(chan struct{}, 1), tried: map[string]time.Time{}},
-		arranger: unarranged{}, arranged: map[string]*arrangeTry{},
+		arranged: map[string]*arrangeTry{},
 	}
+	m.arranger, m.follow = newArranger(m), m.followArrangements
+	return m
 }
 
 func pause(ctx context.Context, d time.Duration) error {
@@ -337,7 +340,7 @@ func (m *Manager) Run(ctx context.Context) {
 				next = lookSoon
 			}
 			m.followAddresses(ctx, false)
-			m.followArrangements(ctx)
+			m.follow(ctx)
 			t := time.NewTimer(next)
 			select {
 			case <-ctx.Done():

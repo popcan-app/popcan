@@ -28,6 +28,8 @@ type Plan struct {
 	// OneSignIn is how people get in with their Popcan, Settings what Popcan sets up in the app once.
 	OneSignIn *OneSignIn `json:"oneSignIn,omitempty"`
 	Settings  []Setting  `json:"settings,omitempty"`
+	// kept is the plan WithSignIn was asked of.
+	kept *Plan
 }
 
 type Service struct {

@@ -41,7 +41,11 @@ func Decode(b []byte) (Plan, error) {
 	return p, nil
 }
 
+// Hash is that of the plan as it is kept, also for one of WithSignIn.
 func Hash(p Plan) (string, error) {
+	if p.kept != nil {
+		p = *p.kept
+	}
 	b, err := Encode(p)
 	if err != nil {
 		return "", err

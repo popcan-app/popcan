@@ -69,6 +69,12 @@ func (p Plan) WithSignIn(on bool) Plan {
 	if p.OneSignIn == nil {
 		return p
 	}
+	if p.kept != nil {
+		p = *p.kept
+	}
+	if was := p; on {
+		p.kept = &was
+	}
 	s := *p.OneSignIn
 	s.Use = on
 	p.OneSignIn = &s

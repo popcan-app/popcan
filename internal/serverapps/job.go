@@ -219,7 +219,7 @@ func (m *Manager) begin(ctx context.Context, wg *sync.WaitGroup) {
 				m.followAddresses(ctx, true)
 			}
 			if err == nil {
-				m.followArrangements(ctx)
+				m.follow(ctx)
 			}
 			m.try(ctx, w)
 			m.trialOver(w.id)

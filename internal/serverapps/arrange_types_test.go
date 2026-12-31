@@ -8,7 +8,7 @@ import (
 	"github.com/popcan-app/popcan/internal/serverapps"
 )
 
-func TestNothingIsArrangedYet(t *testing.T) {
+func TestAnAppWithNothingToArrange(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	r.server()
@@ -17,10 +17,10 @@ func TestNothingIsArrangedYet(t *testing.T) {
 	if _, err := r.m.SignInOf(t.Context(), app); !errors.Is(err, oidc.ErrOff) {
 		t.Error(err)
 	}
-	if _, err := r.m.Arrange(t.Context(), app, serverapps.ServerAppArrange{}, owner); !errors.Is(err, serverapps.ErrNotBuilt) {
+	if _, err := r.m.Arrange(t.Context(), app, serverapps.ServerAppArrange{}, owner); !errors.Is(err, serverapps.ErrState) {
 		t.Error(err)
 	}
-	if _, err := r.m.Arrange(t.Context(), "nobody", serverapps.ServerAppArrange{}, serverapps.By{}); !errors.Is(err, serverapps.ErrNotFound) {
+	if _, err := r.m.Arrange(t.Context(), "nobody", serverapps.ServerAppArrange{}, owner); !errors.Is(err, serverapps.ErrNotFound) {
 		t.Error(err)
 	}
 	if err := r.m.Seen(t.Context(), app, "http://192.168.1.20:8101"); err != nil {

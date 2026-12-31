@@ -232,7 +232,10 @@ type provider struct {
 func (p *provider) Take(context.Context, string, string, net.Conn) {}
 
 func (p *provider) Answer(ctx context.Context, app string, w oidc.Who, q oidc.Asked) (string, error) {
-	place, err := p.apps.SignInOf(ctx, app)
+	p.mu.Lock()
+	apps := p.apps
+	p.mu.Unlock()
+	place, err := apps.SignInOf(ctx, app)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.froms = append(p.froms, q.From)
@@ -295,19 +298,26 @@ type arranged struct {
 	p *provider
 }
 
+// arranges is an app nobody arranges but the test.
 func arranges(t *testing.T, blocks string) *arranged {
+	t.Helper()
+	return arrangesWith(t, blocks, func(r *rig) { r.unfollowed = true })
+}
+
+func arrangesWith(t *testing.T, blocks string, also ...func(r *rig)) *arranged {
 	t.Helper()
 	p := &provider{names: map[string]string{"": "owner", "anna": "anna"}, codes: map[string]coded{}}
 	l := &library{open: true, set: map[string]any{}, fails: map[string]bool{}, by: p}
-	a := &arranged{demoOf(t, packWith(t, blocks), l.ServeHTTP), l, p}
-	a.arranger()
+	a := &arranged{demoOf(t, packWith(t, blocks), l.ServeHTTP, append(also, func(r *rig) { r.asked = p })...), l, p}
+	a.asksHere()
 	a.installDemo(false)
 	return a
 }
 
-func (a *arranged) arranger() {
+func (a *arranged) asksHere() {
+	a.p.mu.Lock()
+	defer a.p.mu.Unlock()
 	a.p.apps = a.m
-	a.m.Arranges(a.p)
 }
 
 func (a *arranged) arrange(first bool) {
@@ -563,9 +573,6 @@ func TestTheDoorStaysShutUntilAllWorked(t *testing.T) {
 		if s := a.now(); s.Step != x.step || !s.Members {
 			t.Errorf("%s: %+v", name, s)
 		}
-		if told := a.notices(); len(told) != 1 || told[0].Kind != serverapps.NoticeSignIn {
-			t.Errorf("%s: the owner heard %+v", name, told)
-		}
 		if _, err := a.m.OpenByRound(t.Context(), "demo", serverapps.Visit{Session: "s", Address: demoAt}); !errors.Is(err, serverapps.ErrNoSignIn) {
 			t.Error(name, err)
 		}
@@ -632,7 +639,7 @@ func TestAnArrangementThatIsCutShortGoesOn(t *testing.T) {
 				t.Errorf("%v: a stop of Popcan counts as a failure: %+v", at, s)
 			}
 			a.server()
-			a.arranger()
+			a.asksHere()
 			if step, err := a.m.ArrangeFrom(t.Context(), "demo", at.step, !later); err != nil {
 				t.Fatalf("%v: %s %v", at, step, err)
 			}
@@ -739,49 +746,26 @@ func TestAnAppThatSendsPeopleElsewhereDoesNotPass(t *testing.T) {
 	}
 }
 
-func TestWhenAnArrangementIsDue(t *testing.T) {
+func TestANewAppIsSetUpByItself(t *testing.T) {
 	t.Parallel()
-	now := time.Unix(1_800_000_000, 0)
-	p := spec.Plan{OneSignIn: &spec.OneSignIn{Way: spec.WayOIDC}, Settings: []spec.Setting{{Name: "books"}}}
-	sum := serverapps.SumOfSignIn(p)
-	if sum != serverapps.SumOfSignIn(p.WithSignIn(true)) {
-		t.Error("use changes the sum")
+	a := arrangesWith(t, oneSignIn+firstSettings)
+	rests := func() bool { return len(did[[]db.ServerJob](t)(a.st.Q.ServerJobsRunning(t.Context()))) == 0 }
+	a.until("the arrangement", func() bool {
+		s := a.now()
+		return s.State == serverapps.OneSignInOn && len(s.Settings) == 2 && s.Settings[1].State == done
+	})
+	a.until("its end", rests)
+	asked := a.l.times("PATCH /settings")
+	for range 3 {
+		a.m.FollowArrangements(t.Context())
 	}
-	on := db.ServerAppSignIn{State: "on", Open: 1, Done: sum, Address: demoAt, At: now.Unix()}
-	with := func(f func(r *db.ServerAppSignIn)) *db.ServerAppSignIn {
-		r := on
-		f(&r)
-		return &r
+	if !rests() || a.l.times("PATCH /settings") != asked {
+		t.Error("it was set up again without a reason")
 	}
-	bad := []db.ServerAppSetting{{Name: "books", State: "failed", At: now.Unix()}}
-	for name, x := range map[string]struct {
-		p        spec.Plan
-		row      *db.ServerAppSignIn
-		settings []db.ServerAppSetting
-		address  string
-		after    time.Duration
-		want     bool
-	}{
-		"never was":                   {p: p, want: true},
-		"only seen":                   {p: p, row: &db.ServerAppSignIn{Seen: demoAt}, want: true},
-		"nothing to do":               {p: p, row: &on, address: demoAt},
-		"another text":                {p: p, row: with(func(r *db.ServerAppSignIn) { r.Done = "x" }), address: demoAt, want: true},
-		"another address":             {p: p, row: &on, address: "http://b", want: true},
-		"no address":                  {p: p, row: &on},
-		"an own one and an address":   {p: p, row: with(func(r *db.ServerAppSignIn) { r.State = "own" }), address: "http://b"},
-		"waits for a login":           {p: p, row: with(func(r *db.ServerAppSignIn) { r.State, r.Code, r.Done = "waits", "account", "" }), address: demoAt},
-		"waits for an address":        {p: p, row: with(func(r *db.ServerAppSignIn) { r.State, r.Code = "waits", "address" })},
-		"waited for an address":       {p: p, row: with(func(r *db.ServerAppSignIn) { r.State, r.Code = "waits", "address" }), address: demoAt, want: true},
-		"failed just now":             {p: p, row: with(func(r *db.ServerAppSignIn) { r.State, r.Tries = "fails", 1 }), address: demoAt},
-		"failed a minute ago":         {p: p, row: with(func(r *db.ServerAppSignIn) { r.State, r.Tries = "fails", 1 }), address: demoAt, after: time.Minute, want: true},
-		"failed twice, a minute ago":  {p: p, row: with(func(r *db.ServerAppSignIn) { r.State, r.Tries = "fails", 2 }), address: demoAt, after: time.Minute},
-		"failed three times":          {p: p, row: with(func(r *db.ServerAppSignIn) { r.State, r.Tries = "fails", 3 }), address: demoAt, after: time.Hour},
-		"a setting that failed":       {p: p, row: with(func(r *db.ServerAppSignIn) { r.Tries = 1 }), settings: bad, address: demoAt, after: time.Minute, want: true},
-		"an app that lost its blocks": {row: &on, want: true},
-		"an app without any":          {},
-	} {
-		if got := serverapps.ArrangeDue(x.p, x.row, x.settings, x.address, now.Add(x.after)); got != x.want {
-			t.Errorf("%s: %v", name, got)
-		}
+	a.good(did[serverapps.ServerJob](t)(a.m.Arrange(t.Context(), "demo", serverapps.ServerAppArrange{}, owner)).ID)
+	a.is(serverapps.OneSignInOn, "", done, done)
+	a.isOpen(true)
+	if a.l.has() != "books podcasts" || len(a.l.accounts) != 1 {
+		t.Error(a.l.has(), a.l.accounts)
 	}
 }

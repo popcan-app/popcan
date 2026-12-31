@@ -27,7 +27,7 @@ func demo(t *testing.T, h http.HandlerFunc) *rig {
 	return demoOf(t, shelftest.Demo(t), h)
 }
 
-func demoOf(t *testing.T, packs []shelf.Packed, h http.HandlerFunc) *rig {
+func demoOf(t *testing.T, packs []shelf.Packed, h http.HandlerFunc, also ...func(r *rig)) *rig {
 	t.Helper()
 	page := httptest.NewServer(h)
 	t.Cleanup(page.Close)
@@ -39,6 +39,9 @@ func demoOf(t *testing.T, packs []shelf.Packed, h http.HandlerFunc) *rig {
 		}
 		var d net.Dialer
 		return d.DialContext(ctx, "tcp", page.Listener.Addr().String())
+	}
+	for _, f := range also {
+		f(r)
 	}
 	r.server()
 	r.serve()

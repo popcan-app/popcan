@@ -271,6 +271,8 @@ type rig struct {
 	// arranger is that of every manager, nil for the one it comes with. asked is what it gives apps for the sign-in.
 	arranger *serverapps.FakeArranger
 	asked    oidc.Service
+	// unfollowed is a server that arranges nothing by itself.
+	unfollowed bool
 
 	m    *serverapps.Manager
 	stop func()
@@ -400,6 +402,9 @@ func (r *rig) server() {
 			return nil
 		},
 	})
+	if r.unfollowed {
+		r.m.Unfollowed()
+	}
 	if r.arranger != nil {
 		r.m.ArrangedBy(r.arranger)
 	}

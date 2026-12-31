@@ -25,27 +25,6 @@ type arranger interface {
 	asksPopcan(ctx context.Context, app string) (bool, error)
 }
 
-// unarranged is a Popcan that sets up nothing in apps.
-type unarranged struct{}
-
-var _ arranger = unarranged{}
-
-func (unarranged) part() part {
-	return part{perform: func(context.Context, *work) error { return ErrNotBuilt }}
-}
-
-func (unarranged) open(context.Context, string, Visit) (Entry, error) { return Entry{}, ErrNoSignIn }
-
-func (unarranged) restored(context.Context, string, int64) error { return nil }
-
-func (unarranged) place(context.Context, string) (oidc.Place, error) {
-	return oidc.Place{}, oidc.ErrOff
-}
-
-func (unarranged) state(context.Context, string) (*ServerAppOneSignIn, error) { return nil, nil }
-
-func (unarranged) asksPopcan(context.Context, string) (bool, error) { return false, nil }
-
 var _ oidc.Apps = (*Manager)(nil)
 
 func (m *Manager) SignInOf(ctx context.Context, app string) (oidc.Place, error) {

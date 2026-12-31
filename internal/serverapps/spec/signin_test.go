@@ -34,8 +34,10 @@ func TestTheSignInIsOnlyInTheContainersOfNow(t *testing.T) {
 	if after, err := spec.Hash(p); err != nil || after != before || p.OneSignIn.Use || len(p.Services[0].Env) != 1 {
 		t.Errorf("the kept plan changed: %+v %v", p, err)
 	}
-	if back, err := spec.Hash(on.WithSignIn(false)); err != nil || back == before {
-		t.Errorf("the variables of the containers are gone: %v", err)
+	for name, x := range map[string]spec.Plan{"with it": on, "twice": on.WithSignIn(true), "without it again": on.WithSignIn(false)} {
+		if hash, err := spec.Hash(x); err != nil || hash != before {
+			t.Errorf("%s it is another plan: %v", name, err)
+		}
 	}
 	b, err := spec.Encode(p)
 	if err != nil {

@@ -79,7 +79,7 @@ func TestAnAppOpensAtItsPortInTheHomeNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 	res = visit(strings.Replace(direct, "192.168.1.20", "popcan.local", 1), nonce)
-	if res.Header.Get("Location") != app+"/deep" {
+	if leads(t, res.Body) != app+"/deep" {
 		t.Fatal(res.StatusCode, res.Header)
 	}
 	if b, _ := io.ReadAll(visit(app+"/", res.Cookies()[1]).Body); string(b) != "the app" {

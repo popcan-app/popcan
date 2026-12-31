@@ -3,18 +3,7 @@ package serverapps
 import (
 	"context"
 	"slices"
-	"time"
-
-	"github.com/popcan-app/popcan/internal/oidc"
-	"github.com/popcan-app/popcan/internal/serverapps/spec"
-	"github.com/popcan-app/popcan/internal/store/db"
 )
-
-// Arranges gives the manager an arranger over a provider.
-func (m *Manager) Arranges(by oidc.Service) {
-	m.o.OneSignIn = by
-	m.arranger = newArranger(m)
-}
 
 // ArrangeFrom does the steps of an arrangement from one on, as the job does them. It answers the step that did not end well.
 func (m *Manager) ArrangeFrom(ctx context.Context, app string, from Step, first bool) (Step, error) {
@@ -51,8 +40,5 @@ func (m *Manager) AsksPopcan(ctx context.Context, app string) (bool, error) {
 	return m.arranger.asksPopcan(ctx, app)
 }
 
-func ArrangeDue(p spec.Plan, row *db.ServerAppSignIn, settings []db.ServerAppSetting, address string, now time.Time) bool {
-	return arrangeDue(p, row, settings, address, now)
-}
-
-var SumOfSignIn = sumOfSignIn
+// Unfollowed is a server that begins no arrangement by itself. It is said before Run.
+func (m *Manager) Unfollowed() { m.follow = func(context.Context) {} }

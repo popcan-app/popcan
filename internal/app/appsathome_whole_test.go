@@ -214,7 +214,7 @@ func TestTwoCopiesOfAnAppAtHome(t *testing.T) {
 	for _, name := range names {
 		var to struct{ URL string }
 		call(http.MethodPost, "/door/"+name+"/enter", `{"nonce":"`+hashes[name]+`"}`, &to)
-		if code, head, body := ask(http.MethodGet, to.URL, ""); head.Get("Location") != at[name]+"/" {
+		if code, head, body := ask(http.MethodGet, to.URL, ""); code != http.StatusOK || leads(t, strings.NewReader(body)) != at[name]+"/" {
 			t.Fatal(code, head, body)
 		}
 		if code, _, body := ask(http.MethodGet, at[name]+"/", ""); code != http.StatusUnauthorized {

@@ -33,7 +33,7 @@ type serverSide struct {
 	people people.Service
 	door   appdoor.Service
 	names  *appdoor.Stored
-	// oneSignIn is what the door, the apps and the manager ask. While it is nil no app signs people in with Popcan.
+	// oneSignIn is what the door, the apps and the manager ask. A test may put its own in.
 	oneSignIn oidc.Service
 	// ground is what the three stand on, this machine's engine when it is nil.
 	ground *serverAppGround
@@ -63,6 +63,11 @@ func (a *App) wireServerSide(ctx context.Context) {
 		}
 	}
 	a.makeObjects(*s.ground)
+	if s.oneSignIn == nil {
+		p := a.newOneSignIn()
+		a.closers = append(a.closers, p.Close)
+		s.oneSignIn = p
+	}
 	if in := a.inwards(); s.engine != nil && len(in) > 0 {
 		s.engine.inward = in
 	}
@@ -71,7 +76,7 @@ func (a *App) wireServerSide(ctx context.Context) {
 	}
 	door := a.newDoor(s.ground.dialer)
 	s.door = door
-	manager := a.startServerApps(ctx, *s.ground)
+	manager := a.newServerApps(ctx, *s.ground)
 	s.closeStreams, s.manager = manager.CloseStreams, manager
 	if a.machines.service != nil {
 		a.machines.service.UsedBy(manager)
@@ -86,6 +91,7 @@ func (a *App) wireServerSide(ctx context.Context) {
 	if s.people == nil {
 		s.people = a.newPeople(serverAppPages{manager, door}, func(context.Context) { door.Recheck() })
 	}
+	a.startServerApps(ctx, manager)
 	serverapps.Register(a.API, s.apps, a.serverAppsOn, a.recentOwner)
 	people.Register(a.API, s.people, a.serverAppsOn, a.recentOwner)
 	appdoor.Register(a.API, s.door, a.serverAppsOn)

@@ -199,6 +199,9 @@ func network(p spec.Plan) string {
 func mark(salt, hash string, s run.Slot) string {
 	h := hmac.New(sha256.New, []byte(salt))
 	h.Write([]byte(hash))
+	if s.Plan.OneSignIn != nil && s.Plan.OneSignIn.Use {
+		h.Write([]byte("\x00signin"))
+	}
 	for _, f := range s.Plan.Folders {
 		if _, _, ok := spec.KeptPlace(f.Name); ok {
 			h.Write([]byte("\x00" + f.Name))

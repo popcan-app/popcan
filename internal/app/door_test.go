@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"html"
 	"io"
 	"net"
 	"net/http"
@@ -49,6 +51,22 @@ func withApp(t *testing.T, own ownOf, written string) *door {
 	return d
 }
 
+// leads is where the page at the end of a way in sends the browser.
+func leads(t *testing.T, body io.Reader) string {
+	t.Helper()
+	b, err := io.ReadAll(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, _ := strings.Cut(string(b), `data-give="`)
+	text, _, ok := strings.Cut(rest, `"`)
+	var give struct{ To string }
+	if err := json.Unmarshal([]byte(html.UnescapeString(text)), &give); !ok || err != nil {
+		t.Fatal(string(b), err)
+	}
+	return give.To
+}
+
 func withAppsPort(o ownOf, at string) ownOf {
 	o.own.Ports[8082] = []netip.AddrPort{netip.MustParseAddrPort(at)}
 	return o
@@ -94,7 +112,7 @@ func TestAnAppOpensOnAComputerWhosePanelIsAtLocalhost(t *testing.T) {
 		t.Fatal(to, err)
 	}
 	res = ask(to, nonce)
-	if res.Header.Get("Location") != at+"/deep" || res.Cookies()[1].Name != "popcan_door" {
+	if leads(t, res.Body) != at+"/deep" || res.Cookies()[1].Name != "popcan_door" {
 		t.Fatal(res.StatusCode, res.Header)
 	}
 	res = ask(at+"/deep", res.Cookies()[1])

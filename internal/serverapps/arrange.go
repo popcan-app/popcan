@@ -32,9 +32,6 @@ const (
 	begunAt = "begun "
 )
 
-// arrangeAgain is when a failure is tried again by itself, by how often it was tried.
-var arrangeAgain = map[int64]time.Duration{1: time.Minute, 2: 10 * time.Minute}
-
 var errArranged = errors.New("serverapps: not all of the app could be set up")
 
 // arrangement is the arranger over the tables of the sign-in and the settings.
@@ -126,17 +123,7 @@ func (x *arranging) fails(step Step, why error) error {
 	if err := x.say(OneSignInFails, codeOfSignIn(why), step); err != nil {
 		return err
 	}
-	first := x.row.Tries == 0
-	if _, err := x.m.o.Store.Q.ServerAppSignInTried(x.outer, x.w.app); err != nil {
-		return err
-	}
-	if s := x.p.OneSignIn; !first || s == nil || s.Way != spec.WayOIDC || x.row.BegunAt == 0 {
-		return nil
-	}
-	others, err := x.m.opensForOthers(x.outer, x.w.app)
-	if err == nil && others {
-		x.m.o.Tell(x.outer, Notice{App: x.w.app, Title: x.r.Title, Kind: NoticeSignIn, Code: codeOfSignIn(why)})
-	}
+	_, err := x.m.o.Store.Q.ServerAppSignInTried(x.outer, x.w.app)
 	return err
 }
 
@@ -580,34 +567,4 @@ func sumOfSignIn(p spec.Plan) string {
 	b, _ := json.Marshal([]any{p.WithSignIn(false).OneSignIn, p.Settings})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
-}
-
-// arrangeDue says whether an app has to be arranged when nothing happened to it: never was, with another text or address, or
-// for a failure whose time came. One that waits for a login is arranged once somebody gives it.
-func arrangeDue(p spec.Plan, row *db.ServerAppSignIn, settings []db.ServerAppSetting, address string, now time.Time) bool {
-	if p.OneSignIn == nil && len(p.Settings) == 0 {
-		return row != nil && row.Open == 1
-	}
-	if row == nil {
-		return true
-	}
-	at, state := row.At, OneSignInState(row.State)
-	failed := state == OneSignInFails
-	for _, s := range settings {
-		if failedSetting(p)(s) {
-			failed, at = true, max(at, s.At)
-		}
-	}
-	switch {
-	case state == OneSignInWaits && row.Code == CodeOneAccount:
-		return false
-	case failed:
-		after, again := arrangeAgain[row.Tries]
-		return again && !now.Before(time.Unix(at, 0).Add(after))
-	case state == OneSignInWaits && row.Code == CodeOneAddress:
-		return address != ""
-	case state == OneSignInOn && address != "" && address != row.Address:
-		return true
-	}
-	return row.Done != sumOfSignIn(p)
 }

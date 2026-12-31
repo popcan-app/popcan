@@ -47,7 +47,7 @@ func (g serverAppGround) dial() func(ctx context.Context, app, service string, p
 	return g.dialer.Dial
 }
 
-func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapps.Manager {
+func (a *App) newServerApps(ctx context.Context, g serverAppGround) *serverapps.Manager {
 	var m *serverapps.Manager
 	shop := a.shopSide()
 	o := serverapps.Options{
@@ -81,11 +81,14 @@ func (a *App) startServerApps(ctx context.Context, g serverAppGround) *serverapp
 		o.Storage, o.Offers, o.Buckets, o.Keeper = d.ForApps(), d.Offers, d, a.objects.care
 	}
 	m = serverapps.New(o)
+	return m
+}
+
+func (a *App) startServerApps(ctx context.Context, m *serverapps.Manager) {
 	a.background(ctx, m.Run)
 	if a.Surfaces.Own != nil {
 		a.background(ctx, func(ctx context.Context) { a.planCopies(ctx, m) })
 	}
-	return m
 }
 
 func (a *App) appShelf() *shelf.Shelf {

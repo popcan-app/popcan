@@ -5,8 +5,17 @@ Plays your audiobooks and podcasts, and remembers where you stopped.
 ## What it does
 
 - You put books and podcasts into the shared folders, and they appear on the shelf.
-- It remembers your place in each book, in every browser you listen in.
+- Both folders have a library from the start.
+- Everyone you let in signs in with their Popcan and has their own place in each book.
 - New episodes of a podcast can be fetched by themselves.
+
+## Signing in
+
+- Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
+- People you let in get an account at their first visit. They have no password in the app.
+- If the sign-in with Popcan ever fails, you still get in with your password. The others have to wait until it works again.
+- Libraries you made yourself stay as they are. So does another sign-in you set up in the app.
+- While people sign in this way, the app cannot be moved to another server.
 
 ## On a phone
 

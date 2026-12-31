@@ -1,8 +1,8 @@
 format: 1
-version: 2
+version: 3
 name: Audiobookshelf
 text: Plays your audiobooks and podcasts, and remembers where you stopped.
-news: The description says what works today.
+news: Everyone signs in with their Popcan, and the folders Audiobooks and Podcasts each have a library from the start.
 authors:
   - github: popcan-app
     name: Popcan
@@ -25,7 +25,8 @@ server:
     - arm64
   does:
     - You put books and podcasts into the shared folders, and they appear on the shelf.
-    - It remembers your place in each book, in every browser you listen in.
+    - Both folders have a library from the start.
+    - Everyone you let in signs in with their Popcan and has their own place in each book.
     - New episodes of a podcast can be fetched by themselves.
   phones: The Audiobookshelf apps for phones cannot sign in here yet. Its page works in the browser of your phone. The phone in Popcan opens it once it has an address on the internet.
   site: https://www.audiobookshelf.org

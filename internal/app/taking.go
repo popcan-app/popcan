@@ -286,7 +286,7 @@ func (a *App) bringApp(ctx context.Context, own lostStore, m appBringer, app str
 
 // bringInTurn goes on with one app of the lost server until it is back.
 func (a *App) bringInTurn(ctx context.Context, own turnStore, m appBringer, app string, ordered bool) (state, code string, err error) {
-	last, err := a.Store.Q.ServerJobLast(ctx, "app:"+app)
+	last, err := a.lastBringing(ctx, app)
 	switch {
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
 		return "", "", err
@@ -328,6 +328,20 @@ func (a *App) bringInTurn(ctx context.Context, own turnStore, m appBringer, app 
 		return "failed", "other", nil
 	}
 	return "comes", "", nil
+}
+
+// lastBringing leaves out what sets up an app that is back already.
+func (a *App) lastBringing(ctx context.Context, app string) (db.ServerJob, error) {
+	all, err := a.Store.Q.ServerJobsOf(ctx, "app:"+app)
+	if err != nil {
+		return db.ServerJob{}, err
+	}
+	for _, j := range all {
+		if j.Kind != string(serverapps.Arrange) {
+			return j, nil
+		}
+	}
+	return db.ServerJob{}, sql.ErrNoRows
 }
 
 // placesRead says that each place of the lost server was read or cannot be. Until then a newer copy than the known one may
