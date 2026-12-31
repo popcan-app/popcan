@@ -6006,3 +6006,14 @@ Decided by the agent and may be revisited.
 - **A lost list deletes nothing.** The copied files stay in the new bucket, and the move ends with a code that says so. While a move still copies, a lost list lets it stand when the new side has a file the app does not have.
 - **A file of somebody else in the new bucket does not stop a move.** After the switch the app has it in its bucket.
 - **Deleting the old files after a switch still empties the whole old bucket**, since that was the bucket of the app and the owner asks for it.
+
+## 510. Copies of buckets hold up no app (2026-12-31, amends 507)
+
+Decided by the agent and may be revisited.
+
+- **The copy of a bucket ends when its app is deleted**, and goes on when the app is put away, since the files stay and are to be in a backup. What restores left beside a bucket is deleted while a copy runs, because the copy reads none of it.
+- **From the halt of an app for its restore to the copy of its last bucket no other backup begins.** Rejected: ending the copy of another app that runs already, which would lose the work of hours for one that has not stopped yet. Only the copies of buckets the clock makes are ended, and only for an app that stands still since before a restart.
+- **64 MiB above the floor of the storages is enough for a copy to begin**, instead of 1 GiB: a storage that takes files has to be in the backups too.
+- **The side a restored bucket leaves is among the old files**, with the date of the mark and the size the database knew.
+
+Not verified: with Podman and restic on a real server.

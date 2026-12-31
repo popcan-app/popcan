@@ -29,6 +29,9 @@ type keeper struct {
 	fails   map[string]error
 	// first is called when the files are copied before the app stops.
 	first func()
+	// still counts copies of an app that stood still already, ended are the apps whose copies were ended.
+	still int
+	ended []string
 }
 
 func (k *keeper) can(what string) error { return k.fails[what] }
@@ -56,6 +59,22 @@ func (k *keeper) SaveBuckets(ctx context.Context, _ string, why serverapps.CopyT
 	defer k.mu.Unlock()
 	k.saved[string(why)] = k.text
 	return k.can("save")
+}
+
+func (k *keeper) SaveStill(ctx context.Context, name string, why serverapps.CopyTrigger, copies func(ctx context.Context) error) error {
+	k.mu.Lock()
+	k.still++
+	k.mu.Unlock()
+	if err := copies(ctx); err != nil {
+		return err
+	}
+	return k.SaveBuckets(ctx, name, why, nil)
+}
+
+func (k *keeper) EndCopies(_ context.Context, name string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.ended = append(k.ended, name)
 }
 
 func (k *keeper) ChooseBuckets(_ context.Context, _ string, at int64, all bool) (map[string]string, error) {
@@ -113,7 +132,10 @@ func (k *keeper) LostBuckets(context.Context, string) ([]string, error) {
 	return []string{"notes-files"}, nil
 }
 
-func (k *keeper) DropBuckets(_ context.Context, name string) error {
+func (k *keeper) DropBuckets(ctx context.Context, name string) error {
+	if _, limited := ctx.Deadline(); !limited {
+		return errors.New("this could take for ever")
+	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if err := k.can("drop"); err != nil {
@@ -226,6 +248,17 @@ func TestARestoreWithFilesOutlivesTheServerAtEveryStep(t *testing.T) {
 	}
 }
 
+func TestAnAppThatStoodStillBeforeARestartGoesFirst(t *testing.T) {
+	t.Parallel()
+	r, k := keeps(t)
+	if j := r.cut(serverapps.StepCopy, "during", func(r *rig) serverapps.ServerJob { return r.restoreFiles(true) }); j.Status != serverapps.JobDone {
+		t.Fatalf("%+v", j)
+	}
+	if k.is(t, "files then"); k.still != 1 {
+		t.Fatalf("%d copies went first", k.still)
+	}
+}
+
 func TestWhatLiesBesideTheFilesIsDroppedLater(t *testing.T) {
 	t.Parallel()
 	r, k := keeps(t)
@@ -308,6 +341,9 @@ func TestNothingStaysBesideTheFilesOfAnAppThatGoes(t *testing.T) {
 			}
 			if len(k.beside) != 0 || !slices.Contains(k.dropped, want) {
 				t.Fatal(k.beside, k.dropped)
+			}
+			if slices.Contains(k.ended, want) != (name == "removed") {
+				t.Fatal("copies were ended of", k.ended)
 			}
 		})
 	}

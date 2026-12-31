@@ -217,6 +217,15 @@ func (p *Popcan) turnOfApp(ctx context.Context) error {
 	}
 }
 
+// KeepTurn keeps the turn for the copies made with the context it answers, so that an app stands still for no other one.
+func (p *Popcan) KeepTurn(ctx context.Context) (context.Context, func()) {
+	ctx, leave := p.s.keepTurn(ctx)
+	return ctx, func() {
+		leave()
+		p.kick()
+	}
+}
+
 func (p *Popcan) visits() (engine.Visits, error) {
 	v, ok := p.eng.(engine.Visits)
 	if !ok {

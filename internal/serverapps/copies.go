@@ -131,6 +131,11 @@ type Copier interface {
 	TakeBack(ctx context.Context, q *db.Queries, name, app, plan string) error
 }
 
+// TurnKeeper is a Copier that can keep its turn: until leave is called, only copies with the context it answers begin.
+type TurnKeeper interface {
+	KeepTurn(ctx context.Context) (kept context.Context, leave func())
+}
+
 // Trier is a Copier that wants a copy put back now and then, only to see whether it would work.
 type Trier interface {
 	// Trial names the copy, or nothing while none is due.

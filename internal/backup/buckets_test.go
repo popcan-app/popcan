@@ -62,3 +62,27 @@ func TestPopcanIsBackedUpUnlessThatWasDoneSince(t *testing.T) {
 		t.Fatalf("%d backups, want %d", got, was+1)
 	}
 }
+
+func TestAnAppThatStandsStillWaitsForNoOtherCopy(t *testing.T) {
+	r := withApps(t)
+	kept, leave := r.KeepTurn(t.Context())
+	other := make(chan error, 1)
+	go func() {
+		_, err := r.SaveApp(t.Context(), AppOrder{ID: NewAppCopy(), App: "photos", Plan: "h", Trigger: triggerSchedule}, r.by(), nil)
+		other <- err
+	}()
+	time.Sleep(2 * turnEvery)
+	for _, name := range []string{"notes", spec.BucketOf("notes-files")} {
+		if _, err := r.SaveApp(kept, AppOrder{ID: NewAppCopy(), App: name, Plan: "h", Trigger: triggerRestore}, r.by(), nil); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(2 * turnEvery)
+	}
+	if n := len(r.of("photos")); n != 0 {
+		t.Fatal("another app was copied while one stood still")
+	}
+	leave()
+	if err := <-other; err != nil || len(r.of("photos")) != 1 {
+		t.Fatal(err)
+	}
+}

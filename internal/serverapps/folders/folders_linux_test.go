@@ -267,7 +267,13 @@ func TestACopyFromElsewhereStaysInItsApp(t *testing.T) {
 			t.Errorf("%q: %+v", bad, r)
 		}
 	}
-	if r := tr.run(Job{Besides: "bucket-one-files-"}); r.Fault() != nil || text("bucket-one-files-/x") != "stays" || text("bucket-one-files-2-.j/app/x") != "stays" || text("bucket-one-files-.j/app/x")+text("bucket-one-files-.k/app/x") != "" {
+	put("bucket-one-files-.copy/x", "read")
+	put("bucket-one-files-.i/app/x", "goes")
+	if r := tr.run(Job{Besides: "bucket-one-files-", Spare: "bucket-one-files-.copy"}); r.Fault() != nil || text("bucket-one-files-.copy/x") != "read" || text("bucket-one-files-.i/app/x") != "" {
+		t.Errorf("%+v", r)
+	}
+	put("bucket-one-files-.j/app/x", "goes")
+	if r := tr.run(Job{Besides: "bucket-one-files-"}); text("bucket-one-files-.copy/x") != "" || r.Fault() != nil || text("bucket-one-files-/x") != "stays" || text("bucket-one-files-2-.j/app/x") != "stays" || text("bucket-one-files-.j/app/x")+text("bucket-one-files-.k/app/x") != "" {
 		t.Errorf("%+v", r)
 	}
 	if r := tr.run(Job{Remove: "one"}); r.Fault() != nil || text("one.j/app/data/x") != "" || text("one-more/x") != "stays" {

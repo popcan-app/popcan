@@ -26,6 +26,9 @@ type BucketKeeper interface {
 	// SaveBuckets with halts copies the files once while the app runs, calls halts, which stops the app and copies it, and
 	// copies what changed. No other bucket is in the way then. Without halts it copies them once.
 	SaveBuckets(ctx context.Context, app string, why CopyTrigger, halts func(ctx context.Context) error) error
+	// SaveStill is for an app that stands still already: it ends the copy of another bucket, calls copies, which copies the
+	// app, and copies the files once. No other backup begins meanwhile.
+	SaveStill(ctx context.Context, app string, why CopyTrigger, copies func(ctx context.Context) error) error
 	// ChooseBuckets answers the copy for each bucket that comes back with one of the app made at that time. Without all only
 	// those whose files are gone do.
 	ChooseBuckets(ctx context.Context, app string, at int64, all bool) (map[string]string, error)
@@ -37,6 +40,8 @@ type BucketKeeper interface {
 	SwapBucket(ctx context.Context, bucket, job string, back, lost bool) error
 	DropBucket(ctx context.Context, bucket, job string) error
 	DropBuckets(ctx context.Context, app string) error
+	// EndCopies ends the copy of a bucket of an app that is deleted and begins none for a while.
+	EndCopies(ctx context.Context, app string)
 }
 
 func (m *Manager) keptFiles(ctx context.Context, app string, copies []ServerAppCopy) *ServerAppKeptFiles {
@@ -135,6 +140,8 @@ func (m *Manager) dropAllBeside(ctx context.Context, app string) error {
 	if m.o.Keeper == nil {
 		return nil
 	}
+	ctx, stop := context.WithTimeout(ctx, cleanWithin)
+	defer stop()
 	return m.o.Keeper.DropBuckets(ctx, app)
 }
 
@@ -160,14 +167,18 @@ func (w *work) withBuckets(ctx context.Context, runs bool, copies func(ctx conte
 	if k == nil || !w.d.Copy.Files {
 		return copies(ctx)
 	}
-	if !runs {
+	saves := k.SaveBuckets
+	switch {
+	case w.d.Copy.Halted:
+		saves = k.SaveStill
+	case !runs:
 		if err := copies(ctx); err != nil {
 			return err
 		}
 		return filesErr(ctx, k.SaveBuckets(ctx, w.app, CopyBeforeRestore, nil))
 	}
 	var failed error
-	err := k.SaveBuckets(ctx, w.app, CopyBeforeRestore, func(ctx context.Context) error {
+	err := saves(ctx, w.app, CopyBeforeRestore, func(ctx context.Context) error {
 		failed = copies(ctx)
 		return failed
 	})

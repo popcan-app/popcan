@@ -86,7 +86,7 @@ func (t tree) do(j Job, r *Result) error {
 			}
 			err = root.RemoveAll(j.Remove)
 			if err == nil && base == t.apps {
-				err = besides(root, j.Remove)
+				err = besides(root, j.Remove, "")
 			}
 			_ = root.Close()
 			if err != nil {
@@ -165,7 +165,7 @@ func (t tree) do(j Job, r *Result) error {
 }
 
 // besides removes what copies left beside the folder of an app.
-func besides(root *os.Root, app string) error {
+func besides(root *os.Root, app, spare string) error {
 	d, err := root.Open(".")
 	if err != nil {
 		return err
@@ -173,7 +173,7 @@ func besides(root *os.Root, app string) error {
 	names, err := d.Readdirnames(-1)
 	_ = d.Close()
 	for _, n := range names {
-		if strings.HasPrefix(n, app+".") {
+		if strings.HasPrefix(n, app+".") && n != spare {
 			err = errors.Join(err, root.RemoveAll(n))
 		}
 	}

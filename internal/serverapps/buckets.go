@@ -195,6 +195,9 @@ func (m *Manager) endBuckets(ctx context.Context, app string, outside bool) erro
 	if m.o.Storage == nil {
 		return nil
 	}
+	if m.o.Keeper != nil {
+		m.o.Keeper.EndCopies(ctx, app)
+	}
 	if err := m.dropAllBeside(ctx, app); err != nil {
 		return err
 	}

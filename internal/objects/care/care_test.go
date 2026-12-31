@@ -189,6 +189,111 @@ func TestACopyThatFailsRestsUntilTheNextOfTheApp(t *testing.T) {
 	r.is(r.copies(t.Context()), run.ErrDisk)
 }
 
+func TestABucketIsCopiedAsLongAsItsStorageTakesFiles(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.desk.all[0].Bytes, r.copier.Room = 1<<20, own.Floor+100<<20
+	r.appCopy("a")
+	r.ok(r.copies(t.Context()))
+	r.desk.all[0].Bytes, r.copier.Room = 60<<20, own.Floor+100<<20
+	r.is(r.SaveBuckets(t.Context(), "notes", serverapps.CopyBeforeRestore, nil), run.ErrDisk)
+	r.ok(r.copier.SetPlan(t.Context(), spec.BucketOf(pictures), serverapps.ServerAppCopyPlan{Preset: "light", Places: []string{"here", "far"}}))
+	r.o.OnThisDisk = func(places []string) bool { return !slices.Contains(places, "far") }
+	r.is(r.SaveBuckets(t.Context(), "notes", serverapps.CopyBeforeRestore, nil), run.ErrDisk)
+	r.ok(r.copier.SetPlan(t.Context(), spec.BucketOf(pictures), serverapps.ServerAppCopyPlan{Preset: "light", Places: []string{"far"}}))
+	r.ok(r.SaveBuckets(t.Context(), "notes", serverapps.CopyBeforeRestore, nil))
+}
+
+// endless is a Copier whose copies of buckets go on until they are cut, except those with its turn.
+type endless struct {
+	*serverappstest.Copier
+	begun chan struct{}
+	turns []string
+}
+
+type turn struct{}
+
+func (e *endless) KeepTurn(ctx context.Context) (context.Context, func()) {
+	e.turns = append(e.turns, "kept")
+	return context.WithValue(ctx, turn{}, true), func() { e.turns = append(e.turns, "left") }
+}
+
+func (e *endless) Save(ctx context.Context, rt run.Runtime, o serverapps.CopyOrder, said func(devices.Fetched)) (serverapps.ServerAppCopy, error) {
+	if ctx.Value(turn{}) == nil && e.begun != nil {
+		e.begun <- struct{}{}
+		<-ctx.Done()
+		return serverapps.ServerAppCopy{}, ctx.Err()
+	}
+	if ctx.Value(turn{}) != nil {
+		e.turns = append(e.turns, "copy")
+	}
+	return e.Copier.Save(ctx, rt, o, said)
+}
+
+func (r *rig) endless() (*endless, chan error) {
+	r.t.Helper()
+	r.appCopy("a")
+	e := &endless{Copier: r.copier, begun: make(chan struct{})}
+	r.o.Copier = func() serverapps.Copier { return e }
+	ended := make(chan error, 1)
+	go func() { ended <- r.copies(r.t.Context()) }()
+	<-e.begun
+	return e, ended
+}
+
+func TestTheCopyOfABucketEndsWithItsApp(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	e, ended := r.endless()
+	r.EndCopies(t.Context(), "other")
+	select {
+	case err := <-ended:
+		t.Fatal("the copy ended with another app", err)
+	default:
+	}
+	r.EndCopies(t.Context(), "notes")
+	r.ok(<-ended)
+	e.begun = nil
+	r.ok(r.copies(t.Context()))
+	if len(r.kept()) != 0 {
+		t.Fatal("a bucket that is deleted was copied again")
+	}
+	r.now = r.now.Add(goneFor)
+	r.ok(r.copies(t.Context()))
+	if len(r.kept()) != 1 {
+		t.Fatal("a bucket that stayed is never copied again")
+	}
+}
+
+func TestAnAppThatStandsStillGoesFirst(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	e, ended := r.endless()
+	r.ok(r.SaveStill(t.Context(), "notes", serverapps.CopyBeforeRestore, func(ctx context.Context) error {
+		if _, _, ok := r.copying.begin(ctx, "photos-files"); ok || ctx.Value(turn{}) == nil {
+			t.Error("another copy gets in between")
+		}
+		return nil
+	}))
+	if r.ok(<-ended); !slices.Equal(e.turns, []string{"kept", "copy", "left"}) || len(r.kept()) != 1 {
+		t.Fatal(e.turns, r.kept())
+	}
+	e.begun, e.turns = nil, nil
+	r.ok(r.SaveBuckets(t.Context(), "notes", serverapps.CopyBeforeRestore, func(context.Context) error {
+		e.turns = append(e.turns, "halt")
+		return nil
+	}))
+	if !slices.Equal(e.turns, []string{"kept", "halt", "copy", "left"}) {
+		t.Fatal(e.turns)
+	}
+	r.now = r.now.Add(time.Minute)
+	r.appCopy("b")
+	r.ok(r.copies(t.Context()))
+	if len(r.kept()) != 4 {
+		t.Fatalf("the copy that was cut is not made again: %+v", r.kept())
+	}
+}
+
 func TestTheCopyOfABucketGoesWithTheOneOfTheApp(t *testing.T) {
 	t.Parallel()
 	x := func(id string, at int64, status string) serverapps.ServerAppCopy {

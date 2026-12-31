@@ -64,6 +64,11 @@ func (r *Runtime) BringBucket(ctx context.Context, b run.BucketAt, job string, v
 		return err
 	}
 	defer done()
+	still, err := r.asides(ctx, b.Name)
+	if err != nil {
+		return err
+	}
+	defer still()
 	if free, all, ok := r.disk(ctx); r.full() || ok && free-v.Size < min(all/10, diskFloor) {
 		return run.ErrDisk
 	}
@@ -101,6 +106,11 @@ func (r *Runtime) SwapBucket(ctx context.Context, b run.BucketAt, job string, ba
 		return err
 	}
 	defer done()
+	still, err := r.asides(ctx, b.Name)
+	if err != nil {
+		return err
+	}
+	defer still()
 	_, err = r.swap(ctx, folders.Swap{App: at, Beside: to, Back: back}, false)
 	return err
 }
@@ -109,19 +119,34 @@ func (r *Runtime) DropBucket(ctx context.Context, b run.BucketAt, job string) er
 	if !spec.IsBucket(b.Name) {
 		return run.ErrInvalid
 	}
-	j := folders.Job{Besides: b.Name}
+	var j folders.Job
 	if job != "" {
 		to, err := beside(b.Name, job)
 		if err != nil {
 			return err
 		}
-		j = folders.Job{Drop: to}
+		j.Drop = to
 	}
-	done, err := r.alone(ctx, b.Name)
+	done, err := r.asides(ctx, b.Name)
 	if err != nil {
 		return err
 	}
 	defer done()
+	if job == "" {
+		j.Besides = b.Name
+		// A copy that runs reads the bucket and its own folder there, nothing else beside it.
+		select {
+		case r.live(b.Name).copying <- struct{}{}:
+			defer func() { <-r.live(b.Name).copying }()
+		default:
+			j.Spare = dumps(b.Name)
+		}
+	}
 	_, err = r.work(ctx, j, nil, nil)
 	return err
+}
+
+// asides is held by whoever changes what restores lay beside a bucket. Whoever needs alone too takes that first.
+func (r *Runtime) asides(ctx context.Context, bucket string) (func(), error) {
+	return r.alone(ctx, bucket+" beside")
 }

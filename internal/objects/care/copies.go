@@ -20,8 +20,8 @@ const (
 	copyPrefix = "bk_"
 	copyDone   = "done"
 	planOff    = "off"
-	// spare is what a copy leaves free on the server beside the floor of its storages, whose own database is on that disk.
-	spare = 1 << 30
+	// spare is what a copy leaves free above the floor of the storages, so that the copy itself does not stop them.
+	spare = 64 << 20
 )
 
 var _ serverapps.BucketKeeper = (*Care)(nil)
@@ -62,6 +62,7 @@ func (c *Care) copies(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	c.copying.forget(all, c.o.Now())
 	var errs []error
 	for _, k := range all {
 		if !k.Own || !k.Backup || k.Closed != "" || k.App == "" {
@@ -88,10 +89,19 @@ func (c *Care) copies(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		err = c.save(ctx, from, k.Name, mine, last.Trigger)
+		own, end, ok := c.copying.begin(ctx, k.Name)
+		if !ok {
+			done()
+			continue
+		}
+		err = c.save(own, from, k.Name, mine, last.Trigger)
+		cut := end()
 		done()
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if cut && err != nil {
+			continue
 		}
 		c.noted(k.Name, last.ID, err)
 		errs = append(errs, err)
@@ -109,7 +119,7 @@ func (c *Care) save(ctx context.Context, to serverapps.Copier, bucket string, ha
 	if last, ok := newest(have.Copies); ok {
 		need -= last.Size
 	}
-	if s, ok := to.(serverapps.SharedCopier); ok {
+	if s, ok := to.(serverapps.SharedCopier); ok && c.sameDisk(have.Plan.Places) {
 		// Below the floor every storage on this disk stops taking files.
 		if free := s.Free(); need > 0 && free > 0 && need > free-own.Floor-spare {
 			return run.ErrDisk
@@ -127,6 +137,11 @@ func (c *Care) save(ctx context.Context, to serverapps.Copier, bucket string, ha
 		ID: ids.New(copyPrefix), App: k.At.Name, Machine: k.Machine, Placement: k.At.Placement, Trigger: why, Mode: serverapps.CopyCold,
 	}, func(devices.Fetched) {})
 	return err
+}
+
+// sameDisk says that a copy for these places also lies on the disk of this server.
+func (c *Care) sameDisk(places []string) bool {
+	return c.o.OnThisDisk == nil || len(places) == 0 || slices.ContainsFunc(places, func(id string) bool { return c.o.OnThisDisk([]string{id}) })
 }
 
 // following reads a bucket where it lies when its turn has come, which may be hours after it was asked for.
@@ -157,7 +172,8 @@ func (f following) Save(ctx context.Context, _ string, _ int64, v run.Vault, sai
 }
 
 // SaveBuckets copies the buckets of an app now. With halts it does so once while the app runs, has halts stop and copy the
-// app, and copies again what changed. No other bucket is copied in between, so the app never stands still for one.
+// app, and copies again what changed. No other bucket is copied in between, so the app never stands still for one,
+// and no other backup begins from the halt on.
 func (c *Care) SaveBuckets(ctx context.Context, app string, why serverapps.CopyTrigger, halts func(ctx context.Context) error) error {
 	done, err := c.alone(ctx)
 	if err != nil {
@@ -168,11 +184,40 @@ func (c *Care) SaveBuckets(ctx context.Context, app string, why serverapps.CopyT
 		if err := c.saveAll(ctx, app, why); err != nil {
 			return err
 		}
+		kept, leave := c.keepTurn(ctx)
+		defer leave()
+		ctx = kept
 		if err := halts(ctx); err != nil {
 			return err
 		}
 	}
 	return c.saveAll(ctx, app, why)
+}
+
+// SaveStill copies an app that stands still already and then its buckets. The copy of a bucket that goes on for no app
+// that waits is ended and made again later.
+func (c *Care) SaveStill(ctx context.Context, app string, why serverapps.CopyTrigger, copies func(ctx context.Context) error) error {
+	defer c.copying.first()()
+	done, err := c.alone(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+	ctx, leave := c.keepTurn(ctx)
+	defer leave()
+	if err := copies(ctx); err != nil {
+		return err
+	}
+	return c.saveAll(ctx, app, why)
+}
+
+func (c *Care) keepTurn(ctx context.Context) (context.Context, func()) {
+	if to, err := c.copier(); err == nil {
+		if k, ok := to.(serverapps.TurnKeeper); ok {
+			return k.KeepTurn(ctx)
+		}
+	}
+	return ctx, func() {}
 }
 
 func (c *Care) saveAll(ctx context.Context, app string, why serverapps.CopyTrigger) error {
@@ -397,6 +442,31 @@ func (c *Care) DropBuckets(ctx context.Context, app string) error {
 		}
 	}
 	return nil
+}
+
+// EndCopies ends the copy of a bucket of an app that is deleted. One that does not stop in time is left behind.
+func (c *Care) EndCopies(ctx context.Context, app string) {
+	all, err := c.o.Desk.Kept(ctx)
+	if err != nil {
+		c.o.Log.Warn("the copy of a bucket that is deleted goes on", "err", err)
+		return
+	}
+	for _, k := range all {
+		if k.App != app {
+			continue
+		}
+		over := c.copying.end(k.Name, c.o.Now())
+		if over == nil {
+			continue
+		}
+		late := time.NewTimer(cutWait)
+		select {
+		case <-over:
+		case <-late.C:
+		case <-ctx.Done():
+		}
+		late.Stop()
+	}
 }
 
 // dropBeside finds what lies beside by the name of the bucket, which may be at a provider by now or deleted.

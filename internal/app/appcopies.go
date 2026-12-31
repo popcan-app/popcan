@@ -301,6 +301,10 @@ func (c appCopies) Shared(ctx context.Context) ([]string, error) { return c.own.
 
 func (c appCopies) Free() int64 { return c.own.Free() }
 
+func (c appCopies) KeepTurn(ctx context.Context) (context.Context, func()) {
+	return c.own.KeepTurn(ctx)
+}
+
 func (c appCopies) Forget(ctx context.Context, app string) error { return c.own.ForgetApp(ctx, app) }
 
 func (c appCopies) PutAway(ctx context.Context, q *db.Queries, app, name string, places []string) (string, error) {

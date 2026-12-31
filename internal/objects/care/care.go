@@ -19,8 +19,12 @@ const (
 	// copyAgain is the rest after a copy that was not made.
 	copyAgain = 6 * time.Hour
 	holdWait  = time.Minute
-	readWait  = 10 * time.Minute
-	readLook  = 2 * time.Second
+	// cutWait is how long a copy that was ended may take to stop.
+	cutWait = time.Minute
+	// goneFor is how long no copy begins of a bucket that is being deleted.
+	goneFor  = time.Hour
+	readWait = 10 * time.Minute
+	readLook = 2 * time.Second
 
 	sweepFirst = time.Hour
 	sweepEvery = 24 * time.Hour
@@ -69,7 +73,8 @@ type Care struct {
 	o Options
 
 	// one has the place of the only copy of a bucket that runs.
-	one chan struct{}
+	one     chan struct{}
+	copying copying
 
 	began  time.Time
 	seen   time.Time
@@ -92,7 +97,7 @@ func New(o Options) *Care {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	return &Care{o: o, one: make(chan struct{}, 1), tried: map[string]try{}, told: map[string]bool{}}
+	return &Care{o: o, one: make(chan struct{}, 1), tried: map[string]try{}, told: map[string]bool{}, copying: copying{gone: map[string]time.Time{}}}
 }
 
 // Run works until ctx ends. It is called again when server apps are turned on again.

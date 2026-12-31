@@ -60,6 +60,7 @@ type Service struct {
 	// short is work without a name in the status, queue how many wait for its end.
 	short   bool
 	queue   int
+	kept    *keeping
 	changed chan struct{}
 	lanes
 	closed bool
@@ -117,18 +118,40 @@ func (s *Service) turn(ctx context.Context) error {
 	s.queue++
 	defer func() { s.queue-- }()
 	s.await(ctx, shortWork, func() bool { return !s.running || !s.short })
-	if s.running {
+	mine, _ := ctx.Value(keepingKey{}).(*keeping)
+	if s.running || s.kept != nil && s.kept != mine {
 		return ErrBusy
 	}
 	s.running = true
 	return nil
 }
 
+type (
+	keepingKey struct{}
+	keeping    struct{ _ byte }
+)
+
+// keepTurn lets no other work take the turn until leave, once what goes on now is over. The first who keeps it has it.
+func (s *Service) keepTurn(ctx context.Context) (context.Context, func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.kept != nil {
+		return ctx, func() {}
+	}
+	s.kept = &keeping{}
+	return context.WithValue(ctx, keepingKey{}, s.kept), func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.kept = nil
+		s.tell()
+	}
+}
+
 // shortTurn takes the turn for a piece nobody asked for, unless somebody waits.
 func (s *Service) shortTurn() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.running || s.queue > 0 {
+	if s.running || s.queue > 0 || s.kept != nil {
 		return false
 	}
 	s.running, s.short = true, true

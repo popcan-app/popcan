@@ -61,7 +61,7 @@ func (t tree) copies(j Job, r *Result) error {
 		if err != nil {
 			return err
 		}
-		err = besides(root, j.Besides)
+		err = besides(root, j.Besides, j.Spare)
 		_ = root.Close()
 		if err != nil {
 			return err
