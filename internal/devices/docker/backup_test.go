@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	backup "github.com/popcan-app/popcan/internal/backup/engine"
@@ -29,7 +30,9 @@ type backupEngine struct {
 	hang   chan struct{}
 	broken string
 	answer string
-	oom    bool
+	// oom is the look at the container that finds it killed for want of memory.
+	oom    int32
+	looks  atomic.Int32
 	source string
 	data   string
 }
@@ -79,7 +82,7 @@ func (f *backupEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, 200, map[string]int{"StatusCode": f.code})
 	case strings.HasPrefix(path, "/containers/popcan-backup-") && strings.HasSuffix(path, "/json"):
-		writeJSON(w, 200, map[string]any{"State": map[string]any{"ExitCode": f.code, "OOMKilled": f.oom}})
+		writeJSON(w, 200, map[string]any{"State": map[string]any{"ExitCode": f.code, "OOMKilled": f.oom > 0 && f.looks.Add(1) >= f.oom}})
 	case path == "/containers/create", path == "/volumes/create":
 		writeJSON(w, 201, map[string]string{"Id": "c"})
 	case path == "/containers/json":
@@ -145,13 +148,13 @@ func TestABackupContainerSeesOnlyItsFolders(t *testing.T) {
 	if err != nil || code != 3 || out.String() != "out" || said.String() != "err" {
 		t.Fatal(code, err, out.String(), said.String())
 	}
-	if soft := f.find(http.MethodPost, "/update"); len(soft) != 1 || soft[0].body != `{"unified":{"memory.high":"536870912"}}` {
+	if soft := f.find(http.MethodPost, "/update"); len(soft) != 1 || soft[0].body != `{"unified":{"memory.high":"1073741824"}}` {
 		t.Error("the soft limit of memory", soft)
 	}
 	cc := f.made(t)
 	hc := cc.HostConfig
 	if cc.User != "65532:65532" || cc.WorkingDir != "/mnt/data" || hc.NetworkMode != "none" || !hc.ReadonlyRootfs || !slices.Equal(hc.CapDrop, []string{"ALL"}) || len(hc.CapAdd) != 0 ||
-		!slices.Equal(hc.SecurityOpt, []string{"no-new-privileges"}) || hc.Memory != 768<<20 || hc.MemorySwap != hc.Memory || hc.PidsLimit != 64 || hc.NanoCpus != 2e9 || hc.LogConfig.Type != "none" {
+		!slices.Equal(hc.SecurityOpt, []string{"no-new-privileges"}) || hc.Memory != 1280<<20 || hc.MemorySwap != hc.Memory || hc.PidsLimit != 64 || hc.NanoCpus != 2e9 || hc.LogConfig.Type != "none" {
 		t.Errorf("%+v", cc)
 	}
 	if !slices.Equal(cc.Cmd, []string{"sidecar", "restic", "backup", ".", "-r", "/mnt/area"}) || !slices.Contains(cc.Env, "RESTIC_PASSWORD_FILE=/run/popcan/files/key") {
@@ -280,11 +283,11 @@ func TestABackupThatEndsEarly(t *testing.T) {
 			t.Errorf("%q: %v", f.answer, err)
 		}
 	}
-	for oom, want := range map[bool]error{true: backup.ErrFailed, false: backup.ErrInterrupted} {
+	for oom, want := range map[int32]error{1: backup.ErrMemory, 3: backup.ErrMemory, 0: backup.ErrInterrupted} {
 		f := &backupEngine{code: 137, oom: oom}
 		b = backupsOn(t, f)
 		if _, err := b.Run(t.Context(), backupCommand(f)); !errors.Is(err, want) {
-			t.Errorf("ended for want of memory %v: %v", oom, err)
+			t.Errorf("the engine says at look %d that memory ran out: %v", oom, err)
 		}
 	}
 }

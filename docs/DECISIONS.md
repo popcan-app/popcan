@@ -5032,7 +5032,7 @@ These details were decided by the agent and may be revisited. But for the addres
 - **The owner hears of few locks at 512 free of 2048**, once, with the app that left the most. Containers of Popcan's own leave none.
 - **A new address of the panel is looked for at boot, every hour and twice a minute.** One the machine still has is kept, and after a change ten minutes pass before the next look, so two addresses in turn do not restart the apps again and again. What the settings name is never changed.
 - **A form with `Origin: null` is still refused at home.** Over http a browser says nothing else about where it came from, and a page can hide its origin on purpose. The door's script makes a page name it instead.
-- **A copy may take 768 MiB, and Go is asked to stay near 256 MiB of it.** With 512 MiB a restore of 300000 small files was ended by the kernel. From 512 MiB on the kernel slows it down instead (2026-12-31), because a large file filled the 768 MiB faster than the disk took it. A copy between machines has 512 MiB, also for the phone, and is slowed down from two thirds of it on.
+- **A copy may take 1280 MiB, and from 1024 MiB on the kernel slows it down** (2026-12-31, before 768 MiB). A restore of a million small files holds up to 860 MiB itself, and a soft limit below that makes it crawl. The room between the two is for a large file that comes faster than the disk takes it. Go is asked to stay near 256 MiB, which makes no restore slower. It is a limit and no reservation: 300000 files need about 300 MiB. A copy between machines has 512 MiB, also for the phone, and is slowed down from two thirds of it on.
 - **A page that answers 502, 503 or 504 still loads.** Any other answer counts as ready.
 - **A job waits up to a minute for an engine that was just turned on.** The panel never waits.
 - **Not verified**: a real router, a real browser, arm64, more than 300000 files.
@@ -5092,7 +5092,7 @@ These details were decided by the agent and may be revisited. Nothing of it runs
 - **An app whose file names no folder is not started empty either** (433), since nobody but its machine knows whether an image declares one. An app that really keeps nothing asks once more than needed then.
 - **A database counts by its image** for the warning about its version, also when the file gives its data no folder.
 - **Copies that failed go with their app** when it is removed with its data, and the log says what ended one, with the words of another machine too.
-- **The phone's copies may take 768 MiB**, and Go is asked to stay near 256 MiB, as for the apps (431), also with the soft limit of 512 MiB.
+- **The phone's copies have the same limits of memory as those of the apps** (431).
 - **Nextcloud and FreshRSS are on the shelf**, since both faults 427 named are mended. Nextcloud takes any host name: the door of Popcan is its only way in, and a name fixed at the first start would lock the owner out at the next address. Its address cannot come as a file in its own `config` folder, because the engine makes that folder as root before the app does. Both have SQLite and were tried on amd64 alone.
 - **Not covered**: a file that later names a place which has such a folder begins with an empty one of its own, and so does a service with a new name. The old folder stays below the app.
 

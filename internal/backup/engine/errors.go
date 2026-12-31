@@ -34,6 +34,8 @@ var (
 	// ErrCannotRun is a program that could not be started; the area was not touched.
 	ErrCannotRun = errors.New("engine: the program cannot run")
 	ErrTooLarge  = errors.New("engine: larger than the limit")
+	// ErrMemory is a run the kernel ended because it needed more than MemoryMost.
+	ErrMemory = errors.New("engine: out of memory")
 	// ErrFailed is an end of the program that nothing else here describes.
 	ErrFailed = errors.New("engine: the program failed")
 	// ErrElsewhere comes beside what failed on the machine of the phone. It says nothing about the area or its place.

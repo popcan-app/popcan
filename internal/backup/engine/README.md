@@ -40,6 +40,22 @@ To see whether a place can be written, read and cleaned: `Init` (or `Keys` when 
 - When the context ends, or `Out` or `Err` answers an error: TERM, after 10 seconds KILL. `Run` returns only when nothing of the run is alive, with that cause. Both writers get bytes as they come, never at the same time.
 - Runs left over from an earlier server are removed by a method of the container form, `Sweep`, which the server calls before it touches any folder of a run.
 
+## Memory of a run
+
+`MemoryMost` (1280 MiB) is where the kernel ends a run of restic, and from `MemorySoft` (1024 MiB) on it slows the run down until what it wrote is on the disk. Measured with restic 0.20.0 on amd64 (2026-12-31), its own memory without the cache of files:
+
+| Small files | Backup | Restore |
+| --- | --- | --- |
+| 300000 | 217 MiB | 293 MiB |
+| 600000 | 284 MiB | 596 MiB |
+| 1000000 | 294 to 308 MiB | 760 to 860 MiB |
+
+- **The soft limit has to lie above what restic holds itself.** Below it nothing can be taken back, and the restore crawls instead of ending. A million files came back in 227 s. Five such restores at once on one disk took about 490 s each, and 250 s with 8 GB each and no soft limit.
+- **The room between the two** is for what a large file writes before the kernel slows it down.
+- **`GOGC` and `GOMEMLIMIT` change little:** 10 instead of 20, or 768 and 900 MiB instead of 256, gave the same memory and the same time, since a restore keeps every file in its memory.
+- **On a machine with 4 GB** this is a limit and no reservation: 300000 files take about 300 MiB. A million beside a phone and apps may not fit.
+- **`ErrMemory`** is a run the kernel ended. A move fails with it, as with `ErrInterrupted`.
+
 ## What a Place holds to
 
 - `Reach.Pack` is how large new packs are, for places with few requests or many limits. `Reach.Why` is the word of a door of our own in front of a cloud: `ErrSignedOut`, `ErrLimited`, `ErrNoSpace`, `ErrRefused` or `ErrPlaceGone`. When a run fails, it counts before what the program says.

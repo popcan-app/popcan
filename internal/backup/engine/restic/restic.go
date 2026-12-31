@@ -164,7 +164,7 @@ func (e *Engine) run(ctx context.Context, j job) error {
 		}
 		return fmt.Errorf("%w: %w", engine.ErrInterrupted, errSilent)
 	case err != nil:
-		for _, is := range []error{engine.ErrCannotRun, engine.ErrPlaceGone, engine.ErrInterrupted, engine.ErrTooLarge, engine.ErrInvalid} {
+		for _, is := range []error{engine.ErrCannotRun, engine.ErrPlaceGone, engine.ErrInterrupted, engine.ErrMemory, engine.ErrTooLarge, engine.ErrInvalid} {
 			if errors.Is(err, is) {
 				return is
 			}

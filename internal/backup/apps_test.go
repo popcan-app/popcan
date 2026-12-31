@@ -403,6 +403,11 @@ func TestAnAppWhoseCopyCannotBeReadStaysOutOfTheFile(t *testing.T) {
 	if x, err := r.Move(t.Context()); err != nil || !slices.Equal(x.Things, []string{ThingPopcan, appThing + "notes"}) {
 		t.Fatalf("%+v %v", x, err)
 	}
+	for _, why := range []error{engine.ErrMemory, engine.ErrInterrupted} {
+		if r.stays(t.Context(), appThing+"notes", why) {
+			t.Errorf("an app stays out of the file after %v", why)
+		}
+	}
 }
 
 func TestACopyThatFailedGoesWithItsAppAndSaysWhy(t *testing.T) {

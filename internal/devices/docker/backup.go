@@ -29,8 +29,7 @@ const (
 	labelBackupArea = labelBackup + ".area"
 
 	backupUser   = 65532
-	backupMemory = 768 << 20
-	backupSoft   = 512 << 20
+	backupKilled = 137
 	backupPids   = 64
 	backupCPUs   = 2_000_000_000
 	backupDir    = "/run/popcan"
@@ -155,7 +154,7 @@ func (b *Backups) follow(ctx context.Context, cancel context.CancelCauseFunc, cf
 		return cannot("attach", mapErr(err))
 	}
 	defer func() { _ = res.Body.Close() }()
-	if err := e.softMemory(ctx, name, backupSoft); err != nil && ctx.Err() == nil {
+	if err := e.softMemory(ctx, name, backup.MemorySoft); err != nil && ctx.Err() == nil {
 		cfg.Log.Warn("a backup container has no soft limit of memory", "area", c.Area, "err", err)
 	}
 	if err := b.p.startContainer(ctx, e, name); err != nil {
@@ -190,9 +189,9 @@ func (b *Backups) follow(ctx context.Context, cancel context.CancelCauseFunc, cf
 		return cut("wait", 0, err)
 	}
 	if *w.StatusCode > 128 {
-		if ci, err := b.p.inspect(alive, e, name); err == nil && ctx.Err() == nil && ci.State.OOMKilled {
-			cfg.Log.Warn("a backup container needed more memory than it may have", "area", c.Area, "code", *w.StatusCode)
-			return 0, backup.ErrFailed
+		if *w.StatusCode == backupKilled && ctx.Err() == nil && e.OutOfMemory(ctx, name) {
+			cfg.Log.Warn("a backup container needed more memory than it may have", "area", c.Area)
+			return 0, backup.ErrMemory
 		}
 		return cut("ended", *w.StatusCode, nil)
 	}
@@ -257,7 +256,7 @@ func (b *Backups) container(ctx context.Context, cfg Config, e *engine, image st
 	cc := confined(image, "none", b.labels("helper", c.Area))
 	cc.WorkingDir, cc.StopTimeout = backupDir+"/tmp", backupGrace
 	hc := &cc.HostConfig
-	hc.Memory, hc.MemorySwap, hc.PidsLimit, hc.NanoCpus = backupMemory, backupMemory, backupPids, backupCPUs
+	hc.Memory, hc.MemorySwap, hc.PidsLimit, hc.NanoCpus = backup.MemoryMost, backup.MemoryMost, backupPids, backupCPUs
 	hc.Mounts = []mount{{Type: "volume", Target: backupDir}, {Type: "volume", Source: b.cache(), Target: backupCache}}
 	at := map[string]string{}
 	for _, f := range c.Files {

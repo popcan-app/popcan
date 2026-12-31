@@ -5,10 +5,16 @@ import (
 	"io"
 )
 
+// What a run may take, and from where on the kernel slows it down; the README says why.
+const (
+	MemoryMost = 1280 << 20
+	MemorySoft = 1024 << 20
+)
+
 // Runner starts the program once for each command and waits for its end.
 type Runner interface {
 	// Run answers the exit code. An error means that there is none: ErrCannotRun, ErrPlaceGone, ErrInterrupted,
-	// ErrFailed for want of memory, the cause of ctx, or what Out or Err answered.
+	// ErrMemory, the cause of ctx, or what Out or Err answered.
 	Run(ctx context.Context, c Command) (int, error)
 }
 

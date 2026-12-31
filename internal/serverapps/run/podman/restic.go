@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -22,8 +21,7 @@ const (
 	roleCopy  = "copy"
 	labelBoot = labelApp + ".boot"
 
-	copyMemory  = 768 << 20
-	copySoft    = 512 << 20
+	killed      = 137
 	fenceMemory = 256 << 20
 	copyMounts  = "/mnt/"
 	copyFiles   = "/run/popcan-files/"
@@ -88,8 +86,8 @@ func (x runner) run(ctx context.Context, cancel context.CancelCauseFunc, c backu
 		return cannot("image", err)
 	}
 	name := "popcan-copy-" + rand.Text()
-	s := r.copyBox(name, image, copyMemory)
-	s.Limits.Unified = map[string]string{"memory.high": strconv.Itoa(copySoft)}
+	s := r.copyBox(name, image, backup.MemoryMost)
+	s.Limits.Unified = map[string]string{"memory.high": strconv.Itoa(backup.MemorySoft)}
 	s.CapAdd = []string{"DAC_OVERRIDE"}
 	if x.write {
 		s.CapAdd = []string{"CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "SETFCAP"}
@@ -187,9 +185,9 @@ func (x runner) follow(ctx context.Context, cancel context.CancelCauseFunc, name
 	}
 	code, err := r.wait(alive, name)
 	if err != nil || code < 0 || code > 128 {
-		if state := r.ending(alive, name); err == nil && ctx.Err() == nil && strings.HasSuffix(state, " memory") {
-			r.log.Warn("a copy of a server app needed more memory than it may have", "state", state)
-			return 0, backup.ErrFailed
+		if err == nil && code == killed && ctx.Err() == nil && r.e.OutOfMemory(ctx, name) {
+			r.log.Warn("a copy of a server app needed more memory than it may have")
+			return 0, backup.ErrMemory
 		}
 		return cut("wait", code, err)
 	}

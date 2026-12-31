@@ -23,6 +23,7 @@ const (
 	maxVersion   = 64
 	maxJSON      = 4 << 20
 	maxEventLine = 1 << 20
+	oomWait      = 2 * time.Second
 )
 
 var (
@@ -247,6 +248,25 @@ func (e *Engine) Podman(ctx context.Context) bool {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.libpod != ""
+}
+
+// OutOfMemory says that the kernel killed a container that ended. The engine may learn that a moment after the end.
+func (e *Engine) OutOfMemory(ctx context.Context, name string) bool {
+	ctx, cancel := context.WithTimeout(ctx, oomWait)
+	defer cancel()
+	t := time.NewTicker(oomWait / 20)
+	defer t.Stop()
+	for {
+		var c ContainerInfo
+		if err := e.Do(ctx, http.MethodGet, "/containers/"+url.PathEscape(name)+"/json", nil, nil, &c); err != nil || c.State.OOMKilled {
+			return err == nil
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-t.C:
+		}
+	}
 }
 
 // HostMemory is all memory of the host in bytes, 0 while the engine does not say.

@@ -60,6 +60,8 @@ func there(ctx context.Context, err error) error {
 		return elsewhere(engine.ErrDamaged)
 	case errors.Is(err, engine.ErrSource):
 		return elsewhere(engine.ErrSource)
+	case errors.Is(err, engine.ErrMemory):
+		return elsewhere(engine.ErrMemory)
 	case errors.Is(err, wire.ErrAway), errors.Is(err, wire.ErrUnknown), errors.Is(err, engine.ErrInterrupted), errors.Is(err, engine.ErrPlaceGone):
 		return elsewhere(fmt.Errorf("%w: %v", engine.ErrInterrupted, err)) //nolint:errorlint // only its words
 	}

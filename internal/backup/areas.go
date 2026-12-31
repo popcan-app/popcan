@@ -111,7 +111,7 @@ func (p *Popcan) open(ctx context.Context, row *db.BackupArea, write bool, f fun
 		} else if err == nil {
 			err = f(a)
 			switch {
-			case errors.Is(err, engine.ErrInterrupted):
+			case errors.Is(err, engine.ErrInterrupted), errors.Is(err, engine.ErrMemory):
 				p.mark(p.unlocked, row.ID, false)
 				return err
 			case errors.Is(err, engine.ErrLocked) && ctx.Err() == nil:
