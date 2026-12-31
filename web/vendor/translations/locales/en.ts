@@ -11173,6 +11173,7 @@ const messages: Messages = {
   "storage.card.asOf": "As it was {when}",
   "storage.card.at": "{name}, at a provider",
   "storage.card.away": "No answer since {when}",
+  "storage.card.backup": "Last backup {when}",
   "storage.card.disk": "On {name}, disk {disk}",
   "storage.card.empty": "Nothing in it yet",
   "storage.card.failed": "Could not be made",

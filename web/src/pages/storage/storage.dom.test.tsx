@@ -70,6 +70,12 @@ for (const narrow of [false, true])
     expect(at()).toBe("/storage/bucket/karakeep-files")
   })
 
+test("the card says when the last backup was, and nothing without one", async () => {
+  await openStorage("/storage", world({ storages: [home({ backup: NOW - 40 * 86_400 }), cloud()] }))
+  await shows("Your storages work")
+  expect(said().match(/Last backup \S/g)).toHaveLength(1)
+})
+
 test("a storage that does not answer is named first, with the apps it stops", async () => {
   const s = cloud({ state: "away", since: NOW - 600, affected: [{ app: "karakeep", title: "Karakeep" }] })
   await openStorage("/storage", world({ storages: [home(), s], buckets: [bucket({ state: "away" })] }))

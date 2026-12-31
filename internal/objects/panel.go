@@ -45,6 +45,7 @@ type StorageCard struct {
 	Since     int64        `json:"since"`
 	Making    *StorageTry  `json:"making,omitempty" doc:"How far an own storage is while it is made, or why that failed"`
 	Warning   Warning      `json:"warning,omitempty" enum:"no-backup,same-disk,same-account" doc:"The first that is true"`
+	Backup    int64        `json:"backup,omitempty" doc:"When the last backup of its buckets was made, that of the bucket whose last one is the oldest; absent when there is none"`
 	Used      int64        `json:"used" doc:"What its buckets and old files take, in bytes, as last measured"`
 	Free      int64        `json:"free" doc:"0 for an outside storage"`
 	Total     int64        `json:"total" doc:"0 for an outside storage"`

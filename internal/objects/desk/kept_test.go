@@ -1,6 +1,7 @@
 package desk
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -108,4 +109,32 @@ func TestWhatTheOwnerWasToldOutlivesARestart(t *testing.T) {
 	if all, err := r.Told(t.Context()); err != nil || !slices.Equal(all, []string{"old:mov_a"}) {
 		t.Fatal(all, err)
 	}
+}
+
+func TestTheCardSaysWhenItsLastBackupWas(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	last := map[string]int64{"notes-files": 200, "photos-files": 100, "plain-files": 50}
+	r.change = func(o *Options) {
+		o.Backed = func(_ context.Context, bucket string) (objects.BucketBackup, objects.Warning) {
+			return objects.BucketBackup{Last: last[bucket]}, ""
+		}
+	}
+	r.again()
+	home := r.home("Home")
+	says := func(want int64) {
+		t.Helper()
+		if c, err := r.Card(t.Context(), home); err != nil || c.Backup != want {
+			t.Fatal(c.Backup, want, err)
+		}
+	}
+	says(0)
+	for _, app := range []string{"notes", "photos", "plain", "new"} {
+		_, err := r.ForApps().Give(t.Context(), app, want("files"), home)
+		r.must(err)
+	}
+	off := false
+	_, err := r.ChangeBucket(t.Context(), "plain-files", objects.BucketChange{Backup: &off})
+	r.must(err)
+	says(100)
 }

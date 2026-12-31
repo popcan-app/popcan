@@ -11188,6 +11188,7 @@ export type MessageKey =
   | "storage.card.asOf"
   | "storage.card.at"
   | "storage.card.away"
+  | "storage.card.backup"
   | "storage.card.disk"
   | "storage.card.empty"
   | "storage.card.failed"
@@ -15577,6 +15578,7 @@ export interface MessageArgs {
   "storage.card.asOf": { when: string | number }
   "storage.card.at": { name: string | number }
   "storage.card.away": { when: string | number }
+  "storage.card.backup": { when: string | number }
   "storage.card.disk": { disk: string | number; name: string | number }
   "storage.card.free": { size: string | number }
   "storage.card.refused": { when: string | number }

@@ -9959,6 +9959,8 @@ export type StorageCard = {
   address?: string
   /** The apps that cannot save or read their files now */
   affected: BucketUser[]
+  /** When the last backup of its buckets was made, that of the bucket whose last one is the oldest; absent when there is none */
+  backup?: number
   buckets: number
   can: StorageCan
   /** The disk of an own storage; absent on that of the apps */

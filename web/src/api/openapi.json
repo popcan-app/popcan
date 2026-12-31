@@ -35933,6 +35933,11 @@
             },
             "type": "array"
           },
+          "backup": {
+            "description": "When the last backup of its buckets was made, that of the bucket whose last one is the oldest; absent when there is none",
+            "format": "int64",
+            "type": "integer"
+          },
           "buckets": {
             "format": "int64",
             "type": "integer"

@@ -184,8 +184,11 @@ func (d *Desk) cards(ctx context.Context, old []objects.StorageOldFiles) []objec
 			if c.Measured == 0 || b.MeasuredAt < c.Measured {
 				c.Measured = b.MeasuredAt
 			}
-			_, w := d.backed(ctx, b)
+			last, w := d.backed(ctx, b)
 			c.Warning = worst(c.Warning, w)
+			if last.On && last.Last > 0 && (c.Backup == 0 || last.Last < c.Backup) {
+				c.Backup = last.Last
+			}
 			bad := c.State == objects.Away || c.State == objects.Refused || c.State == objects.NoWrites
 			if bad && b.App != "" && b.AppGoneAt == 0 && !slices.ContainsFunc(c.Affected, func(u objects.BucketUser) bool { return u.App == b.App }) {
 				c.Affected = append(c.Affected, objects.BucketUser{App: b.App, Title: d.o.Title(ctx, b.App)})

@@ -85,6 +85,11 @@ function Card({ s, providers, now }: { s: StorageCard; providers: readonly Stora
             )}
           </>
         )}
+        {s.backup !== undefined && (
+          <span className="mt-3 text-sm text-pretty text-muted-foreground tabular-nums">
+            {t("storage.card.backup", { when: saidWhen(s.backup, now) })}
+          </span>
+        )}
         <span
           className={cn(
             "mt-auto flex items-baseline gap-2 pt-4 text-sm",
