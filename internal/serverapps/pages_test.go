@@ -22,7 +22,9 @@ func TestEveryPageHasAPortOfItsOwnAndKeepsIt(t *testing.T) {
 	t.Parallel()
 	r := started(t)
 	first := int64(config.FirstAppPort)
-	r.keeps(serverapps.ServerAppFiles{Compose: bareApp, Wish: map[string]bool{"feeds": true}}, owner)
+	// Its first settings would be made at a time of their own.
+	file, _, _ := strings.Cut(bareApp, "x-popcan-pack:")
+	r.keeps(serverapps.ServerAppFiles{Compose: file, Wish: map[string]bool{"feeds": true}}, owner)
 	d := r.get()
 	r.ended(did[serverapps.ServerAppApplied](t)(r.m.Apply(t.Context(), app, serverapps.ServerAppApply{
 		Plan: d.Draft.Hash, Yes: true, Secrets: map[string]string{"web_key": "a", "feeds_key": "b"},
