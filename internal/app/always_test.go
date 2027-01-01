@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/backup/places"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/devices"
@@ -105,10 +106,11 @@ func TestABackupOfTheServerNeverCopiesThePhone(t *testing.T) {
 func TestTheWeeklyCopyWaitsForAnotherBackup(t *testing.T) {
 	t.Parallel()
 	e, run := copyEnv(t)
-	release := e.engine.Hold(backup.ThingPopcan)
+	release := e.engine.Hold(backup.ThingPopcan + "-" + places.Here)
 	if _, err := e.a.Surfaces.Own.Create(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	e.until("the other backup runs", e.engine.Waiting)
 	run(upkeep.Outcome{Status: upkeep.Skipped, Code: codeBusy}, 0)
 	release()
 	e.a.Surfaces.Backups.Wait()

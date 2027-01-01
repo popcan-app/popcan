@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
@@ -67,6 +68,7 @@ type Fake struct {
 	Volumes string
 	fails   map[Call]error
 	held    map[string]chan struct{}
+	waiting atomic.Int32
 	calls   []Call
 	before  int
 	after   int
@@ -153,6 +155,9 @@ func (f *Fake) Hold(name string) (release func()) {
 		close(ch)
 	})
 }
+
+// Waiting says that a held call has begun.
+func (f *Fake) Waiting() bool { return f.waiting.Load() > 0 }
 
 // StopBefore cuts the nth call from now, the first being 1: a restore or a removal is half done and the lock stays.
 // Every later call is interrupted too, until Start.
@@ -254,10 +259,12 @@ func (f *Fake) wait(ctx context.Context, name string) error {
 	ch := f.held[name]
 	f.mu.Unlock()
 	if ch != nil {
+		f.waiting.Add(1)
 		select {
 		case <-ch:
 		case <-ctx.Done():
 		}
+		f.waiting.Add(-1)
 	}
 	if ctx.Err() != nil {
 		return cut(ctx)
