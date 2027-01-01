@@ -29,7 +29,7 @@ type diskFacts struct {
 func disksTool(d Deps) Tool {
 	return Tool{
 		Name: "disks", Scope: disks.ScopeRead,
-		Description: "The disks of the owner's servers: size and free room in bytes (-1 when not known), state, health, what each is used for and what lies on it. Health: fine, cable (check the cable), soon (replace it soon), silent (it does not tell). Only the owner changes anything about a disk, in the panel under Settings, Server, Disks.",
+		Description: "The disks of the owner's servers in bytes (-1: not known), their health (soon: replace it soon, silent: it does not tell) and what lies on each. Only the owner changes them.",
 		Schema:      obj(map[string]prop{}),
 		Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {
 			if _, err := decode[struct{}](args); err != nil {

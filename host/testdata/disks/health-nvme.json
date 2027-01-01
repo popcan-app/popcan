@@ -1,6 +1,10 @@
 {
   "json_format_version": [1, 0],
-  "smartctl": { "version": [7, 5], "argv": ["smartctl", "-j", "-n", "standby", "-i", "-H", "-A", "/dev/nvme0"], "exit_status": 0 },
+  "smartctl": {
+    "version": [7, 5],
+    "argv": ["smartctl", "-j", "-n", "standby", "-i", "-H", "-A", "/dev/nvme0"],
+    "exit_status": 0
+  },
   "local_time": { "time_t": 1798786800, "asctime": "Fri Jan  1 07:00:00 2027 UTC" },
   "device": { "name": "/dev/nvme0", "info_name": "/dev/nvme0", "type": "nvme", "protocol": "NVMe" },
   "model_name": "Example SSD 250",
