@@ -13,7 +13,9 @@ import (
 
 func led(t *testing.T) (dial func() net.Conn, socket string) {
 	t.Helper()
+	umask.Lock()
 	dir, err := os.MkdirTemp("", "way")
+	umask.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}
