@@ -46,8 +46,7 @@ While a money limit is set, a newly connected service sends nothing until Popcan
 
 ## 20. Wallet writes by agents
 
-- **Ending offers of other callers.** `wallet_offers_set` ends only the offers the same caller added, so when the owner switches a card from the built-in agent to a skill, the agent's old offers stay until they expire or the owner archives them. Recommended: keep it; a card's offers belong to whoever keeps them, and the owner sees the writer on every offer.
-- **Offers in one transaction.** A failure half way through `wallet_offers_set` leaves the offers written before it. Recommended: keep it; every offer, its images and its key are checked first, so only a database error, a Stash failure or the 5000 item cap stops a call half way, and the next refresh repairs it.
+- **Ending offers of other callers.** `wallet_offers_set` ends only the offers the same caller added. When a skill takes over the card an agent put in, the agent's offers go with it (DECISIONS 589); offers of the owner or of a third caller stay until they expire. Recommended: keep it; the owner sees the writer on every offer.
 
 ## 21. More agent CLIs
 

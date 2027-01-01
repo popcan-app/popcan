@@ -6531,3 +6531,45 @@ Decided by the agent and may be revisited.
 
 - **`skills_save` lists the files of this one save** and says with `draftFiles` how many the draft changes against main. `skills_diff` has them all, and so does the card in the chat.
 - **`skills_test` answers the number of passed tests and each failed one in full.** The operation of the panel, `skills-test`, keeps the whole list, since the panel shows it.
+
+## 586. An offer of a shop has fields, and its categories stand on the card (2027-01-01, amends 99, 149)
+
+Decided by the agent and may be revisited. An agent wrote the category, the discount and "On" into `badge`, `note` and the title, so nothing could be sorted or counted.
+
+- **An offer stays a Wallet item, with `type`, `category`, `oldPrice`, `discount`, `points`, `state`, `personal` and `from` in `data`.** What its button does follows from them. `offerKind` and `tone` are gone. Prices stay text as the shop prints them, `discount` is a number because it sorts.
+- **The categories stand once on the card, in the shop's order, with a picture each.** An offer names one of them, or it is refused. Rejected: free text on each offer, which has no order and makes two chips of two spellings.
+- **What a view draws is whole.** A field it leaves out is empty, for cards too, or an old price and its discount would stay. Only the status, a kept trial and a sealed code stay. `wallet_upsert` and `wallet_offers_set` go on merging.
+
+## 587. Purchases are a table whose rows say what they are (2027-01-01, amends 149)
+
+Decided by the agent and may be revisited. The page of a card hid the purchases behind a button, under a history that was empty.
+
+- **`row` on a table of a Wallet item and on its child names the columns for date, title, note, amount and saving.** The page draws the last rows itself, and a receipt the same way. Without `row` the table keeps its button.
+- **The columns of `row` have to be among those of the table**, since a page of it carries no others. A wrong name fails the drawing and is named. `currency` is a code, not a column.
+- **Rejected: purchases as things of the Wallet.** That needs tables, limits, pruning and an API of their own and a second copy of every line, while the table already pages, searches and opens a receipt.
+- **Agents hear of a table without `row`, and of many offers without a category, as remarks** of `skills_test` and `skills_check`. They are no problems, since some shops have no categories. What is drawn from stored data is drawn with the rights of a dry run.
+
+## 588. A card takes 600 offers, written together and read a page at a time (2027-01-01, amends 99)
+
+Decided by the agent and may be revisited. A weekly leaflet has about 400 offers, and the limit was 100.
+
+- **600 for one card, 20,000 in all beside 5,000 other items.** More is refused with both numbers, never cut.
+- **Offers are written all or none, only the changed ones, with one ring.** The same 400 again write nothing.
+- **The server filters, sorts and counts.** `wallet-offers` reads the live offers of one card and does the rest in Go, where case folds in every language; 600 rows are little. The page shows 12 tiles first, 6 on a phone, then 48 at a time.
+- **An offer past its end is not live**, whatever its status says. One that left the shop is deleted after a day, or a year of weeks would stay.
+- **1,500 images for one owner, 20,000 in all, 600 by address in a run**, since on the day the offers change two sets are there at once.
+
+## 589. One card for one app (2027-01-01, amends 99)
+
+Decided by the agent and may be revisited. An agent put a card in by hand and then wrote a skill that drew the same card, so the owner had two.
+
+- **A skill's new card takes the row of a card an agent or an MCP client put in for the same package and profile.** The id, the sealed code and the creation date stay, so links go on working; the words of the agent go. A publish that fails gives the card back.
+- **With several cards, or when the skill has more cards of that app, the number decides.** Cards of the owner, of other skills and archived ones are left alone, and so is an agent's card without a package.
+- **An agent cannot add a second card for an app whose card a skill keeps.** Nothing is written, and the answer names the skill with `keptBy`. Without a package the same number counts. A caller that may not read the Wallet hears only that, not the skill's card.
+
+## 590. The Wallet rings a bell (2027-01-01)
+
+Decided by the agent and may be revisited. An opened card stayed on the page after it was deleted.
+
+- **`GET /api/v1/wallet/events` tells open panels to read again**, as the stream of widgets does. It carries nothing else, needs `wallet.read` and is closed to lite tokens. The stamp of `wallet-changes` is asked for only while the stream is down.
+- **Loyalty cards in the panel's chat follow the Wallet**: one that is gone disappears, and balance and name are renewed. Offers there are not read again, an ended one says so in grey. The chat of another program cannot listen and keeps "As of".

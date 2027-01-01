@@ -465,12 +465,14 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Parcel card in the Mail reader | /mail | wallet-parcel | done |
 | panel: An item says which actions failed on their last run (not in the design) | /wallet | wallet-get | done |
 | panel: Items whose skill is paused or whose app is not installed are listed under Paused with their actions off (not in the design) | /wallet | wallet-list | done |
-| panel: Offers of every card in one view, with their images (not in the design) | /wallet | wallet-list, wallet-act, wallet-open | done |
+| panel: The page of a shop's card: the last purchases beside it, all of them with a search and receipts, what is ready, and every offer by type and category with search and sort (not in the design, DECISIONS 586 to 588) | /wallet | wallet-get, wallet-offers, wallet-act, views-table | done |
+| panel: What is ready at each shop in one view, with a way to its card (not in the design) | /wallet | wallet-list, wallet-offers, wallet-act, wallet-open | done |
+| panel: A shop in the chat as one card with its code behind a press, its best offers and counts, following the Wallet (not in the design, DECISIONS 590) | /agent/:id | wallet-list | done |
 | panel: Card logos, and card and offer codes in every format drawn from the server's encoding | /wallet | wallet-get, wallet-list | done |
-| panel: The Wallet, an open item and the Offers view reload when an agent or skill writes (not in the design) | /wallet | wallet-changes, wallet-summary, wallet-list, wallet-get, wallet-tx-list | done |
+| panel: The Wallet, an open item and the Offers view reload when an agent or skill writes, and a removed item leads back to the list (not in the design, DECISIONS 590) | /wallet | wallet-changes, wallet-summary, wallet-list, wallet-get, wallet-tx-list | done |
 | panel: A card's code encodes its codeValue while its number is printed, and its balance's money value shows under the balance (not in the design) | /wallet | wallet-get, wallet-list | done |
 | panel: "Found by" names the agent connection that wrote the item (not in the design) | /wallet | wallet-get | done |
 | panel: Cards, their rows and offers without a picture take their app's launcher icon and colour, read by the server from the item's package (not in the design) | /wallet | wallet-get, wallet-list | done |
-| panel: The big table behind a Wallet item (not in the design, DECISIONS 149) | /wallet | views-table | done |
+| panel: The big table behind a Wallet item, when its rows do not say what they are (not in the design, DECISIONS 149, 587) | /wallet | views-table | done |
 | panel: Credit for the weather under items that show it (not in the design, DECISIONS 154) | /wallet | views-list | done |
 | panel: Edit, archive with an undo, and delete after a question, in the menu of an item (DECISIONS 348) | /wallet | wallet-get, wallet-update, wallet-status, wallet-delete | done |
