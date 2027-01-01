@@ -189,6 +189,16 @@ func TestACopyWaitsForTheDiskItLiesOn(t *testing.T) {
 	if r.state(c.ID, two) != spotDone {
 		t.Fatalf("%+v", r.of("notes"))
 	}
+	for name, off := range map[string]string{"three": "one", "four": "two"} {
+		next := r.disk(name)
+		r.keeps("notes", one, two, next)
+		r.pull(off)
+		r.pumped()
+		if r.state(c.ID, next) != spotDone {
+			t.Errorf("%s waits for disk %s although the copy lies on another one too: %+v", name, off, r.of("notes"))
+		}
+		r.plugAgain(off)
+	}
 }
 
 // visitor is a disk that comes and goes.
