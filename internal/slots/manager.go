@@ -22,6 +22,22 @@ type ProfileOps interface {
 	FreezeApp(ctx context.Context, pkg string, user int, frozen bool) error
 	// Shown is the app in front on a display.
 	Shown(ctx context.Context, display int) (pkg string, user int, ok bool)
+	// CloseApp closes an app the way a swipe in the recent apps does and answers what kept it open, if something did. An
+	// app in front on a display of watched stays. ErrCannot says that this phone does not know how.
+	CloseApp(ctx context.Context, pkg string, user int, watched []int) (kept string, err error)
+	// Open are the apps with a task and the displays they are on.
+	Open(ctx context.Context) (map[string][]int, error)
+}
+
+// Opened knows what automations left open (internal/opened). Apps are package or package@user.
+type Opened interface {
+	Due(ctx context.Context) []string
+	// Waits says whether an app still waits to be closed: somebody may have opened it since Due.
+	Waits(app string) bool
+	Closed(ctx context.Context, app string)
+	Touched(ctx context.Context, app string)
+	Owner(ctx context.Context)
+	Any() bool
 }
 
 type Manager struct {
@@ -38,6 +54,10 @@ type Manager struct {
 	waiting  map[string]chan Decision
 	changed  chan struct{}
 	placed   map[copyOf]place
+	opened   Opened
+	// kept are the apps the phone would not close when it was asked last, stays those an automation leaves open. Neither
+	// is frozen, and a display with one of them stays.
+	kept, stays map[copyOf]bool
 	// touched are the displays whose app in front is looked at, and whether somebody worked there by hand since the last look.
 	touched map[int]bool
 }
@@ -51,12 +71,21 @@ func NewManager(ops DisplayOps, now func() time.Time) *Manager {
 		changed: make(chan struct{}),
 		placed:  map[copyOf]place{},
 		touched: map[int]bool{},
+		kept:    map[copyOf]bool{},
+		stays:   map[copyOf]bool{},
 	}
 }
 
 func (m *Manager) SetProfileOps(p ProfileOps) {
 	m.mu.Lock()
 	m.profiles = p
+	m.mu.Unlock()
+}
+
+// SetOpened is called once, before the first lease.
+func (m *Manager) SetOpened(o Opened) {
+	m.mu.Lock()
+	m.opened = o
 	m.mu.Unlock()
 }
 
@@ -152,7 +181,7 @@ func (h *Handle) Release() {
 		h.m.deliver(ds)
 	}
 	h.m.mu.Unlock()
-	if err == nil && snap.Display > 0 {
+	if err == nil {
 		h.m.rest(snap)
 	}
 }
@@ -243,6 +272,11 @@ func (t *Ticket) Wait(ctx context.Context) (*Handle, error) {
 		}
 	}
 	m.wake(ctx)
+	m.mu.Lock()
+	if live := m.core.leases[l.ID]; live != nil {
+		live.ready = true
+	}
+	m.mu.Unlock()
 	return &Handle{m: m, lease: l}, nil
 }
 
@@ -351,12 +385,23 @@ func (m *Manager) Snapshot() Snapshot {
 func (m *Manager) OwnerActivity() {
 	m.mu.Lock()
 	m.core.OwnerActivity(m.now())
+	m.ownerLocked()
 	m.mu.Unlock()
+}
+
+// ownerLocked tells that the owner uses the main screen.
+func (m *Manager) ownerLocked() {
+	if m.opened != nil {
+		m.opened.Owner(context.Background())
+	}
 }
 
 func (m *Manager) PinOwner(on bool) {
 	m.mu.Lock()
 	m.core.PinOwner(on)
+	if on {
+		m.ownerLocked()
+	}
 	m.deliver(m.core.Pump(m.now()))
 	m.mu.Unlock()
 }
@@ -386,6 +431,9 @@ func (m *Manager) OwnerAction(display int, a Action) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	pin := a == ActionTakeover || a == ActionRelease
+	if a == ActionTakeover {
+		m.ownerLocked()
+	}
 	if pin && display == 0 {
 		m.core.PinOwner(a == ActionTakeover)
 	}
@@ -435,10 +483,15 @@ func (m *Manager) DisplaysPresent(present []int) []string {
 	return lost
 }
 
+// Sweep removes displays nobody held for a while, but none with an app that is left open.
 func (m *Manager) Sweep(ctx context.Context) {
+	needed, known := m.inUse(ctx)
 	m.mu.Lock()
 	var displays []int
 	for _, disp := range m.core.Idle(m.now()) {
+		if needed[disp] || !known {
+			continue
+		}
 		m.core.Forget(disp)
 		displays = append(displays, disp)
 	}

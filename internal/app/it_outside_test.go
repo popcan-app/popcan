@@ -154,23 +154,23 @@ for my $p (@ARGV) { my $w = syscall($add, $fd, $p, 0x20); die "watch" if $w < 0;
 open(my $in, "<&=", $fd) or die; print "ready\n";
 while (sysread($in, my $b, 65536)) { while (length $b) { my ($w, $mask, $c, $len) = unpack("iIII", $b); print "$name{$w}\n"; substr($b, 0, 16 + $len) = "" } }`
 
-type opened struct {
+type openedFiles struct {
 	mu    sync.Mutex
 	files []string
 }
 
-func (o *opened) has(p string) bool {
+func (o *openedFiles) has(p string) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return slices.Contains(o.files, p)
 }
 
-func watchOpens(t *testing.T, home string, files ...string) *opened {
+func watchOpens(t *testing.T, home string, files ...string) *openedFiles {
 	t.Helper()
 	for _, p := range files {
 		dockerOut(t, "exec", home, "sh", "-c", `mkdir -p "$(dirname "$1")" && printf %s "$2" > "$1"`, "sh", p, signInMark)
 	}
-	o := &opened{}
+	o := &openedFiles{}
 	cmd := exec.CommandContext(t.Context(), "docker", append([]string{"exec", home, "perl", "-e", openWatch}, files...)...)
 	out, err := cmd.StdoutPipe()
 	if err != nil {

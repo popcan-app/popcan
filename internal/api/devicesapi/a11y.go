@@ -289,7 +289,7 @@ func (s *a11ySession) presence(focused bool) {
 		return
 	}
 	if s.stop == nil {
-		s.stop = s.h.m.Watch()
+		s.stop = s.h.m.WatchDisplay(s.display)
 	}
 	if s.h.present != nil {
 		s.h.present(s.display)

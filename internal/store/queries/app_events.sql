@@ -28,3 +28,9 @@ WHERE target = sqlc.arg(target) AND target != '' AND detail LIKE '2%' AND action
     'devices-apps-enabled-set', 'devices-apps-permissions-set', 'devices-apps-access-set', 'devices-apps-policy-set', 'devices-apps-update')
   AND (at < sqlc.arg(at) OR (at = sqlc.arg(at) AND id < sqlc.arg(id)))
 ORDER BY at DESC, id DESC LIMIT sqlc.arg(lim);
+
+-- name: AppEventLastOpened :one
+SELECT * FROM app_events WHERE app = ? AND action IN ('used', 'opened') ORDER BY until DESC, id DESC LIMIT 1;
+
+-- name: AuditAppTouched :one
+SELECT COUNT(*) FROM audit WHERE target = ? AND action IN ('devices-apps-launch', 'devices-apps-freeze') AND detail LIKE '2%' AND at >= sqlc.arg(since);

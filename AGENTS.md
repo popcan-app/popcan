@@ -31,6 +31,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/binder`: which binder the host's kernel has, for the provider and the doctor alike
 - `internal/telephony/fritzbox`: a FRITZ!Box in the home network, its numbers, SMS, telephones and second confirmation; `fritzboxtest` is a box in memory; `internal/numbers/homebox` is the contract of its setup and `homebox/setup` the service, joined in `internal/app/homebox.go`
 - `internal/weather`: the weather for views, from one source, only for a place the owner chose (DECISIONS 154)
+- `internal/opened`: which apps automations opened, to close them when the automation is over; `internal/slots/close.go` closes, `internal/app/opened.go` joins them (DECISIONS 640)
 - `internal/workspace`: layout, imports, merge and editing rules of the git repository agents write in; `internal/skills` stores it (DECISIONS 142)
 - `internal/gitssh`: the SSH server for the owner's git, and `gitpack`, its decoder of packs; what a push may do is decided in `internal/skills/push.go` (DECISIONS 155)
 - `internal/apps`, `internal/appinstall`, `internal/appstore`, `internal/catalogue`, `internal/apphistory`: the Apps section, its installs, stores and history (DECISIONS 156 to 161, 164, 165); its pages are in `web/src/pages/apps`, those of the phone in `web/src/pages/phone`

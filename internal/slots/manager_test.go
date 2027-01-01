@@ -3,6 +3,7 @@ package slots
 import (
 	"context"
 	"errors"
+	"maps"
 	"sync"
 	"testing"
 	"time"
@@ -181,6 +182,32 @@ type fakeProfiles struct {
 	freezeU []int
 	state   map[string]bool
 	shown   string
+	open    map[string][]int
+	closed  []string
+	watched [][]int
+	closing func(target string) (string, error)
+}
+
+func (f *fakeProfiles) CloseApp(_ context.Context, pkg string, user int, watched []int) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	a := deviceapi.FormatAppTarget(pkg, user)
+	f.watched = append(f.watched, watched)
+	if f.closing != nil {
+		if kept, err := f.closing(a); kept != "" || err != nil {
+			return kept, err
+		}
+	}
+	f.closed = append(f.closed, a)
+	delete(f.open, a)
+	delete(f.state, a)
+	return "", nil
+}
+
+func (f *fakeProfiles) Open(context.Context) (map[string][]int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return maps.Clone(f.open), nil
 }
 
 func (f *fakeProfiles) Shown(context.Context, int) (string, int, bool) {

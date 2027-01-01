@@ -3,6 +3,7 @@ package fleet
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -91,5 +92,23 @@ func TestUsedWhileWatchedAndAWhileAfter(t *testing.T) {
 	m.Touch()
 	if !m.Used(time.Minute) {
 		t.Fatal("input is not seen")
+	}
+}
+
+func TestWatchedDisplays(t *testing.T) {
+	m := New(Options{Now: time.Now})
+	a, b, c := m.WatchDisplay(2), m.WatchDisplay(2), m.WatchDisplay(0)
+	if got := m.Watched(); !slices.Equal(got, []int{0, 2}) || m.Viewers() != 3 {
+		t.Fatal(got, m.Viewers())
+	}
+	a()
+	a()
+	if got := m.Watched(); !slices.Equal(got, []int{0, 2}) || m.Viewers() != 2 {
+		t.Fatal(got, m.Viewers())
+	}
+	b()
+	c()
+	if got := m.Watched(); len(got) != 0 || m.Viewers() != 0 {
+		t.Fatal(got)
 	}
 }

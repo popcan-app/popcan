@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
@@ -133,6 +136,32 @@ func (m *Manager) Watch() func() {
 		a.last = m.now()
 		m.activity[PhoneID] = a
 	}
+}
+
+// WatchDisplay is Watch for somebody who looks at one display.
+func (m *Manager) WatchDisplay(display int) func() {
+	stop := m.Watch()
+	m.act.Lock()
+	m.watched[display]++
+	m.act.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			m.act.Lock()
+			if m.watched[display]--; m.watched[display] == 0 {
+				delete(m.watched, display)
+			}
+			m.act.Unlock()
+			stop()
+		})
+	}
+}
+
+// Watched are the displays somebody looks at now.
+func (m *Manager) Watched() []int {
+	m.act.Lock()
+	defer m.act.Unlock()
+	return slices.Sorted(maps.Keys(m.watched))
 }
 
 // Viewers counts who watches the phone's screen now.

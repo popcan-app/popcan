@@ -34,6 +34,7 @@ func (a *App) wire(ctx context.Context) error {
 	}}
 	dev.sessions = a.Sessions
 	dev.enter, dev.bundled = a.enterApp, bundledGuard{a.Services, a.GoogleAccounts, a.Fleet}
+	dev.opening = a.openingApp
 	dev.used, dev.updating = a.usedApps, a.Installs.Installing
 	dev.mask, dev.drove = a.Surfaces.Secrets, a.drives.noteWork
 	if a.a11y != nil {
@@ -57,7 +58,7 @@ func (a *App) wire(ctx context.Context) error {
 	a.Agents.Devices = dev
 	a.Surfaces.SignIn.SetPhone(signInPhone{dev})
 	if a.Surfaces.Wallet != nil && a.Fleet != nil {
-		a.Surfaces.Wallet.SetLauncher(walletLauncher{m: a.Fleet})
+		a.Surfaces.Wallet.SetLauncher(walletLauncher{m: a.Fleet, opened: a.ownerOpened})
 	}
 	a.Agents.WebContent = leasedWeb{inner: web, dev: dev, asks: &a.browserAsks}
 	a.Agents.Logs = leasedLogs{inner: agentLogs{m: dev.phone()}, dev: dev}

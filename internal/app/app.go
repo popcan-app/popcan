@@ -55,6 +55,7 @@ import (
 	"github.com/popcan-app/popcan/internal/netapply"
 	"github.com/popcan-app/popcan/internal/network"
 	"github.com/popcan-app/popcan/internal/notify"
+	"github.com/popcan-app/popcan/internal/opened"
 	"github.com/popcan-app/popcan/internal/osupdates"
 	"github.com/popcan-app/popcan/internal/packs"
 	packsources "github.com/popcan-app/popcan/internal/packs/sources"
@@ -100,8 +101,13 @@ type App struct {
 	Slots    *slots.Manager
 	// frozenRead says that the apps the phone had frozen when the server started are known.
 	frozenRead atomic.Bool
-	drives     drives
-	Works      *work.Service
+	Opened     *opened.Service
+	openedNow  func() time.Time
+	// chainsKnown says that whoever knows what an automation still waits for is there. Until then none is over.
+	chainsKnown atomic.Bool
+	tidyApps    chan struct{}
+	drives      drives
+	Works       *work.Service
 	// Sessions are the separate sessions of the phone's browser.
 	Sessions *browsersessions.Service
 	Traces   *trace.Store
@@ -239,7 +245,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		return nil, err
 	}
 	now := time.Now
-	a := &App{Config: cfg, Store: st, Log: log, hooks: hooks.NewHub(time.Now), otherProfiles: make(chan struct{}, 1), newFiles: make(chan struct{}, 1)}
+	a := &App{Config: cfg, Store: st, Log: log, hooks: hooks.NewHub(time.Now), otherProfiles: make(chan struct{}, 1), newFiles: make(chan struct{}, 1), tidyApps: make(chan struct{}, 1), openedNow: now}
 	for _, o := range opts {
 		o(a)
 	}

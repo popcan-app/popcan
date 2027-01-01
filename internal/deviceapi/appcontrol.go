@@ -9,6 +9,7 @@ import (
 const (
 	FeatureProfiles  = "profiles"
 	FeatureAppFreeze = "appFreeze"
+	FeatureAppClose  = "appClose"
 )
 
 const profilePoll = 200 * time.Millisecond
@@ -61,6 +62,51 @@ func (c *Client) FreezeApp(ctx context.Context, pkg string, user int, frozen boo
 	}
 	err := c.Call(ctx, "apps.freeze", p, &out)
 	return capSlice(out.PIDs, 256), err
+}
+
+// What keeps an app open against CloseApp.
+const (
+	KeptFront    = "front"
+	KeptCall     = "call"
+	KeptPlaying  = "playing"
+	KeptService  = "service"
+	KeptHome     = "home"
+	KeptKeyboard = "keyboard"
+)
+
+var keptWords = []string{KeptFront, KeptCall, KeptPlaying, KeptService, KeptHome, KeptKeyboard}
+
+const maxWatched = 64
+
+// AppClosed is the answer to CloseApp: Closed says that no task of the app is left, Kept why the phone left it alone.
+type AppClosed struct {
+	Closed  bool   `json:"closed"`
+	Tasks   int    `json:"tasks"`
+	Running bool   `json:"running"`
+	Kept    string `json:"kept"`
+}
+
+// CloseApp does what a swipe in the recent apps does, so messages and alarms still reach the app. One in front on a
+// display of watched stays.
+func (c *Client) CloseApp(ctx context.Context, pkg string, user int, watched []int) (AppClosed, error) {
+	if !ValidPackage(pkg) || !ValidProfileUser(user) || len(watched) > maxWatched || slices.ContainsFunc(watched, func(d int) bool { return d < 0 }) {
+		return AppClosed{}, ErrInvalid
+	}
+	p := map[string]any{"package": pkg}
+	if user > 0 {
+		p["user"] = user
+	}
+	if len(watched) > 0 {
+		p["watched"] = watched
+	}
+	var out AppClosed
+	if err := c.Call(ctx, "apps.close", p, &out); err != nil {
+		return AppClosed{}, err
+	}
+	if out.Kept != "" && !slices.Contains(keptWords, out.Kept) {
+		return AppClosed{}, ErrProtocol
+	}
+	return out, nil
 }
 
 // thaw lets a frozen app run again. An app that cannot be frozen needs nothing.

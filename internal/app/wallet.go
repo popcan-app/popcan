@@ -54,9 +54,15 @@ type deviceDoer interface {
 	Do(ctx context.Context, f func(*deviceapi.Client) error) error
 }
 
-type walletLauncher struct{ m deviceDoer }
+type walletLauncher struct {
+	m      deviceDoer
+	opened func(ctx context.Context, target string)
+}
 
 func (l walletLauncher) LaunchApp(ctx context.Context, pkg string, profile int) error {
+	if l.opened != nil {
+		l.opened(ctx, deviceapi.FormatAppTarget(pkg, profile))
+	}
 	return l.m.Do(ctx, func(c *deviceapi.Client) error {
 		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: 0, Package: pkg, User: profile})
 		return err

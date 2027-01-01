@@ -79,6 +79,9 @@ func (h *Handler) registerApps(s *api.Server) {
 					Component string `json:"component"`
 				}
 			}{}
+			if h.launched != nil {
+				h.launched(ctx, deviceapi.FormatAppTarget(in.Package, in.Body.User))
+			}
 			err := h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
 				var err error
 				out.Body.Component, err = c.Launch(ctx, deviceapi.LaunchRequest{Display: in.Body.Display, Package: in.Package, User: in.Body.User, Activity: in.Body.Activity, NewTask: in.Body.NewTask})

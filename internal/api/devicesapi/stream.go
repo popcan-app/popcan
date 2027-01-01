@@ -170,7 +170,7 @@ func (h *Handler) stream(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	defer h.m.Watch()()
+	defer h.m.WatchDisplay(display)()
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
 		return
@@ -371,7 +371,7 @@ func (h *Handler) Helper(ctx context.Context, w http.ResponseWriter, r *http.Req
 		return
 	}
 	defer release()
-	defer h.m.Watch()()
+	defer h.m.WatchDisplay(display)()
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
 		return

@@ -129,7 +129,9 @@ type Task struct {
 	// Outside is the kind of event or caller from outside that had a say in the chat which wrote the task.
 	Outside string `json:"-"`
 	// Fired is the event that starts this run.
-	Fired  *hooks.Event `json:"-"`
+	Fired *hooks.Event `json:"-"`
+	// ByHand says that somebody started this run now.
+	ByHand bool `json:"-"`
 	key    string
 	Limits *sendlimits.SendLimitSet `json:"sendLimits,omitempty" doc:"The owner's limits on the SMS and mail this task sends without asking; missing means only the server's limits"`
 }
@@ -774,6 +776,7 @@ func (s *Service) RunNow(ctx context.Context, by auth.Principal, id string) (Tas
 	if err != nil {
 		return Task{}, err
 	}
+	t.ByHand = true
 	if _, err := s.launch(ctx, t, caller); err != nil {
 		return Task{}, err
 	}
@@ -877,7 +880,7 @@ func (s *Service) launch(ctx context.Context, t Task, caller skills.Caller) (sta
 		var r runs.SkillRun
 		r, err = s.runs.Submit(ctx, runs.Request{
 			Ref: t.Ref, Params: withEvent(t.Params, t.Fired), Event: eventKind(t.Fired), Caller: caller, CallerLabel: t.Name,
-			TaskID: t.ID, Profile: t.Profile, Display: t.Display,
+			TaskID: t.ID, Profile: t.Profile, Display: t.Display, ByHand: t.ByHand,
 		})
 		runID = r.ID
 	case KindAgent:

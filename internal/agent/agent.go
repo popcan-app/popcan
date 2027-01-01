@@ -205,6 +205,8 @@ type Chat struct {
 	UpdatedAt    int64  `json:"updatedAt"`
 	// Asked is when the owner wrote the message this run answers; zero when somebody or something else started it.
 	Asked time.Time `json:"-"`
+	// ByHand says that somebody started the task of this run now and waits for it.
+	ByHand bool `json:"-"`
 	// external says that an external agent has worked in this chat.
 	external bool
 }
@@ -866,6 +868,7 @@ func (s *Service) send(ctx context.Context, id string, o outgoing) (Chat, error)
 	if !goOn && wrote {
 		chat.Asked = asked
 	}
+	chat.ByHand, _ = ctx.Value(byHandKey{}).(bool)
 	rctx, cancel := context.WithCancel(s.base)
 	name := p.agentName()
 	if chat.byClient() {
@@ -1298,6 +1301,8 @@ func toolResult(id string, res toolbox.Result, failed bool) Block {
 	return out
 }
 
+type byHandKey struct{}
+
 // RunTask starts an AI task. owner is false when an API token made the task or started it.
 func (s *Service) RunTask(ctx context.Context, t tasks.Task, owner bool) (string, error) {
 	ctx, conn := s.taskConnection(ctx, t, owner)
@@ -1318,6 +1323,9 @@ func (s *Service) RunTask(ctx context.Context, t tasks.Task, owner bool) (string
 		}
 	} else if t.Model != "" {
 		s.pickRole(ctx, c.ID, t.Model)
+	}
+	if t.ByHand {
+		ctx = context.WithValue(ctx, byHandKey{}, true)
 	}
 	prompt := TaskPrompt(t)
 	if _, err := s.Send(ctx, c.ID, prompt); err != nil {

@@ -3,6 +3,7 @@ package work
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/rand/v2"
 	"net/http"
 	"slices"
@@ -672,4 +673,52 @@ func TestADisplayThatIsBeingMadeIsNotAQueue(t *testing.T) {
 		}
 		s.End(w)
 	})
+}
+
+func TestAChainHearsOfItsPhoneAndItsEnd(t *testing.T) {
+	m := slots.NewManager(noDisplays{}, time.Now)
+	m.DisplaysPresent([]int{0, 1})
+	var heard []string
+	var s *Service
+	s = New(Options{
+		Slots: m, Now: time.Now,
+		Granted: func(w *Work) {
+			d, ok := s.DisplayOf(w)
+			heard = append(heard, fmt.Sprint("granted ", w.Chain(), " ", d, ok))
+		},
+		Ending: func(w *Work) {
+			_, held := s.DisplayOf(w)
+			heard = append(heard, fmt.Sprint("ending ", w.Chain(), " held ", held, " in chain ", s.InChain(w.Chain())))
+		},
+	})
+	live := begin(t, s, KindChat)
+	if err := s.Acquire(t.Context(), live, disp(1), time.Second); err != nil {
+		t.Fatal(err)
+	}
+	s.End(live)
+	w := begin(t, s, KindTask)
+	w.SetChain("task:a")
+	if !s.InChain("task:a") || s.InChain("task:b") {
+		t.Fatal("chains are mixed up")
+	}
+	if err := s.Acquire(t.Context(), w, disp(0), time.Second); err != nil {
+		t.Fatal(err)
+	}
+	s.End(w)
+	if want := []string{"granted task:a 0 true", "ending task:a held true in chain false"}; !slices.Equal(heard, want) {
+		t.Fatalf("%q", heard)
+	}
+}
+
+func TestARenewedWorkStaysInItsChain(t *testing.T) {
+	s, _, _ := setup(t)
+	w := begin(t, s, KindChat)
+	w.SetChain("task:a")
+	ctx := WithTurn(t.Context(), w)
+	s.End(w)
+	next, err := s.Renew(ctx)
+	if err != nil || next.Chain() != "task:a" {
+		t.Fatal(next, err)
+	}
+	s.End(next)
 }

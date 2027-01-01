@@ -2,6 +2,7 @@ package deviceapitest
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/popcan-app/popcan/internal/deviceapi"
 )
@@ -24,6 +25,41 @@ func (s *Server) startStorage() *bool {
 		s.st.StorageFails--
 	}
 	return &ok
+}
+
+func (s *Server) closeApp(c *Call) (any, error) {
+	var p struct {
+		Package string `json:"package"`
+		User    int    `json:"user"`
+		Watched []int  `json:"watched"`
+	}
+	if err := decode(c, &p); err != nil || p.Package == "" || slices.ContainsFunc(p.Watched, func(d int) bool { return d < 0 }) {
+		return nil, bad()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if p.Package == deviceapi.SystemApp || p.Package == "org.chromium.chrome" && p.User == 0 {
+		return nil, &deviceapi.Error{Code: "rejected"}
+	}
+	if !s.installedFor(p.Package, p.User) {
+		return nil, notFound()
+	}
+	target := deviceapi.FormatAppTarget(p.Package, p.User)
+	s.st.CloseCalls = append(s.st.CloseCalls, target)
+	kept := s.st.Kept[target]
+	for _, d := range p.Watched {
+		if t, ok := deviceapi.Foreground(s.st.Tasks, d); ok && t.User == p.User && (t.Package == p.Package || strings.HasPrefix(t.Top, p.Package+"/")) {
+			kept = deviceapi.KeptFront
+		}
+	}
+	if kept != "" {
+		return map[string]any{"package": p.Package, "user": p.User, "closed": false, "tasks": 0, "running": true, "kept": kept}, nil
+	}
+	before := len(s.st.Tasks)
+	s.st.Tasks = slices.DeleteFunc(slices.Clone(s.st.Tasks), func(t deviceapi.Task) bool { return t.Package == p.Package && t.User == p.User })
+	delete(s.st.Frozen, target)
+	delete(s.st.Running, p.Package)
+	return map[string]any{"package": p.Package, "user": p.User, "closed": true, "tasks": before - len(s.st.Tasks), "running": false}, nil
 }
 
 func (s *Server) appControl() {
@@ -122,9 +158,10 @@ func (s *Server) appControl() {
 		if s.st.Frozen == nil {
 			s.st.Frozen = map[string]bool{}
 		}
-		s.st.Frozen[p.Package] = fz
+		s.st.Frozen[deviceapi.FormatAppTarget(p.Package, p.User)] = fz
 		return map[string]any{"package": p.Package, "user": p.User, "frozen": fz, "pids": []int{1001}}, nil
 	}
+	s.handlers["apps.close"] = s.closeApp
 	s.handlers["profiles.list"] = func(*Call) (any, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()

@@ -297,7 +297,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		}
 	})
 
-	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Workers: capacity.Max + capacity.Half(capacity.Max), Units: a.Capacity.Runs(), UnitWait: runLeaseWait, Outside: capacity.NewSem(func() int { return capacity.Half(a.Capacity.Limit()) }), Leases: runLeases{works: a.Works, skills: ag.Skills, sessions: a.Sessions, begun: a.runBegun}, Hide: a.hide, TaskOf: a.chatTask, AppVersion: a.skillAppVersion})
+	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Workers: capacity.Max + capacity.Half(capacity.Max), Units: a.Capacity.Runs(), UnitWait: runLeaseWait, Outside: capacity.NewSem(func() int { return capacity.Half(a.Capacity.Limit()) }), Leases: runLeases{works: a.Works, skills: ag.Skills, sessions: a.Sessions, begun: a.runBegun, chain: a.runChain, leaves: a.leavesOpen}, Hide: a.hide, TaskOf: a.chatTask, AppVersion: a.skillAppVersion})
 	ag.VisitorRuns = runs.New(q, ag.Skills, now, runs.Config{Workers: visitorWorkers, Queue: visitorQueue, Hide: a.hide})
 	// Starting fails what the last server left unfinished, so both start before anything can run.
 	ag.VisitorRuns.Start(ctx)
@@ -548,6 +548,8 @@ func (a *App) wireAgent(ctx context.Context) error {
 		a.emit(bg, webhooks.EventTaskFailed, map[string]string{"task": r.TaskID, "name": name, "run": r.ID, "skill": r.Skill})
 	})
 	a.closers = append(a.closers, ag.Repairs.Close)
+	// After the hook of the repairs, which may go on with the lease of a failed run.
+	ag.Runs.OnFinish(func(r runs.SkillRun) { a.runOver(context.WithoutCancel(ctx), r) })
 	repair.Register(a.API, ag.Repairs)
 
 	a.wireHoles(packages, now)
@@ -574,6 +576,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.closers = append(a.closers, ag.Tasks.Close)
 	ag.Tasks.Fire(ctx, "server-started")
 	ag.Agent.GoOnCut(ctx)
+	a.chainsKnown.Store(true)
 	return nil
 }
 

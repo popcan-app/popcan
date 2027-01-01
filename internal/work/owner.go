@@ -46,6 +46,38 @@ func (s *Service) ForChat(w *Work, chat string, asked time.Time) {
 	w.mu.Unlock()
 }
 
+// SetChain says which automation a work belongs to (internal/opened). Without one somebody asked for it live.
+func (w *Work) SetChain(chain string) {
+	w.mu.Lock()
+	w.chain = chain
+	w.mu.Unlock()
+}
+
+func (w *Work) Chain() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.chain
+}
+
+// Chat is the chat a work is for, if it is for one.
+func (w *Work) Chat() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.chat
+}
+
+// InChain says whether a live work belongs to the automation.
+func (s *Service) InChain(chain string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, w := range s.works {
+		if w.Chain() == chain {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Service) waitsChanged(w *Work) {
 	w.mu.Lock()
 	chat := w.chat

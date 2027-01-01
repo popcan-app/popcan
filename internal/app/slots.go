@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -79,6 +80,48 @@ func (f fleetProfiles) FreezeApp(ctx context.Context, pkg string, user int, froz
 	})
 }
 
+func (f fleetProfiles) CloseApp(ctx context.Context, pkg string, user int, watched []int) (string, error) {
+	if neverFrozen(pkg, user) || pkg == deviceShell {
+		return "", slots.ErrAwake
+	}
+	var kept string
+	err := f.m.Do(ctx, func(c *deviceapi.Client) error {
+		if !c.Hello().Has(deviceapi.FeatureAppClose) {
+			return slots.ErrCannot
+		}
+		for _, d := range f.m.Watched() {
+			if !slices.Contains(watched, d) {
+				watched = append(watched, d)
+			}
+		}
+		r, err := c.CloseApp(ctx, pkg, user, watched)
+		switch {
+		case deviceapi.Code(err) == "not_found":
+			return slots.ErrGone
+		case deviceapi.Code(err) == "rejected", r.Kept == deviceapi.KeptHome, r.Kept == deviceapi.KeptKeyboard:
+			return slots.ErrAwake
+		case err == nil && r.Kept == "" && !r.Closed:
+			return slots.ErrStillOpen
+		}
+		kept = r.Kept
+		return err
+	})
+	return kept, err
+}
+
+func (f fleetProfiles) Open(ctx context.Context) (map[string][]int, error) {
+	out := map[string][]int{}
+	err := f.m.Do(ctx, func(c *deviceapi.Client) error {
+		tasks, err := c.Tasks(ctx, nil)
+		for _, t := range tasks {
+			target := deviceapi.FormatAppTarget(t.Package, t.User)
+			out[target] = append(out[target], t.Display)
+		}
+		return err
+	})
+	return out, err
+}
+
 func (f fleetProfiles) Shown(ctx context.Context, display int) (pkg string, user int, ok bool) {
 	_ = f.m.Do(ctx, func(c *deviceapi.Client) error {
 		tasks, err := c.Tasks(ctx, &display)
@@ -95,6 +138,9 @@ func (a *App) wireSlots(ctx context.Context) error {
 	s.SetProfileOps(fleetProfiles{a.Fleet})
 	s.OnTakeover(func() { a.Stats.Mark(stats.PhoneTakeover) })
 	a.Slots = s
+	if err := a.wireOpened(ctx); err != nil {
+		return err
+	}
 	slotsapi.Register(a.API, s)
 	a.background(ctx, func(ctx context.Context) {
 		t := time.NewTicker(15 * time.Second)
@@ -105,6 +151,9 @@ func (a *App) wireSlots(ctx context.Context) error {
 			case <-ctx.Done():
 				return
 			case <-t.C:
+			case <-a.tidyApps:
+				a.Slots.Tidy(ctx)
+				continue
 			}
 		}
 	})
@@ -137,12 +186,17 @@ func (a *App) syncSlots(ctx context.Context) {
 			}
 			return err
 		})
+		var frozen []string
 		for _, p := range procs {
 			for _, pkg := range p.Packages {
 				if p.Frozen {
 					a.Slots.Frozen(pkg, p.UID/100000)
+					frozen = append(frozen, deviceapi.FormatAppTarget(pkg, p.UID/100000))
 				}
 			}
+		}
+		if procs != nil {
+			a.takePile(ctx, frozen)
 		}
 		if hasProfiles {
 			a.Slots.SetBudget(slots.HeadlessProfile(d.Resources.MemoryMiB, d.Resources.CPUMillis, 8))
@@ -151,6 +205,7 @@ func (a *App) syncSlots(ctx context.Context) {
 		}
 		if err == nil {
 			a.Slots.DisplaysPresent(present)
+			a.settleChains(ctx)
 		}
 	}
 	a.Slots.Sweep(ctx)

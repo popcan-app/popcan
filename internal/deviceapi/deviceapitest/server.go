@@ -62,7 +62,11 @@ type State struct {
 	Visibility      map[string]deviceapi.ContactsVisibility
 	Running         map[string]bool
 	Frozen          map[string]bool
-	Profiles        []deviceapi.AndroidProfile
+	// Kept is what keeps an app open against apps.close, by package, or package@user for a copy. CloseCalls are the
+	// apps it was asked about.
+	Kept       map[string]string
+	CloseCalls []string
+	Profiles   []deviceapi.AndroidProfile
 	// StorageFails is how many starts of a profile leave it without shared storage.
 	StorageFails int
 	// Stopping is how often the apps of a profile are still there after its stop.

@@ -62,6 +62,32 @@ func (q *Queries) AppEventCap(ctx context.Context, offset int64) (int64, error) 
 	return result.RowsAffected()
 }
 
+const appEventLastOpened = `-- name: AppEventLastOpened :one
+SELECT id, at, until, app, "action", kind, actor, label, work, task, chat, run, code, started_by FROM app_events WHERE app = ? AND action IN ('used', 'opened') ORDER BY until DESC, id DESC LIMIT 1
+`
+
+func (q *Queries) AppEventLastOpened(ctx context.Context, app string) (AppEvent, error) {
+	row := q.db.QueryRowContext(ctx, appEventLastOpened, app)
+	var i AppEvent
+	err := row.Scan(
+		&i.ID,
+		&i.At,
+		&i.Until,
+		&i.App,
+		&i.Action,
+		&i.Kind,
+		&i.Actor,
+		&i.Label,
+		&i.Work,
+		&i.Task,
+		&i.Chat,
+		&i.Run,
+		&i.Code,
+		&i.StartedBy,
+	)
+	return i, err
+}
+
 const appEventLastUse = `-- name: AppEventLastUse :one
 SELECT id, at, until, app, "action", kind, actor, label, work, task, chat, run, code, started_by FROM app_events WHERE app = ? AND action = 'used' ORDER BY until DESC, id DESC LIMIT 1
 `
@@ -210,6 +236,22 @@ func (q *Queries) AppEventTouch(ctx context.Context, arg AppEventTouchParams) (i
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const auditAppTouched = `-- name: AuditAppTouched :one
+SELECT COUNT(*) FROM audit WHERE target = ? AND action IN ('devices-apps-launch', 'devices-apps-freeze') AND detail LIKE '2%' AND at >= ?2
+`
+
+type AuditAppTouchedParams struct {
+	Target string
+	Since  int64
+}
+
+func (q *Queries) AuditAppTouched(ctx context.Context, arg AuditAppTouchedParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, auditAppTouched, arg.Target, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const auditOfApp = `-- name: AuditOfApp :many

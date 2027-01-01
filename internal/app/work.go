@@ -51,7 +51,9 @@ func (a *App) wireWork(ctx context.Context) {
 				a.Network.LeaseEnded(wk)
 			}
 		},
-		Over: a.Sessions.End,
+		Over:    a.Sessions.End,
+		Granted: a.workGranted,
+		Ending:  a.workEnding,
 		Waits: func(chat string) {
 			if a.Agents.Agent != nil {
 				a.Agents.Agent.Ring(chat)
@@ -151,6 +153,7 @@ func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func
 		digest.Of(w).SetMode(m)
 	}
 	a.Works.ForChat(w, c.ID, c.Asked)
+	w.SetChain(a.chatChain(ctx, c))
 	wctx := work.WithTurn(ctx, w)
 	ended := make(chan struct{})
 	stop := context.AfterFunc(wctx, func() {
@@ -187,6 +190,9 @@ type runLeases struct {
 	sessions *browsersessions.Service
 	// begun hears which run a new work is for, before it has or waits for the phone.
 	begun func(w *work.Work, run string, req runs.Request)
+	// chain names the automation a run belongs to, and leaves says whether its task keeps its app open.
+	chain  func(ctx context.Context, req runs.Request) string
+	leaves func(ctx context.Context, task string) bool
 }
 
 func callerKey(kind, id string) string { return kind + ":" + id }
@@ -212,6 +218,9 @@ func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 		var err error
 		if w, err = r.works.Begin(kind, callerKey(req.Caller.Kind, req.Caller.ID), label, 0); err != nil {
 			return nil, "", nil, err
+		}
+		if r.chain != nil {
+			w.SetChain(r.chain(ctx, req))
 		}
 		acquire, release = r.works.Acquire, func() { r.works.Finish(w) }
 		if r.begun != nil {
@@ -244,6 +253,10 @@ func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 // a new display: the old one may be gone.
 func (r runLeases) shape(ctx context.Context, req runs.Request) (slots.Shape, bool) {
 	if req.Work != nil || req.Display != 0 && req.ResumeOf == "" {
+		return slots.Shape{}, false
+	}
+	// What is to stay open belongs on the main screen, where the owner finds it.
+	if r.leaves != nil && r.leaves(ctx, req.TaskID) {
 		return slots.Shape{}, false
 	}
 	slug, _, err := skills.ParseRef(req.Ref)

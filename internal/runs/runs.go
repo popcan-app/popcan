@@ -102,6 +102,8 @@ type Request struct {
 	TaskID      string
 	// Event is the kind of event that started the run, when a hook did, or the chat it was started in.
 	Event string
+	// ByHand says that somebody started the task now and waits for it.
+	ByHand bool
 	// KeptFor is the task whose snapshots the run uses when it is not a run of it, as after a repair.
 	KeptFor  string
 	Profile  int

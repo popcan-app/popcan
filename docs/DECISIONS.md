@@ -6822,3 +6822,34 @@ Decided by the agent and may be revisited.
 
 - **Nothing is sent on, and the app is told "accepted".** It never learns who is known here. So a mail to a stranger is always shown to the owner.
 - **A pack leaves mail off where that would mislead people**, such as an app that offers to send documents by mail.
+
+## 640. An app an automation opened closes with the automation (2027-01-02, amends 338)
+
+The owner: apps that were started by automations pile up open, and nobody needs them.
+
+- **The end of the automation closes, not the end of a lease.** A run that waits for the owner gives its lease back, and a repair takes a failed run over; the app is still needed in both. So everything one automation does in one go is a chain (`internal/opened`), and its apps close when nothing of it is at work or waits. Done, failed and stopped are the same.
+- **It is a swipe in the recent apps (`apps.close`), never a force-stop**, which would take messages and alarms from the app until the owner opens it.
+- **The server decides who may close, the phone what only it can see**: a call, sound, a download or navigation, the home screen, a keyboard, an app in front on a display somebody looks at. What the phone keeps runs on and is asked about again every 15 seconds.
+- **What was open before stays.** That is noted when the automation first gets the phone. When the phone could not say, nothing of that automation is closed.
+- **All of it is stored**, before the app opens. After a restart of the server a chain with nothing at work in two looks in a row is over.
+- **Freezing stays** for works somebody asked for, and for a phone whose image cannot close yet.
+
+## 641. What somebody asked for live stays open (2027-01-02)
+
+Decided by the agent and may be revisited.
+
+- Runs the owner starts, taps on widgets and pages, messages in a chat and programs with a key of the owner have no chain, and nothing they open is closed. An app they open belongs to no automation any more.
+- **Run now is live**: whoever presses it wants to look at the result. An automation that leaves its app open behaves the same with either start.
+- Help with a sign-in on the phone is no wish to keep the app. Only what the owner opens or touches after the automation is over stays.
+
+## 642. An app that is due again within ten minutes only rests (2027-01-02)
+
+Decided by the agent and may be revisited. A cold start costs more battery and time than a frozen app. The same automation, or another task or source whose skill needs the app, counts when its next start is at most ten minutes away. One that is more than two minutes late does not: its schedule is off.
+
+## 643. An automation can leave its app open (2027-01-02)
+
+`leaveOpen` is off by default, and only the owner's page, an agent's `tasks_schedule`, a task file or a declared hook sets it. Nothing suggests it. Such a run uses the main screen, where the owner finds the app, and the app is not frozen. The choice is read at the end of the run.
+
+## 644. The pile from before is closed once (2027-01-02)
+
+Decided by the agent and may be revisited. At the first start of this version Popcan closes the apps of the main profile that are frozen and were last opened by a task, a hook, a source or a daily check, unless the owner opened or paused them since. The records do not say more than that, so any doubt leaves an app open.

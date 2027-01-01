@@ -175,6 +175,11 @@ type Options struct {
 	Over func(work string)
 	// Waits hears that a chat's work began or stopped waiting for the phone.
 	Waits func(chat string)
+	// Granted hears that a work of a chain got the phone, before whoever asked for it does.
+	Granted func(w *Work)
+	// Ending hears that a work of a chain is over, while it still holds what it held. A lease that is let go in between is
+	// not told.
+	Ending func(w *Work)
 }
 
 type Service struct {
@@ -217,6 +222,7 @@ type Work struct {
 	borrows  int
 	endLater bool
 	chat     string
+	chain    string
 	asked    time.Time
 }
 
@@ -327,7 +333,7 @@ func (s *Service) Renew(ctx context.Context) (*Work, error) {
 		return nil, err
 	}
 	old.mu.Lock()
-	w.attached, w.chat, w.asked = old.attached, old.chat, old.asked
+	w.attached, w.chat, w.asked, w.chain = old.attached, old.chat, old.asked, old.chain
 	old.mu.Unlock()
 	st.w = w
 	s.record(w.ID, "lease", map[string]string{"event": "renewed", "from": old.ID})
@@ -383,6 +389,9 @@ func (s *Service) End(w *Work) {
 	w.mu.Unlock()
 	w.cancel()
 	s.drop(w)
+	if s.o.Ending != nil && w.Chain() != "" {
+		s.o.Ending(w)
+	}
 	s.release(w, true)
 	if s.o.Over != nil {
 		s.o.Over(w.ID)
@@ -520,6 +529,8 @@ func (s *Service) run(ctx context.Context, p *pending) {
 	}
 	if err != nil {
 		s.release(w, true)
+	} else if s.o.Granted != nil && p.need.hasPhone() && w.Chain() != "" {
+		s.o.Granted(w)
 	}
 	s.mu.Lock()
 	if s.waits[w.ID] == p {

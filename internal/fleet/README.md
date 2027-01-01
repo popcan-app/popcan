@@ -50,7 +50,7 @@ The phone manager of `popcan server`. It keeps the single-phone row (`PhoneID = 
 - The phone stays on (DECISIONS 274). Only `Start` and `Stop` change that, and `Stop` notes since when it is off (`devices.off_at`). `Restart` of a phone the owner turned off is `ErrOff`, also while its first image is downloaded. `Off` tells it without a provider call, `WaitReady` waits for the device API and starts nothing.
 - `RemindOff` tells once after a day off, then every week.
 - `Streaming` says that a socket of the phone, a long call or an upload is open.
-- `Used(within)` says whether somebody watched or touched the phone lately (`Touch`, `Watch`, `Viewers`).
+- `Used(within)` says whether somebody watched or touched the phone lately (`Touch`, `Watch`, `Viewers`). `WatchDisplay` also notes which display it is, and `Manager.Watched` lists them, so that no app closes before somebody's eyes.
 
 ## Copies
 

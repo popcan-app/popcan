@@ -17,7 +17,11 @@ type front struct{ pkg string }
 
 func (front) EnsureClone(context.Context, string, string) (int, error) { return 0, nil }
 func (front) FreezeApp(context.Context, string, int, bool) error       { return nil }
-func (f front) Shown(context.Context, int) (string, int, bool)         { return f.pkg, 0, f.pkg != "" }
+func (front) Open(context.Context) (map[string][]int, error)           { return nil, nil }
+func (front) CloseApp(context.Context, string, int, []int) (string, error) {
+	return "", slots.ErrCannot
+}
+func (f front) Shown(context.Context, int) (string, int, bool) { return f.pkg, 0, f.pkg != "" }
 
 func ownerBox(t *testing.T, shown string) (*toolbox.Box, *slots.Manager, *work.Service) {
 	t.Helper()

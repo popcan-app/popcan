@@ -46,7 +46,7 @@ type bridge struct {
 
 func (a *App) wireBridge(ctx context.Context) {
 	b := &bridge{a: a, now: time.Now}
-	a.Surfaces.Inbox.SetDevices(notifyActions{m: a.Fleet, hide: a.hideText, start: replyStart, keyWait: replyKeyWait, poll: replyKeyPoll})
+	a.Surfaces.Inbox.SetDevices(notifyActions{opened: a.ownerOpened, m: a.Fleet, hide: a.hideText, start: replyStart, keyWait: replyKeyWait, poll: replyKeyPoll})
 	a.watchNotifications = b.ensure
 	a.background(ctx, a.watchOff)
 	a.background(ctx, a.watchCopies)
@@ -276,6 +276,7 @@ type notifyFleet interface {
 }
 
 type notifyActions struct {
+	opened  func(ctx context.Context, target string)
 	m       notifyFleet
 	hide    func(string) string
 	start   time.Duration
@@ -373,6 +374,9 @@ func (n notifyActions) Act(ctx context.Context, ref, action string) error {
 }
 
 func (n notifyActions) Open(ctx context.Context, ref, pkg string) error {
+	if n.opened != nil {
+		n.opened(ctx, pkg)
+	}
 	o := n
 	o.keyWait = 0
 	return o.live(ctx, func(c *deviceapi.Client) error {

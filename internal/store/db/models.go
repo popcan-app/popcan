@@ -183,11 +183,10 @@ type AppAccessChoice struct {
 }
 
 type AppChain struct {
-	Chain     string
-	Before    string
-	Displays  string
-	StartedAt int64
-	OverAt    int64
+	Chain    string
+	Chat     string
+	Before   string
+	Displays string
 }
 
 type AppEvent struct {
@@ -1276,11 +1275,9 @@ type OidcKey struct {
 }
 
 type OpenedApp struct {
-	App      string
-	Chain    string
-	Display  int64
-	OpenedAt int64
-	OverAt   int64
+	App    string
+	Chain  string
+	OverAt int64
 }
 
 type Owner struct {

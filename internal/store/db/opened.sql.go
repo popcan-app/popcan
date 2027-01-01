@@ -9,25 +9,8 @@ import (
 	"context"
 )
 
-const appChain = `-- name: AppChain :one
-SELECT chain, "before", displays, started_at, over_at FROM app_chains WHERE chain = ?
-`
-
-func (q *Queries) AppChain(ctx context.Context, chain string) (AppChain, error) {
-	row := q.db.QueryRowContext(ctx, appChain, chain)
-	var i AppChain
-	err := row.Scan(
-		&i.Chain,
-		&i.Before,
-		&i.Displays,
-		&i.StartedAt,
-		&i.OverAt,
-	)
-	return i, err
-}
-
 const appChains = `-- name: AppChains :many
-SELECT chain, "before", displays, started_at, over_at FROM app_chains ORDER BY chain
+SELECT chain, chat, "before", displays FROM app_chains ORDER BY chain
 `
 
 func (q *Queries) AppChains(ctx context.Context) ([]AppChain, error) {
@@ -41,10 +24,9 @@ func (q *Queries) AppChains(ctx context.Context) ([]AppChain, error) {
 		var i AppChain
 		if err := rows.Scan(
 			&i.Chain,
+			&i.Chat,
 			&i.Before,
 			&i.Displays,
-			&i.StartedAt,
-			&i.OverAt,
 		); err != nil {
 			return nil, err
 		}
@@ -59,18 +41,12 @@ func (q *Queries) AppChains(ctx context.Context) ([]AppChain, error) {
 	return items, nil
 }
 
-const beginAppChain = `-- name: BeginAppChain :exec
-INSERT INTO app_chains (chain, before, started_at) VALUES (?, ?, ?)
+const dropAppChain = `-- name: DropAppChain :exec
+DELETE FROM app_chains WHERE chain = ?
 `
 
-type BeginAppChainParams struct {
-	Chain     string
-	Before    string
-	StartedAt int64
-}
-
-func (q *Queries) BeginAppChain(ctx context.Context, arg BeginAppChainParams) error {
-	_, err := q.db.ExecContext(ctx, beginAppChain, arg.Chain, arg.Before, arg.StartedAt)
+func (q *Queries) DropAppChain(ctx context.Context, chain string) error {
+	_, err := q.db.ExecContext(ctx, dropAppChain, chain)
 	return err
 }
 
@@ -83,31 +59,8 @@ func (q *Queries) DropOpenedApp(ctx context.Context, app string) error {
 	return err
 }
 
-const endAppChain = `-- name: EndAppChain :exec
-DELETE FROM app_chains WHERE chain = ?
-`
-
-func (q *Queries) EndAppChain(ctx context.Context, chain string) error {
-	_, err := q.db.ExecContext(ctx, endAppChain, chain)
-	return err
-}
-
-const endOpenedApps = `-- name: EndOpenedApps :exec
-UPDATE opened_apps SET over_at = ? WHERE chain = ? AND over_at = 0
-`
-
-type EndOpenedAppsParams struct {
-	OverAt int64
-	Chain  string
-}
-
-func (q *Queries) EndOpenedApps(ctx context.Context, arg EndOpenedAppsParams) error {
-	_, err := q.db.ExecContext(ctx, endOpenedApps, arg.OverAt, arg.Chain)
-	return err
-}
-
 const openedApps = `-- name: OpenedApps :many
-SELECT app, chain, display, opened_at, over_at FROM opened_apps ORDER BY app
+SELECT app, chain, over_at FROM opened_apps ORDER BY app
 `
 
 func (q *Queries) OpenedApps(ctx context.Context) ([]OpenedApp, error) {
@@ -119,13 +72,7 @@ func (q *Queries) OpenedApps(ctx context.Context) ([]OpenedApp, error) {
 	items := []OpenedApp{}
 	for rows.Next() {
 		var i OpenedApp
-		if err := rows.Scan(
-			&i.App,
-			&i.Chain,
-			&i.Display,
-			&i.OpenedAt,
-			&i.OverAt,
-		); err != nil {
+		if err := rows.Scan(&i.App, &i.Chain, &i.OverAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -139,40 +86,40 @@ func (q *Queries) OpenedApps(ctx context.Context) ([]OpenedApp, error) {
 	return items, nil
 }
 
-const putOpenedApp = `-- name: PutOpenedApp :exec
-INSERT INTO opened_apps (app, chain, display, opened_at, over_at) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT (app) DO UPDATE SET chain = excluded.chain, display = excluded.display, opened_at = excluded.opened_at, over_at = excluded.over_at
+const putAppChain = `-- name: PutAppChain :exec
+INSERT INTO app_chains (chain, chat, before, displays) VALUES (?, ?, ?, ?)
+ON CONFLICT (chain) DO UPDATE SET chat = excluded.chat, before = excluded.before, displays = excluded.displays
 `
 
-type PutOpenedAppParams struct {
-	App      string
+type PutAppChainParams struct {
 	Chain    string
-	Display  int64
-	OpenedAt int64
-	OverAt   int64
+	Chat     string
+	Before   string
+	Displays string
 }
 
-func (q *Queries) PutOpenedApp(ctx context.Context, arg PutOpenedAppParams) error {
-	_, err := q.db.ExecContext(ctx, putOpenedApp,
-		arg.App,
+func (q *Queries) PutAppChain(ctx context.Context, arg PutAppChainParams) error {
+	_, err := q.db.ExecContext(ctx, putAppChain,
 		arg.Chain,
-		arg.Display,
-		arg.OpenedAt,
-		arg.OverAt,
+		arg.Chat,
+		arg.Before,
+		arg.Displays,
 	)
 	return err
 }
 
-const setAppChainDisplays = `-- name: SetAppChainDisplays :exec
-UPDATE app_chains SET displays = ? WHERE chain = ?
+const putOpenedApp = `-- name: PutOpenedApp :exec
+INSERT INTO opened_apps (app, chain, over_at) VALUES (?, ?, ?)
+ON CONFLICT (app) DO UPDATE SET chain = excluded.chain, over_at = excluded.over_at
 `
 
-type SetAppChainDisplaysParams struct {
-	Displays string
-	Chain    string
+type PutOpenedAppParams struct {
+	App    string
+	Chain  string
+	OverAt int64
 }
 
-func (q *Queries) SetAppChainDisplays(ctx context.Context, arg SetAppChainDisplaysParams) error {
-	_, err := q.db.ExecContext(ctx, setAppChainDisplays, arg.Displays, arg.Chain)
+func (q *Queries) PutOpenedApp(ctx context.Context, arg PutOpenedAppParams) error {
+	_, err := q.db.ExecContext(ctx, putOpenedApp, arg.App, arg.Chain, arg.OverAt)
 	return err
 }

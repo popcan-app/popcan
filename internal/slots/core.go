@@ -180,6 +180,8 @@ type Lease struct {
 	Lost       bool `json:"lost"`
 	Revoked    bool `json:"revoked"`
 	atomicFrom time.Time
+	// ready: whoever holds it has it in hand, so what its display shows is theirs.
+	ready bool
 }
 
 type Waiter struct {

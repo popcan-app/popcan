@@ -76,3 +76,45 @@ func TestAppControlAgainstFake(t *testing.T) {
 		t.Fatalf("remove profile: %v", err)
 	}
 }
+
+func TestCloseApp(t *testing.T) {
+	const notes = "com.example.notes"
+	srv := deviceapitest.New(deviceapitest.Default())
+	c, err := deviceapi.New(t.Context(), srv.Pipe(), deviceapi.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	ctx := t.Context()
+	if _, err := c.Launch(ctx, deviceapi.LaunchRequest{Package: notes}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.CloseApp(ctx, notes, 0, []int{0}); err != nil || got.Closed || got.Kept != deviceapi.KeptFront {
+		t.Fatalf("in front of somebody: %+v %v", got, err)
+	}
+	if got, err := c.CloseApp(ctx, notes, 0, []int{3}); err != nil || !got.Closed || got.Tasks != 1 || got.Kept != "" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if got, err := c.CloseApp(ctx, notes, 0, nil); err != nil || !got.Closed || got.Tasks != 0 {
+		t.Fatalf("closed already: %+v %v", got, err)
+	}
+	if _, err := c.CloseApp(ctx, "com.example.missing", 0, nil); deviceapi.Code(err) != "not_found" {
+		t.Fatal(err)
+	}
+	if _, err := c.CloseApp(ctx, deviceapi.SystemApp, 0, nil); deviceapi.Code(err) != "rejected" {
+		t.Fatal(err)
+	}
+	for _, bad := range []struct {
+		pkg     string
+		user    int
+		watched []int
+	}{{"x", 0, nil}, {notes, -1, nil}, {notes, 0, []int{-1}}, {notes, 0, make([]int, 65)}} {
+		if _, err := c.CloseApp(ctx, bad.pkg, bad.user, bad.watched); !errors.Is(err, deviceapi.ErrInvalid) {
+			t.Errorf("%+v: %v", bad, err)
+		}
+	}
+	srv.Update(func(s *deviceapitest.State) { s.Kept = map[string]string{notes: "mood"} })
+	if _, err := c.CloseApp(ctx, notes, 0, nil); !errors.Is(err, deviceapi.ErrProtocol) {
+		t.Fatalf("an unknown reason: %v", err)
+	}
+}

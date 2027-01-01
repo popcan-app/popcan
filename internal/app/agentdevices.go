@@ -71,8 +71,10 @@ type agentDevices struct {
 	// enter asks the owner when the app's rule says to.
 	enter func(ctx context.Context, target string, act asks.Act) error
 	// used hears of every app an agent holds, and whether it is known to be there. updating says that an app is being installed.
-	used      func(ctx context.Context, targets []string, there bool)
-	updating  func(pkg string) bool
+	used     func(ctx context.Context, targets []string, there bool)
+	updating func(pkg string) bool
+	// opening hears of an app right before it is launched or brought to the front.
+	opening   func(ctx context.Context, target string)
 	agentData func(context.Context) bool
 	record    func(work, kind string, data any)
 	typed     func(ctx context.Context, text string)
@@ -256,6 +258,12 @@ func (d agentDevices) opened(ctx context.Context, pkg string, user int, err erro
 		d.used(ctx, []string{deviceapi.FormatAppTarget(pkg, user)}, true)
 	}
 	return err
+}
+
+func (d agentDevices) opens(ctx context.Context, pkg string, user int) {
+	if d.opening != nil && pkg != "" {
+		d.opening(ctx, deviceapi.FormatAppTarget(pkg, user))
+	}
 }
 
 func (d agentDevices) lease(ctx context.Context, display int, op string, apps []string, res []slots.Resource) error {
@@ -770,6 +778,7 @@ func (d agentDevices) launch(ctx context.Context, display int, pkg string, profi
 	if user == 0 {
 		user = d.leaseUser(ctx, pkg)
 	}
+	d.opens(ctx, pkg, user)
 	if d.toFront(ctx, display, pkg, user) {
 		return nil
 	}
@@ -834,7 +843,11 @@ func (d agentDevices) Open(ctx context.Context, display int, o agenttools.Open) 
 		if use.Name != "" {
 			return openIn(ctx, c, display, o.URI, use.Profile)
 		}
-		_, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: display, Package: o.Package, User: user, URI: o.URI, Action: o.Action, Type: o.Type})
+		d.opens(ctx, o.Package, user)
+		component, err := c.Launch(ctx, deviceapi.LaunchRequest{Display: display, Package: o.Package, User: user, URI: o.URI, Action: o.Action, Type: o.Type})
+		if pkg, _, ok := strings.Cut(component, "/"); ok && err == nil && pkg != o.Package {
+			d.opens(ctx, pkg, user)
+		}
 		return err
 	}))
 	done(err)

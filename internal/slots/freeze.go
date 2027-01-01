@@ -62,11 +62,15 @@ func (m *Manager) leasedLocked(a copyOf, display int) bool {
 	return false
 }
 
-// rest freezes the apps of a lease that ended on a display of its own and what was left there before, but none that
-// another lease holds by now.
+// rest closes what automations left behind, then freezes the apps of a lease that ended on a display of its own and what
+// was left there before, but none that another lease holds by now.
 func (m *Manager) rest(l Lease) {
 	m.ice.Lock()
 	defer m.ice.Unlock()
+	closed := m.closeDue(context.Background())
+	if l.Display == MainDisplay {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), freezeLimit)
 	defer cancel()
 	m.mu.Lock()
@@ -77,6 +81,7 @@ func (m *Manager) rest(l Lease) {
 			list = append(list, a)
 		}
 	}
+	list = slices.DeleteFunc(list, func(a copyOf) bool { return closed[a] || m.kept[a] || m.stays[a] })
 	m.mu.Unlock()
 	if profiles == nil {
 		return
@@ -168,11 +173,14 @@ func (m *Manager) frozenLocked() bool {
 	return false
 }
 
+// followLocked says whether it matters what somebody opens by hand.
+func (m *Manager) followLocked() bool { return m.frozenLocked() || m.opened != nil && m.opened.Any() }
+
 // Touched follows a display for a moment after somebody worked on it by hand: what the owner opens there must run.
 func (m *Manager) Touched(display int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.profiles == nil || !m.frozenLocked() {
+	if m.profiles == nil || !m.followLocked() {
 		return
 	}
 	_, looking := m.touched[display]
@@ -186,7 +194,7 @@ func (m *Manager) look(profiles ProfileOps, display int) {
 	for i := 0; ; i++ {
 		m.mu.Lock()
 		switch {
-		case !m.frozenLocked() || i == len(looks) && !m.touched[display]:
+		case !m.followLocked() || i == len(looks) && !m.touched[display]:
 			delete(m.touched, display)
 			m.mu.Unlock()
 			return
@@ -199,6 +207,9 @@ func (m *Manager) look(profiles ProfileOps, display int) {
 		ctx, cancel := context.WithTimeout(context.Background(), freezeLimit)
 		if pkg, user, ok := profiles.Shown(ctx, display); ok {
 			m.thaw(ctx, func(a copyOf, _ int) bool { return a == copyOf{pkg, user} }, func(a copyOf) { delete(m.placed, a) })
+			if opened := m.noted(); opened != nil {
+				opened.Touched(ctx, deviceapi.FormatAppTarget(pkg, user))
+			}
 		}
 		cancel()
 	}

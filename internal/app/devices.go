@@ -118,7 +118,7 @@ func (a *App) wireDevices(ctx context.Context) error {
 			a.Slots.Touched(display)
 		}
 	}
-	o := devicesapi.Options{Used: used, Touch: func(ctx context.Context, display int, text bool) error {
+	o := devicesapi.Options{Used: used, Launched: a.ownerOpened, Touch: func(ctx context.Context, display int, text bool) error {
 		a.drives.noteToken(ctx, display)
 		used(display)
 		return guard.touch(ctx, display, text)
