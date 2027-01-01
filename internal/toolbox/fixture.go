@@ -2,6 +2,7 @@ package toolbox
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,46 +20,13 @@ import (
 
 const (
 	maxFixtureBytes  = 64 << 10
+	maxFixturesBytes = 640 << 10
+	minFixtureBytes  = 2 << 10
 	maxFixtureString = 2000
 	trafficFixture   = "fixtures/traffic.json"
 )
 
 var fixtureName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,39}$`)
-
-type fixtureTrim struct {
-	items, lists, strs int
-}
-
-func (t *fixtureTrim) value(v any, depth int) any {
-	if depth > 64 {
-		return nil
-	}
-	switch x := v.(type) {
-	case map[string]any:
-		for k, e := range x {
-			x[k] = t.value(e, depth+1)
-		}
-	case []any:
-		if len(x) > t.items {
-			x = x[:t.items]
-			t.lists++
-		}
-		for i, e := range x {
-			x[i] = t.value(e, depth+1)
-		}
-		return x
-	case string:
-		if len(x) > maxFixtureString {
-			n := maxFixtureString
-			for n > 0 && !utf8.RuneStart(x[n]) {
-				n--
-			}
-			t.strs++
-			return x[:n] + "…"
-		}
-	}
-	return v
-}
 
 type trafficRecord struct {
 	Method  string          `json:"method"`
@@ -138,79 +106,132 @@ type fixtureSpec struct {
 }
 
 type fixtureSaved struct {
-	Path       string `json:"path"`
-	Flow       uint64 `json:"flow"`
-	Bytes      int    `json:"bytes"`
-	ListsCut   int    `json:"listsCut"`
-	StringsCut int    `json:"stringsCut"`
+	Path  string `json:"path"`
+	Flow  uint64 `json:"flow"`
+	Bytes int    `json:"bytes"`
+	Cut   string `json:"cut,omitempty"`
+	Shape string `json:"shape"`
 }
 
-const maxFixturesPerCall = 20
+type fixtureFailed struct {
+	Name string `json:"name"`
+	Flow uint64 `json:"flow"`
+	Why  string `json:"why"`
+}
 
-func (d Deps) buildFixture(ctx context.Context, in fixtureSpec, withTraffic bool) (fixtureSaved, string, *trafficRecord, error) {
-	at := fmt.Sprintf("fixture %q (flow %d)", in.Name, in.Flow)
+const (
+	maxFixturesPerCall = 20
+	maxFixtureShape    = 600
+	maxFixtureShapes   = 6000
+)
+
+type builtFixture struct {
+	spec    fixtureSpec
+	flow    traffic.Flow
+	value   any
+	whole   any
+	content string
+	cut     string
+}
+
+func (d Deps) buildFixture(ctx context.Context, in fixtureSpec, withTraffic bool, limit int) (builtFixture, error) {
 	if !fixtureName.MatchString(in.Name) || in.Name == "traffic" {
-		return fixtureSaved{}, "", nil, fmt.Errorf("%w: %s: name is 1-40 characters a-z, 0-9, _ and -, not traffic", ErrArgs, at)
+		return builtFixture{}, fmt.Errorf("%w: name is 1-40 characters a-z, 0-9, _ and -, not traffic", ErrArgs)
 	}
 	f, err := d.workFlow(ctx, in.Flow)
 	if err != nil {
-		return fixtureSaved{}, "", nil, fmt.Errorf("%s: %w", at, err)
+		return builtFixture{}, err
 	}
-	v, ok := sketch.JSON(sketch.Decoded(f, in.Part != "req"))
-	if !ok {
-		return fixtureSaved{}, "", nil, fmt.Errorf("%w: %s: the body is not JSON; write other fixtures with skills_save", ErrArgs, at)
+	p := sketch.Decoded(f, in.Part != "req")
+	v, ok := sketch.JSON(p)
+	switch {
+	case !ok && p.Truncated:
+		return builtFixture{}, fmt.Errorf("%w: the body was too long to be captured whole; write a fixture with skills_save", ErrArgs)
+	case !ok:
+		return builtFixture{}, fmt.Errorf("%w: the body is not JSON; write other fixtures with skills_save", ErrArgs)
 	}
+	out := builtFixture{spec: in, flow: f, value: sketch.Masked(v)}
+	out.whole = out.value
 	if in.Path != "" {
-		if v, ok = sketch.Select(v, in.Path); !ok {
-			return fixtureSaved{}, "", nil, fmt.Errorf("%w: %s: nothing at that path", ErrArgs, at)
+		if out.value, err = jsonAt(p, in.Path); err != nil {
+			return builtFixture{}, err
 		}
 	}
-	trim := fixtureTrim{items: in.Items}
-	if trim.items <= 0 {
-		trim.items = 3
-	}
-	v = trim.value(sketch.Masked(v), 0)
-	body, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return fixtureSaved{}, "", nil, err
-	}
-	if len(body) > maxFixtureBytes {
-		return fixtureSaved{}, "", nil, fmt.Errorf("%w: %s: the fixture is %d bytes, at most %d; pick a path or fewer items", ErrArgs, at, len(body), maxFixtureBytes)
-	}
-	content := string(body) + "\n"
-	saved := fixtureSaved{Path: "fixtures/" + in.Name + ".json", Flow: in.Flow, Bytes: len(content), ListsCut: trim.lists, StringsCut: trim.strs}
-	if !withTraffic {
-		return saved, content, nil, nil
-	}
-	full := v
-	if in.Path != "" || in.Part == "req" {
+	if withTraffic && in.Part == "req" {
 		resp, ok := sketch.JSON(sketch.Decoded(f, true))
 		if !ok {
-			return fixtureSaved{}, "", nil, fmt.Errorf("%w: %s: the response is not JSON, so it can't go into %s", ErrArgs, at, trafficFixture)
+			return builtFixture{}, fmt.Errorf("%w: the response is not JSON, so it can't go into %s", ErrArgs, trafficFixture)
 		}
-		full = (&fixtureTrim{items: trim.items}).value(sketch.Masked(resp), 0)
+		out.whole = sketch.Masked(resp)
 	}
-	compact, _ := json.Marshal(full)
-	return saved, content, &trafficRecord{Method: f.Method, URL: sketch.MaskURL(f.URL), ReqBody: fixtureReqBody(f), Status: f.Status, Body: compact}, nil
+	if out.value, out.content, out.cut, ok = fitFixture(out.value, in.Items, limit); !ok {
+		return builtFixture{}, fmt.Errorf("%w: it cannot be cut to %d bytes; pick a path", ErrArgs, limit)
+	}
+	return out, nil
+}
+
+func (b builtFixture) saved(shape int) fixtureSaved {
+	return fixtureSaved{
+		Path: "fixtures/" + b.spec.Name + ".json", Flow: b.spec.Flow, Bytes: len(b.content), Cut: b.cut,
+		Shape: sketch.OfValue(b.value, sketch.Options{Samples: true, Max: shape}).Text,
+	}
+}
+
+// trafficFile is fixtures/traffic.json with the whole responses in it, each cut until the file fits, and what was cut.
+func trafficFile(current string, all []builtFixture) (content string, cuts []string, err error) {
+	for each := maxFixtureBytes; each >= minFixtureBytes; each /= 2 {
+		recs := make([]trafficRecord, 0, len(all))
+		cuts = nil
+		for _, b := range all {
+			v, _, cut, ok := fitFixture(b.whole, b.spec.Items, each)
+			if !ok {
+				return "", nil, fmt.Errorf("%w: the response of f%d cannot be cut to %d bytes", ErrArgs, b.spec.Flow, each)
+			}
+			if cut != "" {
+				cuts = append(cuts, fmt.Sprintf("f%d: %s", b.spec.Flow, cut))
+			}
+			body, err := json.Marshal(v)
+			if err != nil {
+				return "", nil, err
+			}
+			recs = append(recs, trafficRecord{Method: b.flow.Method, URL: sketch.MaskURL(b.flow.URL), ReqBody: fixtureReqBody(b.flow), Status: b.flow.Status, Body: body})
+		}
+		if content, err = withTrafficRecord(current, recs); err != nil || len(content) <= skills.MaxFileBytes {
+			return content, cuts, err
+		}
+	}
+	return "", nil, fmt.Errorf("%w: %s would be over %d bytes; take old entries out with skills_save", ErrArgs, trafficFixture, skills.MaxFileBytes)
+}
+
+// starter is the smallest skill, so that a draft can hold fixtures before its code is written.
+func starter(slug string, all []builtFixture) string {
+	meta := fmt.Sprintf("name: %q", slug)
+	for _, b := range all {
+		if b.flow.Package != "" && skills.AppSlug(b.flow.Package) == slug {
+			meta += fmt.Sprintf(", app: %q", b.flow.Package)
+			break
+		}
+	}
+	return "export const meta = { " + meta + " }\n"
 }
 
 func fixtureTool(d Deps) Tool {
 	return Tool{
 		Name: "skills_fixture", Scope: draftScope, Leased: true, Group: GroupSkill,
-		Description: "Save the decoded JSON of flows of your work as test fixtures of your draft, fixtures/<name>.json, with credentials redacted, lists cut to a few items and long strings cut, in one commit: one flow with flow and name, or up to 20 with fixtures. With traffic it also adds each flow's whole response and its request body (path and part apply only to the fixture) to fixtures/traffic.json, which feeds traffic.* in skill tests. Import a fixture in a test with import x from \"./fixtures/<name>.json\".",
+		Description: "Save the decoded JSON of flows of your work as test fixtures of your draft, fixtures/<name>.json, credentials redacted, lists and long strings cut to fit 64 KB: one flow with flow and name, or up to 20 with fixtures. Answers what was cut, the shape of each, and the ones that failed. With traffic each flow's whole response and request body (path and part apply only to the fixture) also go to fixtures/traffic.json, which feeds traffic.* in skill tests. Import one in a test with import x from \"./fixtures/<name>.json\".",
 		Schema: obj(map[string]prop{
 			"slug":  slugProp(),
 			"flow":  integer("Flow id (f7 is 7)", 1, 1<<62),
 			"name":  str("Fixture name: a-z, 0-9, _ and -, e.g. order", 40),
 			"part":  enum("resp by default", "resp", "req"),
 			"path":  str("Only the part at a JSON path, e.g. $.items", 200),
-			"items": integer("Items kept per list, 3 by default", 1, 50),
+			"items": integer("Items per list, 3 by default, more when shapes differ", 1, 50),
 			"fixtures": array("Several fixtures at once, instead of flow and name", object("", map[string]prop{
 				"flow":  integer("Flow id (f7 is 7)", 1, 1<<62),
 				"name":  str("Fixture name: a-z, 0-9, _ and -, e.g. order", 40),
 				"part":  enum("resp by default", "resp", "req"),
 				"path":  str("Only the part at a JSON path, e.g. $.items", 200),
-				"items": integer("Items kept per list, 3 by default", 1, 50),
+				"items": integer("Items per list, 3 by default, more when shapes differ", 1, 50),
 			}, "flow", "name"), maxFixturesPerCall),
 			"traffic": {"type": "boolean", "description": "Also add the flows to fixtures/traffic.json"},
 		}, "slug"),
@@ -236,62 +257,75 @@ func fixtureTool(d Deps) Tool {
 			case len(specs) == 0:
 				specs = []fixtureSpec{in.fixtureSpec}
 			}
+			out := struct {
+				Saved    bool                 `json:"saved"`
+				Note     string               `json:"note,omitempty"`
+				Fixtures []fixtureSaved       `json:"fixtures"`
+				Failed   []fixtureFailed      `json:"failed,omitempty"`
+				Traffic  string               `json:"traffic,omitempty"`
+				TreeHash string               `json:"treeHash,omitempty"`
+				Problems []skills.CodeProblem `json:"problems"`
+			}{}
 			var (
-				changes []skills.FileChange
-				saved   []fixtureSaved
-				recs    []trafficRecord
-				names   = map[string]bool{}
+				built []builtFixture
+				first error
+				names = map[string]bool{}
 			)
 			for _, sp := range specs {
-				if names[sp.Name] {
-					return Result{}, fmt.Errorf("%w: fixture %q is named twice", ErrArgs, sp.Name)
+				b, err := d.buildFixture(ctx, sp, in.Traffic, min(maxFixtureBytes, maxFixturesBytes/len(specs)))
+				if err == nil && names[sp.Name] {
+					err = fmt.Errorf("%w: the name is taken by another fixture of this call", ErrArgs)
+				}
+				if err != nil {
+					first = cmp.Or(first, fmt.Errorf("fixture %q (flow %d): %w", sp.Name, sp.Flow, err))
+					out.Failed = append(out.Failed, fixtureFailed{sp.Name, sp.Flow, Message(err)})
+					continue
 				}
 				names[sp.Name] = true
-				s, content, rec, err := d.buildFixture(ctx, sp, in.Traffic)
+				built = append(built, b)
+			}
+			if len(built) == 0 {
+				return Result{}, first
+			}
+			var changes []skills.FileChange
+			for _, b := range built {
+				out.Fixtures = append(out.Fixtures, b.saved(min(maxFixtureShape, maxFixtureShapes/len(built))))
+				changes = append(changes, skills.FileChange{Path: "fixtures/" + b.spec.Name + ".json", Content: &b.content})
+			}
+			files, _, _, err := d.Skills.Working(c.Skills(), in.Slug)
+			if errors.Is(err, skills.ErrNotFound) {
+				code := starter(in.Slug, built)
+				changes = append(changes, skills.FileChange{Path: "index.ts", Content: &code})
+				out.Note = "There was no draft yet: this began one with a one-line index.ts. Write yours over it with skills_save (for a widget, index.tsx, and delete this one)."
+			} else if err != nil {
+				return Result{}, err
+			}
+			if in.Traffic {
+				tr, cuts, err := trafficFile(files[trafficFixture], built)
 				if err != nil {
-					return Result{}, err
-				}
-				changes = append(changes, skills.FileChange{Path: s.Path, Content: &content})
-				saved = append(saved, s)
-				if rec != nil {
-					recs = append(recs, *rec)
+					out.Traffic = "not changed: " + Message(err)
+				} else {
+					changes = append(changes, skills.FileChange{Path: trafficFixture, Content: &tr})
+					out.Traffic = trafficFixture
+					if len(cuts) > 0 {
+						out.Traffic += ", cut in " + strings.Join(cuts, "; ")
+					}
 				}
 			}
-			if len(recs) > 0 {
-				files, _, _, err := d.Skills.Working(c.Skills(), in.Slug)
-				if err != nil && !errors.Is(err, skills.ErrNotFound) {
-					return Result{}, err
-				}
-				tr, err := withTrafficRecord(files[trafficFixture], recs)
-				if err != nil {
-					return Result{}, err
-				}
-				changes = append(changes, skills.FileChange{Path: trafficFixture, Content: &tr})
-			}
-			msg := fmt.Sprintf("Fixture %s from flow %d", specs[0].Name, specs[0].Flow)
-			if len(specs) > 1 {
-				msg = fmt.Sprintf("%d fixtures from flows", len(specs))
+			msg := fmt.Sprintf("Fixture %s from flow %d", built[0].spec.Name, built[0].spec.Flow)
+			if len(built) > 1 {
+				msg = fmt.Sprintf("%d fixtures from flows", len(built))
 			}
 			dr, problems, err := d.Skills.SaveDraft(ctx, c.Skills(), label(c), in.Slug, changes, false, msg)
 			if err != nil && problems == nil {
 				return Result{}, err
 			}
-			if len(saved) == 1 {
-				return jsonText(struct {
-					Saved bool `json:"saved"`
-					fixtureSaved
-					Traffic  bool                 `json:"traffic,omitempty"`
-					TreeHash string               `json:"treeHash,omitempty"`
-					Problems []skills.CodeProblem `json:"problems"`
-				}{err == nil, saved[0], in.Traffic, dr.Tree, problems})
+			out.Saved, out.TreeHash, out.Problems = dr.Tree != "", dr.Tree, problems
+			if !out.Saved {
+				out.Note = "Nothing was saved and none of these files exist: see problems, then call this again."
+				out.Traffic = ""
 			}
-			return jsonText(struct {
-				Saved    bool                 `json:"saved"`
-				Fixtures []fixtureSaved       `json:"fixtures"`
-				Traffic  bool                 `json:"traffic,omitempty"`
-				TreeHash string               `json:"treeHash,omitempty"`
-				Problems []skills.CodeProblem `json:"problems"`
-			}{err == nil, saved, in.Traffic, dr.Tree, problems})
+			return plainText(out)
 		},
 	}
 }

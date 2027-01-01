@@ -3,6 +3,7 @@ package toolbox_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -72,7 +73,7 @@ func TestSkillsFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := text(t, box, ctx, builder, "skills_fixture", `{"slug":"shop","flow":`+itoa(flow)+`,"name":"orders","items":2,"traffic":true}`)
-	if err != nil || !strings.Contains(out, `"saved":true`) || !strings.Contains(out, `"listsCut":1`) || !strings.Contains(out, `"stringsCut":1`) {
+	if err != nil || !strings.Contains(out, `"saved":true`) || !strings.Contains(out, `"cut":"$.orders 3 to 2, 1 texts to 2000 bytes"`) || !strings.Contains(out, `number: \"GL-1\"`) || strings.Contains(out, "one-line index.ts") {
 		t.Fatalf("%v %s", err, out)
 	}
 	files, _, _, err := sk.Working(builder.Skills(), "shop")
@@ -209,13 +210,78 @@ func TestSkillsFixtureBatchKeepsParallelRequestsApart(t *testing.T) {
 	for _, args := range []string{
 		`{"slug":"shop","flow":` + itoa(sale) + `,"name":"x","fixtures":[{"flow":` + itoa(sale) + `,"name":"y"}]}`,
 		`{"slug":"shop"}`,
-		`{"slug":"shop","fixtures":[{"flow":` + itoa(sale) + `,"name":"y"},{"flow":` + itoa(all) + `,"name":"y"}]}`,
 	} {
 		if _, err := text(t, box, ctx, builder, "skills_fixture", args); !errors.Is(err, toolbox.ErrArgs) {
 			t.Errorf("%s: %v", args, err)
 		}
 	}
-	if _, err := text(t, box, ctx, builder, "skills_fixture", `{"slug":"shop","fixtures":[{"flow":`+itoa(sale)+`,"name":"ok"},{"flow":`+itoa(sale)+`,"name":"bad","path":"$.nope"}]}`); err == nil || !strings.Contains(err.Error(), `fixture "bad"`) {
-		t.Fatalf("the error does not name the fixture: %v", err)
+	out, err = text(t, box, ctx, builder, "skills_fixture", `{"slug":"shop","fixtures":[{"flow":`+itoa(sale)+`,"name":"ok"},{"flow":`+itoa(sale)+`,"name":"bad","path":"$.nope"},{"flow":`+itoa(all)+`,"name":"ok"}]}`)
+	if err != nil || !strings.Contains(out, `"saved":true`) || !strings.Contains(out, `"failed":[{"name":"bad","flow":`+itoa(sale)+`,"why":"invalid arguments: nothing at that path"},{"name":"ok"`) {
+		t.Fatalf("one bad fixture loses the others: %v %s", err, out)
+	}
+	if files, _, _, _ = sk.Working(builder.Skills(), "shop"); !strings.Contains(files["fixtures/ok.json"], "9") || files["fixtures/bad.json"] != "" {
+		t.Fatal(files["fixtures/ok.json"])
+	}
+}
+
+func TestALargeFixtureIsCutToFitAndBeginsTheDraft(t *testing.T) {
+	t.Parallel()
+	st, err := store.Open(t.Context(), ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	clock := func() time.Time { return time.Unix(1000, 0) }
+	sk := skills.New(skills.MemoryRepo(clock), st.Q, runnertest.New(t), skills.Deps{}, clock)
+	m := slots.NewManager(nil, time.Now)
+	m.DisplaysPresent([]int{0})
+	ws := work.New(work.Options{Slots: m})
+	r := &ring{Ring: traffic.NewRing(100), visible: true}
+	box, err := toolbox.Default(toolbox.Deps{Skills: sk, Devices: gated{fake.New(), ws}, Works: ws, Traffic: r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
+	defer ws.End(w)
+	ctx := work.With(t.Context(), w)
+	add := func(path string, body any) uint64 {
+		return r.Add(traffic.Flow{Work: w.ID, Package: shopApp, Method: "GET", URL: "https://api.greenleaf.example" + path, Host: "api.greenleaf.example", Decrypted: true, Status: 200, RespHead: map[string]string{"Content-Type": "application/json"}, RespBody: []byte(mustJSON(t, body))})
+	}
+	shop := add("/v2/shop", map[string]any{"rewards": shopList(40, func(i int) map[string]any {
+		item := map[string]any{"id": i, "title": fmt.Sprintf("Reward %d", i), "terms": strings.Repeat("Valid in all stores. ", 110), "variants": shopList(12, func(k int) map[string]any {
+			return map[string]any{"sku": k, "about": strings.Repeat("Fresh every day. ", 10)}
+		})}
+		if i == 33 {
+			item["soldOut"] = true
+		}
+		return item
+	})})
+	fixed := map[string]any{}
+	for i := range 3000 {
+		fixed[fmt.Sprintf("store_%04d", i)] = map[string]any{"open": true, "address": "1 Main Street"}
+	}
+	stores := add("/v2/stores", fixed)
+	slug := skills.AppSlug(shopApp)
+	builder := toolbox.Caller{Kind: "agent", ID: "builtin", Label: "Built-in agent", Can: scopes("skills.read", "skills.draft", "devices.read")}
+	out, err := text(t, box, ctx, builder, "skills_fixture", `{"slug":"`+slug+`","traffic":true,"fixtures":[{"flow":`+itoa(shop)+`,"name":"shop","items":10},{"flow":`+itoa(stores)+`,"name":"stores"}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"saved":true`, "$.rewards 40 to ", "$.rewards[].variants 12 to ", "$ (fields) 3000 to ", "one-line index.ts", "soldOut?: true", "fixtures/traffic.json, cut in f" + itoa(shop)} {
+		if !strings.Contains(out, want) {
+			t.Errorf("%q missing:\n%s", want, out)
+		}
+	}
+	files, _, draft, err := sk.Working(builder.Skills(), slug)
+	if err != nil || !draft {
+		t.Fatal("no draft holds the fixtures", err)
+	}
+	for _, name := range []string{"fixtures/shop.json", "fixtures/stores.json"} {
+		if n := len(files[name]); n < 8<<10 || n > 64<<10 {
+			t.Errorf("%s has %d bytes", name, n)
+		}
+	}
+	if !strings.Contains(files["fixtures/shop.json"], `"soldOut": true`) || !strings.Contains(files["index.ts"], `app: "`+shopApp+`"`) {
+		t.Error("the item of another shape is gone, or the draft is not of the app", files["index.ts"])
 	}
 }
