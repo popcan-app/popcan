@@ -43,6 +43,31 @@ func TestDecodeTableRefuses(t *testing.T) {
 	}
 }
 
+func TestTheLineOfARowNamesColumnsOfItsTable(t *testing.T) {
+	table := func(row, child string) string {
+		return `{"table":"purchases","key":"id","columns":["ts","shop","total"],"row":` + row + `,"child":{"table":"lines","parent":"purchase","columns":["name","sum"],"row":` + child + `}}`
+	}
+	const row, child = `{"date":"ts","title":"shop","amount":"total","currency":"EUR"}`, `{"title":"name","amount":"sum"}`
+	if tb, err := decodeTable(json.RawMessage(table(row, child)), "shop", nil); err != nil || tb.Row.Date != "ts" || tb.Child.Row.Amount != "sum" {
+		t.Fatalf("%+v %v", tb, err)
+	}
+	for raw, want := range map[string]string{
+		table(`{"title":"shop","amount":"price"}`, child):                   `amount names "price"`,
+		table(`{"title":"shop","amount":"total","note":"count"}`, child):    `note names "count"`,
+		table(`{"title":"shop","amount":"total","saved":"less"}`, child):    `saved names "less"`,
+		table(`{"title":"shop","amount":"total","date":"day"}`, child):      `date names "day"`,
+		table(`{"amount":"total"}`, child):                                  `title is missing`,
+		table(`{"title":"shop"}`, child):                                    `amount is missing`,
+		table(`{"title":"shop","amount":"total","currency":"euro"}`, child): `not "euro"`,
+		table(`{"title":"shop","amount":"total","picture":"total"}`, child): `picture`,
+		table(row, `{"title":"name","amount":"total"}`):                     `amount names "total"`,
+	} {
+		if _, err := decodeTable(json.RawMessage(raw), "shop", nil); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", raw, err)
+		}
+	}
+}
+
 func TestDecodeWidgetWantsEveryDeclaredSize(t *testing.T) {
 	v := view{slug: "shop", Name: "a", View: &scripthost.ViewSpec{Kind: "widget", Sizes: []string{"s", "m"}}}
 	one := func(size string) string {
@@ -76,7 +101,7 @@ func TestSizesKeepTheSameValues(t *testing.T) {
 func FuzzDecode(f *testing.F) {
 	for _, s := range []string{
 		`[{"size":"s","definition":{"title":"A","face":{"big":"1"}},"table":{"table":"orders","key":"id","columns":["id",{"name":"at","kind":"date"}],"order":["-at"],"where":{"id":1},"child":{"table":"l","parent":"p","columns":["id"],"order":"id"}}}]`,
-		`[{"key":"a","kind":"card","title":"A","offers":[{"key":"b","title":"B"}],"table":{"table":"orders","columns":["id"]}}]`,
+		`[{"key":"a","kind":"card","title":"A","offers":[{"key":"b","title":"B"}],"table":{"table":"orders","columns":["id"],"row":{"title":"id","amount":"id","currency":"EUR"}}}]`,
 		`[{"size":"s","state":{"open":false,"n":1,"tab":"day"},"definition":{"title":"A","face":{"big":"1","buttons":[{"label":"B","action":"state:n?step=1&max=3"}]}}}]`,
 		`[null]`,
 	} {

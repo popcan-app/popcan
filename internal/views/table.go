@@ -26,8 +26,9 @@ const (
 )
 
 var (
-	columnRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,62}$`)
-	kinds    = []string{"text", "number", "date", "time", "bool"}
+	columnRe   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,62}$`)
+	currencyRe = regexp.MustCompile(`^[A-Z]{3}$`)
+	kinds      = []string{"text", "number", "date", "time", "bool"}
 )
 
 // TableColumn is one column of a table as the panel shows it.
@@ -161,6 +162,9 @@ func decodeTable(raw json.RawMessage, slug string, needs []string) (*Table, erro
 	if err := checkPart(t.Table, t.Columns, t.Order, t.Search, t.Filter); err != nil {
 		return nil, err
 	}
+	if err := checkLine(t.Row, t.Columns); err != nil {
+		return nil, err
+	}
 	if len(t.Where) > maxWhere {
 		return nil, bad("where takes at most %d columns", maxWhere)
 	}
@@ -189,8 +193,37 @@ func decodeTable(raw json.RawMessage, slug string, needs []string) (*Table, erro
 		if err := checkPart(c.Table, c.Columns, c.Order, c.Search, c.Filter); err != nil {
 			return nil, fmt.Errorf("child: %w", err)
 		}
+		if err := checkLine(c.Row, c.Columns); err != nil {
+			return nil, fmt.Errorf("child: %w", err)
+		}
 	}
 	return &t, nil
+}
+
+// checkLine wants the columns of a line among those of its table, since a page carries no others.
+func checkLine(l *TableLine, cols []TableColumn) error {
+	if l == nil {
+		return nil
+	}
+	bad := func(format string, a ...any) error {
+		return fmt.Errorf("%w: table: row: %s", ErrInvalid, fmt.Sprintf(format, a...))
+	}
+	have := names(cols)
+	for _, f := range []struct {
+		name, column string
+		needed       bool
+	}{{"title", l.Title, true}, {"amount", l.Amount, true}, {"date", l.Date, false}, {"note", l.Note, false}, {"saved", l.Saved, false}} {
+		switch {
+		case f.column == "" && f.needed:
+			return bad("%s is missing; it names the column", f.name)
+		case f.column != "" && !slices.Contains(have, f.column):
+			return bad("%s names %s, which is not one of the columns", f.name, clip(f.column))
+		}
+	}
+	if l.Currency != "" && !currencyRe.MatchString(l.Currency) {
+		return bad("currency is a code of three letters such as EUR, not %s", clip(l.Currency))
+	}
+	return nil
 }
 
 func checkPart(name string, cols []TableColumn, order Sort, search, filter []string) error {
