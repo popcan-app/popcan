@@ -1,3 +1,9 @@
+signin:
+  way: accounts
+  person:
+    - path: /Users/New
+      heads: {Authorization: 'MediaBrowser Client="Popcan", Device="Popcan", DeviceId="popcan", Version="1", Token="{token}"'}
+      body: '{"Name":"{login}","Password":"{password}"}'
 settings:
   - name: films
     says: A library for the folder Films

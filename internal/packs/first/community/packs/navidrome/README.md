@@ -15,6 +15,8 @@ Plays your own music in the browser.
 
 ## Good to know
 
+- Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
+- Everyone you let in gets an account when they first open it, with playlists and favourites of their own. They all hear the same music.
 - Music apps for phones cannot sign in here yet. Use its page in the browser of your phone instead. The phone in Popcan can open it once the app has an address on the internet.
 
 ## What it may reach
@@ -40,6 +42,7 @@ The name and the logo belong to the maker of the program. This pack only install
 |---|---|
 | [pack.yaml](pack.yaml) | What people see in the shop |
 | [compose.yaml](compose.yaml) | What runs |
+| [setup.yaml](setup.yaml) | What Popcan does in the app after the start |
 | [test.json](test.json) | How a machine tries it |
 
-Version 3.
+Version 4.

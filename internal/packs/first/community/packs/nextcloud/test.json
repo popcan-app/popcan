@@ -2,13 +2,13 @@
   "signIn": [
     {
       "method": "GET",
-      "path": "/index.php/login",
+      "path": "/index.php/login?direct=1",
       "status": 200,
       "keep": { "csrf": "data-requesttoken=\"([^\"]+)\"" }
     },
     {
       "method": "POST",
-      "path": "/index.php/login",
+      "path": "/index.php/login?direct=1",
       "form": { "user": "{login}", "password": "{password}", "requesttoken": "{csrf}" },
       "status": 303
     },
@@ -42,7 +42,7 @@
     "steps": [
       {
         "method": "GET",
-        "path": "/index.php/login",
+        "path": "/index.php/login?direct=1",
         "status": 200,
         "keep": {
           "csrf": "data-requesttoken=\"([^\"]+)\""
@@ -50,7 +50,7 @@
       },
       {
         "method": "POST",
-        "path": "/index.php/login",
+        "path": "/index.php/login?direct=1",
         "form": {
           "user": "{login}",
           "password": "{password}",

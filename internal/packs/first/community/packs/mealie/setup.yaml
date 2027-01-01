@@ -1,0 +1,24 @@
+signin:
+  way: accounts
+  person:
+    - path: /api/users/self
+      heads: {Authorization: "Bearer {token}"}
+      keep: {group: '"group":"([^"]+)"', household: '"household":"([^"]+)"'}
+    # Mealie takes Maria beside maria and then lets neither of them in.
+    - path: /api/admin/users?perPage=1&queryFilter=username%20%3D%20%22{login}%22
+      heads: {Authorization: "Bearer {token}"}
+      has: ['"total":0,']
+    - path: /api/admin/users
+      heads: {Authorization: "Bearer {token}"}
+      body: >-
+        {"username":"{login}","fullName":"{name}","email":"{mail}","password":"{password}","admin":false,
+         "group":"{group}","household":"{household}"}
+      status: 201
+settings:
+  - name: foods
+    says: The usual foods and units, in English
+    there: {path: "/api/foods?perPage=1", heads: {Authorization: "Bearer {token}"}, lacks: ['"total":0,']}
+    do:
+      - {path: /api/groups/seeders/units, heads: {Authorization: "Bearer {token}"}, body: '{"locale":"en-US"}'}
+      - {path: /api/groups/seeders/foods, heads: {Authorization: "Bearer {token}"}, body: '{"locale":"en-US"}'}
+    check: {path: "/api/foods?perPage=1", heads: {Authorization: "Bearer {token}"}, lacks: ['"total":0,']}

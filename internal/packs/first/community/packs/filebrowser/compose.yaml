@@ -19,6 +19,7 @@ configs:
       http:
         port: 8080
       server:
+        disableUpdateCheck: true
         sources:
           - path: /srv
       auth:

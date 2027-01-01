@@ -1,0 +1,62 @@
+signin:
+  way: oidc
+  back: [/auth/login, /user-settings]
+  form: /auth/login?autoLaunch=0
+  own:
+    {method: GET, path: /api/admin/config, status: 200, lacks: ['"issuerUrl":"{issuer}/.well-known/openid-configuration"'],
+     keep: {on: '"oauth":\{[^}]*"enabled":(true)'}}
+  filled:
+    {method: GET, path: /api/admin/config, status: 200, has: ['"issuerUrl":"'],
+     lacks: ['"issuerUrl":""', '"issuerUrl":"{issuer}/.well-known/openid-configuration"']}
+  enable:
+    - merge:
+        path: /api/admin/config
+        with: >-
+          {"oauth":{"enabled":true,"issuerUrl":"{issuer}/.well-known/openid-configuration",
+           "clientId":"{client}","clientSecret":"{secret}","tokenEndpointAuthMethod":"client_secret_post",
+           "scope":"openid email profile","prompt":"","signingAlgorithm":"RS256","profileSigningAlgorithm":"none",
+           "endSessionEndpoint":"","storageLabelClaim":"","storageQuotaClaim":"immich_quota","roleClaim":"immich_role",
+           "allowInsecureRequests":true,"autoRegister":false,"autoLaunch":false,"buttonText":"Sign in with Popcan"},
+           "passwordLogin":{"enabled":true}}
+      method: PUT
+      status: 200
+    - merge:
+        path: /api/admin/config
+        when: ['"externalDomain":""', '"externalDomain":"{lastaddress}"']
+        with: '{"server":{"externalDomain":"{address}"}}'
+      method: PUT
+      status: 200
+  still:
+    {method: GET, path: /api/admin/config, status: 200, has: ['"issuerUrl":"{issuer}/.well-known/openid-configuration"'],
+     keep: {on: '"oauth":\{[^}]*"enabled":(true)'}}
+  renew:
+    - merge:
+        path: /api/admin/config
+        with: '{"oauth":{"clientId":"{client}","clientSecret":"{secret}"}}'
+      method: PUT
+      status: 200
+    - merge:
+        path: /api/admin/config
+        when: ['"externalDomain":""', '"externalDomain":"{lastaddress}"']
+        with: '{"server":{"externalDomain":"{address}"}}'
+      method: PUT
+      status: 200
+  round:
+    - {method: POST, path: /api/oauth/authorize, body: '{"redirectUri":"{address}/auth/login"}', status: 201, keep: {to: '"url":"([^"]+)"'}}
+    - {popcan: "{to}"}
+    - {method: POST, path: /api/oauth/callback, body: '{"url":"{back}"}', status: 201}
+  who: {method: GET, path: /api/users/me, status: 200, keep: {who: '"id":"([^"]+)"'}}
+  after:
+    - merge:
+        path: /api/admin/config
+        with: '{"oauth":{"autoRegister":true,"autoLaunch":true}}'
+      method: PUT
+      status: 200
+settings:
+  - name: welcome
+    says: The questions of the first start are answered
+    there: {method: GET, path: /api/system-metadata/admin-onboarding, status: 200, has: ['"isOnboarded":true']}
+    do:
+      - {method: PUT, path: /api/users/me/onboarding, body: '{"isOnboarded":true}', status: 200}
+      - {method: POST, path: /api/system-metadata/admin-onboarding, body: '{"isOnboarded":true}', status: 204}
+    check: {method: GET, path: /api/system-metadata/admin-onboarding, status: 200, has: ['"isOnboarded":true']}

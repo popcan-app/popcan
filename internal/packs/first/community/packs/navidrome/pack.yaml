@@ -1,8 +1,8 @@
 format: 1
-version: 3
+version: 4
 name: Navidrome
 text: Plays your own music in the browser.
-news: The shop now says how to begin. The app itself is the same.
+news: Everyone you let in gets an account by itself, and it looks for new music every night too.
 authors:
   - github: popcan-app
     name: Popcan
@@ -13,6 +13,9 @@ from:
     what: The picture icon.webp, made smaller.
 steps:
   - Put your music into the shared folder Media/Music, for example with the app FileBrowser. It appears on the page by itself.
+know:
+  - Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
+  - Everyone you let in gets an account when they first open it, with playlists and favourites of their own. They all hear the same music.
 server:
   purpose: music
   words:

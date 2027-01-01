@@ -1,0 +1,6 @@
+signin:
+  way: accounts
+  person:
+    - path: /api/user
+      heads: {X-ND-Authorization: "Bearer {token}"}
+      body: '{"userName":"{login}","name":"{name}","password":"{password}","isAdmin":false}'

@@ -12,8 +12,14 @@ Collects your recipes, plans the week and writes the shopping list.
 
 ## First steps
 
-1. Sign in as changeme@example.com with the password MyPassword, then set your own right away: everybody can read these two here.
-2. Press Create and paste the address of a recipe you like.
+1. Press Create and paste the address of a recipe you like.
+
+## Good to know
+
+- Popcan sets a password of its own for your account, changeme@example.com, when it installs the app. It is in your Stash, and you are the administrator.
+- Everyone you let in gets an account when they first open it. Recipes, plans and lists belong to all of you together.
+- They can add and change recipes. Whoever should also look after foods, units and tags gets that right from you in the app.
+- The foods and units are in English. You can change or delete them in the app.
 
 ## What it may reach
 
@@ -37,6 +43,7 @@ The name and the logo belong to the maker of the program. This pack only install
 |---|---|
 | [pack.yaml](pack.yaml) | What people see in the shop |
 | [compose.yaml](compose.yaml) | What runs |
+| [setup.yaml](setup.yaml) | What Popcan does in the app after the start |
 | [test.json](test.json) | How a machine tries it |
 
-Version 3.
+Version 4.

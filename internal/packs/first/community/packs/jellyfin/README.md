@@ -8,7 +8,7 @@ Plays your films and series in the browser.
 
 - You put films and series into two shared folders, and Jellyfin shows them with pictures and descriptions.
 - You go on where you stopped, also on another screen.
-- Everybody in your home can have an account of their own.
+- Everyone you let in has an account of their own, and Popcan signs them in.
 
 ## First steps
 
@@ -17,6 +17,8 @@ Plays your films and series in the browser.
 
 ## Good to know
 
+- Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
+- Everyone else gets an account when they first open the app in Popcan. They see all your films and series and can change nothing in the settings.
 - The Jellyfin apps for phones and TVs cannot sign in here yet. Use its page in the browser of your phone instead. The phone in Popcan can open it once the app has an address on the internet.
 
 ## What it may reach
@@ -45,4 +47,4 @@ The name and the logo belong to the maker of the program. This pack only install
 | [setup.yaml](setup.yaml) | What Popcan does in the app after the start |
 | [test.json](test.json) | How a machine tries it |
 
-Version 3.
+Version 4.

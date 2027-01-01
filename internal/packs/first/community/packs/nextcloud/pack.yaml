@@ -1,8 +1,8 @@
 format: 1
-version: 3
+version: 4
 name: Nextcloud
 text: Keeps your files, calendars and contacts, and opens them in any browser.
-news: The shop now says how to begin. The app itself is the same.
+news: Everyone you let in signs in with their Popcan. Your time zone is set, and long regular work is done at night.
 authors:
   - github: popcan-app
     name: Popcan
@@ -14,6 +14,12 @@ from:
 steps:
   - Drag files from your computer onto the page Files.
   - For a calendar or contacts press your picture, open Apps and add them there.
+know:
+  - Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
+  - The people you let in have no password for it. If the sign-in with Popcan ever fails, you still get in with yours, and they have to wait.
+  - Popcan adds the app OpenID Connect user backend from the store of Nextcloud. Leave it on.
+  - Nextcloud may ask addresses inside your network now, as it has to ask Popcan. Popcan itself still keeps it away from your other devices.
+  - While people sign in with their Popcan, the app cannot be moved to another server.
 server:
   purpose: files
   words:
@@ -35,7 +41,7 @@ server:
   does:
     - You put files on its page and open them on any computer or phone, in the browser.
     - You can add a calendar and a list of contacts to it.
-    - You share a file or a folder with the people who may open Nextcloud.
+    - Everyone you let in signs in with their Popcan and has their own files. You share a file or a folder with them.
   phones: The Nextcloud apps for phones and computers cannot sign in here yet. Use its page in the browser of your phone instead. The phone in Popcan can open it once the app has an address on the internet.
   made_by:
     - name: Nextcloud

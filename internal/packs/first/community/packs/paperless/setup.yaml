@@ -1,0 +1,56 @@
+signin:
+  way: oidc
+  back: [/accounts/oidc/popcan/login/callback/]
+  form: /accounts/login/?loggedout=1
+  set:
+    web:
+      PAPERLESS_APPS: allauth.socialaccount.providers.openid_connect
+      PAPERLESS_SOCIALACCOUNT_PROVIDERS: >-
+        {"openid_connect":{"APPS":[{"provider_id":"popcan","name":"Popcan",
+        "client_id":"$PopcanSignInClient","secret":"$PopcanSignInSecret",
+        "settings":{"server_url":"$PopcanSignInIssuer","oauth_pkce_enabled":true}}]}}
+      PAPERLESS_ACCOUNT_DEFAULT_HTTP_PROTOCOL: $PopcanScheme
+      PAPERLESS_SOCIAL_AUTO_SIGNUP: "true"
+      PAPERLESS_REDIRECT_LOGIN_TO_SSO: "true"
+      PAPERLESS_SOCIAL_ACCOUNT_DEFAULT_GROUPS: People
+  link:
+    - run:
+        service: web
+        user: paperless
+        args:
+          - sh
+          - -c
+          - LOGIN="$1" PERSON="$2" exec python3 manage.py shell -c "$3"
+          - link
+          - "{login}"
+          - "{sub}"
+          - |
+            import os
+            from allauth.socialaccount.models import SocialAccount
+            from django.contrib.auth.models import User
+            user = User.objects.get(username=os.environ["LOGIN"])
+            SocialAccount.objects.get_or_create(provider="popcan", uid=os.environ["PERSON"], defaults={"user": user})
+  round:
+    - {method: GET, path: /accounts/oidc/popcan/login/, status: 200, keep: {csrf: 'name="csrfmiddlewaretoken" value="([^"]+)"'}}
+    - {method: POST, path: /accounts/oidc/popcan/login/, form: {csrfmiddlewaretoken: "{csrf}"}, status: 302, leads: to}
+    - {popcan: "{to}"}
+    - {method: GET, path: "{backpath}", status: 302}
+    - {method: GET, path: /api/profile/, status: 200}
+  who: {method: GET, path: /api/ui_settings/, heads: {Accept: application/json}, status: 200, keep: {who: '"user":\{"id":([0-9]+)'}}
+  after:
+    - run:
+        service: web
+        user: paperless
+        args:
+          - python3
+          - manage.py
+          - shell
+          - -c
+          - |
+            from django.contrib.auth.models import Group, Permission
+            people, made = Group.objects.get_or_create(name="People")
+            things = ["document", "tag", "correspondent", "documenttype", "storagepath", "customfield", "savedview", "note", "uisettings"]
+            names = [do + "_" + x for x in things for do in ("view", "add", "change")]
+            names += ["delete_savedview", "delete_note", "view_paperlesstask", "view_user", "view_group"]
+            if made:
+                people.permissions.set(Permission.objects.filter(codename__in=names))

@@ -1,0 +1,7 @@
+signin:
+  way: accounts
+  person:
+    - path: /api/users
+      heads: {Authorization: "Bearer {token}"}
+      body: '{"username":"{login}","displayName":"{name}","password":"{password}","role":"USER"}'
+      has: ['"role":"USER"']

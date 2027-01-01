@@ -1,0 +1,11 @@
+signin:
+  way: accounts
+  person:
+    - path: /api/users
+      heads: {X-Password: "{ownerpassword}"}
+      body: >-
+        {"which":[],"data":{"username":"{login}","password":"{password}","loginMethod":"password",
+         "permissions":{"admin":false,"api":false,"share":false},
+         "scopes":[{"name":"srv","scope":"/",
+           "permissions":{"view":true,"download":true,"create":true,"modify":false,"delete":false}}]}}
+      status: 201

@@ -6,6 +6,10 @@ services:
     user: "$PUID:$PGID"
     environment:
       ND_ENABLEINSIGHTSCOLLECTOR: "false"
+      ND_SCANNER_SCHEDULE: "@daily"
+      # All people reach it through Popcan, so it counts their sign-ins as those of one.
+      ND_AUTHREQUESTLIMIT: "60"
+      TZ: $TZ
     volumes:
       - ./data:/data
       - /DATA/Media/Music:/music:ro

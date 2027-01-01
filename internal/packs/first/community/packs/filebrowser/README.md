@@ -16,12 +16,13 @@ Shows the shared folders of this server, so that you can put films, music and bo
 
 ## Good to know
 
+- Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
+- Everyone you let in gets an account when they first open it and sees all shared folders. They can add files, but not change or delete any. You can give them more rights in the app.
 - Other apps look into the folders Media/Films, Media/Series, Media/Music, Media/Audiobooks and Media/Podcasts.
 - What you delete here is gone for all apps that use the same folder.
 
 ## What it may reach
 
-- The internet: It looks for new versions of itself.
 - Its own files: Its settings and its list of files.
 - All shared folders: It shows what is in them, and changes and deletes files when you tell it to.
 
@@ -42,6 +43,7 @@ The name and the logo belong to the maker of the program. This pack only install
 |---|---|
 | [pack.yaml](pack.yaml) | What people see in the shop |
 | [compose.yaml](compose.yaml) | What runs |
+| [setup.yaml](setup.yaml) | What Popcan does in the app after the start |
 | [test.json](test.json) | How a machine tries it |
 
-Version 2.
+Version 3.

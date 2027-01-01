@@ -1,8 +1,8 @@
 format: 1
-version: 3
+version: 4
 name: Mealie
 text: Collects your recipes, plans the week and writes the shopping list.
-news: The shop now says how to begin. The app itself is the same.
+news: Everyone you let in gets an account by itself, and the usual foods and units are there from the start.
 authors:
   - github: popcan-app
     name: Popcan
@@ -12,8 +12,12 @@ from:
     licence: Apache-2.0
     what: The picture icon.webp, made smaller.
 steps:
-  - "Sign in as changeme@example.com with the password MyPassword, then set your own right away: everybody can read these two here."
   - Press Create and paste the address of a recipe you like.
+know:
+  - Popcan sets a password of its own for your account, changeme@example.com, when it installs the app. It is in your Stash, and you are the administrator.
+  - Everyone you let in gets an account when they first open it. Recipes, plans and lists belong to all of you together.
+  - They can add and change recipes. Whoever should also look after foods, units and tags gets that right from you in the app.
+  - The foods and units are in English. You can change or delete them in the app.
 server:
   purpose: recipes
   words:

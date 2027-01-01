@@ -1,8 +1,8 @@
 format: 1
-version: 2
+version: 3
 name: FileBrowser
 text: Shows the shared folders of this server, so that you can put films, music and books into them.
-news: The shop now says how to begin. The app itself is the same.
+news: Everyone you let in gets an account by itself. They can add files, but not change or delete what is there.
 authors:
   - github: popcan-app
     name: Popcan
@@ -14,6 +14,8 @@ from:
 steps:
   - Open a folder, or make a new one, and drag files from your computer onto the page.
 know:
+  - Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
+  - Everyone you let in gets an account when they first open it and sees all shared folders. They can add files, but not change or delete any. You can give them more rights in the app.
   - Other apps look into the folders Media/Films, Media/Series, Media/Music, Media/Audiobooks and Media/Podcasts.
   - What you delete here is gone for all apps that use the same folder.
 server:
@@ -40,7 +42,6 @@ server:
       maker: gtsteffaniak
       licence: Apache-2.0
   reach:
-    internet: It looks for new versions of itself.
     own: Its settings and its list of files.
     shared:.: It shows what is in them, and changes and deletes files when you tell it to.
   pictures:

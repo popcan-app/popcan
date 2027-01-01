@@ -1,0 +1,25 @@
+signin:
+  way: oidc
+  fixed: true
+  back: [/api/auth/callback/custom]
+  form: /signin
+  set:
+    web:
+      OAUTH_WELLKNOWN_URL: $PopcanSignInIssuer/.well-known/openid-configuration
+      OAUTH_CLIENT_ID: $PopcanSignInClient
+      OAUTH_CLIENT_SECRET: $PopcanSignInSecret
+      OAUTH_PROVIDER_NAME: Popcan
+      OAUTH_ALLOW_DANGEROUS_EMAIL_ACCOUNT_LINKING: "true"
+  round:
+    - {method: POST, path: /api/auth/sign-in/social, body: '{"provider":"custom","callbackURL":"/"}', status: 200, keep: {to: '"url":"([^"]+)"'}}
+    - {popcan: "{to}"}
+    - {method: GET, path: "{backpath}", status: 302}
+    - {method: GET, path: /api/v1/users/me, status: 200}
+  who: {method: GET, path: /api/v1/users/me, status: 200, keep: {who: '"id":"([^"]+)"'}}
+settings:
+  - name: zone
+    says: Your time zone
+    there: {method: GET, path: /api/trpc/users.settings, status: 200, has: ['"timezone":"'], lacks: ['"timezone":"UTC"']}
+    do:
+      - {method: POST, path: /api/trpc/users.updateSettings, body: '{"json":{"timezone":"{tz}"}}', status: 200}
+    check: {method: GET, path: /api/trpc/users.settings, status: 200, has: ['"timezone":"{tz}"']}

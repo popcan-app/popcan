@@ -8,6 +8,7 @@ Collects what is new on the sites you follow, on one page without advertising.
 
 - You add the sites you like to read.
 - It looks for new articles twice an hour, and you read them all in one place.
+- Everyone you let in has an account with their own sites, and Popcan signs them in.
 
 ## First steps
 
@@ -15,12 +16,14 @@ Collects what is new on the sites you follow, on one page without advertising.
 
 ## Good to know
 
+- Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
+- Everyone else gets an account when they first open the app in Popcan. Nobody sees the sites and articles of the others.
 - News apps for phones cannot sign in here yet. Use its page in the browser of your phone instead. The phone in Popcan can open it once the app has an address on the internet.
 
 ## What it may reach
 
 - The internet: It reads the sites you add.
-- Its own files: The list of your sites and the articles.
+- Its own files: The accounts, the sites each person added and the articles.
 
 ## What it needs
 
@@ -39,6 +42,7 @@ The name and the logo belong to the maker of the program. This pack only install
 |---|---|
 | [pack.yaml](pack.yaml) | What people see in the shop |
 | [compose.yaml](compose.yaml) | What runs |
+| [setup.yaml](setup.yaml) | What Popcan does in the app after the start |
 | [test.json](test.json) | How a machine tries it |
 
-Version 3.
+Version 4.

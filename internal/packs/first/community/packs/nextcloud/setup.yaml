@@ -1,0 +1,62 @@
+signin:
+  way: oidc
+  back: [/index.php/apps/user_oidc/code, /apps/user_oidc/code]
+  form: /index.php/login?direct=1
+  set:
+    web:
+      POPCAN_SECRET: $PopcanSignInSecret
+  own:
+    run: {service: web, user: www-data, args: [php, occ, "user_oidc:provider", --output=json]}
+    has: ['"identifier":']
+    lacks: ['"identifier":"popcan"']
+  filled:
+    run: {service: web, user: www-data, args: [php, occ, "config:app:get", user_oidc, enabled]}
+    has: ["no"]
+  enable:
+    - run: {service: web, user: www-data, args: [php, occ, "app:install", user_oidc], exit: [0, 1]}
+    - run: {service: web, user: www-data, args: [php, occ, "app:enable", user_oidc]}
+    - run: {service: web, user: www-data, args: [php, occ, "config:system:set", allow_local_remote_servers, --type=boolean, --value=true]}
+    - run: {service: web, user: www-data, args: [php, occ, "config:app:set", user_oidc, allow_insecure_http, --type=boolean, --value=1, --lazy]}
+    - run:
+        service: web
+        user: www-data
+        args: [php, occ, "user_oidc:provider", popcan, "--clientid={client}", --clientsecret-env=POPCAN_SECRET,
+          "--discoveryuri={issuer}/.well-known/openid-configuration", --mapping-uid=uid, --unique-uid=0, --mapping-email=none]
+    - run: {service: web, user: www-data, args: [php, occ, "config:app:set", user_oidc, allow_multiple_user_backends, --type=string, --value=0, --lazy]}
+    # A page goes on for three seconds with what it knew of the settings.
+    - run: {service: web, user: www-data, args: [sleep, "4"]}
+  still:
+    run: {service: web, user: www-data, args: [php, occ, "user_oidc:provider", --output=json]}
+    has: ['"identifier":"popcan"']
+  renew:
+    - run:
+        service: web
+        user: www-data
+        args: [php, occ, "user_oidc:provider", popcan, "--clientid={client}", --clientsecret-env=POPCAN_SECRET,
+          "--discoveryuri={issuer}/.well-known/openid-configuration"]
+  round:
+    - {method: GET, path: /index.php/login, status: 302, leads: page}
+    - {keep: {way: '/(apps/user_oidc/login/.+)'}, from: page}
+    - {method: GET, path: "/index.php/{way}", heads: {User-Agent: Popcan}, status: 303, leads: to}
+    - {popcan: "{to}"}
+    - {method: GET, path: "{backpath}", status: 303}
+  who: {method: GET, path: "/ocs/v2.php/cloud/user?format=json", heads: {OCS-APIRequest: "true"}, status: 200, keep: {who: '"id":"([^"]+)"'}}
+settings:
+  - name: zone
+    says: Your time zone
+    there:
+      run: {service: web, user: www-data, args: [php, occ, "config:system:get", default_timezone]}
+    do:
+      - run: {service: web, user: www-data, args: [php, occ, "config:system:set", default_timezone, "--value={tz}"]}
+    check:
+      run: {service: web, user: www-data, args: [php, occ, "config:system:get", default_timezone]}
+      has: ["{tz}"]
+  - name: night
+    says: Long regular work is done at night
+    there:
+      run: {service: web, user: www-data, args: [php, occ, "config:system:get", maintenance_window_start]}
+    do:
+      - run: {service: web, user: www-data, args: [php, occ, "config:system:set", maintenance_window_start, --type=integer, --value=1]}
+    check:
+      run: {service: web, user: www-data, args: [php, occ, "config:system:get", maintenance_window_start]}
+      has: ["1"]

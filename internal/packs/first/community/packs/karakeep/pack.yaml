@@ -1,8 +1,8 @@
 format: 1
-version: 4
+version: 5
 name: Karakeep
 text: Keeps links, texts and pictures, and finds them again.
-news: The shop now says how to begin. The app itself is the same.
+news: Everyone you let in signs in with their Popcan. Your time zone is set.
 authors:
   - github: popcan-app
     name: Popcan
@@ -13,6 +13,12 @@ from:
     what: The picture icon.webp, made smaller.
 steps:
   - Paste a link into the field for a new item and save it.
+know:
+  - Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
+  - Everyone you let in gets an account of their own the first time they come. Nobody sees the links of the others.
+  - When the page asks for a sign-in, press Popcan. From Popcan it opens without that.
+  - The people you let in have no password for it. If the sign-in with Popcan ever fails, you still get in with yours, and they have to wait.
+  - While people sign in with their Popcan, the app cannot be moved to another server.
 server:
   purpose: bookmarks
   words:
@@ -34,6 +40,7 @@ server:
     - You put a link, a text or a picture on its page.
     - Karakeep keeps a copy of the page, so that you can read it when the site is gone.
     - You find it again by any word in it.
+    - Everyone you let in signs in with their Popcan and has their own links.
   phones: The Karakeep apps for phones and browsers cannot sign in here yet. Use its page in the browser of your phone instead. The phone in Popcan can open it once the app has an address on the internet.
   made_by:
     - name: Karakeep

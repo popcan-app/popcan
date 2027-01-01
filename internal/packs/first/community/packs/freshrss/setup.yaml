@@ -1,0 +1,8 @@
+signin:
+  way: accounts
+  person:
+    - run:
+        service: web
+        user: www-data
+        args: [./cli/create-user.php, --user, "{login}", --language, en, --password-file, "-"]
+        input: "{password}"

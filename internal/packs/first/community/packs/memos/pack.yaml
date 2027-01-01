@@ -1,8 +1,8 @@
 format: 1
-version: 2
+version: 3
 name: Memos
 text: Keeps short notes, as quick as a message to yourself.
-news: The shop now says how to begin. The app itself is the same.
+news: Everyone you let in gets an account of their own by itself.
 authors:
   - github: popcan-app
     name: Popcan
@@ -13,6 +13,9 @@ from:
     what: The picture icon.webp, made smaller.
 steps:
   - "Write into the field at the top and save. A word with # in front becomes a tag."
+know:
+  - Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
+  - Everyone you let in gets an account when they first open it. Nobody else sees your notes unless you share them.
 server:
   purpose: notes
   words:

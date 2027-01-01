@@ -13,6 +13,11 @@ Keeps short notes, as quick as a message to yourself.
 
 1. Write into the field at the top and save. A word with # in front becomes a tag.
 
+## Good to know
+
+- Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
+- Everyone you let in gets an account when they first open it. Nobody else sees your notes unless you share them.
+
 ## What it may reach
 
 - Its own files: Your notes and the files in them.
@@ -34,6 +39,7 @@ The name and the logo belong to the maker of the program. This pack only install
 |---|---|
 | [pack.yaml](pack.yaml) | What people see in the shop |
 | [compose.yaml](compose.yaml) | What runs |
+| [setup.yaml](setup.yaml) | What Popcan does in the app after the start |
 | [test.json](test.json) | How a machine tries it |
 
-Version 2.
+Version 3.

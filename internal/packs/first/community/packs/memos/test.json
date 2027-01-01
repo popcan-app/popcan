@@ -42,7 +42,7 @@
         "path": "/memos.api.AuthService/SignIn",
         "body": "{\"passwordCredentials\":{\"username\":\"{login}\",\"password\":\"{password}\"}}",
         "status": 200,
-        "has": ["\"accessToken\""]
+        "keep": { "token": "\"accessToken\":\"([^\"]+)\"" }
       }
     ],
     "frame": true

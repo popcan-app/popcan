@@ -10,6 +10,7 @@ services:
       PAPERLESS_ADMIN_USER: owner
       PAPERLESS_ADMIN_PASSWORD: $PAPERLESS_ADMIN_PASSWORD
       PAPERLESS_TIME_ZONE: $TZ
+      PAPERLESS_CONSUMER_RECURSIVE: "true"
       # Those of the maker, with 60 seconds of waiting for a lock in place of 5. PAPERLESS_DB_TIMEOUT is undone by them.
       PAPERLESS_DB_OPTIONS: init_command=PRAGMA journal_mode=WAL;PRAGMA synchronous=NORMAL;PRAGMA busy_timeout=60000;PRAGMA temp_store=MEMORY;PRAGMA mmap_size=134217728;PRAGMA journal_size_limit=67108864;PRAGMA cache_size=-8000
       USERMAP_UID: $PUID

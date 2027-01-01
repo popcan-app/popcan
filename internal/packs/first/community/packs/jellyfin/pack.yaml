@@ -1,8 +1,8 @@
 format: 1
-version: 3
+version: 4
 name: Jellyfin
 text: Plays your films and series in the browser.
-news: Films and series have their folders and a library from the start.
+news: Everyone you let in gets an account of their own by itself.
 authors:
   - github: popcan-app
     name: Popcan
@@ -14,6 +14,9 @@ from:
 steps:
   - Put films into the shared folder Media/Films and series into Media/Series, for example with the app FileBrowser. Both have a library already.
   - Give each film a folder with its name and year, such as Paper Boats (2021). Jellyfin then finds the right picture for it.
+know:
+  - Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
+  - Everyone else gets an account when they first open the app in Popcan. They see all your films and series and can change nothing in the settings.
 server:
   purpose: films
   words:
@@ -33,7 +36,7 @@ server:
   does:
     - You put films and series into two shared folders, and Jellyfin shows them with pictures and descriptions.
     - You go on where you stopped, also on another screen.
-    - Everybody in your home can have an account of their own.
+    - Everyone you let in has an account of their own, and Popcan signs them in.
   phones: The Jellyfin apps for phones and TVs cannot sign in here yet. Use its page in the browser of your phone instead. The phone in Popcan can open it once the app has an address on the internet.
   made_by:
     - name: Jellyfin
