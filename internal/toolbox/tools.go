@@ -23,6 +23,7 @@ import (
 	"github.com/popcan-app/popcan/internal/chatref"
 	"github.com/popcan-app/popcan/internal/contacts"
 	"github.com/popcan-app/popcan/internal/digest"
+	"github.com/popcan-app/popcan/internal/disks"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -107,6 +108,8 @@ type Deps struct {
 	Repairs Repairs
 	// ServerApps answers the apps on the server, nil while the owner has that part off; their tools do not exist then.
 	ServerApps func(ctx context.Context) serverapps.Service
+	// Disks are those of each server. An agent reads them and orders nothing.
+	Disks func(ctx context.Context) (disks.DiskList, error)
 	// Pages backs page_show and page_press; they exist only when it is set.
 	Pages Pages
 	// Packs backs packs_find and packs_offer; they exist only when it is set.
@@ -161,6 +164,9 @@ func Default(d Deps) (*Box, error) {
 	if d.ServerApps != nil {
 		tools = append(tools, serverTools(d)...)
 		tools = append(tools, appSetupTools(d)...)
+	}
+	if d.Disks != nil {
+		tools = append(tools, disksTool(d))
 	}
 	if d.SignIn != nil {
 		tools = append(tools, signInTools(d)...)

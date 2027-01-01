@@ -122,6 +122,7 @@ The tools exist when `Deps.Tasks` is set and need `tasks.write` (DECISIONS 101).
 - `server_app_draft` and `server_app_check` take the text of the file, or what the caller's draft of the workspace has in `server/<app>/`.
 - What an app wrote stands in a `<from-app>` frame nothing in it can close, 48 KiB of the newest lines at most. Its file comes framed as well.
 - `server_app_update` only finds newer versions and asks the owner for them. No tool begins an update.
+- `disks` (`disks.go`, `server.read`) tells size, free room, state, health and what lies on each disk. It leaves out everything that is written on a disk or names a drive, and no tool changes anything about a disk (DECISIONS 570).
 - `server_apps` waits up to 120 seconds for a job, `server_app_apply` for none.
 
 ## The chat of an app

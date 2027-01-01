@@ -81,6 +81,7 @@ func (a *App) machineBusy(ctx context.Context, m osupdates.Machine) []string {
 	add(osupdates.BusyPhone, work == admin.BusyPhone && m.Phone)
 	add(osupdates.BusyMove, machines.MainBusy(ctx, a.Store.Q) != nil)
 	add(osupdates.BusyApps, a.appsWork(ctx, m))
+	add(osupdates.BusyDisks, a.Disks.Erasing(ctx, m.ID))
 	if m.Phone && a.Fleet != nil {
 		add(osupdates.UsedPhone, a.phoneUses() > 0 || a.Fleet.Viewers() > 0 || a.Fleet.Used(usedSince))
 	}

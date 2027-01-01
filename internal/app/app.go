@@ -142,6 +142,8 @@ type App struct {
 	System     *osupdates.Service
 	systemFile string
 	Disks      *disks.Service
+	// diskFiles reads what root says of the disks, in tests from elsewhere.
+	diskFiles func(path string) ([]byte, error)
 	// Capacity is how many jobs run at once.
 	Capacity *capacity.Service
 
@@ -288,8 +290,8 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	if a.restored {
 		a.background(ctx, a.tellRestored)
 	}
+	a.wireDisks(ctx)
 	a.wireSystem(ctx)
-	a.wireDisks()
 	a.startUpkeep(ctx)
 	if err := a.Surfaces.Admin.FinishReset(ctx); err != nil {
 		log.Error("a reset that was cut off is tried again at the next start", "err", err)

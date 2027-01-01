@@ -23,6 +23,7 @@ import (
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/capacity"
 	"github.com/popcan-app/popcan/internal/chatref"
+	"github.com/popcan-app/popcan/internal/disks"
 	"github.com/popcan-app/popcan/internal/gitssh"
 	"github.com/popcan-app/popcan/internal/housekeeping"
 	"github.com/popcan-app/popcan/internal/inbox"
@@ -416,6 +417,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		}
 		return *s
 	}
+	box.Disks = func(ctx context.Context) (disks.DiskList, error) { return a.Disks.List(ctx) }
 	box.Pages = livePages{a}
 	box.Packs, box.PackSharing = agentPacks{a}, agentPacks{a}
 	ag.Box, err = toolbox.Default(box)
