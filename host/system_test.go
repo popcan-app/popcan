@@ -56,8 +56,22 @@ func systemMachine(t *testing.T) aSystem {
 
 func (m aSystem) run(t *testing.T, word, number string, env ...string) (report, calls string) {
 	t.Helper()
+	return m.runs(t, sbin+"popcan-system", word, number, env...)
+}
+
+func (m aSystem) tellsFrom(t *testing.T, script string) string {
+	t.Helper()
+	report, calls := m.runs(t, script, "tell", "")
+	if strings.Contains(calls, "apk update") {
+		t.Error("it asked Alpine", calls)
+	}
+	return report
+}
+
+func (m aSystem) runs(t *testing.T, script, word, number string, env ...string) (report, calls string) {
+	t.Helper()
 	write(t, m.calls, "", 0o644)
-	cmd := exec.Command("sh", sbin+"popcan-system", word, m.conf, number, m.root)
+	cmd := exec.Command("sh", script, word, m.conf, number, m.root)
 	cmd.Env = append(programs(t, map[string]string{
 		"apk": systemApk, "id": "echo 0", "flock": "", "sleep": "", "sync": "", "uname": `echo "${RUNS:-old}"`, "reboot": `echo reboot >>"$CALLS"`,
 		"timeout": `shift; exec "$@"`, "podman": `echo "podman $*" >>"$CALLS"; case "$*" in "container inspect"*) echo true ;; esac`,

@@ -2,6 +2,8 @@
 # Podman does not start the server at boot when something else took a port of the server apps first. popcan-server then
 # starts it without them.
 root="${1:-}"
+# popcan-wishes ends an update that was cut off.
+[ ! -d "$root/var/lib/popcan-files/before" ] || exit 0
 [ "$(cat "$root/etc/conf.d/popcan.app-ports" 2>/dev/null)" = open ] || exit 0
 [ "$(podman container inspect -f '{{.State.Running}} {{.HostConfig.RestartPolicy.Name}}' popcan 2>/dev/null)" = "false unless-stopped" ] || exit 0
 umask 077

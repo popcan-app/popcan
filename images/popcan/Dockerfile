@@ -192,6 +192,8 @@ COPY LICENSE NOTICE /usr/share/doc/popcan/
 COPY cmd/popcan/THIRD-PARTY /usr/share/doc/popcan/THIRD-PARTY-go
 COPY web/THIRD-PARTY /usr/share/doc/popcan/THIRD-PARTY-web
 COPY LICENSES /usr/share/doc/popcan/LICENSES
+COPY host/root /usr/local/share/popcan/host
+COPY host/packages /usr/local/share/popcan/host/usr/local/lib/popcan/packages
 COPY --from=go --chown=65532:65532 /out/data /data
 ENV POPCAN_DATA=/data SQLITE_TMPDIR=/data
 VOLUME /data

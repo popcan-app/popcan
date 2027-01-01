@@ -1,0 +1,106 @@
+#!/bin/sh
+# Popcan's own files on this machine come out of its image, for popcan-server: popcan-files take IMAGE|back|drop [ROOT].
+#   take  puts them in place, all or none, and keeps those of before while another popcan-server is to start the server
+#   back  puts those of before in place again, drop forgets them and starts anew what has to read the new ones
+set -eu
+word="${1:-}"
+[ "$word" != take ] || { image="$2"; shift; }
+root="${2:-}"
+state="$root/var/lib/popcan-files"
+before="$state/before"
+# What of the new files counts only after setup.sh or a restart of the machine.
+waits="$root/run/popcan-setup"
+new=.popcan-new
+
+clear_new() { while IFS= read -r f; do rm -f "$root/$f$new"; done <"$1"; }
+
+# beside writes the files of a list next to their places, place then renames them.
+beside() {
+	while IFS= read -r f; do
+		mkdir -p "$(dirname "$root/$f")"
+		mode=644
+		[ ! -x "$2/$f" ] || mode=755
+		cp "$2/$f" "$root/$f$new" && chmod "$mode" "$root/$f$new" || return 1
+	done <"$1"
+	sync
+}
+place() { while IFS= read -r f; do mv -f "$root/$f$new" "$root/$f"; done <"$1"; sync; }
+
+same() {
+	cmp -s "$1" "$2" || return 1
+	if [ -x "$1" ]; then [ -x "$2" ]; else [ ! -x "$2" ]; fi
+}
+
+take() {
+	umask 022
+	at="$(podman image mount "$image")"
+	trap 'podman image unmount "$image" >/dev/null 2>&1 || true' EXIT
+	from="$at/usr/local/share/popcan/host"
+	# An image from before this has none, and the files here stay.
+	[ -d "$from" ] || return 0
+	mkdir -p "$state"
+	rm -rf "$state/next"
+	mkdir "$state/next"
+	# The settings are the owner's.
+	(cd "$from" && find . -type f ! -path './etc/conf.d/popcan*') | sed 's|^\./||' | sort >"$state/next/all"
+	: >"$state/next/list"
+	: >"$state/next/had"
+	: >"$state/next/added"
+	while IFS= read -r f; do
+		! same "$from/$f" "$root/$f" || continue
+		echo "$f" >>"$state/next/list"
+		if [ -f "$root/$f" ]; then
+			mkdir -p "$(dirname "$state/next/files/$f")"
+			cp -p "$root/$f" "$state/next/files/$f"
+			echo "$f" >>"$state/next/had"
+		else
+			echo "$f" >>"$state/next/added"
+		fi
+	done <"$state/next/all"
+	if [ ! -s "$state/next/list" ]; then
+		rm -rf "$state/next"
+		return 0
+	fi
+	[ ! -e "$waits" ] || cp "$waits" "$state/next/waits"
+	if ! beside "$state/next/list" "$from"; then
+		clear_new "$state/next/list"
+		rm -rf "$state/next"
+		return 1
+	fi
+	# What Podman was started with has to be known before its settings change.
+	# shellcheck source=../lib/popcan/engine
+	. "$(dirname "$0")/../lib/popcan/engine"
+	[ -e "$root/run/popcan-engine" ] || engine_state "$root" >"$root/run/popcan-engine"
+	mv "$state/next" "$before"
+	grep -E '^etc/(modules-load\.d|sysctl\.d|conf\.d|containers|popcan)/|^etc/init\.d/popcan-wishes$' "$before/list" >>"$waits" || [ -s "$waits" ] || rm -f "$waits"
+	place "$before/list"
+}
+
+back() {
+	[ -d "$before" ] || return 0
+	clear_new "$before/list"
+	beside "$before/had" "$before/files"
+	place "$before/had"
+	while IFS= read -r f; do rm -f "${root:?}/$f"; done <"$before/added"
+	rm -f "$waits"
+	[ ! -e "$before/waits" ] || cp "$before/waits" "$waits"
+	forget
+}
+
+forget() {
+	rm -rf "$state/old"
+	mv "$before" "$state/old"
+	rm -rf "$state/old"
+}
+
+drop() {
+	[ -d "$before" ] || return 0
+	! grep -qE '^(etc/init\.d/podman-sock|usr/local/sbin/popcan-podman-sock)$' "$before/list" || rc-service -q podman-sock restart || true
+	! grep -q '^etc/ssh/' "$before/list" || ! rc-service -q sshd status >/dev/null 2>&1 || rc-service -q sshd reload || true
+	forget
+}
+
+case "$word" in
+take | back | drop) "$word" ;;
+*) echo "usage: popcan-files take IMAGE|back|drop" >&2; exit 1 ;;
+esac

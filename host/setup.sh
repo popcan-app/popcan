@@ -90,6 +90,8 @@ machine_kind() {
 # install_files brings Popcan's files up to date and keeps the owner's settings.
 install_files() {
 	cp -R "$here/root/." "$1/"
+	cp "$here/packages" "$1/usr/local/lib/popcan/packages"
+	rm -rf "$1/var/lib/popcan-files"
 	rm -f "$1/etc/periodic/daily/popcan-clean"
 	[ ! -e "$1/etc/conf.d/popcan" ] || return 0
 	cp "$here/${2:-popcan}.conf" "$1/etc/conf.d/popcan"
@@ -119,6 +121,8 @@ main() {
 	check_role "" "$role"
 	[ -e /run/popcan-engine ] || engine_state "" >/run/popcan-engine
 	apps_before="$(apps_state "")"
+	# popcan-server brought this file, and their engine still runs with the one of before.
+	! grep -qsx etc/popcan/apps.conf /run/popcan-setup || apps_before=
 	say "step 1 of 3: installing the packages"
 	"$here/root/usr/local/sbin/popcan-still" $$ &
 	still=$!
@@ -160,6 +164,7 @@ main() {
 		engine_state "" >/run/popcan-engine
 	fi
 	rc-service -q podman-sock restart
+	rm -f /run/popcan-setup
 	if [ "$role" != helper ]; then
 		rc-service -q popcan-wishes restart
 		say "step 3 of 3: downloading and starting the server"

@@ -3,6 +3,7 @@
 #   look, daily  asks Alpine which updates wait, daily only when the last answer is a day old
 #   update       installs them, but no kernel, since the running one could load no module any more
 #   restart      installs a new kernel when one waits, and restarts the machine
+#   tell         writes anew what it knows
 #   settle       runs at every start and puts the files of before back when the machine does not work with the new ones
 # A NUMBER is done once. What it knows is in /run/popcan-host/system for the server, what it did in /var/log/popcan-system.log.
 set -eu
@@ -16,7 +17,7 @@ report="$root/run/popcan-host/system"
 kernel=linux-lts
 doing=
 case "$word" in
-look | daily | update | restart | settle) ;;
+look | daily | update | restart | settle | tell) ;;
 *) echo "usage: popcan-system look | update | restart" >&2; exit 1 ;;
 esac
 [ "$(id -u)" = 0 ] || { echo "popcan-system: run as root" >&2; exit 1; }
@@ -28,7 +29,8 @@ if [ -z "${POPCAN_SYSTEM_LOCKED:-}" ]; then
 	export POPCAN_SYSTEM_LOCKED=1
 	# The work itself does not have the file, or a service that it restarts would hold the lock.
 	exec 9>"$root/run/popcan-system.lock"
-	flock 9
+	# Whoever has the lock tells at the end, and popcan-server does not wait for it.
+	if [ "$word" = tell ]; then flock -n 9 || exit 0; else flock 9; fi
 	done=0
 	"$0" "$@" 9>&- || done=$?
 	exit "$done"
@@ -64,6 +66,16 @@ needs_restart() {
 	cat "$root/run/popcan-restart" 2>/dev/null || true
 }
 
+# needs_setup names what only setup.sh brings: packages, and settings that were read before they changed. files says that
+# popcan-server renews Popcan's own files here, which the server cannot know otherwise.
+needs_setup() {
+	echo files
+	cat "$(dirname "$0")/../lib/popcan/packages" 2>/dev/null | while read -r p; do
+		apk info -e "$p" >/dev/null 2>&1 || { echo setup packages; break; }
+	done
+	[ ! -s "$root/run/popcan-setup" ] || echo setup settings
+}
+
 tell() {
 	need="$(needs_restart)"
 	mkdir -p "${report%/*}"
@@ -76,6 +88,7 @@ tell() {
 		done
 		[ -z "$need" ] || echo "restart $need"
 		[ -z "$doing" ] || echo "doing $doing"
+		needs_setup
 		sed 's/^/package /' "$state/packages" 2>/dev/null || true
 	} >"$report.new"
 	chmod 0644 "$report.new"
@@ -371,6 +384,7 @@ look | update | restart)
 	;;
 esac
 case "$word" in
+tell) tell ;;
 look) if ask; then ends ok; else ends offline; fi ;;
 daily)
 	[ -z "$(find "$state/checked" -mmin -1410 2>/dev/null)" ] || exit 0

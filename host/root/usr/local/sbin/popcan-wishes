@@ -7,6 +7,8 @@ conf="${1:-/etc/conf.d/popcan}"
 once="${2:-}"
 resolv="${3:-/etc/resolv.conf}"
 here="$(dirname "$0")"
+kept="${here%/usr/local/sbin}/var/lib/popcan-files/before"
+mine="$(cksum <"$0")"
 tried=
 turned=
 fence=
@@ -131,12 +133,19 @@ addresses() {
 	[ "$before" = "$(cat "$conf.address" 2>/dev/null || true)" ] || settled=$((rounds + 300))
 }
 
+# An update that the machine was turned off in left files of two versions. Its output can have the setup link.
+if [ -d "$kept" ]; then
+	(umask 077; exec "$here/popcan-server" "$conf" >>"${here%/usr/local/sbin}/var/log/popcan-setup.log" 2>&1) || true
+fi
+
 while :; do
 	addresses
 	role
 	image
 	apps
 	system
+	# An update brings another one of this file. Its service is not restarted, which would cut off a wish.
+	[ -d "$kept" ] || [ "$(cksum <"$0")" = "$mine" ] || exec "$0" "$@"
 	[ -z "$once" ] || exit 0
 	rounds=$((rounds + 1))
 	sleep 2

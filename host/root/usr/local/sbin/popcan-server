@@ -1,11 +1,19 @@
 #!/bin/sh
 # popcan-server starts the server of this machine, or its helper, on the newest image. popcan-server CONF DIGEST puts a
 # helper on that one; CONF.image then keeps it. popcan-server CONF "" server|helper changes between the two on the image
-# that runs; CONF.role then keeps that.
+# that runs; CONF.role then keeps that. Popcan's files on the machine come out of the same image, and then the new
+# popcan-server goes on with its ID as a fourth word.
 set -eu
 conf="${1:-/etc/conf.d/popcan}"
 digest="${2:-}"
 turn="${3:-}"
+here="${4:-}"
+sbin="$(dirname "$0")"
+root="${sbin%/usr/local/sbin}"
+# A run out of a checkout, or with other settings, leaves the files of the machine alone.
+own=
+[ "$conf" != "$root/etc/conf.d/popcan" ] || own=1
+kept="$root/var/lib/popcan-files/before"
 ROLE=
 # shellcheck disable=SC1090
 . "$conf"
@@ -55,14 +63,29 @@ if [ -d "$DATA" ] && [ ! -f "$DATA/popcan.db" ] && [ ! -d "$DATA/machine" ]; the
 	[ -z "$first" ] || die "$DATA holds no popcan.db but files of another user, such as $first; set DATA in $conf to a folder for Popcan alone"
 fi
 
-case "$turn$IMAGE" in
-server* | helper* | localhost/*) ;;
+tell() { "$sbin/popcan-system" tell "$conf" "" "$root/." || true; }
+files_back() {
+	[ -d "$kept" ] || return 0
+	"$sbin/popcan-files" back "$root" || say "the files of before could not be put back; run popcan-server again"
+	tell
+}
+# A run that was cut off left files of two versions. Those of the server that worked last count, as with its container below.
+if [ -z "$here" ] && [ -n "$own" ] && [ -d "$kept" ]; then
+	if [ -z "$follows" ] && podman container exists popcan-before && [ "$(podman container inspect -f '{{.State.Running}}' popcan 2>/dev/null)" = true ]; then
+		"$sbin/popcan-files" drop "$root"
+	else
+		"$sbin/popcan-files" back "$root"
+	fi
+fi
+
+case "${here:+here }$turn$IMAGE" in
+"here "* | server* | helper* | localhost/*) ;;
 *)
 	say "pulling $IMAGE"
-	"$(dirname "$0")/popcan-still" $$ &
+	"$sbin/popcan-still" $$ &
 	still=$!
 	code=0
-	"$(dirname "$0")/popcan-image" "$IMAGE" || code=$?
+	"$sbin/popcan-image" "$IMAGE" || code=$?
 	kill "$still" 2>/dev/null || true
 	if [ "$code" != 0 ]; then
 		why="cannot pull $IMAGE"
@@ -73,9 +96,23 @@ server* | helper* | localhost/*) ;;
 	;;
 esac
 
+if [ -n "$own" ] && [ -z "$here" ]; then
+	id="$(podman image inspect -f '{{.Id}}' "$IMAGE")" || die "there is no image $IMAGE here; nothing changed"
+	"$sbin/popcan-files" take "$id" "$root" || die "Popcan's files on this machine could not be renewed; nothing changed"
+	[ ! -d "$kept" ] || exec "$sbin/popcan-server" "$conf" "$digest" "$turn" "$id"
+fi
+trap files_back EXIT
+trap 'exit 1' HUP INT TERM
+if [ -n "$own" ]; then
+	"$sbin/popcan-apps" ground "$conf" "$root" || say "the ground for server apps is not whole"
+	tell
+	! grep -q '^setup ' "$root/run/popcan-host/system" 2>/dev/null ||
+		say "something here counts only after setup.sh of a new copy of host/; the panel has the command, under Settings, System"
+fi
+
 mkdir -p "$DATA"
 chmod 0700 "$DATA"
-"$(dirname "$0")/popcan-addresses" "$conf"
+"$sbin/popcan-addresses" "$conf"
 
 set -- --replace --name popcan-new --restart unless-stopped \
 	--log-driver k8s-file --log-opt max-size=512k \
@@ -86,7 +123,7 @@ set -- --replace --name popcan-new --restart unless-stopped \
 	-v /run/popcan-ways:/run/popcan-ways \
 	-v /sys/fs/cgroup:/run/popcan-cgroups:ro -v "$conf.address:/etc/conf.d/popcan.address:ro"
 reach="${ADDRESS:-$address}"
-[ "$reach" != 0.0.0.0 ] || reach="$("$(dirname "$0")/popcan-addresses" "$conf" home)"
+[ "$reach" != 0.0.0.0 ] || reach="$("$sbin/popcan-addresses" "$conf" home)"
 reach="${reach:-127.0.0.1}"
 # A helper says with it where the panel would be if Popcan moved there.
 printf '%s:%s\n' "$reach" "$port" >"$conf.address"
@@ -131,6 +168,7 @@ fi
 make() { podman create "$@" "$IMAGE" $command >/dev/null; }
 # shellcheck disable=SC2086
 make "$@" $range || die "the server could not be made; nothing changed"
+trap - EXIT HUP INT TERM
 
 # A run that was cut off leaves the last server that worked as popcan-before. A new helper has not shown yet that it works.
 if podman container exists popcan-before; then
@@ -186,13 +224,19 @@ else
 	starts || started=
 fi
 if [ -z "$started" ]; then
-	[ -n "$before" ] || die "the server did not start; mend $conf and run popcan-server again"
+	if [ -z "$before" ]; then
+		[ -z "$own" ] || "$sbin/popcan-files" drop "$root"
+		die "the server did not start; mend $conf and run popcan-server again"
+	fi
+	files_back
 	podman rm -f popcan >/dev/null
 	podman rename popcan-before popcan
 	ports_are "${ports:-}"
 	podman start popcan >/dev/null || die "neither the new server nor the one before it started; mend $conf and run popcan-server again"
 	die "the new server did not start, so the one before it runs again; mend $conf and run popcan-server again"
 fi
+# In this order, since a run that is cut off here goes by the container.
+[ -z "$own" ] || "$sbin/popcan-files" drop "$root"
 [ -z "$before" ] || podman rm -f popcan-before >/dev/null
 
 [ -z "$turn" ] || printf '%s\n' "$turn" >"$conf.role"
