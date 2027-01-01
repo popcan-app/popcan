@@ -300,6 +300,7 @@ type BackupPlace struct {
 	Kind      string `json:"kind" enum:"here,disk,sftp,s3,google,dropbox,onedrive,webdav,machine"`
 	Name      string `json:"name,omitempty" doc:"Absent for this server"`
 	Folder    string `json:"folder,omitempty"`
+	Disk      string `json:"disk,omitempty" doc:"With disk, the id of the disk in disks-list"`
 	Host      string `json:"host,omitempty"`
 	Port      int    `json:"port,omitempty"`
 	User      string `json:"user,omitempty"`
@@ -364,6 +365,7 @@ type BackupPlaceInput struct {
 	Kind      string `json:"kind" enum:"disk,sftp,s3,google,dropbox,onedrive,webdav,machine"`
 	Name      string `json:"name" maxLength:"240"`
 	Folder    string `json:"folder,omitempty" maxLength:"800"`
+	Disk      string `json:"disk,omitempty" pattern:"^[0-9a-f-]{36}$" doc:"With disk, the id of one in disks-list that is connected"`
 	Host      string `json:"host,omitempty" maxLength:"255"`
 	Port      int    `json:"port,omitempty" minimum:"0" maximum:"65535"`
 	User      string `json:"user,omitempty" maxLength:"64"`

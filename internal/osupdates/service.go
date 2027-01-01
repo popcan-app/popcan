@@ -34,13 +34,14 @@ const (
 	BusyPhone  = "phone"
 	BusyMove   = "move"
 	BusyApps   = "apps"
+	BusyDisks  = "disks"
 	UsedPhone  = "phone-in-use"
 	UsedCall   = "call"
 	UsedChats  = "chats"
 	UsedRuns   = "runs"
 )
 
-var hard = []string{BusyBackup, BusyPhone, BusyMove, BusyApps}
+var hard = []string{BusyBackup, BusyPhone, BusyMove, BusyApps, BusyDisks}
 
 var (
 	ErrNoMachine = errors.New("osupdates: there is no such machine")
@@ -98,7 +99,7 @@ type SystemMachine struct {
 	Doing     string         `json:"doing,omitempty" enum:"look,update,restart,settle" doc:"settle is the look whether the machine works after a restart, at most ten minutes"`
 	Last      *SystemWork    `json:"last,omitempty"`
 	Back      *SystemBack    `json:"back,omitempty" doc:"When the machine went back to the files of before for the last time"`
-	Busy      []string       `json:"busy" enum:"backup,phone,move,apps,phone-in-use,call,chats,runs" doc:"The first four have to end before an update or a restart; the others would be cut off by a restart now"`
+	Busy      []string       `json:"busy" enum:"backup,phone,move,apps,disks,phone-in-use,call,chats,runs" doc:"The first five have to end before an update or a restart; the others would be cut off by a restart now"`
 }
 
 type SystemUpdates struct {

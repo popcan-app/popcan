@@ -211,12 +211,14 @@ func TestAPressIsRefusedWhileItWouldBreakSomething(t *testing.T) {
 	t.Parallel()
 	w := aWorld(t)
 	ctx := t.Context()
-	w.busy = []string{BusyBackup}
-	if err := w.Install(ctx, ""); !errors.Is(err, ErrBusy) {
-		t.Error(err)
-	}
-	if err := w.Restart(ctx, "", true); !errors.Is(err, ErrBusy) {
-		t.Error(err)
+	for _, work := range []string{BusyBackup, BusyDisks} {
+		w.busy = []string{work}
+		if err := w.Install(ctx, ""); !errors.Is(err, ErrBusy) {
+			t.Error(work, err)
+		}
+		if err := w.Restart(ctx, "", true); !errors.Is(err, ErrBusy) {
+			t.Error(work, err)
+		}
 	}
 	w.busy = []string{UsedPhone}
 	if err := w.Restart(ctx, "", false); !errors.Is(err, ErrUsed) {

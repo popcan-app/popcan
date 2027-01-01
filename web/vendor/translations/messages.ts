@@ -9700,6 +9700,7 @@ export type MessageKey =
   | "settings.system.updates.busy.backup"
   | "settings.system.updates.busy.call"
   | "settings.system.updates.busy.chats"
+  | "settings.system.updates.busy.disks"
   | "settings.system.updates.busy.move"
   | "settings.system.updates.busy.phone"
   | "settings.system.updates.busy.phoneInUse"

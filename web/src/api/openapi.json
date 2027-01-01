@@ -4313,6 +4313,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "disk": {
+            "description": "With disk, the id of the disk in disks-list",
+            "type": "string"
+          },
           "error": {
             "description": "What is wrong there now, or why a suggested place is not used yet; absent when it is well",
             "enum": [
@@ -4493,6 +4497,11 @@
           },
           "byKey": {
             "type": "boolean"
+          },
+          "disk": {
+            "description": "With disk, the id of one in disks-list that is connected",
+            "pattern": "^[0-9a-f-]{36}$",
+            "type": "string"
           },
           "folder": {
             "maxLength": 800,
@@ -38867,13 +38876,14 @@
             "description": "When the machine went back to the files of before for the last time"
           },
           "busy": {
-            "description": "The first four have to end before an update or a restart; the others would be cut off by a restart now",
+            "description": "The first five have to end before an update or a restart; the others would be cut off by a restart now",
             "items": {
               "enum": [
                 "backup",
                 "phone",
                 "move",
                 "apps",
+                "disks",
                 "phone-in-use",
                 "call",
                 "chats",

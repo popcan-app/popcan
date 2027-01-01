@@ -193,6 +193,21 @@ func TestThePhoneIsReadOnceAndCopiedFromHere(t *testing.T) {
 	}
 }
 
+func TestAPlaceOnADiskIsNotTakenForAFolder(t *testing.T) {
+	t.Parallel()
+	r, _ := phoned(t)
+	if err := os.MkdirAll(filepath.Join(r.disks, "usb"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	in := BackupPlaceInput{Kind: "disk", Name: "Copies", Folder: "usb", Disk: "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918"}
+	if _, err := r.SavePlace(t.Context(), "", in); !errors.Is(err, ErrNotBuilt) {
+		t.Error(err)
+	}
+	if _, err := r.UsePlace(t.Context(), in); !errors.Is(err, ErrNotBuilt) {
+		t.Error(err)
+	}
+}
+
 func TestANewPlaceGetsThePhoneWhenTheOwnerSaysSo(t *testing.T) {
 	t.Parallel()
 	r, _ := phoned(t)

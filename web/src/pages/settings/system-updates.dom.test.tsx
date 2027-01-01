@@ -83,10 +83,10 @@ test("a new kernel needs a restart that is asked for", async () => {
 })
 
 test("a restart waits for work that must end, and names it", async () => {
-  open({ restart: "programs", busy: ["backup", "chats"] })
+  open({ restart: "programs", busy: ["disks", "chats"] })
   await says(t(`${W}.restartDue.title`))
   await click(await there(t(`${W}.restart`)))
-  await says(t(`${W}.ask.busyText`, { names: t(`${W}.busy.backup`) }))
+  await says(t(`${W}.ask.busyText`, { names: t(`${W}.busy.disks`) }))
   await click(await there(t(`${W}.ask.close`)))
   expect(sent()).toEqual([])
 })

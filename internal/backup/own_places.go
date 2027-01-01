@@ -202,6 +202,9 @@ func (p *Popcan) SavePlace(ctx context.Context, id string, in BackupPlaceInput) 
 	if id == places.Here {
 		return BackupPlaceTest{}, ErrInvalid
 	}
+	if in.Disk != "" {
+		return BackupPlaceTest{}, ErrNotBuilt
+	}
 	ctx, end, err := p.turnOf(ctx, cmp.Or(id, newPlace), rankFirm)
 	if err != nil {
 		return BackupPlaceTest{}, err

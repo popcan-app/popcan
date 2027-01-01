@@ -9685,6 +9685,7 @@ const messages: Messages = {
   "settings.system.updates.busy.backup": "a backup",
   "settings.system.updates.busy.call": "a call",
   "settings.system.updates.busy.chats": "a chat with an agent",
+  "settings.system.updates.busy.disks": "work on a disk",
   "settings.system.updates.busy.move": "a move to another server",
   "settings.system.updates.busy.phone": "work on the phone's system",
   "settings.system.updates.busy.phoneInUse": "the use of the phone",

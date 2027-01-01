@@ -6667,3 +6667,5 @@ Decided by the agent and may be revisited. An opened card stayed on the page aft
 
 - **`GET /api/v1/wallet/events` tells open panels to read again**, as the stream of widgets does. It carries nothing else, needs `wallet.read` and is closed to lite tokens. The stamp of `wallet-changes` is asked for only while the stream is down.
 - **Loyalty cards in the panel's chat follow the Wallet**: one that is gone disappears, and balance and name are renewed. Offers there are not read again, an ended one says so in grey. The chat of another program cannot listen and keeps "As of".
+
+- **A backup place of the kind `disk` names a disk by its id**, in the field `disk`, and no folder somebody typed. Until that is built the field is refused.

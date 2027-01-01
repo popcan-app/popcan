@@ -1172,6 +1172,8 @@ export type BackupPlace = {
   client?: string
   /** Whole backups there */
   count: number
+  /** With disk, the id of the disk in disks-list */
+  disk?: string
   /** What is wrong there now, or why a suggested place is not used yet; absent when it is well */
   error?: "away" | "phone-away" | "slow" | "address" | "protocol" | "certificate" | "host-key" | "sign-in" | "no-sftp" | "refused" | "no-space" | "key" | "begun" | "taken" | "locked" | "damaged" | "gone" | "engine" | "places" | "interrupted" | "too-large" | "older" | "newer" | "other" | "cut" | "none" | "failed" | "signed-out" | "limited"
   /** Of the host key the owner accepted */
@@ -1224,6 +1226,8 @@ export type BackupPlaceInput = {
   address?: string
   bucket?: string
   byKey?: boolean
+  /** With disk, the id of one in disks-list that is connected */
+  disk?: string
   folder?: string
   host?: string
   /** The line of backups-places-look the owner accepted */
@@ -10810,8 +10814,8 @@ export type SystemMachine = {
   alpine: string
   /** When the machine went back to the files of before for the last time */
   back?: SystemBack
-  /** The first four have to end before an update or a restart; the others would be cut off by a restart now */
-  busy: ("backup" | "phone" | "move" | "apps" | "phone-in-use" | "call" | "chats" | "runs")[]
+  /** The first five have to end before an update or a restart; the others would be cut off by a restart now */
+  busy: ("backup" | "phone" | "move" | "apps" | "disks" | "phone-in-use" | "call" | "chats" | "runs")[]
   /** When Alpine was asked and answered last, in Unix seconds; 0 for never */
   checkedAt: number
   /** settle is the look whether the machine works after a restart, at most ten minutes */

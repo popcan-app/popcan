@@ -51,13 +51,14 @@ const BUSY = {
   phone: "settings.system.updates.busy.phone",
   move: "settings.system.updates.busy.move",
   apps: "settings.system.updates.busy.apps",
+  disks: "settings.system.updates.busy.disks",
   "phone-in-use": "settings.system.updates.busy.phoneInUse",
   call: "settings.system.updates.busy.call",
   chats: "settings.system.updates.busy.chats",
   runs: "settings.system.updates.busy.runs",
 } as const
 
-const HARD: ReadonlySet<string> = new Set(["backup", "phone", "move", "apps"])
+const HARD: ReadonlySet<string> = new Set(["backup", "phone", "move", "apps", "disks"])
 
 /** What has to end before a restart, and what a restart would cut off. */
 export function inTheWay(m: SystemMachine): { hard: string; used: string } {
