@@ -27,6 +27,8 @@ func TestSearchFindsByTagTitleAndCode(t *testing.T) {
 		"balance":            "loyalty-card",
 		"purchase history":   "loyalty-card",
 		"personal offers":    "loyalty-card",
+		"category":           "loyalty-card",
+		"weekly offers":      "loyalty-card",
 		"promos":             "com-greenleaf-example",
 		"downloads":          "files-to-app",
 		"mcp":                "library",
@@ -110,6 +112,7 @@ func TestTheGuideThatFitsBestAnswers(t *testing.T) {
 		"coupons":          "wallet",
 		"purchase history": "wallet",
 		"receipts":         "wallet",
+		"weekly offers":    "wallet",
 		"source":           "sources",
 		"house style":      "style",
 	} {
@@ -132,7 +135,7 @@ func TestTheWalletGuideHasItsCodeInTheFirstAnswer(t *testing.T) {
 	if code := strings.Index(d, "\n## Its types and tests"); err != nil || code < 0 || code > 9600 || len(d) > 2*9600 || strings.Contains(d, "{{") {
 		t.Fatalf("%d bytes, the code ends at %d, %v", len(d), code, err)
 	}
-	for _, want := range []string{"`index.ts`", "`sync.ts`", "traffic.replay", "defineWallet", "tasks_schedule", "`types.ts`", "`sync.test.ts`", "interface FlowFilter"} {
+	for _, want := range []string{"`db.ts`", "`sync.ts`", "`parse.ts`", "`shapes.ts`", "categories", "`ask`", "row:", "traffic.replay", "defineWallet", "tasks_schedule", "`types.ts`", "`sync.test.ts`", "interface FlowFilter"} {
 		if !strings.Contains(d, want) {
 			t.Errorf("the guide lost %s", want)
 		}

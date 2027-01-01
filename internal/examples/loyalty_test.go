@@ -1,9 +1,14 @@
 package examples_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"net/url"
 	"slices"
 	"strings"
@@ -14,6 +19,8 @@ import (
 	"github.com/popcan-app/popcan/internal/agentdata"
 	"github.com/popcan-app/popcan/internal/agenttools"
 	"github.com/popcan-app/popcan/internal/agenttools/fake"
+	"github.com/popcan-app/popcan/internal/agenttools/fetch"
+	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/examples"
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -31,17 +38,36 @@ const (
 	shopApp  = "com.greenleaf.example"
 	shopSlug = "com-greenleaf-example"
 	shopAPI  = "https://api.greenleaf.example"
-	rowsSeen = 2
+
+	shopPictures = "https://images.greenleaf.example/"
+	rowsSeen     = 2
 )
 
 type shopOffer struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Text     string `json:"text"`
-	Ends     string `json:"ends"`
-	Personal bool   `json:"personal"`
-	Active   bool   `json:"active"`
-	Points   int    `json:"points"`
+	ID       string  `json:"id"`
+	Type     string  `json:"type"`
+	Title    string  `json:"title"`
+	Text     string  `json:"text"`
+	Category *string `json:"category"`
+	Price    *string `json:"price"`
+	OldPrice *string `json:"oldPrice"`
+	Percent  *int    `json:"percent"`
+	Label    *string `json:"label"`
+	Points   int     `json:"points"`
+	Progress int     `json:"progress"`
+	Picture  *string `json:"picture"`
+	Personal bool    `json:"personal"`
+	Active   *bool   `json:"active"`
+	Starts   string  `json:"starts"`
+	Ends     string  `json:"ends"`
+}
+
+func offer(id, kind, category, ends string) shopOffer {
+	o := shopOffer{ID: id, Type: kind, Title: "Offer " + id, Text: "One pack", Picture: new(shopPictures + id + ".png"), Starts: "2026-12-14T00:00:00Z", Ends: ends + "T21:59:59Z"}
+	if category != "" {
+		o.Category = &category
+	}
+	return o
 }
 
 // shop is the app of a shop on a phone with its server: the app signs in, a replay without its sign-in is refused.
@@ -57,6 +83,24 @@ type shop struct {
 	taps    []string
 	asked   []string
 	refused bool
+	// personal is the switch in the profile of the app.
+	personal bool
+	pictures []string
+}
+
+func (s *shop) picture(_ context.Context, req fetch.Request) (fetch.Response, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pictures = append(s.pictures, strings.TrimPrefix(req.URL, shopPictures))
+	if strings.HasSuffix(req.URL, "gone.png") {
+		return fetch.Response{Status: 404}, nil
+	}
+	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	n := len(s.pictures)
+	img.Set(n%8, n/8, color.White)
+	var b bytes.Buffer
+	_ = png.Encode(&b, img)
+	return fetch.Response{Status: 200, Encoding: "base64", Body: base64.StdEncoding.EncodeToString(b.Bytes())}, nil
 }
 
 func (s *shop) flow(method, path string, status int, replay bool, body any) traffic.Flow {
@@ -108,7 +152,7 @@ func (s *shop) UITree(context.Context, int) (agenttools.UINode, error) {
 		if o.Points > 0 {
 			card.Children = append(card.Children, agenttools.UINode{Text: fmt.Sprint(o.Points, " points"), Resource: id("offer_points")})
 		}
-		if !o.Active {
+		if o.Active != nil && !*o.Active {
 			card.Children = append(card.Children, agenttools.UINode{Text: "Activate", Resource: id("offer_activate"), Bounds: [4]int{800, y, 1000, y + 100}})
 		}
 		list.Children = append(list.Children, card)
@@ -126,7 +170,7 @@ func (s *shop) Tap(_ context.Context, _, _, y int) error {
 	if s.refused {
 		status = 409
 	} else {
-		o.Active = true
+		o.Active = new(true)
 	}
 	s.flow("POST", "/v1/offers/"+o.ID+"/activate", status, false, map[string]any{})
 	return nil
@@ -144,6 +188,14 @@ func (s *shop) replay(_ context.Context, _ string, id uint64, ch traffic.ReplayC
 	}
 	s.asked = append(s.asked, strings.TrimSuffix(ch.Path+"?"+query, "?"))
 	switch ch.Path {
+	case "/v1/profile":
+		return s.flow("GET", ch.Path, 200, true, map[string]any{"personalOffers": s.personal}), nil
+	case "/v1/categories":
+		return s.flow("GET", ch.Path, 200, true, map[string]any{"items": []any{
+			map[string]any{"id": "dairy", "name": "Dairy and eggs", "picture": shopPictures + "dairy.png"},
+			map[string]any{"id": "bread", "name": "Bread and bakery", "picture": shopPictures + "gone.png"},
+			map[string]any{"id": "pantry", "name": "Pantry", "picture": nil},
+		}}), nil
 	case "/v1/offers":
 		return s.flow("GET", ch.Path, 200, true, map[string]any{"items": s.offers}), nil
 	case "/v1/purchases":
@@ -163,8 +215,8 @@ func (s *shop) replay(_ context.Context, _ string, id uint64, ch traffic.ReplayC
 
 func purchase(n int) map[string]any {
 	return map[string]any{
-		"id": fmt.Sprintf("r%d", n), "at": time.Date(2026, 12, n, 12, 0, 0, 0, time.UTC).Format(time.RFC3339), "shop": "Greenleaf Harbour", "total": 2.5,
-		"lines": []any{map[string]any{"name": "Milk", "qty": 2, "sum": 2.5}},
+		"id": fmt.Sprintf("r%d", n), "at": time.Date(2026, 12, n, 12, 0, 0, 0, time.UTC).Format(time.RFC3339), "shop": "Greenleaf Harbour", "total": 2.5, "saved": 0.5, "points": 2,
+		"lines": []any{map[string]any{"name": "Milk Äppel", "qty": 2, "price": 1.25, "sum": 2.5, "saved": 0.5}},
 	}
 }
 
@@ -188,15 +240,30 @@ func TestTheLoyaltyCardFillsTheWalletFromAShop(t *testing.T) {
 	s := &shop{
 		Devices: fake.New(), ring: traffic.NewRing(200), work: w.ID,
 		offers: []shopOffer{
-			{ID: "c1", Title: "Rye bread -20%", Ends: "2026-12-27T21:59:59Z"},
-			{ID: "c2", Title: "Free coffee", Ends: "2026-12-31T21:59:59Z", Points: 300},
-			{ID: "c3", Title: "Tea -10%", Ends: "2026-12-30T21:59:59Z", Active: true},
-			{ID: "p1", Title: "Apples -30%", Ends: "2026-12-24T21:59:59Z", Personal: true},
+			offer("c1", "coupon", "bread", "2026-12-27"),
+			offer("c2", "points", "", "2026-12-31"),
+			offer("c3", "coupon", "pantry", "2026-12-30"),
+			offer("c4", "coupon", "pantry", "2026-12-24"),
+			offer("w1", "product", "dairy", "2026-12-27"),
+			offer("w2", "product", "bread", "2026-12-27"),
+			offer("w3", "product", "seasonal", "2026-12-27"),
+			offer("h1", "challenge", "dairy", "2026-12-27"),
+			offer("t1", "ticket", "", "2026-12-31"),
 		},
 		bought: []map[string]any{purchase(18), purchase(11), purchase(4)},
 	}
+	s.offers[0].Active, s.offers[2].Active, s.offers[3].Active = new(false), new(true), new(false)
+	s.offers[1].Active, s.offers[1].Points = new(false), 300
+	s.offers[4].Price, s.offers[4].OldPrice, s.offers[4].Percent = new("€1.19"), new("€1.99"), new(40)
+	s.offers[5].Picture = nil
+	s.offers[7].Points, s.offers[7].Progress = 50, 66
+	pics, err := assets.New(t.TempDir(), st.Q, now)
+	if err != nil {
+		t.Fatal(err)
+	}
 	wal, wid := wallet.New(st, now), widgets.New(st.Q, now)
-	svc := skills.New(skills.MemoryRepo(now), st.Q, runnertest.New(t), skills.Deps{Devices: s, Data: data, Widgets: wid, Wallet: wal, Traffic: s.ring, Replay: s.replay}, now)
+	svc := skills.New(skills.MemoryRepo(now), st.Q, runnertest.New(t), skills.Deps{Devices: s, Data: data, Widgets: wid, Wallet: wal, Assets: pics, Fetch: s.picture, Traffic: s.ring, Replay: s.replay}, now)
+	wal.SetAssets(pics)
 	drawn := views.New(views.Deps{Q: st.Q, Skills: svc, Data: data, Widgets: wid, Wallet: wal, Tx: st.Tx, Now: now})
 	data.OnChange(drawn.DataChanged)
 	svc.OnCode(drawn.Touch)
@@ -221,53 +288,89 @@ func TestTheLoyaltyCardFillsTheWalletFromAShop(t *testing.T) {
 		t.Fatal(err)
 	}
 	sync := func() (string, error) {
-		s.taps, s.asked = nil, nil
+		s.taps, s.asked, s.pictures, s.open = nil, nil, nil, false
 		out, err := svc.Call(work.With(ctx, w), skills.Caller{Kind: "owner"}, shopSlug+"#sync", nil, skills.Hooks{})
 		if drawn.Flush(ctx) {
 			t.Fatal("scripts were gone")
 		}
 		return string(out), err
 	}
-	offers := func() map[string]string {
+	offers := func() map[string]wallet.WalletItem {
 		l, err := wal.List(ctx, wallet.KindOffer, "", "", 100, true)
 		if err != nil {
 			t.Fatal(err)
 		}
-		out := map[string]string{}
+		out := map[string]wallet.WalletItem{}
 		for _, o := range l.Items {
-			out[strings.TrimPrefix(o.Key, "offer.")] = o.Status + o.Data.Badge
+			out[strings.TrimPrefix(o.Key, "offer.")] = o
 		}
 		return out
 	}
 
-	if out, err := sync(); err != nil || out != `{"offers":4,"on":3,"purchases":3}` {
-		t.Fatal(out, err)
+	const ask = "Personal offers are turned off in the Greenleaf app. Turn them on in Profile, Personal offers, then press Check now."
+	result := func(want string) {
+		t.Helper()
+		if out, err := sync(); err != nil || out != want {
+			t.Fatal(out, err)
+		}
 	}
-	if !slices.Equal(s.taps, []string{"c1", "p1"}) || !slices.Equal(s.asked, []string{"/v1/offers", "/v1/purchases?page=1", "/v1/purchases?page=2"}) {
+	result(`{"offers":9,"byType":{"coupon":3,"points":1,"product":3,"challenge":1,"ticket":1},"withoutCategory":3,"purchases":3,"ask":"` + ask + `"}`)
+	if !slices.Equal(s.taps, []string{"c1", "c4"}) || !slices.Equal(s.asked, []string{"/v1/profile", "/v1/categories", "/v1/offers", "/v1/purchases?page=1", "/v1/purchases?page=2"}) {
 		t.Fatalf("tapped %v, asked %v", s.taps, s.asked)
 	}
-	cards, err := wal.List(ctx, wallet.KindCard, "", "", 10, true)
-	if err != nil || len(cards.Items) != 1 {
-		t.Fatalf("%+v %v", cards, err)
+	if len(s.pictures) != 10 {
+		t.Fatalf("pictures %v", s.pictures)
 	}
-	c := cards.Items[0]
-	if c.Number != "2900001234566" || c.CodeFormat != "ean13" || c.Balance != "1240" || c.BalanceValue != "€12.40" || c.Data.Tier != "Gold" {
+	card := func() wallet.WalletItem {
+		t.Helper()
+		l, err := wal.List(ctx, wallet.KindCard, "", "", 10, true)
+		if err != nil || len(l.Items) != 1 {
+			t.Fatalf("%+v %v", l, err)
+		}
+		return l.Items[0]
+	}
+	c := card()
+	if c.Number != "2900001234566" || c.CodeFormat != "ean13" || c.Balance != "1240" || c.BalanceValue != "€12.40" || c.Data.Tier != "Gold" || c.Data.Note != ask {
 		t.Fatalf("%+v", c)
 	}
-	if got := offers(); len(got) != 4 || got["c1"] != "activeOn" || got["c2"] != "active300 pts" || got["p1"] != "activeOn" {
-		t.Fatalf("%v", got)
+	if k := c.Data.Categories; len(k) != 3 || k[0].ID != "dairy" || k[0].Image == "" || k[1].Name != "Bread and bakery" || k[1].Image != "" {
+		t.Fatalf("%+v", k)
+	}
+	got := offers()
+	for id, want := range map[string]string{"c1": "coupon bread on", "c2": "points  off", "c3": "coupon pantry on", "c4": "coupon pantry on", "w1": "product dairy ", "w2": "product bread ", "w3": "product  ", "h1": "challenge dairy ", "t1": "ticket  "} {
+		if d := got[id].Data; d.Type+" "+d.Category+" "+d.State != want || (d.Image == "") != (id == "w2") {
+			t.Errorf("%s: %+v", id, d)
+		}
+	}
+	if d := got["w1"].Data; len(got) != 9 || d.Price != "€1.19" || d.OldPrice != "€1.99" || d.Discount != 40 || got["h1"].Data.Progress != 66 || got["h1"].Data.Points != 50 {
+		t.Fatalf("%+v", got)
 	}
 	if l, err := drawn.List(ctx, shopSlug); err != nil || len(l) != 1 || l[0].Error != "" {
 		t.Fatalf("%+v %v", l, err)
 	}
+	p, err := drawn.Page(ctx, views.TableRequest{Skill: shopSlug, View: "card", Item: "card", Search: "äppel"})
+	if err != nil || p.Total != 3 || p.Row == nil || p.Row.Note != "count" || p.Rows[0][2] != "1 item" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if p, err = drawn.Page(ctx, views.TableRequest{Skill: shopSlug, View: "card", Item: "card", Parent: "r18"}); err != nil || p.Row == nil || p.Rows[0][1] != "2 x €1.25" {
+		t.Fatalf("%+v %v", p, err)
+	}
 
 	at = at.Add(24 * time.Hour)
 	s.bought = slices.Insert(s.bought, 0, purchase(19))
+	s.personal = true
 	s.offers = slices.Delete(s.offers, 0, 1)
-	if out, err := sync(); err != nil || out != `{"offers":3,"on":2,"purchases":4}` || len(s.taps) != 0 || len(s.asked) != 2 {
-		t.Fatal(out, err, s.taps, s.asked)
+	mine := offer("p1", "coupon", "dairy", "2026-12-30")
+	mine.Personal, mine.Active = true, new(true)
+	s.offers = append(s.offers, mine)
+	result(`{"offers":9,"byType":{"points":1,"coupon":3,"product":3,"challenge":1,"ticket":1},"withoutCategory":3,"purchases":4,"ask":""}`)
+	if len(s.taps) != 0 || len(s.asked) != 4 || !slices.Equal(slices.Sorted(slices.Values(s.pictures)), []string{"gone.png", "p1.png"}) {
+		t.Fatal(s.taps, s.asked, s.pictures)
 	}
-	if got := offers(); len(got) != 3 || got["c1"] != "" {
+	if got := offers(); len(got) != 9 || got["c1"].ID != "" || !got["p1"].Data.Personal || got["w1"].Data.Image == "" {
 		t.Fatalf("an offer that is gone stayed: %v", got)
+	}
+	if c := card(); c.Data.Note != "" {
+		t.Fatalf("the card still asks: %q", c.Data.Note)
 	}
 }

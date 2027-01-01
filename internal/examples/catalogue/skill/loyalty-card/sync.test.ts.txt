@@ -1,6 +1,9 @@
 import { expect, test } from "popcan/test"
 import { sync } from "./index"
 
-test("reads everything and switches on what is free", async () => {
-  expect(await sync({})).toEqual({ offers: 3, on: 2, purchases: 2 })
+test("reads every offer with its category, and says what the owner has to turn on", async () => {
+  const got = await sync({})
+  expect(got.byType).toEqual({ product: 3, coupon: 3, challenge: 1, points: 1, ticket: 1 })
+  expect([got.offers, got.withoutCategory, got.purchases]).toEqual([9, 3, 2])
+  expect(got.ask).toContain("Profile, Personal offers")
 })

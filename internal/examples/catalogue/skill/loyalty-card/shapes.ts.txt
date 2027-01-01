@@ -1,0 +1,43 @@
+import { s } from "popcan"
+
+const text = s.nullable(s.string())
+
+export const Card = s.object({ number: s.string(), points: s.integer(), worth: s.number(), tier: s.string() })
+export const Profile = s.object({ personalOffers: s.boolean() })
+export const Categories = s.object({ items: s.array(s.object({ id: s.string(), name: s.string(), picture: text })) })
+export const Offers = s.object({
+  items: s.array(
+    s.object({
+      id: s.string(),
+      type: s.enum(["product", "coupon", "challenge", "points", "ticket"]),
+      title: s.string(),
+      text: s.string(),
+      category: text,
+      price: text,
+      oldPrice: text,
+      percent: s.nullable(s.integer()),
+      label: text,
+      points: s.integer(),
+      progress: s.integer(),
+      picture: text,
+      personal: s.boolean(),
+      active: s.nullable(s.boolean()),
+      starts: s.string(),
+      ends: s.string(),
+    }),
+  ),
+})
+export const Purchases = s.object({
+  items: s.array(
+    s.object({
+      id: s.string(),
+      at: s.string(),
+      shop: s.string(),
+      total: s.number(),
+      saved: s.number(),
+      points: s.integer(),
+      lines: s.array(s.object({ name: s.string(), qty: s.number(), price: s.number(), sum: s.number(), saved: s.number() })),
+    }),
+  ),
+  next: s.nullable(s.integer()),
+})

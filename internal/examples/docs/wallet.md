@@ -1,39 +1,39 @@
 # Wallet: loyalty card of a shop, coupons, offers, points, balance, purchases, receipts
 
-This is all you need to read: the code, then its tests and the types of `popcan`. A long answer comes in two parts, the second with answer_more. Open no `.popcan/types` besides.
+A whole skill. `index.ts`, `switch.ts` (turns free coupons on) and more tests: examples_get `loyalty-card`. Look at each tab of the app once, then save this with your paths and fields; skills_check and skills_test say the rest.
 
-Look for five requests: card, points, coupons, personal offers, purchases. Look at each tab once, then save the code below with your paths and fields; skills_check and skills_test say the rest. `sync` reads the app's own responses into the database, `wallet.ts` draws the Wallet from it.
+## Offers and coupons: take all of them
 
-## Card and balance
+- Every offer of the shop, not only the personal ones: weekly products, coupons, challenges, things for points, tickets. The Wallet takes 600 for a card and sorts, searches and groups them itself. Compare your count with the shop's.
+- Look for the categories: names and pictures, often in another answer. They go in `data.categories` in the shop's order, the id in `category` of each offer.
+- Use the fields, not words in `badge` or `note`. `state` only for what the shop wants switched on. `status: "done"` means used.
+- Save each picture once with assets.save and keep the reference. A run takes 600.
 
-- An offer exists only inside `offers` of a card.
-- `number` is printed, `codeValue` is what the code holds when that differs.
-- `balance: "1240"`, `unit: "points"`, `balanceValue: "€12.40"`.
-- `actions: { refresh: "<slug>#sync" }` is a button.
+## Something the owner has to turn on
 
-## Coupons and personal offers
-
-- At most 100, each with its own stable `key`; one you leave out ends.
-- `deadline` in seconds. Leave `status` out also when it is switched on and say so in `badge` (12 characters): `done` means used, and such an offer stays in the Wallet.
-- `traffic.replay` sends only GET, so to switch one on tap in the app and wait for the shop's answer. Never one that costs points or whose price is missing.
+An empty list is not "none". When a consent or a profile field is missing, do not turn it on yourself: put one sentence that says what and where into `data.note` of the card, return it as `ask`, and tell the owner.
 
 ## Purchase history and receipts
 
-Rows of the database that `table` of the card names, not an item each.
+Rows that `table` names, `row` for the last ones on the page, `child` for the receipt. Read all pages the first time.
+
+## One loyalty card
+
+Put none in by hand while you write the skill. If you did, the skill's card takes its place: remove nothing.
 
 ## Schedule
 
-After the owner approved it: tasks_schedule with `skill: "<slug>#sync"`, `every: "daily"`.
+Once approved: tasks_schedule, `skill: "<slug>#sync"`, `every: "daily"`.
 
 ## The code
 
-{{loyalty-card: index.ts db.ts parse.ts sync.ts wallet.ts}}
+{{loyalty-card: db.ts sync.ts wallet.ts}}
 
 ## Its types and tests
 
-`fixtures/traffic.json` is what skills_fixture with `traffic` saves, `fixtures/ui.json` an answer of devices.tree: `{ text?, resource?, bounds, children? }`. Write them once and do not read them back.
+`fixtures/traffic.json` is what skills_fixture with `traffic` saves, `fixtures/ui.json` an answer of devices.tree. Write them once and do not read them back. `switch.ts` taps in the app, since a replay only reads; it leaves alone what costs points or has no price.
 
-{{loyalty-card: types.ts parse.test.ts sync.test.ts}}
+{{loyalty-card: types.ts shapes.ts parse.ts sync.test.ts}}
 
 ## Types of popcan
 
@@ -52,11 +52,15 @@ interface WalletData {
   details?: string; note?: string; headline?: string; terms?: string[]; price?: string; total?: string
   fields?: { label: string; value: string; qty?: string }[]
   tier?: string; tierNext?: string; progress?: number; stamps?: [number, number]
-  offerKind?: "activate" | "code" | "coupon" | "info"; badge?: string // activate needs actions.activate, coupon and code a number
-  tone?: "neutral" | "primary" | "agent" | "ok" | "warn" | "danger"
+  badge?: string // at most 12 characters, for what is no percent: "2 for 1"
+  type?: "product" | "coupon" | "challenge" | "points" | "ticket"; category?: string // of an offer, as all below but categories
+  oldPrice?: string; discount?: number; points?: number // percent; points a challenge gives or the offer costs
+  state?: "on" | "off"; personal?: boolean; from?: number // off with actions.activate: the page shows Turn on
+  categories?: { id: string; name: string; image?: string }[] // of a card, at most 40
 }
 interface TableColumn { name: string; label?: string; kind?: "text" | "number" | "date" | "time" | "bool" }
-type TablePart = { table: string; columns: (string | TableColumn)[]; title?: string; order?: string | string[]; search?: string[]; filter?: string[] }
+type TablePart = { table: string; columns: (string | TableColumn)[]; title?: string; order?: string | string[]; search?: string[]; filter?: string[]; row?: TableLine }
+type TableLine = { title: string; amount: string; date?: string; note?: string; saved?: string; currency?: string } // columns, but currency
 interface ViewTable extends TablePart { // also file, skill
   key?: string; where?: Record<string, string | number | boolean>; child?: TablePart & { parent: string } }
 

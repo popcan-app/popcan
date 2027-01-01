@@ -1,0 +1,43 @@
+import { checkpoint, devices, traffic } from "popcan"
+import { data } from "./db"
+import type { ApiOffer, Node } from "./types"
+
+export const toSwitchOn = (offers: ApiOffer[]) => offers.filter((o) => o.active === false && o.type !== "points" && o.points === 0)
+
+export function switches(root: Node) {
+  const found: { title: string; x: number; y: number }[] = []
+  const all = (n: Node): Node[] => [n, ...(n.children ?? []).flatMap(all)]
+  const is = (id: string) => (n: Node) => n.resource?.endsWith(`:id/${id}`) ?? false
+  for (const card of all(root).filter(is("offer_card"))) {
+    const parts = all(card)
+    const title = parts.find(is("offer_title"))?.text?.trim()
+    const button = parts.find(is("offer_activate"))
+    if (!title || !button || parts.some(is("offer_points"))) continue
+    const [left = 0, top = 0, right = 0, bottom = 0] = button.bounds
+    found.push({ title, x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2) })
+  }
+  return found
+}
+
+export function switchOn(offers: ApiOffer[]) {
+  let left = toSwitchOn(offers)
+  if (left.length === 0) return
+  devices.act(0, { text: "Offers", exact: true }, { kind: "click" })
+  checkpoint("The offers are open", { ui: { id: "offer_list" } })
+  let before = ""
+  while (left.length > 0) {
+    const tree = devices.tree(0) as Node
+    const at = switches(tree).find((b) => left.some((o) => o.title.trim() === b.title))
+    const offer = left.find((o) => o.title.trim() === at?.title)
+    if (at && offer) {
+      traffic.capture(() => devices.tap(0, at.x, at.y), { host: "api.greenleaf.example", method: "POST", path: `/v1/offers/${offer.id}/activate`, status: [200, 204] })
+      data.tables.offers.update({ id: offer.id }, { state: "on" })
+      left = left.filter((o) => o.id !== offer.id)
+      continue
+    }
+    const now = JSON.stringify(tree)
+    if (now === before) break
+    before = now
+    devices.act(0, { resource: "offer_list" }, { kind: "scroll", direction: "down" })
+  }
+}

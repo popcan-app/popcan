@@ -1,9 +1,12 @@
 import { defineWallet } from "popcan"
 import { data } from "./db"
+import type { ApiOffer } from "./types"
 
 export const card = defineWallet({
-  render: () =>
-    data.tables.card.find().map((c) => ({
+  render: () => {
+    const { card, categories, offers, pictures } = data.tables
+    const image = new Map(pictures.find().map((p) => [p.url, p.image ?? ""]))
+    return card.find().map((c) => ({
       key: "card",
       kind: "card",
       title: "Greenleaf",
@@ -14,23 +17,48 @@ export const card = defineWallet({
       balance: String(c.points),
       unit: "points",
       balanceValue: `€${c.worth.toFixed(2)}`,
-      data: { tier: c.tier },
+      data: {
+        tier: c.tier,
+        note: c.ask,
+        categories: categories.find({}, { orderBy: "place" }).map((k) => ({ id: k.id, name: k.name, image: image.get(k.picture) })),
+      },
       actions: { refresh: "com-greenleaf-example#sync" },
-      offers: data.tables.offers.find({}, { orderBy: "ends", limit: 100 }).map((o) => ({
+      offers: offers.find({}, { orderBy: "ends", limit: 600 }).map((o) => ({
         key: `offer.${o.id}`,
         title: o.title,
         subtitle: o.text,
         deadline: o.ends,
-        data: { offerKind: "info", badge: o.active ? "On" : o.points ? `${o.points} pts` : "", note: o.personal ? "For you" : "" },
+        data: {
+          type: o.type as ApiOffer["type"],
+          category: o.category,
+          price: o.price,
+          oldPrice: o.old,
+          discount: o.percent,
+          badge: o.badge,
+          points: o.points,
+          progress: o.progress,
+          image: image.get(o.picture),
+          personal: o.personal,
+          from: o.starts,
+          ...(o.state ? { state: o.state as "on" | "off" } : {}),
+        },
       })),
       table: {
         title: "Purchases",
         table: "purchases",
         key: "id",
-        columns: [{ name: "ts", label: "Date", kind: "date" }, { name: "shop", label: "Shop" }, { name: "total", label: "Total, €", kind: "number" }],
+        columns: [{ name: "ts", label: "Date", kind: "date" }, { name: "shop", label: "Shop" }, { name: "count", label: "Items" }, { name: "total", label: "Total", kind: "number" }, { name: "saved", label: "Saved", kind: "number" }, { name: "points", label: "Points earned", kind: "number" }],
+        row: { date: "ts", title: "shop", note: "count", amount: "total", saved: "saved", currency: "EUR" },
         order: "-ts",
-        search: ["shop"],
-        child: { title: "Receipt", table: "lines", parent: "purchase", columns: [{ name: "name", label: "Item" }, { name: "qty", label: "Qty", kind: "number" }, { name: "sum", label: "Sum, €", kind: "number" }] },
+        search: ["words"],
+        child: {
+          title: "Receipt",
+          table: "lines",
+          parent: "purchase",
+          columns: [{ name: "name", label: "Item" }, { name: "qty", label: "Quantity" }, { name: "sum", label: "Sum", kind: "number" }, { name: "saved", label: "Saved", kind: "number" }],
+          row: { title: "name", note: "qty", amount: "sum", saved: "saved", currency: "EUR" },
+        },
       },
-    })),
+    }))
+  },
 })

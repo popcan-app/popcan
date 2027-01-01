@@ -5,14 +5,29 @@ export interface ApiCard {
   tier: string
 }
 
+export interface ApiCategory {
+  id: string
+  name: string
+  picture: string | null
+}
+
 export interface ApiOffer {
   id: string
+  type: "product" | "coupon" | "challenge" | "points" | "ticket"
   title: string
   text: string
-  ends: string
-  personal: boolean
-  active: boolean
+  category: string | null
+  price: string | null
+  oldPrice: string | null
+  percent: number | null
+  label: string | null
   points: number
+  progress: number
+  picture: string | null
+  personal: boolean
+  active: boolean | null
+  starts: string
+  ends: string
 }
 
 export interface ApiPurchase {
@@ -20,7 +35,9 @@ export interface ApiPurchase {
   at: string
   shop: string
   total: number
-  lines: { name: string; qty: number; sum: number }[]
+  saved: number
+  points: number
+  lines: { name: string; qty: number; price: number; sum: number; saved: number }[]
 }
 
 export interface Node {

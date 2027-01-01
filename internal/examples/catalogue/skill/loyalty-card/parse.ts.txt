@@ -1,27 +1,43 @@
-import type { ApiOffer, ApiPurchase, Node } from "./types"
+import type { ApiCategory, ApiOffer, ApiPurchase } from "./types"
 
-export const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1000)
+const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1000)
+
+export function offerRows(items: ApiOffer[], categories: ApiCategory[]) {
+  const known = new Set(categories.map((c) => c.id))
+  return items.map((o) => ({
+    id: o.id,
+    type: o.type,
+    title: o.title.trim(),
+    text: o.text,
+    category: o.category && known.has(o.category) ? o.category : "",
+    price: o.price ?? "",
+    old: o.oldPrice ?? "",
+    percent: o.percent ?? 0,
+    badge: o.label ?? "",
+    points: o.points,
+    progress: o.progress,
+    picture: o.picture ?? "",
+    personal: o.personal,
+    state: o.active === null ? "" : o.active ? "on" : "off",
+    starts: seconds(o.starts),
+    ends: seconds(o.ends),
+  }))
+}
 
 export function purchaseRows(items: ApiPurchase[]) {
   return {
-    purchases: items.map((p) => ({ id: p.id, ts: seconds(p.at), shop: p.shop.trim(), total: p.total })),
-    lines: items.flatMap((p) => p.lines.map((l, i) => ({ id: `${p.id}.${i}`, purchase: p.id, name: l.name.trim(), qty: l.qty, sum: l.sum }))),
+    purchases: items.map((p) => ({
+      id: p.id,
+      ts: seconds(p.at),
+      shop: p.shop.trim(),
+      count: p.lines.length === 1 ? "1 item" : `${p.lines.length} items`,
+      total: p.total,
+      saved: p.saved,
+      points: p.points,
+      words: [p.shop, ...p.lines.map((l) => l.name)].join(" ").toLowerCase(),
+    })),
+    lines: items.flatMap((p) =>
+      p.lines.map((l, i) => ({ id: `${p.id}.${i}`, purchase: p.id, name: l.name.trim(), qty: l.qty === 1 ? "" : `${l.qty} x €${l.price.toFixed(2)}`, sum: l.sum, saved: l.saved })),
+    ),
   }
-}
-
-export const toSwitchOn = (offers: ApiOffer[]) => offers.filter((o) => !o.active && o.points === 0)
-
-export function switches(root: Node) {
-  const found: { title: string; x: number; y: number }[] = []
-  const all = (n: Node): Node[] => [n, ...(n.children ?? []).flatMap(all)]
-  const is = (id: string) => (n: Node) => n.resource?.endsWith(`:id/${id}`) ?? false
-  for (const card of all(root).filter(is("offer_card"))) {
-    const parts = all(card)
-    const title = parts.find(is("offer_title"))?.text?.trim()
-    const button = parts.find(is("offer_activate"))
-    if (!title || !button || parts.some(is("offer_points"))) continue
-    const [left = 0, top = 0, right = 0, bottom = 0] = button.bounds
-    found.push({ title, x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2) })
-  }
-  return found
 }

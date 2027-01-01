@@ -1,50 +1,34 @@
-import { checkpoint, devices, fn, s, step, traffic } from "popcan"
+import { assets, checkpoint, devices, fn, log, s, step, traffic } from "popcan"
 import { data } from "./db"
-import { purchaseRows, seconds, switches, toSwitchOn } from "./parse"
-import type { ApiCard, ApiOffer, ApiPurchase, Node } from "./types"
+import { offerRows, purchaseRows } from "./parse"
+import { Card, Categories, Offers, Profile, Purchases } from "./shapes"
+import { switchOn } from "./switch"
+import type { ApiCard, ApiCategory, ApiOffer, ApiPurchase } from "./types"
 
 const app = "com.greenleaf.example"
-const host = "api.greenleaf.example"
+const { card, categories, offers, pictures, purchases, lines } = data.tables
 
-const Card = s.object({ number: s.string(), points: s.integer(), worth: s.number(), tier: s.string() })
-const Offers = s.object({
-  items: s.array(s.object({ id: s.string(), title: s.string(), text: s.string(), ends: s.string(), personal: s.boolean(), active: s.boolean(), points: s.integer() })),
-})
-const Purchases = s.object({
-  items: s.array(s.object({ id: s.string(), at: s.string(), shop: s.string(), total: s.number(), lines: s.array(s.object({ name: s.string(), qty: s.number(), sum: s.number() })) })),
-  next: s.nullable(s.integer()),
-})
-
-function switchOn(offers: ApiOffer[]) {
-  let left = toSwitchOn(offers)
-  if (left.length === 0) return
-  devices.act(0, { text: "Offers", exact: true }, { kind: "click" })
-  checkpoint("The offers are open", { ui: { id: "offer_list" } })
-  let before = ""
-  while (left.length > 0) {
-    const tree = devices.tree(0) as Node
-    const at = switches(tree).find((b) => left.some((o) => o.title.trim() === b.title))
-    const offer = left.find((o) => o.title.trim() === at?.title)
-    if (at && offer) {
-      traffic.capture(() => devices.tap(0, at.x, at.y), { host, method: "POST", path: `/v1/offers/${offer.id}/activate`, status: [200, 204] })
-      data.tables.offers.update({ id: offer.id }, { active: true })
-      left = left.filter((o) => o.id !== offer.id)
-      continue
+function savePictures(urls: string[], seen: number) {
+  pictures.upsert([...new Set(urls.filter(Boolean))].map((url) => ({ url, seen })))
+  pictures.delete({ seen: { lt: seen } })
+  let failed = 0
+  for (const { url } of pictures.find({ image: null })) {
+    try {
+      pictures.update({ url }, { image: assets.save(url) })
+    } catch {
+      failed++
     }
-    const now = JSON.stringify(tree)
-    if (now === before) break
-    before = now
-    devices.act(0, { resource: "offer_list" }, { kind: "scroll", direction: "down" })
   }
+  if (failed > 0) log(`${failed} pictures were not saved`)
 }
 
 export const sync = fn(
   {
-    why: "Read the card, offers and purchases of Greenleaf and switch on the offers that cost no points",
-    needs: ["devices", "devices.control", "traffic", "db", `apps:${app}`],
+    why: "Read the card, every offer and the purchases of Greenleaf and switch on the offers that cost no points",
+    needs: ["devices", "devices.control", "traffic", "db", "widgets", "net", `apps:${app}`],
     mutates: true,
     timeoutMs: 300_000,
-    returns: s.object({ offers: s.integer(), on: s.integer(), purchases: s.integer() }),
+    returns: s.object({ offers: s.integer(), byType: s.record(s.integer()), withoutCategory: s.integer(), purchases: s.integer(), ask: s.string() }),
   },
   () => {
     step("Open Greenleaf")
@@ -52,33 +36,45 @@ export const sync = fn(
     checkpoint("Greenleaf is closed", { ui: { package: app, gone: true } })
     devices.launch(0, app)
     const { flow, body } = checkpoint("The app loaded its card", {
-      flow: { host, path: "/v1/card", method: "GET", status: 200 },
+      flow: { host: "api.greenleaf.example", path: "/v1/card", method: "GET", status: 200 },
       shape: Card,
       timeoutMs: 30_000,
       hint: "Signed out: the owner signs in to the app once",
     })
     if (!flow) throw new Error("No request to replay")
-    const card = body as ApiCard
 
     step("Read offers and purchases")
     const seen = Date.now()
-    const { items: offers } = traffic.replay<{ items: ApiOffer[] }>(flow, { path: "/v1/offers" }, Offers)
+    const profile = traffic.replay<{ personalOffers: boolean }>(flow, { path: "/v1/profile" }, Profile)
+    const ask = profile.personalOffers ? "" : "Personal offers are turned off in the Greenleaf app. Turn them on in Profile, Personal offers, then press Check now."
+    const groups = traffic.replay<{ items: ApiCategory[] }>(flow, { path: "/v1/categories" }, Categories).items
+    const all = traffic.replay<{ items: ApiOffer[] }>(flow, { path: "/v1/offers" }, Offers).items
     const bought: ApiPurchase[] = []
     for (let page: number | null = 1; page !== null; ) {
       const got: { items: ApiPurchase[]; next: number | null } = traffic.replay(flow, { path: "/v1/purchases", query: { page } }, Purchases)
       bought.push(...got.items)
-      page = got.items.some((p) => data.tables.purchases.get(p.id)) ? null : got.next
+      page = got.items.some((p) => purchases.get(p.id)) ? null : got.next
     }
+
+    const found = offerRows(all, groups)
     const rows = purchaseRows(bought)
-    data.tables.lines.upsert(rows.lines)
-    data.tables.purchases.upsert(rows.purchases)
-    data.tables.card.delete({ number: { ne: card.number } })
-    data.tables.card.upsert(card)
-    data.tables.offers.upsert(offers.map((o) => ({ ...o, ends: seconds(o.ends), seen })))
-    data.tables.offers.delete({ seen: { lt: seen } })
+    lines.upsert(rows.lines)
+    purchases.upsert(rows.purchases)
+    categories.delete({ id: { ne: "" } })
+    categories.upsert(groups.map((c, place) => ({ id: c.id, name: c.name, picture: c.picture ?? "", place })))
+    offers.upsert(found.map((o) => ({ ...o, seen })))
+    offers.delete({ seen: { lt: seen } })
+    const now = body as ApiCard
+    card.delete({ number: { ne: now.number } })
+    card.upsert({ ...now, ask })
 
     step("Switch on what is free")
-    switchOn(offers)
-    return { offers: offers.length, on: data.tables.offers.count({ active: true }), purchases: data.tables.purchases.count() }
+    switchOn(all)
+    step("Save new pictures")
+    savePictures([...groups, ...all].map((x) => x.picture ?? ""), seen)
+
+    const byType: Record<string, number> = {}
+    for (const o of found) byType[o.type] = (byType[o.type] ?? 0) + 1
+    return { offers: found.length, byType, withoutCategory: found.filter((o) => !o.category).length, purchases: purchases.count(), ask }
   },
 )

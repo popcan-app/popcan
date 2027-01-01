@@ -146,7 +146,7 @@ const Declarations = `declare module "popcan" {
     compare(a: string, b: string, tolerance?: number): { changed: number; box: [number, number, number, number]; hamming: number }
     codes(img: Image | string): { format: "qr" | "aztec" | "datamatrix" | "ean13" | "ean8" | "upca" | "upce" | "code128" | "code39" | "code93" | "itf" | "codabar"; text: string; version?: number; ecLevel?: string; bounds: { x: number; y: number; w: number; h: number } }[]
   }
-  /** Needs "widgets": saved images are shown by widgets and Wallet items. A URL is fetched by the server (at most 100 per run, apart from http.fetch's 50) and needs its host in meta.hosts. */
+  /** Needs "widgets": saved images are shown by widgets and Wallet items. A URL is fetched by the server (at most 600 per run, apart from http.fetch's 50) and needs its host in meta.hosts. */
   export const assets: {
     save(img: Image | string /* base64, or an https URL from meta.hosts with the need net */): string
   }

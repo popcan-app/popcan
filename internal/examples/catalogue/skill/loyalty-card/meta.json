@@ -1,12 +1,15 @@
 {
   "title": "Loyalty card of a shop in the Wallet",
-  "summary": "Card with its code, points balance, purchase history with receipts, coupons and personal offers, switched on by themselves unless they cost points",
+  "summary": "Card with its code and points balance, every offer with its category, price and picture (weekly products, coupons, challenges, things for points, tickets), coupons switched on by themselves unless they cost points, and the purchase history with receipts",
   "tags": [
     "wallet",
     "loyalty",
     "card",
     "coupon",
     "offer",
+    "category",
+    "weekly",
+    "challenge",
     "purchase",
     "receipt",
     "point",
