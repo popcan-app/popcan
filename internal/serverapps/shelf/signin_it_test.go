@@ -29,7 +29,6 @@ import (
 	"github.com/popcan-app/popcan/internal/people/peopletest"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
-	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
@@ -814,18 +813,6 @@ func (s *scene) goesTo(at place) {
 		return d.OneSignIn != nil && d.OneSignIn.At > was && d.OneSignIn.State == serverapps.OneSignInOn, fmt.Sprintf("%+v", d.OneSignIn)
 	})
 	s.arranged(serverapps.OneSignInOn)
-}
-
-// webSince is when the page of the app was started, or nothing while it is not well.
-func (s *scene) webSince() int64 {
-	s.t.Helper()
-	d := s.detail()
-	for _, x := range d.Services {
-		if x.Name == d.Web.Service && x.State == run.Healthy && d.State == serverapps.Running {
-			return x.Since
-		}
-	}
-	return 0
 }
 
 // forgets is a browser whose cookies with this beginning have ended.

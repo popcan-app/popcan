@@ -617,6 +617,18 @@ func (m *machine) plan(a shelf.App) spec.Plan {
 	return p
 }
 
+// webSince is when the page of the app was started, or nothing while it is not well.
+func (m *machine) webSince() int64 {
+	m.t.Helper()
+	d := m.detail()
+	for _, x := range d.Services {
+		if x.Name == d.Web.Service && x.State == run.Healthy && d.State == serverapps.Running {
+			return x.Since
+		}
+	}
+	return 0
+}
+
 // goes gives the app another address.
 func (m *machine) goes(to place, a shelf.App) {
 	m.t.Helper()
@@ -627,10 +639,7 @@ func (m *machine) goes(to place, a shelf.App) {
 		m.open(to)
 	}
 	if strings.Contains(a.Compose, "$PopcanAddress") || strings.Contains(a.Compose, "$PopcanHost") {
-		m.until("the restart for the new address", 5*time.Minute, func() (bool, string) {
-			d := m.detail()
-			return d.Job != nil && d.Job.Started >= since && d.Job.Status == serverapps.JobDone, fmt.Sprint(d.State, " ", d.Code)
-		})
+		m.until("the restart for the new address", 5*time.Minute, func() (bool, string) { return m.webSince() >= since, "it was not started again" })
 	}
 }
 
