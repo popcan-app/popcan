@@ -255,6 +255,10 @@ func walletTools(d Deps) []Tool {
 					return Result{}, err
 				}
 				u.Item = u.Item.SeenBy(c.widgetOwner())
+				unread := u.KeptBy != "" && !c.can("wallet.read")
+				if unread {
+					u.Item = wallet.WalletItem{ID: u.Item.ID, Kind: u.Item.Kind, Title: in.Title}
+				}
 				hint := ""
 				if in.Kind == wallet.KindOffer && c.Kind != "skill" && c.Kind != "owner" {
 					hint = offerHint
@@ -266,8 +270,8 @@ func walletTools(d Deps) []Tool {
 					wallet.Upserted
 					Hint string `json:"hint,omitempty"`
 				}{u, hint})
-				if err != nil {
-					return Result{}, err
+				if err != nil || unread {
+					return res, err
 				}
 				saved := "updated"
 				switch {

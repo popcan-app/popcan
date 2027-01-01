@@ -290,6 +290,9 @@ func (s *Service) SetOffers(ctx context.Context, owner, card string, offers []Ke
 	var res OffersResult
 	changed := false
 	err = s.st.Tx(ctx, func(q *db.Queries) (err error) {
+		if _, err := rowOf(ctx, q, c.ID); err != nil {
+			return err
+		}
 		res, changed, err = p.write(ctx, q, owner, by, s.now().Unix())
 		return err
 	})

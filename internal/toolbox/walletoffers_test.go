@@ -172,11 +172,16 @@ func TestAnAgentHearsWhichSkillKeepsACard(t *testing.T) {
 	t.Parallel()
 	box, svc := walletSetup(t)
 	app := "com.greenleaf.example"
-	if _, err := svc.Upsert(t.Context(), "skill:shop", wallet.Keyed{Key: "card", Kind: wallet.KindCard, Title: "Greenleaf", Package: &app}, wallet.WalletActor{Kind: "skill", Name: "shop"}); err != nil {
+	if _, err := svc.Upsert(t.Context(), "skill:shop", wallet.Keyed{Key: "card", Kind: wallet.KindCard, Title: "Greenleaf", Number: "4400 1234", Package: &app}, wallet.WalletActor{Kind: "skill", Name: "shop"}); err != nil {
 		t.Fatal(err)
 	}
-	res, err := box.Call(t.Context(), walletAgent("wallet.write"), "wallet_upsert", json.RawMessage(`{"key":"mine","kind":"card","title":"Mine","package":"`+app+`"}`))
+	mine := json.RawMessage(`{"key":"mine","kind":"card","title":"Mine","package":"` + app + `"}`)
+	res, err := box.Call(t.Context(), walletAgent("wallet.read", "wallet.write"), "wallet_upsert", mine)
 	if err != nil || !strings.Contains(res.Text, "the skill shop keeps the card") || !strings.Contains(res.Text, `"title":"Greenleaf"`) || shopCardOf(t, res).Saved != "" {
 		t.Fatalf("%s %v", res.Text, err)
+	}
+	res, err = box.Call(t.Context(), walletAgent("wallet.write"), "wallet_upsert", mine)
+	if err != nil || !strings.Contains(res.Text, "the skill shop keeps the card") || strings.Contains(res.Text, "Greenleaf") || strings.Contains(res.Text, "4400") || res.Card != nil {
+		t.Fatalf("a caller that may not read the Wallet sees the skill's card: %s %v", res.Text, err)
 	}
 }

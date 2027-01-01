@@ -1,8 +1,7 @@
-import { motion, useReducedMotionConfig } from "motion/react"
+import { motion } from "motion/react"
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui"
 import { useMemo, type ComponentProps, type ReactNode } from "react"
 import { cn } from "../../lib/utils"
-import { spring } from "../../motion/tokens"
 import { usePress } from "../../motion/use-press"
 import type { AppColor } from "../launcher/tint"
 import { WalletFace, WalletStamps, type WalletFaceProps, type WalletTone } from "../widgets/wallet-face"
@@ -92,14 +91,11 @@ function LoyaltyCardFace({
 
 function LoyaltyCardStackItem({ card }: { card: LoyaltyCard }) {
   const press = usePress<HTMLButtonElement>({ tilt: 1.5, scale: 0.985, lift: 0 })
-  const reduced = useReducedMotionConfig() ?? false
   return (
     <RadioGroupPrimitive.Item value={card.id} asChild>
       <motion.button
         type="button"
         data-slot="loyalty-card-stack-item"
-        layout={reduced ? false : "position"}
-        transition={spring.ui}
         style={press.style}
         onPointerDown={press.handlers.onPointerDown}
         onPointerMove={press.handlers.onPointerMove}
@@ -111,14 +107,13 @@ function LoyaltyCardStackItem({ card }: { card: LoyaltyCard }) {
         onKeyUp={press.handlers.onKeyUp}
         onBlur={press.handlers.onBlur}
         className={cn(
-          "relative -mt-13 block w-full min-w-0 rounded-2xl text-start outline-hidden first:mt-0",
-          "transition-[translate] not-disabled:hover:-translate-y-1 motion-reduce:transition-none",
+          "relative block w-full min-w-0 rounded-2xl text-start outline-hidden",
+          "transition-[translate] not-disabled:hover:-translate-y-0.5 motion-reduce:transition-none",
           "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-          "data-[state=checked]:mb-14 data-[state=checked]:outline-2 data-[state=checked]:outline-offset-2 data-[state=checked]:outline-ring",
-          "[[data-state=checked]+&]:mt-0",
+          "data-[state=checked]:outline-2 data-[state=checked]:outline-offset-2 data-[state=checked]:outline-ring",
         )}
       >
-        <LoyaltyCardFace card={card} compact />
+        <LoyaltyCardFace card={card} compact className="min-h-0 shadow-none" />
       </motion.button>
     </RadioGroupPrimitive.Item>
   )
@@ -179,7 +174,7 @@ function LoyaltyCardStack({
       dir={dir}
       value={selectedId ?? ""}
       onValueChange={onSelect}
-      className={cn("grid min-w-0", className)}
+      className={cn("grid min-w-0 gap-3", className)}
       {...props}
     >
       {cards.slice(0, maxLoyaltyCards).map((card) => (

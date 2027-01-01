@@ -107,6 +107,7 @@ function whenOf(it: WalletCardItem, ended: boolean, now: number): string | undef
   if (o.from > now) return t("wallet.shop.offer.from", { date: shortDate(o.from) })
   if (o.state === "on") return date ? t("wallet.shop.offer.onUntil", { date }) : t("wallet.shop.offer.on")
   if (!date) return undefined
+  if (o.type === "ticket" && o.state !== "off") return t("wallet.shop.offer.drawn", { date })
   return t(o.state === "off" ? "wallet.shop.offer.turnOnBy" : "wallet.shop.offer.until", { date })
 }
 

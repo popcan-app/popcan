@@ -321,7 +321,11 @@ export function ShopOffers({
               <SearchOffers key={cleared} start={filters.q} onSearch={(q) => set({ q })} />
               {!narrow && (
                 <Select value={filters.sort} onValueChange={(v) => set({ sort: offerSorts.find((s) => s === v) })}>
-                  <SelectTrigger aria-label={t("wallet.shop.sort.label")} className="w-auto" />
+                  <SelectTrigger
+                    start={t("wallet.shop.sort.label")}
+                    aria-label={t("wallet.shop.sort.label")}
+                    className="w-auto"
+                  />
                   <SelectContent>
                     {sortItems().map((s) => (
                       <SelectItem key={s.id} value={s.id}>

@@ -1,7 +1,9 @@
 package wallet
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"testing"
@@ -75,5 +77,39 @@ func TestTheOffersOfACardAreFilteredSortedAndCounted(t *testing.T) {
 	}
 	if code, _ := e.Do(http.MethodGet, "/api/v1/wallet/items/wal_none/offers", ""); code != http.StatusNotFound {
 		t.Error(code)
+	}
+}
+
+func TestAnOfferOfAPausedSkillIsNotTurnedOn(t *testing.T) {
+	t.Parallel()
+	s, _ := newSvc(t)
+	off := offer("o", "Milk")
+	off.Data.State, off.Actions = "off", map[string]string{"activate": "greenleaf#activate"}
+	card := draw(t, s, Drawn{Keyed: shopCard("card", "1"), Offers: []Keyed{off}})["card"]
+	for _, paused := range []bool{false, true} {
+		s.SetPaused(func(context.Context, string, string) bool { return paused })
+		l, err := s.Offers(t.Context(), card, OffersQuery{})
+		if err != nil || len(l.Items) != 1 || l.Items[0].CanTurnOn == paused || (l.CanTurnOn == 0) != paused {
+			t.Errorf("paused %v: %+v %v", paused, l, err)
+		}
+	}
+}
+
+func TestACardIsTakenOnlyOnce(t *testing.T) {
+	t.Parallel()
+	s, _ := newSvc(t)
+	old, err := s.Upsert(t.Context(), agentOwner, shopCard("card", "1"), agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := s.row(t.Context(), old.Item.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := take(t.Context(), s.st.Q, r, skillOwner, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := take(t.Context(), s.st.Q, r, "skill:other", "a"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("another skill took it again: %v", err)
 	}
 }

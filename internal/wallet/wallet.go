@@ -133,9 +133,7 @@ type WalletData struct {
 	IdleDays      int     `json:"idleDays,omitempty"`
 	Spent         string  `json:"spent,omitempty"`
 	YearTotal     string  `json:"yearTotal,omitempty"`
-	OfferKind     string  `json:"offerKind,omitempty" enum:"activate,code,coupon,info,"`
 	Badge         string  `json:"badge,omitempty"`
-	Tone          string  `json:"tone,omitempty" enum:"neutral,primary,agent,ok,warn,danger,"`
 	Live          bool    `json:"live,omitempty"`
 	Found         string  `json:"found,omitempty"`
 	Image         string  `json:"image,omitempty" doc:"asset:<sha256> of an offer's or promo's picture"`
@@ -479,12 +477,6 @@ func cleanData(d WalletData) (WalletData, error) {
 	}
 	if d.Period == "month" || d.Period == "year" {
 		out.Period = d.Period
-	}
-	if slices.Contains([]string{"activate", "code", "coupon", "info"}, d.OfferKind) {
-		out.OfferKind = d.OfferKind
-	}
-	if slices.Contains([]string{"neutral", "primary", "agent", "ok", "warn", "danger"}, d.Tone) {
-		out.Tone = d.Tone
 	}
 	if len(out.Steps) > 0 {
 		out.Step = min(max(d.Step, 0), len(out.Steps)-1)

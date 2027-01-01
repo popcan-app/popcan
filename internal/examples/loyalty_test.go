@@ -2,6 +2,7 @@ package examples_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -86,6 +87,8 @@ type shop struct {
 	// personal is the switch in the profile of the app.
 	personal bool
 	pictures []string
+	groups   []any
+	page     int
 }
 
 func (s *shop) picture(_ context.Context, req fetch.Request) (fetch.Response, error) {
@@ -191,6 +194,9 @@ func (s *shop) replay(_ context.Context, _ string, id uint64, ch traffic.ReplayC
 	case "/v1/profile":
 		return s.flow("GET", ch.Path, 200, true, map[string]any{"personalOffers": s.personal}), nil
 	case "/v1/categories":
+		if s.groups != nil {
+			return s.flow("GET", ch.Path, 200, true, map[string]any{"items": s.groups}), nil
+		}
 		return s.flow("GET", ch.Path, 200, true, map[string]any{"items": []any{
 			map[string]any{"id": "dairy", "name": "Dairy and eggs", "picture": shopPictures + "dairy.png"},
 			map[string]any{"id": "bread", "name": "Bread and bakery", "picture": shopPictures + "gone.png"},
@@ -202,8 +208,9 @@ func (s *shop) replay(_ context.Context, _ string, id uint64, ch traffic.ReplayC
 		v, _ := url.ParseQuery(query)
 		var page int
 		_, _ = fmt.Sscan(v.Get("page"), &page)
-		from := (page - 1) * 2
-		to := min(from+2, len(s.bought))
+		size := cmp.Or(s.page, 2)
+		from := (page - 1) * size
+		to := min(from+size, len(s.bought))
 		var next any
 		if to < len(s.bought) {
 			next = page + 1
@@ -220,7 +227,16 @@ func purchase(n int) map[string]any {
 	}
 }
 
-func TestTheLoyaltyCardFillsTheWalletFromAShop(t *testing.T) {
+// visited is the example skill, saved and approved, beside the shop it reads.
+type visited struct {
+	wal   *wallet.Service
+	drawn *views.Service
+	sync  func() (string, error)
+	later func(time.Duration)
+}
+
+func visit(t *testing.T, s *shop) visited {
+	t.Helper()
 	ctx := t.Context()
 	st, err := store.Open(ctx, storetest.File(t))
 	if err != nil {
@@ -236,27 +252,8 @@ func TestTheLoyaltyCardFillsTheWalletFromAShop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer works.End(w)
-	s := &shop{
-		Devices: fake.New(), ring: traffic.NewRing(200), work: w.ID,
-		offers: []shopOffer{
-			offer("c1", "coupon", "bread", "2026-12-27"),
-			offer("c2", "points", "", "2026-12-31"),
-			offer("c3", "coupon", "pantry", "2026-12-30"),
-			offer("c4", "coupon", "pantry", "2026-12-24"),
-			offer("w1", "product", "dairy", "2026-12-27"),
-			offer("w2", "product", "bread", "2026-12-27"),
-			offer("w3", "product", "seasonal", "2026-12-27"),
-			offer("h1", "challenge", "dairy", "2026-12-27"),
-			offer("t1", "ticket", "", "2026-12-31"),
-		},
-		bought: []map[string]any{purchase(18), purchase(11), purchase(4)},
-	}
-	s.offers[0].Active, s.offers[2].Active, s.offers[3].Active = new(false), new(true), new(false)
-	s.offers[1].Active, s.offers[1].Points = new(false), 300
-	s.offers[4].Price, s.offers[4].OldPrice, s.offers[4].Percent = new("€1.19"), new("€1.99"), new(40)
-	s.offers[5].Picture = nil
-	s.offers[7].Points, s.offers[7].Progress = 50, 66
+	t.Cleanup(func() { works.End(w) })
+	s.Devices, s.ring, s.work = fake.New(), traffic.NewRing(200), w.ID
 	pics, err := assets.New(t.TempDir(), st.Q, now)
 	if err != nil {
 		t.Fatal(err)
@@ -295,6 +292,32 @@ func TestTheLoyaltyCardFillsTheWalletFromAShop(t *testing.T) {
 		}
 		return string(out), err
 	}
+	return visited{wal, drawn, sync, func(d time.Duration) { at = at.Add(d) }}
+}
+
+func TestTheLoyaltyCardFillsTheWalletFromAShop(t *testing.T) {
+	ctx := t.Context()
+	s := &shop{
+		offers: []shopOffer{
+			offer("c1", "coupon", "bread", "2026-12-27"),
+			offer("c2", "points", "", "2026-12-31"),
+			offer("c3", "coupon", "pantry", "2026-12-30"),
+			offer("c4", "coupon", "pantry", "2026-12-24"),
+			offer("w1", "product", "dairy", "2026-12-27"),
+			offer("w2", "product", "bread", "2026-12-27"),
+			offer("w3", "product", "seasonal", "2026-12-27"),
+			offer("h1", "challenge", "dairy", "2026-12-27"),
+			offer("t1", "ticket", "", "2026-12-31"),
+		},
+		bought: []map[string]any{purchase(18), purchase(11), purchase(4)},
+	}
+	s.offers[0].Active, s.offers[2].Active, s.offers[3].Active = new(false), new(true), new(false)
+	s.offers[1].Active, s.offers[1].Points = new(false), 300
+	s.offers[4].Price, s.offers[4].OldPrice, s.offers[4].Percent = new("€1.19"), new("€1.99"), new(40)
+	s.offers[5].Picture = nil
+	s.offers[7].Points, s.offers[7].Progress = 50, 66
+	v := visit(t, s)
+	wal, drawn, sync := v.wal, v.drawn, v.sync
 	offers := func() map[string]wallet.WalletItem {
 		l, err := wal.List(ctx, wallet.KindOffer, "", "", 100, true)
 		if err != nil {
@@ -367,7 +390,7 @@ func TestTheLoyaltyCardFillsTheWalletFromAShop(t *testing.T) {
 		t.Fatalf("%+v %v", p, err)
 	}
 
-	at = at.Add(24 * time.Hour)
+	v.later(24 * time.Hour)
 	s.bought = slices.Insert(s.bought, 0, purchase(19))
 	s.personal = true
 	s.offers = slices.Delete(s.offers, 0, 1)
@@ -383,5 +406,87 @@ func TestTheLoyaltyCardFillsTheWalletFromAShop(t *testing.T) {
 	}
 	if c := card(); c.Data.Note != "" {
 		t.Fatalf("the card still asks: %q", c.Data.Note)
+	}
+}
+
+func TestABigShopStandsInTheWalletAsOneCard(t *testing.T) {
+	ctx := t.Context()
+	s := &shop{personal: true, page: 20}
+	for i := range 13 {
+		s.groups = append(s.groups, map[string]any{"id": fmt.Sprintf("g%d", i), "name": fmt.Sprintf("Category %d", i), "picture": nil})
+	}
+	for i := range 400 {
+		o := offer(fmt.Sprintf("o%d", i), "product", fmt.Sprintf("g%d", i%13), "2026-12-27")
+		o.Price, o.OldPrice, o.Percent = new("€1.19"), new("€1.99"), new(1+i%50)
+		s.offers = append(s.offers, o)
+	}
+	for i := range 53 {
+		p := purchase(1 + i%19)
+		p["id"] = fmt.Sprintf("r%d", i)
+		s.bought = append(s.bought, p)
+	}
+	v := visit(t, s)
+	hand, err := v.wal.Upsert(ctx, "agent:builtin", wallet.Keyed{Key: "greenleaf", Kind: wallet.KindCard, Title: "By hand", Number: "2900001234566", Package: new(shopApp)}, wallet.WalletActor{Kind: "agent", Name: "Agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	visits := func(want string) {
+		t.Helper()
+		if out, err := v.sync(); err != nil || out != want {
+			t.Fatal(out, err)
+		}
+		l, err := v.wal.List(ctx, wallet.KindCard, "", "", 10, false)
+		if err != nil || len(l.Items) != 1 || l.Items[0].ID != hand.Item.ID || l.Items[0].Title != "Greenleaf" || len(l.Items[0].Data.Categories) != 13 {
+			t.Fatalf("%+v %v", l, err)
+		}
+	}
+	page := func(q wallet.OffersQuery) wallet.WalletOffers {
+		t.Helper()
+		q.Limit = 12
+		r, err := v.wal.Offers(ctx, hand.Item.ID, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	visits(`{"offers":400,"byType":{"product":400},"withoutCategory":0,"purchases":53,"ask":""}`)
+	r := page(wallet.OffersQuery{})
+	if len(r.Items) != 12 || r.Total != 400 || r.All != 400 || len(r.Categories) != 13 || r.Categories[0].Count != 31 || r.Categories[12].Count != 30 || r.Items[0].Discount != 50 || r.Items[0].Image == "" {
+		t.Fatalf("%+v", r)
+	}
+	if b, _ := json.Marshal(r); len(b) > 6000 {
+		t.Errorf("the first answer is %d bytes", len(b))
+	}
+	p, err := v.drawn.Page(ctx, views.TableRequest{Skill: shopSlug, View: "card", Item: "card", Limit: 4})
+	if err != nil || p.Total != 53 || len(p.Rows) != 4 || p.Row == nil {
+		t.Fatalf("%+v %v", p, err)
+	}
+	kept := map[string]string{}
+	first, err := v.wal.List(ctx, wallet.KindOffer, hand.Item.ID, "", 200, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range first.Items {
+		kept[o.Key] = o.ID
+	}
+
+	v.later(24 * time.Hour)
+	for i := range 133 {
+		id := fmt.Sprintf("n%d", i)
+		s.offers[i].ID, s.offers[i].Title, s.offers[i].Picture = id, "New "+id, new(shopPictures+id+".png")
+	}
+	s.offers[399].OldPrice, s.offers[399].Percent = nil, nil
+	visits(`{"offers":400,"byType":{"product":400},"withoutCategory":0,"purchases":53,"ask":""}`)
+	if len(s.pictures) != 133 {
+		t.Errorf("%d pictures were read again", len(s.pictures))
+	}
+	if r = page(wallet.OffersQuery{}); r.Total != 400 || len(r.Items) != 12 {
+		t.Fatalf("%+v", r)
+	}
+	if r = page(wallet.OffersQuery{Q: "NEW N"}); r.Total != 133 {
+		t.Fatalf("%d new ones", r.Total)
+	}
+	if r = page(wallet.OffersQuery{Q: "offer o399"}); r.Total != 1 || r.Items[0].OldPrice != "" || r.Items[0].Discount != 0 || kept[r.Items[0].Key] != "" && kept[r.Items[0].Key] != r.Items[0].ID {
+		t.Fatalf("%+v", r.Items)
 	}
 }

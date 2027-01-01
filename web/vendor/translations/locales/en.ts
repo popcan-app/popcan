@@ -13773,6 +13773,7 @@ const messages: Messages = {
   "wallet.shop.kind.points": "For points",
   "wallet.shop.kind.ticket": "Prize draw",
   "wallet.shop.offer.category": "Category",
+  "wallet.shop.offer.drawn": "drawn on {date}",
   "wallet.shop.offer.ended": "Ended {date}",
   "wallet.shop.offer.forYou": "For you",
   "wallet.shop.offer.from": "from {date}",

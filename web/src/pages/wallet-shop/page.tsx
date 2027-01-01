@@ -83,7 +83,7 @@ function Face({ it }: { it: WalletItem }) {
       card={card}
       bars={code.bars}
       modules={code.modules}
-      className="aspect-auto max-w-100 gap-6 max-md:max-w-none"
+      className="aspect-auto max-w-100 gap-6 max-md:max-w-none [&_[data-slot=wallet-face-top]>span:first-child]:size-10"
     />
   )
 }

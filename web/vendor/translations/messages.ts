@@ -13788,6 +13788,7 @@ export type MessageKey =
   | "wallet.shop.kind.points"
   | "wallet.shop.kind.ticket"
   | "wallet.shop.offer.category"
+  | "wallet.shop.offer.drawn"
   | "wallet.shop.offer.ended"
   | "wallet.shop.offer.forYou"
   | "wallet.shop.offer.from"
@@ -16427,6 +16428,7 @@ export interface MessageArgs {
   "wallet.parcel.eta": { date: string | number }
   "wallet.passes.used": { name: string | number }
   "wallet.receipts.return.tag": { count: number }
+  "wallet.shop.offer.drawn": { date: string | number }
   "wallet.shop.offer.ended": { date: string | number }
   "wallet.shop.offer.from": { date: string | number }
   "wallet.shop.offer.gives": { count: number }

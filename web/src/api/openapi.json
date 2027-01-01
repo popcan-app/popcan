@@ -41684,16 +41684,6 @@
             "format": "double",
             "type": "number"
           },
-          "offerKind": {
-            "enum": [
-              "activate",
-              "code",
-              "coupon",
-              "info",
-              ""
-            ],
-            "type": "string"
-          },
           "oldPrice": {
             "description": "As the shop prints it",
             "type": "string"
@@ -41768,18 +41758,6 @@
             "type": "string"
           },
           "tierNext": {
-            "type": "string"
-          },
-          "tone": {
-            "enum": [
-              "neutral",
-              "primary",
-              "agent",
-              "ok",
-              "warn",
-              "danger",
-              ""
-            ],
             "type": "string"
           },
           "total": {

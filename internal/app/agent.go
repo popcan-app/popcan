@@ -49,6 +49,7 @@ import (
 	"github.com/popcan-app/popcan/internal/toolbox"
 	"github.com/popcan-app/popcan/internal/usage"
 	"github.com/popcan-app/popcan/internal/views"
+	"github.com/popcan-app/popcan/internal/wallet"
 	"github.com/popcan-app/popcan/internal/weather"
 	"github.com/popcan-app/popcan/internal/webhooks"
 	"github.com/popcan-app/popcan/internal/widgetdef"
@@ -375,8 +376,15 @@ func (a *App) wireAgent(ctx context.Context) error {
 		Skills: ag.Skills, Runs: ag.Runs, Devices: ag.Devices, Web: ag.WebContent, Logs: ag.Logs, Fetch: agentFetch, Widgets: ag.Widgets, Wallet: a.Surfaces.Wallet, Assets: ag.Assets, Data: ag.Data, Works: a.Works, AppData: ag.AppData,
 		SignIn: a.Surfaces.SignIn, Mask: a.Surfaces.Secrets,
 		Signals: a.Signals, CodeAccess: a.toolCodeAccess,
-		KeptApps:   a.keptApps,
-		Policy:     a.agentPolicy,
+		KeptApps: a.keptApps,
+		Policy:   a.agentPolicy,
+		Purchases: func(ctx context.Context, t wallet.WalletTable) int {
+			page, err := ag.Views.Page(ctx, views.TableRequest{Skill: t.Skill, View: t.View, Item: t.Item, Limit: 1})
+			if err != nil {
+				return 0
+			}
+			return int(page.Total)
+		},
 		ScreenText: func(ctx context.Context) bool { return a.Settings.Get(ctx, "privacy.screenText") != "none" },
 		Notify: func(ctx context.Context, c toolbox.Caller, title, body string) error {
 			return post(ctx, c.Label, title, body)

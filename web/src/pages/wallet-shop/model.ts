@@ -69,9 +69,11 @@ type Offered = Pick<
 export const markOf = (o: Pick<Offered, "badge" | "discount">): string | undefined =>
   o.discount ? t("wallet.shop.offer.off", { percent: o.discount }) : o.badge || undefined
 
-export function whenOf(o: Pick<Offered, "from" | "deadline">, now: number): string | undefined {
+export function whenOf(o: Pick<WalletOffer, "from" | "deadline" | "type">, now: number): string | undefined {
   if (o.from && o.from > now) return t("wallet.shop.offer.from", { date: shortDate(o.from) })
-  return o.deadline ? t("wallet.shop.offer.until", { date: shortDate(o.deadline) }) : undefined
+  if (!o.deadline) return undefined
+  const date = shortDate(o.deadline)
+  return o.type === "ticket" ? t("wallet.shop.offer.drawn", { date }) : t("wallet.shop.offer.until", { date })
 }
 
 const pointsWord = (n: number) => t("wallet.shop.offer.points", { count: n })

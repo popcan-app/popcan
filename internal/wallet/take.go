@@ -84,8 +84,10 @@ func cardToTake(ctx context.Context, q *db.Queries, owner string, in Keyed, alon
 
 // take gives a card, and the offers agents added to it, to another owner. Offers without a free key get one of their own.
 func take(ctx context.Context, q *db.Queries, r db.WalletItem, owner, key string) error {
-	if err := q.WalletTake(ctx, db.WalletTakeParams{ExtOwner: owner, ExtKey: key, ID: r.ID}); err != nil {
+	if n, err := q.WalletTake(ctx, db.WalletTakeParams{ExtOwner: owner, ExtKey: key, ID: r.ID, FromOwner: r.ExtOwner}); err != nil {
 		return err
+	} else if n == 0 {
+		return ErrNotFound
 	}
 	kids, err := q.WalletAgentsChildren(ctx, r.ID)
 	if err != nil {
@@ -99,7 +101,7 @@ func take(ctx context.Context, q *db.Queries, r db.WalletItem, owner, key string
 		if k.ExtKey == "" || used != nil {
 			k.ExtKey = "taken:" + k.ID
 		}
-		if err := q.WalletTake(ctx, db.WalletTakeParams{ExtOwner: owner, ExtKey: k.ExtKey, ID: k.ID}); err != nil {
+		if _, err := q.WalletTake(ctx, db.WalletTakeParams{ExtOwner: owner, ExtKey: k.ExtKey, ID: k.ID, FromOwner: k.ExtOwner}); err != nil {
 			return err
 		}
 	}

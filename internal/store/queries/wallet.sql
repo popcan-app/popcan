@@ -127,13 +127,13 @@ UPDATE wallet_items SET ext_owner = sqlc.arg(to_owner) WHERE id = sqlc.arg(id) A
 SELECT id, ext_key FROM wallet_items WHERE parent_id = sqlc.arg(parent_id) AND parent_id != '' AND ext_owner = sqlc.arg(ext_owner) AND ext_key != '' ORDER BY id;
 
 -- name: WalletAgentsChildren :many
-SELECT id, ext_key FROM wallet_items
+SELECT id, ext_owner, ext_key FROM wallet_items
 WHERE parent_id = sqlc.arg(parent_id) AND parent_id != '' AND by_kind IN ('agent', 'mcp', 'task')
   AND ext_owner NOT LIKE 'skill:%' AND ext_owner NOT LIKE 'owner:%'
 ORDER BY id;
 
--- name: WalletTake :exec
-UPDATE wallet_items SET ext_owner = sqlc.arg(ext_owner), ext_key = sqlc.arg(ext_key) WHERE id = sqlc.arg(id);
+-- name: WalletTake :execrows
+UPDATE wallet_items SET ext_owner = sqlc.arg(ext_owner), ext_key = sqlc.arg(ext_key) WHERE id = sqlc.arg(id) AND ext_owner = sqlc.arg(from_owner);
 
 -- name: WalletKeysTaken :many
 SELECT ext_key FROM wallet_items WHERE ext_owner = sqlc.arg(ext_owner) AND ext_key IN (sqlc.slice(keys));

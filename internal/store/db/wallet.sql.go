@@ -34,15 +34,16 @@ func (q *Queries) WalletAddTx(ctx context.Context, arg WalletAddTxParams) error 
 }
 
 const walletAgentsChildren = `-- name: WalletAgentsChildren :many
-SELECT id, ext_key FROM wallet_items
+SELECT id, ext_owner, ext_key FROM wallet_items
 WHERE parent_id = ?1 AND parent_id != '' AND by_kind IN ('agent', 'mcp', 'task')
   AND ext_owner NOT LIKE 'skill:%' AND ext_owner NOT LIKE 'owner:%'
 ORDER BY id
 `
 
 type WalletAgentsChildrenRow struct {
-	ID     string
-	ExtKey string
+	ID       string
+	ExtOwner string
+	ExtKey   string
 }
 
 func (q *Queries) WalletAgentsChildren(ctx context.Context, parentID string) ([]WalletAgentsChildrenRow, error) {
@@ -54,7 +55,7 @@ func (q *Queries) WalletAgentsChildren(ctx context.Context, parentID string) ([]
 	items := []WalletAgentsChildrenRow{}
 	for rows.Next() {
 		var i WalletAgentsChildrenRow
-		if err := rows.Scan(&i.ID, &i.ExtKey); err != nil {
+		if err := rows.Scan(&i.ID, &i.ExtOwner, &i.ExtKey); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1232,19 +1233,28 @@ func (q *Queries) WalletSetStatus(ctx context.Context, arg WalletSetStatusParams
 	return result.RowsAffected()
 }
 
-const walletTake = `-- name: WalletTake :exec
-UPDATE wallet_items SET ext_owner = ?1, ext_key = ?2 WHERE id = ?3
+const walletTake = `-- name: WalletTake :execrows
+UPDATE wallet_items SET ext_owner = ?1, ext_key = ?2 WHERE id = ?3 AND ext_owner = ?4
 `
 
 type WalletTakeParams struct {
-	ExtOwner string
-	ExtKey   string
-	ID       string
+	ExtOwner  string
+	ExtKey    string
+	ID        string
+	FromOwner string
 }
 
-func (q *Queries) WalletTake(ctx context.Context, arg WalletTakeParams) error {
-	_, err := q.db.ExecContext(ctx, walletTake, arg.ExtOwner, arg.ExtKey, arg.ID)
-	return err
+func (q *Queries) WalletTake(ctx context.Context, arg WalletTakeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, walletTake,
+		arg.ExtOwner,
+		arg.ExtKey,
+		arg.ID,
+		arg.FromOwner,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const walletTx = `-- name: WalletTx :many

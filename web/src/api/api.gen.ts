@@ -11563,7 +11563,6 @@ export type WalletData = {
   logo?: string
   note?: string
   of?: number
-  offerKind?: "activate" | "code" | "coupon" | "info" | ""
   /** As the shop prints it */
   oldPrice?: string
   period?: "month" | "year" | ""
@@ -11583,7 +11582,6 @@ export type WalletData = {
   terms?: string[]
   tier?: string
   tierNext?: string
-  tone?: "neutral" | "primary" | "agent" | "ok" | "warn" | "danger" | ""
   total?: string
   tracking?: string
   trial?: boolean

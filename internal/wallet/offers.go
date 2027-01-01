@@ -144,8 +144,17 @@ func (s *Service) Offers(ctx context.Context, card string, q OffersQuery) (Walle
 	out := WalletOffers{Items: []WalletOffer{}, Types: []WalletOfferCount{}, Categories: []WalletOfferCount{}}
 	types, categories := map[string]int{}, map[string]int{}
 	words := strings.ToLower(strings.TrimSpace(q.Q))
+	type source struct{ kind, owner, pkg string }
+	paused := map[source]bool{}
 	for _, r := range rows {
+		from := source{r.ByKind, r.ExtOwner, r.Package}
+		off, asked := paused[from]
+		if !asked {
+			off = s.isPaused(ctx, from.kind, from.owner, from.pkg)
+			paused[from] = off
+		}
 		o := tileOf(toItem(r), now)
+		o.CanTurnOn = o.CanTurnOn && !off
 		ready := o.ready(now)
 		out.All++
 		if ready {
