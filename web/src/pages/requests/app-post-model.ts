@@ -11,15 +11,12 @@ export function onlyPost(p: InboxPosts): string | undefined {
   return p.last.length === 1 && p.leftOut === 0 ? p.last[0]?.id : undefined
 }
 
-/** A line of a row. With an address it is a mail to somebody who is not in Popcan, and has no words. */
-export type Line = InboxPost & { to?: string }
-
 /** What stands for a message in one line: its words, or its title when it has none. */
-export const lineOf = (p: Line): string =>
+export const lineOf = (p: InboxPost): string =>
   p.to ? t("appposts.for.mailTo", { address: p.to }) : p.text || p.title || t("mailp.noSubject")
 
 /** The title and the line under it of a row that stands for one message. */
-export function singleOf(p: Line): { title: string; text: string } {
+export function singleOf(p: InboxPost): { title: string; text: string } {
   if (p.to) return { title: lineOf(p), text: t("appposts.for.notSent") }
   return p.title ? { title: p.title, text: p.text } : { title: lineOf(p), text: "" }
 }

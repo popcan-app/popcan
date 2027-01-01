@@ -6798,9 +6798,9 @@ Decided by the agent and may be revisited.
 
 - **`app_posts` holds everything, a row for each recipient.** A row of the Inbox stands for the posts of one app and day, or for one that is important or has a code or a link, and keeps three lines of them for the list (`InboxItem.posts`).
 - **One choice for an app: Inbox and phone, Inbox, or off.** The switch for notices of phone apps does not count there.
-- **Posts go with their app and with their person**, the second by a trigger, since the owner and a stranger are no row of `people`. After a restore on the same server they stay as they were, like the apps.
+- **Posts go with their app and with their person**, rows of the Inbox too, by triggers, since the owner and a stranger are no row of `people`. After a restore on the same server they stay as they were, like the apps.
 - **An address is somebody's only when exactly one person fits**: what the owner said, the address or login Popcan made, the login in the app, the address of the person. Two who share one are nobody, and a person who may not use the app gets nothing.
-- **Limits never stop what somebody waits for.** An app keeps 60 posts an hour and 500 a day; the rest are only counted. Mails with a code or a link have 20 a day beside that. The same words within ten minutes are one post. Five important ones a day get a row of their own.
+- **Limits never stop what somebody waits for.** An app keeps 60 posts an hour and 500 a day; the rest are only counted. Mails with a code or a link have 20 a day beside that. The same words within ten minutes are one post. Five important ones and 20 mails with a code or a link get a row of their own each day; later ones join the row of the day. A nearly full disk stops mail and no message, which may be about the disk.
 - **500 posts for each person and app stay, for 90 days, and mail to strangers for 7.**
 - **A notice gathers the messages of an app for ten minutes.** Codes, links and what is important do not wait, and no notice has a code or a link in it.
 - **Agents hear nothing of mail to strangers** and get no code and no link, whatever they may read.

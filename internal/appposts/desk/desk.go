@@ -100,7 +100,8 @@ func (d *Desk) Take(ctx context.Context, p appposts.Post) error {
 	if err != nil {
 		return d.failed(p, err)
 	}
-	if d.o.Full != nil && d.o.Full() {
+	// A message is short and may be about the disk itself.
+	if p.Kind == appposts.Mail && d.o.Full != nil && d.o.Full() {
 		return appposts.ErrFull
 	}
 	to, err := d.recipients(ctx, app, p)
@@ -142,6 +143,8 @@ type taking struct {
 	from       time.Time
 	place      appposts.Place
 	kept, told bool
+	// many says that the app had its rows of their own for codes and links today.
+	many bool
 }
 
 func (d *Desk) taking(ctx context.Context, app appposts.App, p appposts.Post, to []recipient) *taking {
@@ -205,7 +208,7 @@ func (t *taking) keep(ctx context.Context, q *db.Queries) error {
 		}
 		return t.count(ctx, q, 0, 1)
 	}
-	t.words.important = t.words.important && has.Important < importantly
+	t.words.important, t.many = t.words.important && has.Important < importantly, has.Needed >= neededADay
 	for _, r := range fresh {
 		if err := t.add(ctx, q, r); err != nil {
 			return err
@@ -268,7 +271,7 @@ func (t *taking) tell(ctx context.Context, q *db.Queries, r recipient, p db.AppP
 	} else {
 		row.Line.Title, row.Line.Text = p.Title, p.Body
 		row.Important = p.Important == 1
-		if p.Kind == string(appposts.Mail) {
+		if p.Kind == string(appposts.Mail) && !t.many {
 			row.Has = hasOf(p.Code, p.LinkKind)
 		}
 		if row.Important || row.Has != "" {

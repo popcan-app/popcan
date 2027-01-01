@@ -76,3 +76,9 @@ END;
 -- What the Inbox shows of the posts a row stands for, as JSON.
 ALTER TABLE inbox_items ADD COLUMN posts TEXT NOT NULL DEFAULT '';
 CREATE INDEX inbox_items_posts ON inbox_items (sender_key, ref) WHERE posts != '';
+
+-- +goose StatementBegin
+CREATE TRIGGER inbox_posts_app_gone AFTER DELETE ON server_apps BEGIN
+  DELETE FROM inbox_items WHERE sender_key = 'server:' || OLD.id AND posts != '';
+END;
+-- +goose StatementEnd

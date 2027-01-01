@@ -465,6 +465,34 @@ func TestWhatMattersHasARowOfItsOwn(t *testing.T) {
 	}
 }
 
+func TestANightOfFalseCodesIsNotANightOfRows(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	for i := range 300 {
+		e.now = e.now.Add(2 * time.Minute)
+		p := mail(fmt.Sprintf("Sign in %d", i), appposts.OwnerMail)
+		p.Text = fmt.Sprintf("Your code is %d.", 300100+i)
+		e.took(p)
+	}
+	own := map[string]int{}
+	for _, r := range e.rows() {
+		if r.Posts.Post != "" {
+			own[r.Posts.Day]++
+		}
+		if s := says(t, r); strings.Contains(s, "3001") || strings.Contains(s, "3002") {
+			t.Errorf("a code stands in a row: %s", s)
+		}
+	}
+	if len(own) == 0 {
+		t.Error("no code has a row of its own")
+	}
+	for day, n := range own {
+		if n != neededADay {
+			t.Errorf("%d rows on %s", n, day)
+		}
+	}
+}
+
 func TestARowAndItsPostsAreReadTogether(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
@@ -703,8 +731,12 @@ func TestADiskWithoutRoomIsSaid(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t)
 	e.full = true
-	if err := e.Take(t.Context(), message("One")); !errors.Is(err, appposts.ErrFull) {
+	if err := e.Take(t.Context(), mail("One", "ben@example.com")); !errors.Is(err, appposts.ErrFull) {
 		t.Error(err)
+	}
+	e.took(message("Backup failed: the disk is full"))
+	if rows := e.rows(); len(rows) != 1 || rows[0].Title != "Backup failed: the disk is full" {
+		t.Errorf("the owner does not hear of the disk: %s", says(t, rows))
 	}
 	e.full = false
 	e.did(e.o.Store.Close())

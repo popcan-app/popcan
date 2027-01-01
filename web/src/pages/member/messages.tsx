@@ -94,7 +94,11 @@ function useSeen({ first, items }: Posts): (id: string) => boolean {
   const read = useEffectEvent(() => {
     const now = unread.filter((id) => !asked.current.has(id))
     for (const id of now) asked.current.add(id)
-    if (now.length > 0) void Promise.allSettled(now.map((id) => meMessagesRead({ id }))).then(first.reload)
+    if (now.length > 0)
+      void Promise.allSettled(now.map((id) => meMessagesRead({ id }))).then(() => {
+        for (const id of now) asked.current.delete(id)
+        first.reload()
+      })
   })
   const key = unread.join(" ")
   useEffect(() => {

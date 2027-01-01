@@ -94,7 +94,14 @@ func TestPostsGoWithTheirPersonAndTheirApp(t *testing.T) {
 	if err := q.AppPostAdd(ctx, db.AppPostAddParams{ID: "x", App: "notes", Kind: "message", Person: "?", Hash: "h", At: 1}); err == nil {
 		t.Error("a message for nobody")
 	}
+	for id, key := range map[string]string{"row": "server:notes", "other": "server:notes2"} {
+		did(t, q.InboxInsert(ctx, db.InboxInsertParams{ID: id, Kind: "message", Source: "app", SenderKey: key, Ref: "2027-01-01", Options: "[]", Actions: "[]", Thread: "[]", Status: "open", CreatedAt: 10}))
+		did(t, q.InboxPostsNote(ctx, db.InboxPostsNoteParams{Posts: "{}", ID: id}))
+	}
 	n(q.ServerAppDelete(ctx, "notes"))
+	if got := must[[]db.InboxItem](t)(q.InboxPostsUnread(ctx)); len(got) != 1 || got[0].ID != "other" {
+		t.Errorf("rows of an app that is gone: %+v", got)
+	}
 	if got := must[[]db.AppPost](t)(q.AppPostsForOwner(ctx, rest)); len(got) != 0 {
 		t.Errorf("%v", idsOf(got))
 	}

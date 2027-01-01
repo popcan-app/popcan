@@ -34,6 +34,7 @@ test("somebody reads what apps wrote to them, which is read then, and asks nothi
     "POST /me/messages/*/read": (_, { path }) => {
       for (const p of list.items) if (path.includes(p.id)) p.unread = false
     },
+    "DELETE /me/messages/apo_added": () => undefined,
   })
   await has("Mealie Forgot Password")
   const links = [...document.querySelectorAll<HTMLAnchorElement>("article a")].map((a) => [
@@ -51,6 +52,11 @@ test("somebody reads what apps wrote to them, which is read then, and asks nothi
   await until(() => !document.querySelector("nav")?.textContent?.includes("1"), "no number beside it")
   expect(byText("article span", "Unread")).toBeDefined()
   expect(net.asked.map((a) => a.path).filter((p) => !p.startsWith("/me"))).toEqual([])
+  list.items.find((p) => p.id === "apo_ben")!.unread = true
+  await click([...document.querySelectorAll("article button")].findLast((b) => b.textContent === "Delete")!)
+  const ask = await until(() => document.querySelector("[role=alertdialog]"), "the question")
+  await click([...ask.querySelectorAll("button")].find((b) => b.textContent === "Delete")!)
+  await until(() => net.sent("POST", "/me/messages/apo_ben/read").length === 2, "it read when it came again")
 })
 
 test("a mail the owner opened says so", async () => {
