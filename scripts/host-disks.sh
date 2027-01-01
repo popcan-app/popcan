@@ -186,7 +186,7 @@ away() {
 state() { until_report "^disk $1 $2 "; }
 # cut_while_erasing ROUND turns the machine off a little later in each round, counted from the first write to the drive.
 cut_while_erasing() {
-	in_vm 'for i in $(seq 300); do tail -n 1 /var/log/popcan-disks.log | grep -q "erasing" && break; sleep 0.1; done'
+	in_vm 'for i in $(seq 300); do case "$(tail -n 1 /var/log/popcan-disks.log)" in *erasing*) break ;; esac; sleep 0.1; done'
 	sleep "$(python3 -c "print(($1 - 1) * 0.2)")"
 	kill -9 "$(cat "$dir/pid")"
 	gone "$(cat "$dir/pid")" || fail "the machine goes on"
