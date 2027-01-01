@@ -76,8 +76,8 @@ func TestWalletToolsCardAndOffers(t *testing.T) {
 		t.Fatalf("%+v", up)
 	}
 	res := walletCall[wallet.OffersResult](t, box, a, "wallet_offers_set", `{"card":"greenleaf","offers":[
-		{"key":"o1","title":"Double points","data":{"offerKind":"activate","badge":"x2","details":"On dairy"}},
-		{"key":"o2","title":"10% off","number":"SAVE10","codeFormat":"code128","data":{"offerKind":"coupon"}}]}`)
+		{"key":"o1","title":"Double points","data":{"type":"coupon","state":"off","badge":"x2","details":"On dairy"}},
+		{"key":"o2","title":"10% off","number":"SAVE10","codeFormat":"code128","data":{"type":"coupon"}}]}`)
 	if len(res.Added) != 2 || res.Card != up.Item.ID {
 		t.Fatalf("%+v", res)
 	}
@@ -85,7 +85,7 @@ func TestWalletToolsCardAndOffers(t *testing.T) {
 	if len(again.Updated) != 1 || len(again.Ended) != 1 || again.Ended[0] != res.IDs["o2"] {
 		t.Fatalf("%+v", again)
 	}
-	list := walletCall[wallet.WalletListResult](t, box, a, "wallet_list", `{"kind":"offer","parent":"`+up.Item.ID+`"}`)
+	list := walletCall[wallet.WalletListResult](t, box, a, "wallet_list", `{"kind":"offer","ended":true,"parent":"`+up.Item.ID+`"}`)
 	if len(list.Items) != 2 || list.Items[0].Code != nil || list.Items[0].Key == "" {
 		t.Fatalf("%+v", list)
 	}

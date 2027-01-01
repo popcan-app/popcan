@@ -3,6 +3,7 @@ package toolbox_test
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -89,7 +90,7 @@ func TestTheAgentHearsWhatTheCardOfAShopLacks(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 20 {
-		if _, err := data.Exec(t.Context(), shop, "main", "INSERT INTO offers VALUES (?, '')", []any{fmt.Sprint(i)}, agentdata.ModeWrite); err != nil {
+		if _, err := data.Exec(t.Context(), shop, "main", "INSERT INTO offers VALUES (?, '')", []any{strconv.Itoa(i)}, agentdata.ModeWrite); err != nil {
 			t.Fatal(err)
 		}
 	}

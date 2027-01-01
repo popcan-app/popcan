@@ -1,6 +1,7 @@
 package toolbox
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"regexp"
@@ -193,13 +194,43 @@ func walletCardOf(it wallet.WalletItem) walletCardItem {
 	return out
 }
 
-func (d Deps) withWalletCard(ctx context.Context, res Result, items []wallet.WalletItem, next, saved string) (Result, error) {
+type walletShown struct {
+	items       []wallet.WalletItem
+	next, saved string
+	// shop is the card whose offers items are, in category when one was asked for; total counts all that match.
+	shop     *wallet.WalletItem
+	category string
+	total    int
+}
+
+func (d Deps) withWalletCard(ctx context.Context, res Result, in walletShown) (Result, error) {
 	origin, _ := ctx.Value(originKey{}).(string)
-	v := walletCardView{Items: []walletCardItem{}, Total: len(items), More: next != "", Next: next, Saved: saved, ReadAt: time.Now().Unix(), Link: origin + walletPath, Note: walletCardNote}
+	items := in.items
+	v := walletCardView{Items: []walletCardItem{}, Total: max(len(items), in.total), More: in.next != "", Next: in.next, Saved: in.saved, ReadAt: time.Now().Unix(), Link: origin + walletPath, Note: walletCardNote}
+	if in.shop != nil {
+		v.Shop = &walletCardShop{ID: in.shop.ID, Title: in.shop.Title, Category: categoryOf(*in.shop, in.category).Name}
+	}
 	var pics []string
+	picture := func(ref string) {
+		if id, ok := strings.CutPrefix(ref, assetPrefix); ok {
+			pics = append(pics, id)
+		}
+	}
+	strips := 0
 	room := MaxTextBytes
 	for i, it := range items {
 		x := walletCardOf(it)
+		if in.shop != nil && it.Kind == wallet.KindOffer && it.Data.Image == "" {
+			x.Picture = cmp.Or(categoryOf(*in.shop, it.Data.Category).Image, x.Picture)
+		}
+		if it.Kind == wallet.KindCard && i < maxWalletCard {
+			if x.Strip, x.Counts = d.shopOf(ctx, it, strips < maxStrips); len(x.Strip) > 0 {
+				strips++
+			}
+			for _, o := range x.Strip {
+				picture(o.Picture)
+			}
+		}
 		if i >= maxWalletCard {
 			x.Code = nil
 			b, err := json.Marshal(x)
@@ -207,13 +238,16 @@ func (d Deps) withWalletCard(ctx context.Context, res Result, items []wallet.Wal
 				break
 			}
 			room -= len(b)
-		} else if id, ok := strings.CutPrefix(x.Picture, assetPrefix); ok {
-			pics = append(pics, id)
+		} else {
+			picture(x.Picture)
 		}
 		v.Items = append(v.Items, x)
 	}
-	if len(items) == 1 {
+	switch {
+	case len(items) == 1:
 		v.Link += "?item=" + items[0].ID
+	case in.shop != nil:
+		v.Link += "?item=" + in.shop.ID
 	}
 	data, err := json.Marshal(v)
 	if err != nil {

@@ -57,12 +57,14 @@ type Deps struct {
 	Widgets *widgets.Service
 	Wallet  *wallet.Service
 	Assets  *assets.Service
-	Data    *agentdata.Store
-	Notify  func(ctx context.Context, c Caller, title, body string) error
-	Wait    time.Duration
-	Works   *work.Service
-	AppData agenttools.AppData
-	Signals *signals.Service
+	// Purchases counts the rows of a table that stands on the page of a card.
+	Purchases func(ctx context.Context, t wallet.WalletTable) int
+	Data      *agentdata.Store
+	Notify    func(ctx context.Context, c Caller, title, body string) error
+	Wait      time.Duration
+	Works     *work.Service
+	AppData   agenttools.AppData
+	Signals   *signals.Service
 	// CodeAccess is what the owner lets a caller read through codes_wait and codes_list.
 	CodeAccess func(ctx context.Context, c Caller) signals.Access
 	// KeptApps are the packages the owner lets no agent read.
