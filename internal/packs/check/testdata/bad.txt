@@ -43,7 +43,8 @@ take-fails
 take-fails.call
   takes/parcels/list.json:0 take-fails: The code does not follow it: no recorded answer to http.fetch("https://api.parcels.example/v2/parcels"). Record it again if this was meant.
 test-fails
-  workflows/parcels/parse.test.ts:0 test-fails: The test "parse.test.ts › counts nothing at first" fails: scripthost: script error: expected 0 to be 1
+  workflows/parcels/parse.test.ts:0 test-fails: The test "parse.test.ts › counts nothing at first" fails: expected 0 to be 1
+at parse.test.ts:10
 unknown-pack
   pack.yaml:9 unknown-pack: goes_with names "letters", which is no other pack here.
 untested.scene

@@ -10786,7 +10786,7 @@ var PAGES = "popcan/pages", WIDGETS = "popcan/widgets", PUBLIC = "popcan/public"
   PAGES,
   "popcan/jsx-runtime",
   "popcan/jsx-dev-runtime"
-]), FIT = "fit", DEVICE_GLOBALS = ["withApp", "switchTo", "atomic"], MAX_NAME = 200, MAX_CHECK_NAME = 80, MAX_TESTS = 500, MAX_TEXT = 2000, HOST_FILE = ".popcan/host.js", NPM_FILE = ".popcan/npm.js", MAX_NPM = 4194304, NPM_NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/, INDEX2 = ["index.tsx", "index.ts"], BUILTIN = /* @__PURE__ */ new Set(["bun", ...builtinModules.map((m) => m.replace(/^node:/, ""))]), WRITES2 = /* @__PURE__ */ new Set(["db.exec", "db.batch"]);
+]), FIT = "fit", DEVICE_GLOBALS = ["withApp", "switchTo", "atomic"], MAX_NAME = 200, MAX_CHECK_NAME = 80, MAX_TESTS = 500, MAX_PLACES = 3, MAX_TEXT = 2000, HOST_FILE = ".popcan/host.js", NPM_FILE = ".popcan/npm.js", MAX_NPM = 4194304, NPM_NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/, INDEX2 = ["index.tsx", "index.ts"], BUILTIN = /* @__PURE__ */ new Set(["bun", ...builtinModules.map((m) => m.replace(/^node:/, ""))]), WRITES2 = /* @__PURE__ */ new Set(["db.exec", "db.batch"]);
 
 class Session {
   #wire;
@@ -10800,6 +10800,7 @@ class Session {
   #settings = new Settings(() => {
     return;
   });
+  #reached = {};
   #calls = 0;
   #lines = 0;
   #npm;
@@ -11030,15 +11031,20 @@ class Session {
       return;
     this.#lines++, this.#wire.send({ kind: "log", level, text: clip(args.map(shown).join(" "), MAX_TEXT) });
   }
-  #where() {
-    let root = this.#root + sep;
-    for (let row of (Error("where").stack ?? "").split(`
+  #places(stack, most) {
+    let root = this.#root + sep, out = [];
+    for (let row of stack.split(`
 `)) {
       let at = row.indexOf(root), [, path, line] = at < 0 ? [] : /^(.+?):(\d+):\d+\)?$/.exec(row.slice(at + root.length)) ?? [], file = path?.replace(/\.mdx\.tsx$/, ".mdx");
       if (file !== void 0 && Object.hasOwn(this.#req.files, file))
-        return { file, line: Number(line) };
+        out.push({ file, line: Number(line) });
+      if (out.length === most)
+        break;
     }
-    return { file: "", line: 0 };
+    return out;
+  }
+  #where() {
+    return this.#places(Error("where").stack ?? "", 1)[0] ?? { file: "", line: 0 };
   }
   #checkpoint(name, opts, soft) {
     if (this.#spend("checkpoint"), !this.#req.run)
@@ -11049,8 +11055,10 @@ class Session {
       soft,
       opts: this.#json(opts),
       ...at
-    };
-    return this.#wire.ask(m).value ?? null;
+    }, passed = this.#wire.ask(m).value ?? null;
+    if (passed !== null)
+      this.#reached.checkpoint = clip(String(name), MAX_CHECK_NAME);
+    return passed;
   }
   #assert(name, ok, data) {
     if (ok)
@@ -11073,7 +11081,7 @@ class Session {
     return (name, f) => {
       let label = clip(String(name), MAX_NAME);
       if (this.#req.op !== "describe")
-        this.#wire.send({ kind: "step", label });
+        this.#wire.send({ kind: "step", label }), this.#reached.step = label;
       if (typeof f !== "function")
         return;
       if (this.#req.op === "describe")
@@ -11109,14 +11117,15 @@ class Session {
   async#tests() {
     let out = [];
     for (let t of tests.slice(0, MAX_TESTS)) {
-      let start = Date.now(), error;
+      let start = Date.now(), error, where = {};
+      this.#reached = {};
       try {
         await t.run({});
       } catch (e) {
-        error = clip(errorOf(e).text, MAX_TEXT);
+        error = clip(errorOf(e).text, MAX_TEXT), where = { at: this.#places(stackOf(e), MAX_PLACES), ...this.#reached };
       }
       let millis = Math.trunc(Date.now() - start);
-      out.push({ name: clip(t.name, MAX_NAME), ok: error === void 0, error, millis });
+      out.push({ name: clip(t.name, MAX_NAME), ok: error === void 0, error, millis, ...where });
     }
     return out;
   }
@@ -11144,6 +11153,14 @@ function shown(v) {
       return "[object]";
     }
   return String(v);
+}
+function stackOf(e) {
+  try {
+    let stack = e?.stack;
+    return typeof stack === "string" ? stack : "";
+  } catch {
+    return "";
+  }
 }
 function errorOf(e) {
   if (e instanceof Failure)

@@ -25,6 +25,7 @@ import (
 	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/pagedef"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/traffic/sketch"
 	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
@@ -807,6 +808,7 @@ func (s *Service) stubModules() map[string]scripthost.Module {
 
 type fixtureHTTP struct {
 	responses map[string]fetch.Response
+	has       string
 }
 
 func (f fixtureHTTP) Do(_ context.Context, req fetch.Request) (fetch.Response, error) {
@@ -816,7 +818,7 @@ func (f fixtureHTTP) Do(_ context.Context, req fetch.Request) (fetch.Response, e
 	}
 	r, ok := f.responses[method+" "+req.URL]
 	if !ok {
-		return fetch.Response{}, agenttools.ErrNotFound
+		return fetch.Response{}, fmt.Errorf("%w: no recorded answer for %q; %s", agenttools.ErrNotFound, method+" "+sketch.MaskURL(req.URL), f.has)
 	}
 	if r.Headers == nil {
 		r.Headers = map[string]string{}
@@ -842,49 +844,43 @@ func (f fixtureBrowser) Fetch(ctx context.Context, req fetch.BrowserRequest) (fe
 	return f.Do(ctx, fetch.Request{Method: req.Method, URL: req.URL})
 }
 
-func testDevices(files scripthost.Files) *fake.Devices {
-	devs := fake.New()
-	if raw, ok := files["fixtures/ui.json"]; ok {
-		var tree agenttools.UINode
-		if json.Unmarshal([]byte(raw), &tree) == nil {
-			devs.SetTree(tree)
-		}
-	}
-	return devs
-}
-
 func testDeviceModule(devs *fake.Devices) scripthost.Module {
 	m := deviceModule(devs, fake.WebContent{}, func(context.Context) error { return nil }, []string{"*"}, 0)
 	maps.Copy(m, switchModule(devs, appScope{any: true}))
 	return m
 }
 
-func testRun(files scripthost.Files) *scripthost.Run {
-	st := &runState{check: checker{
-		devices: testDevices(files), web: fake.WebContent{}, appdata: agenttools.AppDataOr(nil), codes: testCodes(files), granted: []string{"*"},
-		slug: "test", tick: 10 * time.Millisecond,
-		flows: trafficSource{ring: testRing(files), work: testWork, mark: func() uint64 { return 0 }},
-	}}
-	return &scripthost.Run{Checkpoint: st.checkpoint}
-}
-
 func testHTTPModule(files scripthost.Files, phone agenttools.Files) scripthost.Module {
-	fx := fixtureHTTP{responses: map[string]fetch.Response{}}
-	if raw, ok := files["fixtures/http.json"]; ok {
-		_ = json.Unmarshal([]byte(raw), &fx.responses)
+	const file = "fixtures/http.json"
+	fx := fixtureHTTP{responses: map[string]fetch.Response{}, has: file + ` is not there; it is { "GET https://...": { "status": 200, "body": "..." } }`}
+	if raw, ok := files[file]; ok {
+		if fx.has = file + " has none"; json.Unmarshal([]byte(raw), &fx.responses) != nil {
+			fx.has = file + ` is not { "GET https://...": { "status": 200, "body": "..." } }`
+		} else if len(fx.responses) > 0 {
+			var has []string
+			for _, k := range slices.Sorted(maps.Keys(fx.responses)) {
+				method, at, _ := strings.Cut(k, " ")
+				has = append(has, method+" "+sketch.MaskURL(at))
+			}
+			fx.has = file + " has: " + firstOf(has, maxNamedFlows)
+		}
 	}
 	return httpModule(fx, fx.browser(), testKeys, attachFrom(phone, []string{"*"}, 0, func(context.Context) error { return nil }))
 }
 
 func testModules(files scripthost.Files) map[string]scripthost.Module {
-	devs := testDevices(files)
+	return testModulesOn(files, testDevices(files, nil), "")
+}
+
+// testModulesOn are the modules of a test on one phone, whose recorded traffic is that of app.
+func testModulesOn(files scripthost.Files, devs *fake.Devices, app string) map[string]scripthost.Module {
 	var mu sync.Mutex
 	kv := map[string]json.RawMessage{}
 	ws := map[string]any{}
 	return map[string]scripthost.Module{
 		"devices":  testDeviceModule(devs),
 		"appdata":  appDataModule(nil, []string{"*"}, 0),
-		"traffic":  testTrafficModule(files),
+		"traffic":  testTrafficModule(files, app),
 		"settings": fixedSettings(json.RawMessage(files[SettingsFile])),
 		"http":     testHTTPModule(files, testFiles(files)),
 		"files":    filesModule(testFiles(files), []string{"*"}, nil, 0),
@@ -914,7 +910,7 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 				mu.Lock()
 				defer mu.Unlock()
 				if len(kv) >= 1000 {
-					return nil, errArgs
+					return nil, askErr("a test keeps at most 1000 keys")
 				}
 				kv[k] = v
 				return nil, nil
@@ -934,8 +930,11 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 					return nil, err
 				}
 				var def widgets.Definition
-				if err := intoWidget(a, 1, &def); err != nil || def.Validate() != nil {
-					return nil, errArgs
+				if err := intoWidget(a, 1, &def); err != nil {
+					return nil, err
+				}
+				if err := def.Validate(); err != nil {
+					return nil, toolErr(err)
 				}
 				mu.Lock()
 				ws[id] = def
@@ -945,12 +944,13 @@ func testModules(files scripthost.Files) map[string]scripthost.Module {
 			"update": {Call: func(_ context.Context, a []any) (any, error) {
 				var blocks widgetdef.Blocks
 				if err := intoWidget(a, 1, &blocks); err != nil {
-					return nil, errArgs
+					return nil, err
 				}
-				if face, err := optFace(a, 2); err != nil || widgets.ValidateBlocks(face, blocks) != nil {
-					return nil, errArgs
+				face, err := optFace(a, 2)
+				if err != nil {
+					return nil, err
 				}
-				return nil, nil
+				return nil, toolErr(widgets.ValidateBlocks(face, blocks))
 			}},
 		},
 	}

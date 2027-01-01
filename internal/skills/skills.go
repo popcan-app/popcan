@@ -1123,7 +1123,7 @@ func (s *Service) Call(ctx context.Context, c Caller, ref string, params json.Ra
 	}).module()
 	st.wrap(mods)
 	env := scripthost.Env{
-		Modules: mods,
+		Modules: nameCalls(mods, false),
 		Granted: g.Needs,
 		Now:     st.nowFunc(s.now),
 		Limits:  lim,

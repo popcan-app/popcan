@@ -306,6 +306,11 @@ func (s *Service) DraftDiff(d DraftRef) ([]FileDiff, error) {
 	return s.repo.DiffTrees(tree, d.Tree)
 }
 
+// SavedDiff is what one save changed: the draft against the skill's files as they were before it, of the version tree.
+func (s *Service) SavedDiff(before string, d DraftRef) ([]FileDiff, error) {
+	return s.repo.DiffTrees(before, d.Tree)
+}
+
 func (s *Service) TestFiles(ctx context.Context, slug string, files scripthost.Files) TestRun {
 	run, _ := s.testFiles(ctx, slug, files)
 	return run
@@ -322,8 +327,17 @@ func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.F
 	}
 	slices.Sort(names)
 	arts := testArtifacts(slug)
+	var apps []string
+	if len(names) > 0 {
+		apps = s.testApps(ctx, files)
+	}
+	app := ""
+	if len(apps) > 0 {
+		app = apps[0]
+	}
 	for _, n := range names {
-		mods := testModules(files)
+		devs := testDevices(files, apps)
+		mods := testModulesOn(files, devs, app)
 		mods["artifacts"] = arts
 		if strings.Contains(files[n], "testWidget") || strings.Contains(files[n], "testPage") {
 			mods["fit"] = fitModule()
@@ -338,7 +352,7 @@ func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.F
 		maps.Copy(mods, declareModules())
 		mods["hooks"], mods["task"], mods["agent"] = testHooksModule(files), testTaskModule(files), testAgentModule()
 		maps.Copy(mods, testCommModules(files))
-		env := scripthost.Env{Modules: mods, Granted: []string{"*"}, Now: fixedTestClock, Limits: scripthost.Limits{Timeout: testTimeout}, Run: testRun(files), Slug: slug}
+		env := scripthost.Env{Modules: nameCalls(mods, true), Granted: []string{"*"}, Now: fixedTestClock, Limits: scripthost.Limits{Timeout: testTimeout}, Run: testRun(files, devs, app), Slug: slug}
 		res, err := s.host.Test(ctx, files, n, env)
 		done()
 		cleared()

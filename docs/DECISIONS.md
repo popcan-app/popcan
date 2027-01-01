@@ -6513,3 +6513,21 @@ Decided by the agent and may be revisited. Measured with the published programs 
 - **The built-in agent and programs that list everything** still get every tool of their set. The `work` argument, which 40 tools repeat, has shorter words.
 - **`docs_get wallet` has two parts for a program that takes 10000 bytes**: what to do with the code, then its types, its tests and the types of `popcan` such a skill uses, shortened. In the real task an agent read eight files of types for it. A test compares the shortened types with the real declarations.
 - **`AGENTS.md` of the workspace names one thing to read for each kind of task**, and says not to read back what was just written.
+
+## 584. The fake phone of a test knows the skill's app, and an error says which call failed (2027-01-01)
+
+Decided by the agent and may be revisited. An agent spent 15 rounds and 4.2 million tokens on the words "script error: not found" and then deleted its test.
+
+- **The apps of a test come from the skill itself**: `meta.app`, `meta.apps`, the `apps:` needs and every app the fixtures name. `fixtures/apps.json` is there for others and is never needed for the skill's own.
+- **One recorded screen belongs to one app.** It goes when the app is stopped and is back when it is started, and the checkpoints of a test look at the same phone as its calls. Rejected: several screens with rules for getting from one to the next, which would be a second app to write.
+- **A test does not wait.** What the fixtures do not have will not come, so a checkpoint or `traffic.wait` fails at once instead of after 5 to 60 seconds.
+- **Errors are named in one place around all host functions**, so that no module can forget it. What an error is does not change, only its words. Arguments are repeated by a list of safe ones; texts, messages, values and credentials in addresses are not.
+- **A real phone's error does not list the screen.** Only a test does, where the screen is a fixture. A run's failure already keeps the near matches, behind the owner's switch for reading the screen.
+- **A failed test has up to three lines**: what went wrong, the place in the skill's files with up to two callers, the last step and the last checkpoint that passed. The places come from the runner (agents, "A failed test says where it broke"); with an older image that line is missing and the rest stays.
+
+## 585. A save answers what it changed, and a test run what failed (2027-01-01)
+
+Decided by the agent and may be revisited.
+
+- **`skills_save` lists the files of this one save** and says with `draftFiles` how many the draft changes against main. `skills_diff` has them all, and so does the card in the chat.
+- **`skills_test` answers the number of passed tests and each failed one in full.** The operation of the panel, `skills-test`, keeps the whole list, since the panel shows it.

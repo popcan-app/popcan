@@ -70,7 +70,7 @@ func (s *session) spend(what string) error {
 	}
 	s.calls++
 	if s.calls > s.lim.MaxHostCalls {
-		return fmt.Errorf("%w: host calls", scripthost.ErrTooLarge)
+		return fmt.Errorf("%w: %s is one host call too many; a run makes at most %d", scripthost.ErrTooLarge, what, s.lim.MaxHostCalls)
 	}
 	return nil
 }
@@ -79,7 +79,7 @@ func (s *session) hostCall(ctx context.Context, m message) (json.RawMessage, err
 	name := clip(m.Module+"."+m.Fn, maxLabel)
 	f, ok := s.env.Modules[m.Module][m.Fn]
 	if !ok || f.Call == nil {
-		return nil, fmt.Errorf("%w: host function", scripthost.ErrNotFound)
+		return nil, fmt.Errorf("%w: %s is no function of the SDK here; skills_types lists them", scripthost.ErrNotFound, name)
 	}
 	if err := s.spend(name); err != nil {
 		return nil, err
@@ -94,10 +94,10 @@ func (s *session) hostCall(ctx context.Context, m message) (json.RawMessage, err
 	args := make([]any, len(m.Args))
 	for i, a := range m.Args {
 		if len(a) > s.lim.MaxValueBytes {
-			return nil, fmt.Errorf("%w: value too large", scripthost.ErrTooLarge)
+			return nil, fmt.Errorf("%w: %s: argument %d is over %d bytes", scripthost.ErrTooLarge, name, i+1, s.lim.MaxValueBytes)
 		}
 		if json.Unmarshal(a, &args[i]) != nil {
-			return nil, fmt.Errorf("%w: argument", scripthost.ErrScript)
+			return nil, fmt.Errorf("%w: %s: argument %d is not JSON", scripthost.ErrScript, name, i+1)
 		}
 	}
 	if f.Changes != nil && !s.mutates && f.Changes(args) {
@@ -109,10 +109,10 @@ func (s *session) hostCall(ctx context.Context, m message) (json.RawMessage, err
 	}
 	b, err := json.Marshal(v)
 	if err != nil {
-		return nil, fmt.Errorf("%w: host result", scripthost.ErrScript)
+		return nil, fmt.Errorf("%w: %s: its answer is not JSON", scripthost.ErrScript, name)
 	}
 	if len(b) > s.lim.MaxValueBytes {
-		return nil, fmt.Errorf("%w: host result too large", scripthost.ErrTooLarge)
+		return nil, fmt.Errorf("%w: %s: its answer is over %d bytes; ask for less", scripthost.ErrTooLarge, name, s.lim.MaxValueBytes)
 	}
 	return b, nil
 }
@@ -125,7 +125,7 @@ func (s *session) checkpoint(ctx context.Context, m message) (json.RawMessage, e
 		return nil, fmt.Errorf("%w: checkpoints are not available here", scripthost.ErrScript)
 	}
 	if len(m.Opts) > s.lim.MaxValueBytes {
-		return nil, fmt.Errorf("%w: value too large", scripthost.ErrTooLarge)
+		return nil, fmt.Errorf("%w: checkpoint: its options are over %d bytes", scripthost.ErrTooLarge, s.lim.MaxValueBytes)
 	}
 	c := scripthost.Checkpoint{Name: clip(m.Name, scripthost.MaxCheckName), Soft: m.Soft, Opts: orNull(m.Opts), File: clip(m.File, 200), Line: max(m.Line, 0)}
 	v, err := s.env.Run.Checkpoint(ctx, c)
@@ -426,9 +426,10 @@ func (h *Host) Test(ctx context.Context, files scripthost.Files, testFile string
 	if err != nil {
 		return nil, err
 	}
-	out := m.Outcomes[:min(len(m.Outcomes), maxTests)]
-	for i := range out {
-		out[i].Name, out[i].Error = clip(out[i].Name, maxLabel), clip(out[i].Error, maxLine)
+	got := m.Outcomes[:min(len(m.Outcomes), maxTests)]
+	out := make([]scripthost.TestOutcome, len(got))
+	for i, o := range got {
+		out[i] = scripthost.TestOutcome{Name: clip(o.Name, maxLabel), OK: o.OK, Millis: o.Millis, Error: o.words()}
 	}
 	return out, nil
 }

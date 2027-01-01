@@ -16,6 +16,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/scripthost"
+	"github.com/popcan-app/popcan/internal/textcap"
 	"github.com/popcan-app/popcan/internal/traffic"
 	"github.com/popcan-app/popcan/internal/traffic/sketch"
 	"github.com/popcan-app/popcan/internal/work"
@@ -133,6 +134,31 @@ type trafficSource struct {
 	policy  func(ctx context.Context) fetch.Policy
 	// unread says that the browser's own traffic is not read, because the owner chose nothing for it.
 	unread func(ctx context.Context) bool
+	// fixtures says what a test has recorded. Nothing more will come there, so nothing waits.
+	fixtures string
+}
+
+func (src trafficSource) unrecorded(call, what string) error {
+	return fmt.Errorf("%w: %s: no recorded flow for %s; %s", scripthost.ErrScript, call, what, src.fixtures)
+}
+
+func (q flowFilter) String() string {
+	var out []string
+	for _, p := range [][2]string{{"method", q.Method}, {"host", q.Host}, {"path", q.Path}, {"package", q.Package}} {
+		if p[1] != "" {
+			out = append(out, p[0]+" "+textcap.Line(p[1], 200))
+		}
+	}
+	if q.Status != nil {
+		out = append(out, fmt.Sprintf("status %v", q.Status))
+	}
+	if q.Body != nil {
+		out = append(out, "this body")
+	}
+	if len(out) == 0 {
+		return "any request"
+	}
+	return strings.Join(out, ", ")
 }
 
 func (src trafficSource) browserUnread(ctx context.Context, pkg string) bool {
@@ -200,7 +226,7 @@ func trafficModule(src trafficSource) scripthost.Module {
 		}
 		f, ok := src.ring.View(id)
 		if id == 0 || !ok || f.Work != wk {
-			return traffic.Flow{}, fmt.Errorf("%w: no such flow in this run", scripthost.ErrScript)
+			return traffic.Flow{}, fmt.Errorf("%w: no such flow in this run; pass the flow that traffic.capture, traffic.wait or a checkpoint answered, or its id", scripthost.ErrScript)
 		}
 		return f, nil
 	}
@@ -259,6 +285,9 @@ func trafficModule(src trafficSource) scripthost.Module {
 				if len(fs) > 0 {
 					return viewFlow(fs[0]), nil
 				}
+				if src.fixtures != "" {
+					return nil, src.unrecorded("traffic.wait", q.String())
+				}
 				select {
 				case <-ctx.Done():
 					return nil, ctx.Err()
@@ -302,6 +331,9 @@ func trafficModule(src trafficSource) scripthost.Module {
 					if !x.Replay && x.Decrypted && x.Error == "" && (x.Method == http.MethodGet || x.Method == http.MethodHead) && appGranted(src.granted, x.Package) && filter.match(x) {
 						f = x
 					}
+				}
+				if f.ID == 0 && src.fixtures != "" {
+					return nil, src.unrecorded("traffic.replay", "a GET or HEAD with "+filter.String())
 				}
 				if f.ID == 0 {
 					return nil, src.nothing(ctx, filter, fmt.Errorf("%w: traffic.replay: the app sent no decrypted request like that in this run; trigger it once in the app first", scripthost.ErrScript))
@@ -449,62 +481,83 @@ func argAt(a []any, i int) any {
 	return nil
 }
 
-func testRing(files scripthost.Files) *traffic.Ring {
-	raw, ok := files["fixtures/traffic.json"]
+// testTraffic are the flows of fixtures/traffic.json, of app where they name none, and what they are in words.
+func testTraffic(files scripthost.Files, app string) (*traffic.Ring, string) {
+	ring := traffic.NewRing(maxTestFlows)
+	raw, ok := files[trafficFile]
 	if !ok {
-		return nil
+		return ring, trafficFile + " is not there; skills_fixture with traffic saves flows of your work in it"
 	}
 	var recs []struct {
 		Method  string          `json:"method"`
 		URL     string          `json:"url"`
 		Status  int             `json:"status"`
+		Package string          `json:"package"`
 		Body    json.RawMessage `json:"body"`
 		ReqBody string          `json:"reqBody"`
 	}
 	if json.Unmarshal([]byte(raw), &recs) != nil {
-		return nil
+		return ring, trafficFile + " is not a list of { method, url, status, body }"
 	}
-	ring := traffic.NewRing(256)
-	for i, r := range recs {
-		if i >= 256 {
-			break
-		}
+	recs = recs[:min(len(recs), maxTestFlows)]
+	var has []string
+	for _, r := range recs {
 		host := ""
 		if u, err := url.Parse(r.URL); err == nil {
 			host = u.Host
 		}
 		ring.Add(traffic.Flow{
-			Work: "test", Method: r.Method, URL: r.URL, Host: host, Status: r.Status, Decrypted: true, ReqBody: []byte(r.ReqBody), ReqSize: int64(len(r.ReqBody)),
+			Work: "test", Package: cmp.Or(r.Package, app), Method: r.Method, URL: r.URL, Host: host, Status: r.Status, Decrypted: true, ReqBody: []byte(r.ReqBody), ReqSize: int64(len(r.ReqBody)),
 			RespHead: map[string]string{"content-type": "application/json"}, RespBody: r.Body, RespSize: int64(len(r.Body)),
 		})
+		if what := fmt.Sprintf("%s %d", sketch.Endpoint(r.Method, host, r.URL), r.Status); !slices.Contains(has, what) {
+			has = append(has, what)
+		}
 	}
-	return ring
+	if len(has) == 0 {
+		return ring, trafficFile + " is empty"
+	}
+	return ring, trafficFile + " has: " + firstOf(has, maxNamedFlows)
+}
+
+const (
+	trafficFile   = "fixtures/traffic.json"
+	maxTestFlows  = 256
+	maxNamedFlows = 10
+)
+
+func firstOf(all []string, most int) string {
+	text := strings.Join(all[:min(len(all), most)], ", ")
+	if n := len(all) - most; n > 0 {
+		text += fmt.Sprintf(" and %d more", n)
+	}
+	return text
 }
 
 func testWork(context.Context) (string, error) { return "test", nil }
 
-func testTrafficModule(files scripthost.Files) scripthost.Module {
-	ring := testRing(files)
-	return trafficModule(trafficSource{ring: ring, work: testWork, mark: func() uint64 { return 0 }, replay: fixtureReplay(ring), granted: []string{"*"}, policy: func(context.Context) fetch.Policy { return fetch.Policy{Allow: []string{"*"}} }})
+func testTrafficModule(files scripthost.Files, app string) scripthost.Module {
+	ring, has := testTraffic(files, app)
+	src := trafficSource{ring: ring, work: testWork, mark: func() uint64 { return 0 }, granted: []string{"*"}, policy: func(context.Context) fetch.Policy { return fetch.Policy{Allow: []string{"*"}} }, fixtures: has}
+	src.replay = src.fixtureReplay
+	return trafficModule(src)
 }
 
 // fixtureReplay answers a replay in skill tests with the fixture flow of the same method
 // and the replayed URL.
-func fixtureReplay(ring *traffic.Ring) Replayer {
-	return func(_ context.Context, work string, id uint64, ch traffic.ReplayChange) (traffic.Flow, error) {
-		f, ok := ring.Get(id)
-		if !ok {
-			return traffic.Flow{}, traffic.ErrReplayNoFlow
-		}
-		u, err := traffic.ReplayURL(f.URL, ch)
-		if err != nil {
-			return traffic.Flow{}, err
-		}
-		for _, x := range ring.OfWork(work, 0, traffic.RingSize) {
-			if x.Method == f.Method && x.URL == u {
-				return x, nil
-			}
-		}
-		return traffic.Flow{}, fmt.Errorf("%w: traffic.replay: no fixture in fixtures/traffic.json for %s %s", scripthost.ErrScript, f.Method, u)
+func (src trafficSource) fixtureReplay(_ context.Context, work string, id uint64, ch traffic.ReplayChange) (traffic.Flow, error) {
+	f, ok := src.ring.Get(id)
+	if !ok {
+		return traffic.Flow{}, traffic.ErrReplayNoFlow
 	}
+	u, err := traffic.ReplayURL(f.URL, ch)
+	if err != nil {
+		return traffic.Flow{}, err
+	}
+	for _, x := range src.ring.OfWork(work, 0, traffic.RingSize) {
+		if x.Method == f.Method && x.URL == u {
+			return x, nil
+		}
+	}
+	return traffic.Flow{}, src.unrecorded("traffic.replay", f.Method+" "+sketch.MaskURL(u))
 }

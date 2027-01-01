@@ -25,6 +25,8 @@ type Devices struct {
 	appTree  map[string]agenttools.UINode
 	clip     string
 	log      []string
+	recorded string
+	closed   map[int]bool
 }
 
 func New() *Devices {
@@ -47,7 +49,46 @@ func New() *Devices {
 		running:  map[string]bool{},
 		top:      map[int]string{},
 		appTree:  map[string]agenttools.UINode{},
+		closed:   map[int]bool{},
 	}
+}
+
+// SetApps makes these, with the system's Settings, the only apps of the phone. A label is the package when it has none.
+func (d *Devices) SetApps(apps []agenttools.App) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	own := slices.Clone(apps)
+	for i, a := range own {
+		if a.Label == "" {
+			own[i].Label = a.Package
+		}
+	}
+	if !slices.ContainsFunc(own, func(a agenttools.App) bool { return a.Package == settings }) {
+		own = append(own, agenttools.App{Package: settings, Label: "Settings", System: true})
+	}
+	d.apps = map[int][]agenttools.App{0: own}
+}
+
+// Record makes n the screen of pkg: it is shown from the start, goes when the app stops and is back when it starts.
+func (d *Devices) Record(pkg string, n agenttools.UINode) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.recorded, d.treeUI = pkg, of(pkg, n)
+}
+
+func of(pkg string, n agenttools.UINode) agenttools.UINode {
+	if n.Package == "" {
+		n.Package = pkg
+	}
+	n.Children = slices.Clone(n.Children)
+	for i, c := range n.Children {
+		n.Children[i] = of(pkg, c)
+	}
+	return n
+}
+
+func blank(pkg string) agenttools.UINode {
+	return agenttools.UINode{Class: "android.widget.FrameLayout", Package: pkg, Bounds: [4]int{0, 0, 1080, 2400}}
 }
 
 func appKey(pkg string, profile int) string { return fmt.Sprintf("%s@%d", pkg, profile) }
@@ -78,6 +119,13 @@ func (d *Devices) tree(display int) agenttools.UINode {
 	if t, ok := d.appTree[d.top[display]]; ok {
 		return t
 	}
+	if d.recorded != "" {
+		if top := d.top[display]; d.closed[display] {
+			return blank(launcher)
+		} else if top != "" && top != d.recorded {
+			return blank(top)
+		}
+	}
 	return d.treeUI
 }
 
@@ -100,10 +148,12 @@ func (d *Devices) Open(_ context.Context, display int, o agenttools.Open) error 
 	if !o.Valid() || target == "" {
 		return agenttools.ErrInvalid
 	}
-	if target != agenttools.Browser && !slices.ContainsFunc(d.apps[o.Profile], func(a agenttools.App) bool { return a.Package == target }) {
-		return agenttools.ErrNotFound
+	if target != agenttools.Browser {
+		if err := d.hasApp(target, o.Profile); err != nil {
+			return err
+		}
 	}
-	d.top[display] = target
+	d.top[display], d.closed[display] = target, false
 	d.record("open %d %s@%d %s", display, target, o.Profile, o.URI)
 	return nil
 }
@@ -151,7 +201,79 @@ func (d *Devices) hasDisplay(display int) error {
 			return nil
 		}
 	}
-	return agenttools.ErrNotFound
+	return fmt.Errorf("%w: the fake phone has no display %d; devices.status() lists them", agenttools.ErrNotFound, display)
+}
+
+func (d *Devices) hasApp(pkg string, profile int) error {
+	names := make([]string, 0, len(d.apps[profile]))
+	for _, a := range d.apps[profile] {
+		if a.Package == pkg {
+			return nil
+		}
+		names = append(names, a.Package)
+	}
+	where := ""
+	if profile != 0 {
+		where = fmt.Sprintf(" in profile %d", profile)
+	}
+	return fmt.Errorf("%w: the fake phone has no app %q%s; its apps come from meta.app, meta.apps and the fixtures (fixtures/apps.json lists more), now %s", agenttools.ErrNotFound, pkg, where, strings.Join(names, ", "))
+}
+
+// Shown says in words what the first display shows.
+func (d *Devices) Shown() string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	t := d.tree(0)
+	of := ""
+	if t.Package != "" {
+		of = " of " + t.Package
+	}
+	return "screen" + of + " has: " + listed(t)
+}
+
+const maxListedNodes = 250
+
+func listed(root agenttools.UINode) string {
+	var out []string
+	size := 0
+	var walk func(n agenttools.UINode) bool
+	walk = func(n agenttools.UINode) bool {
+		var parts []string
+		switch {
+		case n.Text != "":
+			parts = append(parts, fmt.Sprintf("%q", cut(n.Text)))
+		case n.Desc != "":
+			parts = append(parts, fmt.Sprintf("desc %q", cut(n.Desc)))
+		}
+		if _, id, ok := strings.Cut(n.Resource, ":id/"); ok {
+			parts = append(parts, id)
+		}
+		if text := strings.Join(parts, " "); text != "" && !slices.Contains(out, text) {
+			if size += len(text) + 2; size > maxListedNodes {
+				out = append(out, "...")
+				return false
+			}
+			out = append(out, text)
+		}
+		for _, c := range n.Children {
+			if !walk(c) {
+				return false
+			}
+		}
+		return true
+	}
+	walk(root)
+	if len(out) == 0 {
+		return "nothing with a text or an id"
+	}
+	return strings.Join(out, ", ")
+}
+
+func cut(s string) string {
+	if r := []rune(s); len(r) > 40 {
+		return string(r[:40]) + "..."
+	}
+	return s
 }
 
 func (d *Devices) Status(context.Context) (agenttools.DeviceStatus, error) {
@@ -296,8 +418,15 @@ func (d *Devices) Act(_ context.Context, display int, sel agenttools.Selector, a
 		return err
 	}
 	hits := 0
-	if !walk(d.tree(display), sel, &hits) {
-		return agenttools.ErrNotFound
+	if t := d.tree(display); !walk(t, sel, &hits) {
+		screen := "screen"
+		if d.recorded != "" {
+			screen = "recorded screen of " + d.recorded + " (fixtures/ui.json)"
+			if t.Package != d.recorded {
+				screen = "screen, which now shows " + t.Package + " and not the recorded " + d.recorded
+			}
+		}
+		return fmt.Errorf("%w: no node with %s on the %s; it has: %s", agenttools.ErrNotFound, sel, screen, listed(t))
 	}
 	d.record("act %d %s", display, act.Kind)
 	return nil
@@ -312,11 +441,11 @@ func (d *Devices) LaunchApp(_ context.Context, display int, pkg string, profile 
 	if err := d.hasDisplay(display); err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(d.apps[profile], func(a agenttools.App) bool { return a.Package == pkg }) {
-		return agenttools.ErrNotFound
+	if err := d.hasApp(pkg, profile); err != nil {
+		return err
 	}
 	d.running[appKey(pkg, profile)] = true
-	d.top[display] = pkg
+	d.top[display], d.closed[display] = pkg, false
 	d.record("launch %d %s@%d", display, pkg, profile)
 	return nil
 }
@@ -338,6 +467,13 @@ func (d *Devices) StopApp(_ context.Context, pkg string, profile int) error {
 		return agenttools.ErrInvalid
 	}
 	delete(d.running, appKey(pkg, profile))
+	if d.recorded != "" {
+		for _, s := range d.status.Displays {
+			if top := d.top[s.ID]; top == pkg || top == "" && pkg == d.recorded {
+				d.top[s.ID], d.closed[s.ID] = "", true
+			}
+		}
+	}
 	d.record("stop %s@%d", pkg, profile)
 	return nil
 }
@@ -359,6 +495,11 @@ func (d *Devices) Shell(_ context.Context, cmd agenttools.Command) (agenttools.C
 	}
 	return agenttools.CommandResult{}, agenttools.ErrUnsupported
 }
+
+const (
+	settings = "com.android.settings"
+	launcher = "com.android.launcher3"
+)
 
 type WebContent struct{}
 

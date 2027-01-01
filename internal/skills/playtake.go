@@ -28,7 +28,7 @@ func (s *Service) PlayTake(ctx context.Context, files scripthost.Files, t takes.
 	mods["artifacts"] = s.runArtifacts(slug, nil, Hooks{}, &life{ended: true})
 	maps.Copy(mods["devices"], switchModule(nil, appScope{}))
 	if mods["traffic"] == nil {
-		mods["traffic"] = testTrafficModule(nil)
+		mods["traffic"] = testTrafficModule(nil, "")
 	}
 	mutates := func(full string, args json.RawMessage) bool {
 		module, name, _ := strings.Cut(full, ".")
@@ -55,7 +55,7 @@ func (s *Service) PlayTake(ctx context.Context, files scripthost.Files, t takes.
 		params = json.RawMessage("{}")
 	}
 	env := scripthost.Env{
-		Modules: mods, Granted: []string{"*"}, Now: p.Now, Rand: takeRandom(t.Ref), Limits: scripthost.Limits{Timeout: testTimeout}, Slug: slug,
+		Modules: nameCalls(mods, true), Granted: []string{"*"}, Now: p.Now, Rand: takeRandom(t.Ref), Limits: scripthost.Limits{Timeout: testTimeout}, Slug: slug,
 		Run: &scripthost.Run{
 			Checkpoint: func(_ context.Context, cp scripthost.Checkpoint) (json.RawMessage, error) {
 				return played(p.Next(tapeCheck, cp.Name, nil))

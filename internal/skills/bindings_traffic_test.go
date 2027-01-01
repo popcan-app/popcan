@@ -254,7 +254,7 @@ func TestTrafficReplayFixtures(t *testing.T) {
 	if err != nil || string(out) != `{"id":7,"total":3.5}` {
 		t.Fatalf("%s %v", out, err)
 	}
-	if _, err := runnertest.New(t).Call(t.Context(), files, "index.ts", "detail", []byte(`{"id":8}`), false, scripthost.Env{Modules: testModules(files), Granted: []string{"*"}}); err == nil || !strings.Contains(err.Error(), "no fixture") {
+	if _, err := runnertest.New(t).Call(t.Context(), files, "index.ts", "detail", []byte(`{"id":8}`), false, scripthost.Env{Modules: testModules(files), Granted: []string{"*"}}); err == nil || !strings.Contains(err.Error(), "no recorded flow for GET https://iki.lt/wp-json/iki-app/v1/orders/8") {
 		t.Fatalf("missing fixture: %v", err)
 	}
 }

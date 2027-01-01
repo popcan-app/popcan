@@ -398,7 +398,10 @@ func (st *runState) log(next func(scripthost.Line)) func(scripthost.Line) {
 }
 
 func (st *runState) env() *scripthost.Run {
-	return &scripthost.Run{Checkpoint: st.checkpoint, Begin: st.begin, End: st.end}
+	return &scripthost.Run{Checkpoint: func(ctx context.Context, cp scripthost.Checkpoint) (json.RawMessage, error) {
+		v, err := st.checkpoint(ctx, cp)
+		return v, nameCheck(cp, err)
+	}, Begin: st.begin, End: st.end}
 }
 
 func (st *runState) begin(ctx context.Context, name string) (json.RawMessage, bool, error) {

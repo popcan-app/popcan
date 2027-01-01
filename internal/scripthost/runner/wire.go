@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
+	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/scripthost"
 )
 
@@ -16,7 +18,8 @@ const (
 	Version  = 2
 	MaxFrame = 32 << 20
 
-	maxItems = 10_000
+	maxItems  = 10_000
+	maxPlaces = 3
 )
 
 var (
@@ -111,28 +114,72 @@ func (l *list[T]) UnmarshalJSON(b []byte) error {
 }
 
 type message struct {
-	Kind      string                       `json:"kind"`
-	Module    string                       `json:"module"`
-	Fn        string                       `json:"fn"`
-	Args      list[json.RawMessage]        `json:"args"`
-	Level     string                       `json:"level"`
-	Text      string                       `json:"text"`
-	Label     string                       `json:"label"`
-	Name      string                       `json:"name"`
-	Soft      bool                         `json:"soft"`
-	Opts      json.RawMessage              `json:"opts"`
-	File      string                       `json:"file"`
-	Line      int                          `json:"line"`
-	Failed    bool                         `json:"failed"`
-	Value     json.RawMessage              `json:"value"`
-	Meta      json.RawMessage              `json:"meta"`
-	Functions list[scripthost.FnSpec]      `json:"functions"`
-	Databases list[scripthost.Database]    `json:"databases"`
-	Settings  list[scripthost.Setting]     `json:"settings"`
-	Outcomes  list[scripthost.TestOutcome] `json:"outcomes"`
-	Problems  list[scripthost.Problem]     `json:"problems"`
-	Checks    list[scripthost.Check]       `json:"checks"`
-	Err       *wireError                   `json:"err"`
+	Kind      string                    `json:"kind"`
+	Module    string                    `json:"module"`
+	Fn        string                    `json:"fn"`
+	Args      list[json.RawMessage]     `json:"args"`
+	Level     string                    `json:"level"`
+	Text      string                    `json:"text"`
+	Label     string                    `json:"label"`
+	Name      string                    `json:"name"`
+	Soft      bool                      `json:"soft"`
+	Opts      json.RawMessage           `json:"opts"`
+	File      string                    `json:"file"`
+	Line      int                       `json:"line"`
+	Failed    bool                      `json:"failed"`
+	Value     json.RawMessage           `json:"value"`
+	Meta      json.RawMessage           `json:"meta"`
+	Functions list[scripthost.FnSpec]   `json:"functions"`
+	Databases list[scripthost.Database] `json:"databases"`
+	Settings  list[scripthost.Setting]  `json:"settings"`
+	Outcomes  list[outcome]             `json:"outcomes"`
+	Problems  list[scripthost.Problem]  `json:"problems"`
+	Checks    list[scripthost.Check]    `json:"checks"`
+	Err       *wireError                `json:"err"`
+}
+
+type place struct {
+	File string `json:"file"`
+	Line int    `json:"line"`
+}
+
+type outcome struct {
+	Name       string      `json:"name"`
+	OK         bool        `json:"ok"`
+	Error      string      `json:"error"`
+	Millis     int64       `json:"millis"`
+	At         list[place] `json:"at"`
+	Step       string      `json:"step"`
+	Checkpoint string      `json:"checkpoint"`
+}
+
+// words is what a failed test says: what went wrong, where in the skill's own files, and how far it came.
+func (o outcome) words() string {
+	if o.OK {
+		return ""
+	}
+	text := errtext.Plain(clip(o.Error, maxLine))
+	places := make([]string, 0, maxPlaces)
+	for _, p := range o.At[:min(len(o.At), maxPlaces)] {
+		places = append(places, fmt.Sprintf("%s:%d", clip(p.File, maxLabel), max(p.Line, 1)))
+	}
+	if len(places) > 0 {
+		text += "\nat " + places[0]
+		if len(places) > 1 {
+			text += ", from " + strings.Join(places[1:], ", ")
+		}
+	}
+	var after []string
+	if o.Step != "" {
+		after = append(after, fmt.Sprintf("step %q", clip(o.Step, maxLabel)))
+	}
+	if o.Checkpoint != "" {
+		after = append(after, fmt.Sprintf("checkpoint %q", clip(o.Checkpoint, scripthost.MaxCheckName)))
+	}
+	if len(after) > 0 {
+		text += "\nafter " + strings.Join(after, " and ")
+	}
+	return text
 }
 
 type compileError struct {

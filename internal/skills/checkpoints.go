@@ -117,6 +117,8 @@ type checker struct {
 	tick    time.Duration
 	// quiet keeps the text of pages out of what a checkpoint says; it still counts for the condition.
 	quiet bool
+	// still is the phone of a test: what does not hold at once never will.
+	still bool
 }
 
 type checkFail struct {
@@ -204,6 +206,9 @@ func (k *checker) evaluate(ctx context.Context, cp scripthost.Checkpoint, since 
 	timeout := checkDefault
 	if o.TimeoutMs > 0 {
 		timeout = min(time.Duration(o.TimeoutMs)*time.Millisecond, checkMax)
+	}
+	if k.still {
+		timeout = 0
 	}
 	tick := k.tick
 	if tick <= 0 {

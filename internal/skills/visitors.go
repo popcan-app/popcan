@@ -215,7 +215,7 @@ func (s *Service) callVisitor(ctx context.Context, c Caller, slug, name string, 
 		mods["db"] = data
 		onlyMarkedWrite(mods, s.deps.Data, owner, g.Function.Mutates)
 	}
-	env := scripthost.Env{Modules: mods, Granted: g.Needs, Now: s.now, Limits: lim, Log: h.Log, Slug: page}
+	env := scripthost.Env{Modules: nameCalls(mods, false), Granted: g.Needs, Now: s.now, Limits: lim, Log: h.Log, Slug: page}
 	out, err := engine.Call(withRun(ctx, c, g.Function.Risk, "", 0), scripthost.Files{workspace.Entry: p.Source}, workspace.Entry, name, params, g.Function.Mutates, env)
 	if err != nil {
 		return nil, err

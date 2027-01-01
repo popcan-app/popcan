@@ -222,7 +222,7 @@ func (s *Service) callFixture(ctx context.Context, slug string, files scripthost
 	lim := s.limits
 	lim.Timeout, lim.MaxHostCalls, lim.MaxValueBytes = ViewTimeout, maxViewCalls, maxViewBytes
 	raw, err := s.host.Call(ctx, files, "index.ts", f.Name, in, false, scripthost.Env{
-		Modules: map[string]scripthost.Module{"db": data}, Granted: []string{"db", "widgets"}, Now: s.now, Limits: lim, Slug: slug,
+		Modules: nameCalls(map[string]scripthost.Module{"db": data}, true), Granted: []string{"db", "widgets"}, Now: s.now, Limits: lim, Slug: slug,
 	})
 	if err != nil {
 		return nil, err
