@@ -1439,6 +1439,20 @@
         ],
         "type": "object"
       },
+      "App-posts-whoseRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "person": {
+            "description": "Empty is the owner",
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "person"
+        ],
+        "type": "object"
+      },
       "AppAsk": {
         "additionalProperties": false,
         "properties": {
@@ -2188,6 +2202,308 @@
           "package",
           "mode",
           "consent"
+        ],
+        "type": "object"
+      },
+      "AppPost": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "appTitle": {
+            "type": "string"
+          },
+          "at": {
+            "description": "When it came last, in seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "for": {
+            "$ref": "#/components/schemas/AppPostFor"
+          },
+          "hidden": {
+            "description": "It is for somebody else. Nothing of what it says is in this answer, not even that it has a code or a link",
+            "type": "boolean"
+          },
+          "iconPath": {
+            "description": "As in server-apps-list",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "important": {
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "message",
+              "mail"
+            ],
+            "type": "string"
+          },
+          "link": {
+            "$ref": "#/components/schemas/AppPostLink"
+          },
+          "risk": {
+            "description": "What to warn of before the link is opened",
+            "enum": [
+              "reset",
+              "payment",
+              "device",
+              "email"
+            ],
+            "type": "string"
+          },
+          "shown": {
+            "description": "When the owner opened this mail of somebody else, in seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "description": "Untrusted words of an app, without the code and the link",
+            "type": "string"
+          },
+          "times": {
+            "description": "How often the same came within 10 minutes; 0 when hidden",
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unread": {
+            "type": "boolean"
+          },
+          "until": {
+            "description": "When Popcan deletes it, in seconds",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "app",
+          "appTitle",
+          "kind",
+          "for",
+          "at",
+          "hidden",
+          "until",
+          "unread",
+          "important",
+          "times",
+          "title",
+          "text"
+        ],
+        "type": "object"
+      },
+      "AppPostFor": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "With unknown, the address the mail was written to",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "person": {
+            "type": "string"
+          },
+          "who": {
+            "enum": [
+              "you",
+              "person",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "who"
+        ],
+        "type": "object"
+      },
+      "AppPostHand": {
+        "additionalProperties": false,
+        "properties": {
+          "mailHost": {
+            "type": "string"
+          },
+          "mailPort": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "mailTo": {
+            "type": "string"
+          },
+          "messages": {
+            "description": "The address of a Gotify server",
+            "type": "string"
+          },
+          "priority": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "token": {
+            "description": "Any text will do",
+            "type": "string"
+          }
+        },
+        "required": [
+          "messages",
+          "token",
+          "priority",
+          "mailHost",
+          "mailPort",
+          "mailTo"
+        ],
+        "type": "object"
+      },
+      "AppPostJob": {
+        "additionalProperties": false,
+        "properties": {
+          "job": {
+            "description": "For server-jobs-get",
+            "type": "string"
+          }
+        },
+        "required": [
+          "job"
+        ],
+        "type": "object"
+      },
+      "AppPostLink": {
+        "additionalProperties": false,
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "confirm",
+              "magic",
+              "reset",
+              "other"
+            ],
+            "type": "string"
+          },
+          "own": {
+            "description": "It leads to the app itself. Only then the panel opens it",
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "host",
+          "kind",
+          "own"
+        ],
+        "type": "object"
+      },
+      "AppPostList": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "description": "How often the app wrote on the day asked for; 0 without an app and a day",
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AppPost"
+            },
+            "type": "array"
+          },
+          "leftOut": {
+            "description": "How many of them were only counted",
+            "format": "int64",
+            "type": "integer"
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "items",
+          "count",
+          "leftOut"
+        ],
+        "type": "object"
+      },
+      "AppPostReader": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Empty is the owner",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "on"
+        ],
+        "type": "object"
+      },
+      "AppPostWay": {
+        "additionalProperties": false,
+        "properties": {
+          "came": {
+            "description": "When the last one came, in seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "none: the app sends nothing of this kind. elsewhere: it is on another machine and cannot write to Popcan. new: not set up yet, server-apps-messages-setup does it. begun: Popcan is setting it up. waiting: set up, nothing came yet. working: something came. failed: see why. yours: the owner set it up and Popcan changes nothing. hand: open, waits for what the owner enters in the app",
+            "enum": [
+              "none",
+              "elsewhere",
+              "new",
+              "begun",
+              "waiting",
+              "working",
+              "failed",
+              "yours",
+              "hand"
+            ],
+            "type": "string"
+          },
+          "tests": {
+            "description": "Popcan can have the app send a test",
+            "type": "boolean"
+          },
+          "tried": {
+            "description": "When Popcan last tried it, in seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "why": {
+            "description": "Why it failed. silent: the app sent a test and nothing came within a minute. refused: the app did not take the settings",
+            "enum": [
+              "silent",
+              "refused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "tests"
         ],
         "type": "object"
       },
@@ -17138,6 +17454,10 @@
             "$ref": "#/components/schemas/AskPayment",
             "description": "What an approval would pay"
           },
+          "posts": {
+            "$ref": "#/components/schemas/InboxPosts",
+            "description": "Of an app on the server: the messages and mails this row stands for"
+          },
           "quote": {
             "$ref": "#/components/schemas/InboxQuote",
             "description": "Words of a stranger: untrusted data"
@@ -17317,6 +17637,88 @@
           "senderKey",
           "sender",
           "createdAt"
+        ],
+        "type": "object"
+      },
+      "InboxPost": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "text",
+          "at"
+        ],
+        "type": "object"
+      },
+      "InboxPosts": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "description": "The app, for server-apps-messages",
+            "type": "string"
+          },
+          "count": {
+            "description": "How often the app wrote",
+            "format": "int64",
+            "type": "integer"
+          },
+          "day": {
+            "description": "In the owner's time zone; app-posts-list takes it",
+            "type": "string"
+          },
+          "has": {
+            "description": "A mail with a code, or with a link to sign in, confirm or reset. Neither stands in the row",
+            "enum": [
+              "code",
+              "link"
+            ],
+            "type": "string"
+          },
+          "iconPath": {
+            "type": "string"
+          },
+          "important": {
+            "type": "boolean"
+          },
+          "last": {
+            "description": "The last three, the newest first",
+            "items": {
+              "$ref": "#/components/schemas/InboxPost"
+            },
+            "type": "array"
+          },
+          "leftOut": {
+            "description": "How many of them were only counted",
+            "format": "int64",
+            "type": "integer"
+          },
+          "post": {
+            "description": "The only one of this row, for app-posts-get; absent when it gathers a day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "day",
+          "important",
+          "count",
+          "leftOut",
+          "last"
         ],
         "type": "object"
       },
@@ -30133,6 +30535,66 @@
           "maker",
           "licence"
         ],
+        "type": "object"
+      },
+      "ServerAppMessages": {
+        "additionalProperties": false,
+        "properties": {
+          "hand": {
+            "$ref": "#/components/schemas/AppPostHand",
+            "description": "What the owner enters in the app; only for an app whose pack does not do it"
+          },
+          "mail": {
+            "$ref": "#/components/schemas/AppPostWay"
+          },
+          "messages": {
+            "$ref": "#/components/schemas/AppPostWay"
+          },
+          "people": {
+            "description": "Everybody who may use the app, the owner first, and whether they get its messages. A mail goes to whom it is written to",
+            "items": {
+              "$ref": "#/components/schemas/AppPostReader"
+            },
+            "type": "array"
+          },
+          "place": {
+            "description": "Where they reach the owner: the Inbox and the phone, the Inbox alone, or nowhere. Mail can be read under Mail whatever this is",
+            "enum": [
+              "phone",
+              "inbox",
+              "off"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "place",
+          "messages",
+          "mail",
+          "people"
+        ],
+        "type": "object"
+      },
+      "ServerAppMessagesChange": {
+        "additionalProperties": false,
+        "properties": {
+          "people": {
+            "description": "Everybody who gets the messages from now on. Empty text is the owner",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "place": {
+            "enum": [
+              "phone",
+              "inbox",
+              "off"
+            ],
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ServerAppMore": {
@@ -47594,6 +48056,296 @@
         "summary": "The domains the account can make aliases on, asked of the service now (owner only)",
         "tags": [
           "Mail"
+        ]
+      }
+    },
+    "/api/v1/app-posts": {
+      "get": {
+        "operationId": "app-posts-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "app",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A day in the owner's time zone",
+            "explode": false,
+            "in": "query",
+            "name": "day",
+            "schema": {
+              "description": "A day in the owner's time zone",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "enum": [
+                "message",
+                "mail"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppPostList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Messages and mail of apps, the newest first. Of mail for somebody else only the app, the person and the time (owner only)",
+        "tags": [
+          "Messages of apps"
+        ]
+      }
+    },
+    "/api/v1/app-posts/{id}": {
+      "delete": {
+        "operationId": "app-posts-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Delete one (owner only)",
+        "tags": [
+          "Messages of apps"
+        ]
+      },
+      "get": {
+        "operationId": "app-posts-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppPost"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "One message or mail (owner only)",
+        "tags": [
+          "Messages of apps"
+        ]
+      }
+    },
+    "/api/v1/app-posts/{id}/read": {
+      "post": {
+        "operationId": "app-posts-read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Mark one of the owner's as read (owner only)",
+        "tags": [
+          "Messages of apps"
+        ]
+      }
+    },
+    "/api/v1/app-posts/{id}/show": {
+      "post": {
+        "operationId": "app-posts-show",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppPost"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Show a mail that is for somebody else. It is written into the history, and the person sees it (owner only)",
+        "tags": [
+          "Messages of apps"
+        ]
+      }
+    },
+    "/api/v1/app-posts/{id}/whose": {
+      "post": {
+        "operationId": "app-posts-whose",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/App-posts-whoseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppPost"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say whose an unknown address is, for this mail and every later one of the app (owner only)",
+        "tags": [
+          "Messages of apps"
         ]
       }
     },
@@ -66359,6 +67111,202 @@
         ]
       }
     },
+    "/api/v1/me/messages": {
+      "get": {
+        "operationId": "me-messages-list",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppPostList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "Messages and mail of apps for this person, the newest first (members only)",
+        "tags": [
+          "Messages of apps"
+        ]
+      }
+    },
+    "/api/v1/me/messages/{id}": {
+      "delete": {
+        "operationId": "me-messages-delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "Delete one for this person (members only)",
+        "tags": [
+          "Messages of apps"
+        ]
+      },
+      "get": {
+        "operationId": "me-messages-get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppPost"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "One message or mail for this person (members only)",
+        "tags": [
+          "Messages of apps"
+        ]
+      }
+    },
+    "/api/v1/me/messages/{id}/read": {
+      "post": {
+        "operationId": "me-messages-read",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "member": []
+          }
+        ],
+        "summary": "Mark one as read (members only)",
+        "tags": [
+          "Messages of apps"
+        ]
+      }
+    },
     "/api/v1/me/passkeys": {
       "get": {
         "operationId": "me-passkeys-list",
@@ -74603,6 +75551,182 @@
         "summary": "The last lines an app wrote, the oldest first. Its passwords are taken out",
         "tags": [
           "Server apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/messages": {
+      "get": {
+        "operationId": "server-apps-messages",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppMessages"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Whether the messages and the mail of an app reach Popcan, where they go and who gets them (owner only)",
+        "tags": [
+          "Messages of apps"
+        ]
+      },
+      "patch": {
+        "operationId": "server-apps-messages-set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerAppMessagesChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAppMessages"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Say where the messages of an app go and who gets them; what is left out stays (owner only)",
+        "tags": [
+          "Messages of apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/messages/setup": {
+      "post": {
+        "operationId": "server-apps-messages-setup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppPostJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Let an app write to Popcan and set it up as its pack says, once more after it failed; restarts the app. Without a pack the owner enters the rest in the app (owner only)",
+        "tags": [
+          "Messages of apps"
+        ]
+      }
+    },
+    "/api/v1/server-apps/{app}/messages/try": {
+      "post": {
+        "operationId": "server-apps-messages-try",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppPostJob"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Have an app send a test of each kind it can (owner only)",
+        "tags": [
+          "Messages of apps"
         ]
       }
     },

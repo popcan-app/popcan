@@ -1,0 +1,1144 @@
+{
+  "job": {
+    "job": "job_1"
+  },
+  "lists": {
+    "day": {
+      "items": [
+        {
+          "id": "apo_film6",
+          "app": "films-and-series",
+          "appTitle": "Films and series",
+          "kind": "message",
+          "for": {
+            "who": "you"
+          },
+          "at": 1798827600,
+          "hidden": false,
+          "until": 1806603600,
+          "unread": false,
+          "important": false,
+          "times": 1,
+          "title": "Episode Downloaded",
+          "text": "The Long Winter - 1x04 - The Ferry [WEBDL-1080p]"
+        },
+        {
+          "id": "apo_film5",
+          "app": "films-and-series",
+          "appTitle": "Films and series",
+          "kind": "message",
+          "for": {
+            "who": "you"
+          },
+          "at": 1798827540,
+          "hidden": false,
+          "until": 1806603540,
+          "unread": false,
+          "important": false,
+          "times": 1,
+          "title": "Episode Downloaded",
+          "text": "The Long Winter - 1x03 - Low Tide [WEBDL-1080p]"
+        },
+        {
+          "id": "apo_film4",
+          "app": "films-and-series",
+          "appTitle": "Films and series",
+          "kind": "message",
+          "for": {
+            "who": "you"
+          },
+          "at": 1798819320,
+          "hidden": false,
+          "until": 1806595320,
+          "unread": false,
+          "important": false,
+          "times": 1,
+          "title": "Movie Downloaded",
+          "text": "Harbour Lights (2026) [Bluray-1080p]"
+        },
+        {
+          "id": "apo_film3",
+          "app": "films-and-series",
+          "appTitle": "Films and series",
+          "kind": "message",
+          "for": {
+            "who": "you"
+          },
+          "at": 1798804020,
+          "hidden": false,
+          "until": 1806580020,
+          "unread": false,
+          "important": false,
+          "times": 1,
+          "title": "Episode Downloaded",
+          "text": "The Long Winter - 1x02 - Salt [WEBDL-1080p]"
+        },
+        {
+          "id": "apo_film2",
+          "app": "films-and-series",
+          "appTitle": "Films and series",
+          "kind": "message",
+          "for": {
+            "who": "you"
+          },
+          "at": 1798803960,
+          "hidden": false,
+          "until": 1806579960,
+          "unread": false,
+          "important": false,
+          "times": 1,
+          "title": "Episode Downloaded",
+          "text": "The Long Winter - 1x01 - Arrivals [WEBDL-1080p]"
+        },
+        {
+          "id": "apo_film1",
+          "app": "films-and-series",
+          "appTitle": "Films and series",
+          "kind": "message",
+          "for": {
+            "who": "you"
+          },
+          "at": 1798795500,
+          "hidden": false,
+          "until": 1806571500,
+          "unread": false,
+          "important": false,
+          "times": 1,
+          "title": "Health Check Failure",
+          "text": "Indexers unavailable due to failures: Nordic Index"
+        }
+      ],
+      "count": 6,
+      "leftOut": 0
+    },
+    "empty": {
+      "items": [],
+      "count": 0,
+      "leftOut": 0
+    },
+    "mail": {
+      "items": [
+        {
+          "id": "apo_code",
+          "app": "vaultwarden",
+          "appTitle": "Vaultwarden",
+          "kind": "mail",
+          "for": {
+            "who": "you"
+          },
+          "at": 1798838400,
+          "hidden": false,
+          "until": 1806614400,
+          "unread": true,
+          "important": false,
+          "times": 1,
+          "title": "Vaultwarden Login Verification Code",
+          "text": "Use this code to complete logging in with Vaultwarden.",
+          "code": "482913"
+        },
+        {
+          "id": "apo_reset",
+          "app": "nextcloud",
+          "appTitle": "Nextcloud",
+          "kind": "mail",
+          "for": {
+            "who": "you"
+          },
+          "at": 1798836900,
+          "hidden": false,
+          "until": 1806612900,
+          "unread": true,
+          "important": false,
+          "times": 1,
+          "title": "Nextcloud password reset",
+          "text": "Click the following link to reset your password. If you have not requested the password reset, then ignore this email.",
+          "link": {
+            "url": "https://files.example.com/index.php/lostpassword/reset/form/abc/lena",
+            "host": "files.example.com",
+            "kind": "reset",
+            "own": true
+          },
+          "risk": "reset"
+        },
+        {
+          "id": "apo_ben",
+          "app": "mealie",
+          "appTitle": "Mealie",
+          "kind": "mail",
+          "for": {
+            "who": "person",
+            "person": "per_ben",
+            "name": "Ben"
+          },
+          "at": 1798834080,
+          "hidden": true,
+          "until": 1806610080,
+          "unread": false,
+          "important": false,
+          "times": 0,
+          "title": "",
+          "text": ""
+        },
+        {
+          "id": "apo_stranger",
+          "app": "nextcloud",
+          "appTitle": "Nextcloud",
+          "kind": "mail",
+          "for": {
+            "who": "unknown",
+            "address": "martin@example.com"
+          },
+          "at": 1798831860,
+          "hidden": true,
+          "until": 1799436660,
+          "unread": false,
+          "important": false,
+          "times": 0,
+          "title": "",
+          "text": ""
+        },
+        {
+          "id": "apo_album",
+          "app": "immich",
+          "appTitle": "Immich",
+          "kind": "mail",
+          "for": {
+            "who": "you"
+          },
+          "at": 1798828920,
+          "hidden": false,
+          "until": 1806604920,
+          "unread": false,
+          "important": false,
+          "times": 1,
+          "title": "New media has been added to an album - Summer at the lake",
+          "text": "New media has been added to Summer at the lake. Check it out!",
+          "link": {
+            "url": "https://photos.example.com/albums/summer",
+            "host": "photos.example.com",
+            "kind": "other",
+            "own": true
+          }
+        }
+      ],
+      "count": 0,
+      "leftOut": 0
+    },
+    "many": {
+      "items": [
+        {
+          "id": "apo_wind3",
+          "app": "weather",
+          "appTitle": "Weather station",
+          "kind": "message",
+          "for": {
+            "who": "you"
+          },
+          "at": 1798690320,
+          "hidden": false,
+          "until": 1806466320,
+          "unread": false,
+          "important": false,
+          "times": 1,
+          "title": "Wind 64 km/h",
+          "text": ""
+        },
+        {
+          "id": "apo_wind2",
+          "app": "weather",
+          "appTitle": "Weather station",
+          "kind": "message",
+          "for": {
+            "who": "you"
+          },
+          "at": 1798690260,
+          "hidden": false,
+          "until": 1806466260,
+          "unread": false,
+          "important": false,
+          "times": 1,
+          "title": "Wind 61 km/h",
+          "text": ""
+        },
+        {
+          "id": "apo_wind1",
+          "app": "weather",
+          "appTitle": "Weather station",
+          "kind": "message",
+          "for": {
+            "who": "you"
+          },
+          "at": 1798690200,
+          "hidden": false,
+          "until": 1806466200,
+          "unread": false,
+          "important": false,
+          "times": 1,
+          "title": "Wind 66 km/h",
+          "text": ""
+        }
+      ],
+      "next": "1798690200:apo_wind1",
+      "count": 212,
+      "leftOut": 92
+    },
+    "member": {
+      "items": [
+        {
+          "id": "apo_ben",
+          "app": "mealie",
+          "appTitle": "Mealie",
+          "kind": "mail",
+          "for": {
+            "who": "you"
+          },
+          "at": 1798834080,
+          "hidden": false,
+          "until": 1806610080,
+          "unread": true,
+          "important": false,
+          "times": 1,
+          "title": "Mealie Forgot Password",
+          "text": "Please click the link below to reset your password.",
+          "link": {
+            "url": "https://recipes.example.com/reset-password?token=abc",
+            "host": "recipes.example.com",
+            "kind": "reset",
+            "own": true
+          },
+          "risk": "reset"
+        },
+        {
+          "id": "apo_added",
+          "app": "immich",
+          "appTitle": "Immich",
+          "kind": "mail",
+          "for": {
+            "who": "you"
+          },
+          "at": 1798709400,
+          "hidden": false,
+          "until": 1806485400,
+          "unread": false,
+          "important": false,
+          "times": 1,
+          "title": "You have been added to a shared album - New kitchen",
+          "text": "Anna has added you to a shared album.",
+          "link": {
+            "url": "https://photos.example.com/albums/kitchen",
+            "host": "photos.example.com",
+            "kind": "other",
+            "own": true
+          }
+        }
+      ],
+      "count": 0,
+      "leftOut": 0
+    }
+  },
+  "pages": {
+    "begun": {
+      "place": "inbox",
+      "messages": {
+        "state": "begun",
+        "tests": true
+      },
+      "mail": {
+        "state": "begun",
+        "tests": true
+      },
+      "people": [
+        {
+          "id": "",
+          "name": "Lena",
+          "on": true
+        },
+        {
+          "id": "per_anna",
+          "name": "Anna",
+          "on": false
+        },
+        {
+          "id": "per_ben",
+          "name": "Ben",
+          "on": false
+        }
+      ]
+    },
+    "elsewhere": {
+      "place": "inbox",
+      "messages": {
+        "state": "elsewhere",
+        "tests": false
+      },
+      "mail": {
+        "state": "elsewhere",
+        "tests": false
+      },
+      "people": [
+        {
+          "id": "",
+          "name": "Lena",
+          "on": true
+        },
+        {
+          "id": "per_anna",
+          "name": "Anna",
+          "on": false
+        },
+        {
+          "id": "per_ben",
+          "name": "Ben",
+          "on": false
+        }
+      ]
+    },
+    "hand": {
+      "place": "inbox",
+      "messages": {
+        "state": "hand",
+        "tests": false
+      },
+      "mail": {
+        "state": "hand",
+        "tests": false
+      },
+      "people": [
+        {
+          "id": "",
+          "name": "Lena",
+          "on": true
+        },
+        {
+          "id": "per_anna",
+          "name": "Anna",
+          "on": false
+        },
+        {
+          "id": "per_ben",
+          "name": "Ben",
+          "on": false
+        }
+      ],
+      "hand": {
+        "messages": "http://popcan.internal:9002",
+        "token": "uptime-kuma",
+        "priority": 5,
+        "mailHost": "popcan.internal",
+        "mailPort": 9003,
+        "mailTo": "owner@popcan.internal"
+      }
+    },
+    "handWorking": {
+      "place": "inbox",
+      "messages": {
+        "state": "working",
+        "tests": false,
+        "came": 1798817400
+      },
+      "mail": {
+        "state": "hand",
+        "tests": false
+      },
+      "people": [
+        {
+          "id": "",
+          "name": "Lena",
+          "on": true
+        },
+        {
+          "id": "per_anna",
+          "name": "Anna",
+          "on": false
+        },
+        {
+          "id": "per_ben",
+          "name": "Ben",
+          "on": false
+        }
+      ],
+      "hand": {
+        "messages": "http://popcan.internal:9002",
+        "token": "uptime-kuma",
+        "priority": 5,
+        "mailHost": "popcan.internal",
+        "mailPort": 9003,
+        "mailTo": "owner@popcan.internal"
+      }
+    },
+    "new": {
+      "place": "inbox",
+      "messages": {
+        "state": "new",
+        "tests": true
+      },
+      "mail": {
+        "state": "new",
+        "tests": true
+      },
+      "people": [
+        {
+          "id": "",
+          "name": "Lena",
+          "on": true
+        },
+        {
+          "id": "per_anna",
+          "name": "Anna",
+          "on": false
+        },
+        {
+          "id": "per_ben",
+          "name": "Ben",
+          "on": false
+        }
+      ]
+    },
+    "newByHand": {
+      "place": "inbox",
+      "messages": {
+        "state": "new",
+        "tests": false
+      },
+      "mail": {
+        "state": "new",
+        "tests": false
+      },
+      "people": [
+        {
+          "id": "",
+          "name": "Lena",
+          "on": true
+        },
+        {
+          "id": "per_anna",
+          "name": "Anna",
+          "on": false
+        },
+        {
+          "id": "per_ben",
+          "name": "Ben",
+          "on": false
+        }
+      ],
+      "hand": {
+        "messages": "http://popcan.internal:9002",
+        "token": "uptime-kuma",
+        "priority": 5,
+        "mailHost": "popcan.internal",
+        "mailPort": 9003,
+        "mailTo": "owner@popcan.internal"
+      }
+    },
+    "none": {
+      "place": "inbox",
+      "messages": {
+        "state": "none",
+        "tests": false
+      },
+      "mail": {
+        "state": "none",
+        "tests": false
+      },
+      "people": [
+        {
+          "id": "",
+          "name": "Lena",
+          "on": true
+        },
+        {
+          "id": "per_anna",
+          "name": "Anna",
+          "on": false
+        },
+        {
+          "id": "per_ben",
+          "name": "Ben",
+          "on": false
+        }
+      ]
+    },
+    "off": {
+      "place": "off",
+      "messages": {
+        "state": "working",
+        "tests": true,
+        "came": 1798812120,
+        "tried": 1798808400
+      },
+      "mail": {
+        "state": "working",
+        "tests": true,
+        "came": 1798812180,
+        "tried": 1798808400
+      },
+      "people": [
+        {
+          "id": "",
+          "name": "Lena",
+          "on": true
+        },
+        {
+          "id": "per_anna",
+          "name": "Anna",
+          "on": false
+        },
+        {
+          "id": "per_ben",
+          "name": "Ben",
+          "on": false
+        }
+      ]
+    },
+    "refused": {
+      "place": "inbox",
+      "messages": {
+        "state": "failed",
+        "why": "refused",
+        "tests": true,
+        "tried": 1798804800
+      },
+      "mail": {
+        "state": "working",
+        "tests": true,
+        "came": 1798804860,
+        "tried": 1798808400
+      },
+      "people": [
+        {
+          "id": "",
+          "name": "Lena",
+          "on": true
+        },
+        {
+          "id": "per_anna",
+          "name": "Anna",
+          "on": false
+        },
+        {
+          "id": "per_ben",
+          "name": "Ben",
+          "on": false
+        }
+      ]
+    },
+    "silent": {
+      "place": "inbox",
+      "messages": {
+        "state": "none",
+        "tests": false
+      },
+      "mail": {
+        "state": "failed",
+        "why": "silent",
+        "tests": true,
+        "tried": 1798804800
+      },
+      "people": [
+        {
+          "id": "",
+          "name": "Lena",
+          "on": true
+        },
+        {
+          "id": "per_anna",
+          "name": "Anna",
+          "on": false
+        },
+        {
+          "id": "per_ben",
+          "name": "Ben",
+          "on": false
+        }
+      ]
+    },
+    "waiting": {
+      "place": "inbox",
+      "messages": {
+        "state": "waiting",
+        "tests": false
+      },
+      "mail": {
+        "state": "none",
+        "tests": false
+      },
+      "people": [
+        {
+          "id": "",
+          "name": "Lena",
+          "on": true
+        },
+        {
+          "id": "per_anna",
+          "name": "Anna",
+          "on": false
+        },
+        {
+          "id": "per_ben",
+          "name": "Ben",
+          "on": false
+        }
+      ]
+    },
+    "waitingMail": {
+      "place": "inbox",
+      "messages": {
+        "state": "none",
+        "tests": false
+      },
+      "mail": {
+        "state": "waiting",
+        "tests": false
+      },
+      "people": [
+        {
+          "id": "",
+          "name": "Lena",
+          "on": true
+        },
+        {
+          "id": "per_anna",
+          "name": "Anna",
+          "on": false
+        },
+        {
+          "id": "per_ben",
+          "name": "Ben",
+          "on": false
+        }
+      ]
+    },
+    "working": {
+      "place": "phone",
+      "messages": {
+        "state": "working",
+        "tests": true,
+        "came": 1798812120,
+        "tried": 1798808400
+      },
+      "mail": {
+        "state": "working",
+        "tests": true,
+        "came": 1798812180,
+        "tried": 1798808400
+      },
+      "people": [
+        {
+          "id": "",
+          "name": "Lena",
+          "on": true
+        },
+        {
+          "id": "per_anna",
+          "name": "Anna",
+          "on": true
+        },
+        {
+          "id": "per_ben",
+          "name": "Ben",
+          "on": false
+        }
+      ]
+    },
+    "yours": {
+      "place": "inbox",
+      "messages": {
+        "state": "yours",
+        "tests": false
+      },
+      "mail": {
+        "state": "yours",
+        "tests": false
+      },
+      "people": [
+        {
+          "id": "",
+          "name": "Lena",
+          "on": true
+        },
+        {
+          "id": "per_anna",
+          "name": "Anna",
+          "on": false
+        },
+        {
+          "id": "per_ben",
+          "name": "Ben",
+          "on": false
+        }
+      ]
+    }
+  },
+  "posts": {
+    "again": {
+      "id": "apo_again",
+      "app": "weather",
+      "appTitle": "Weather station",
+      "kind": "message",
+      "for": {
+        "who": "you"
+      },
+      "at": 1798776720,
+      "hidden": false,
+      "until": 1806552720,
+      "unread": false,
+      "important": false,
+      "times": 7,
+      "title": "Wind 64 km/h",
+      "text": ""
+    },
+    "code": {
+      "id": "apo_code",
+      "app": "vaultwarden",
+      "appTitle": "Vaultwarden",
+      "kind": "mail",
+      "for": {
+        "who": "you"
+      },
+      "at": 1798838400,
+      "hidden": false,
+      "until": 1806614400,
+      "unread": true,
+      "important": false,
+      "times": 1,
+      "title": "Vaultwarden Login Verification Code",
+      "text": "Use this code to complete logging in with Vaultwarden.",
+      "code": "482913"
+    },
+    "foreignLink": {
+      "id": "apo_foreign",
+      "app": "memos",
+      "appTitle": "Memos",
+      "kind": "mail",
+      "for": {
+        "who": "you"
+      },
+      "at": 1798797600,
+      "hidden": false,
+      "until": 1806573600,
+      "unread": false,
+      "important": false,
+      "times": 1,
+      "title": "Your account will be closed",
+      "text": "Sign in at once to keep it.",
+      "link": {
+        "url": "https://memos.example.net:8443/pay",
+        "host": "memos.example.net",
+        "kind": "other",
+        "own": false
+      },
+      "risk": "payment"
+    },
+    "important": {
+      "id": "apo_backup",
+      "app": "audiobookshelf",
+      "appTitle": "Audiobookshelf",
+      "kind": "message",
+      "for": {
+        "who": "you"
+      },
+      "at": 1798830300,
+      "hidden": false,
+      "until": 1806606300,
+      "unread": true,
+      "important": true,
+      "times": 1,
+      "title": "Backup failed",
+      "text": "Audiobookshelf says: database or disk is full"
+    },
+    "mail": {
+      "id": "apo_album",
+      "app": "immich",
+      "appTitle": "Immich",
+      "kind": "mail",
+      "for": {
+        "who": "you"
+      },
+      "at": 1798828920,
+      "hidden": false,
+      "until": 1806604920,
+      "unread": false,
+      "important": false,
+      "times": 1,
+      "title": "New media has been added to an album - Summer at the lake",
+      "text": "New media has been added to Summer at the lake. Check it out!",
+      "link": {
+        "url": "https://photos.example.com/albums/summer",
+        "host": "photos.example.com",
+        "kind": "other",
+        "own": true
+      }
+    },
+    "message": {
+      "id": "apo_bill",
+      "app": "paperless",
+      "appTitle": "Paperless",
+      "kind": "message",
+      "for": {
+        "who": "you"
+      },
+      "at": 1798812660,
+      "hidden": false,
+      "until": 1806588660,
+      "unread": false,
+      "important": false,
+      "times": 1,
+      "title": "New document",
+      "text": "Electricity bill, December"
+    },
+    "person": {
+      "id": "apo_ben",
+      "app": "mealie",
+      "appTitle": "Mealie",
+      "kind": "mail",
+      "for": {
+        "who": "person",
+        "person": "per_ben",
+        "name": "Ben"
+      },
+      "at": 1798834080,
+      "hidden": true,
+      "until": 1806610080,
+      "unread": false,
+      "important": false,
+      "times": 0,
+      "title": "",
+      "text": ""
+    },
+    "personHiddenAgain": {
+      "id": "apo_ben",
+      "app": "mealie",
+      "appTitle": "Mealie",
+      "kind": "mail",
+      "for": {
+        "who": "person",
+        "person": "per_ben",
+        "name": "Ben"
+      },
+      "at": 1798834080,
+      "hidden": true,
+      "shown": 1798837200,
+      "until": 1806610080,
+      "unread": false,
+      "important": false,
+      "times": 0,
+      "title": "",
+      "text": ""
+    },
+    "personShown": {
+      "id": "apo_ben",
+      "app": "mealie",
+      "appTitle": "Mealie",
+      "kind": "mail",
+      "for": {
+        "who": "person",
+        "person": "per_ben",
+        "name": "Ben"
+      },
+      "at": 1798834080,
+      "hidden": false,
+      "shown": 1798837200,
+      "until": 1806610080,
+      "unread": false,
+      "important": false,
+      "times": 1,
+      "title": "Mealie Forgot Password",
+      "text": "Please click the link below to reset your password.",
+      "link": {
+        "url": "https://recipes.example.com/reset-password?token=abc",
+        "host": "recipes.example.com",
+        "kind": "reset",
+        "own": true
+      },
+      "risk": "reset"
+    },
+    "reset": {
+      "id": "apo_reset",
+      "app": "nextcloud",
+      "appTitle": "Nextcloud",
+      "kind": "mail",
+      "for": {
+        "who": "you"
+      },
+      "at": 1798836900,
+      "hidden": false,
+      "until": 1806612900,
+      "unread": true,
+      "important": false,
+      "times": 1,
+      "title": "Nextcloud password reset",
+      "text": "Click the following link to reset your password. If you have not requested the password reset, then ignore this email.",
+      "link": {
+        "url": "https://files.example.com/index.php/lostpassword/reset/form/abc/lena",
+        "host": "files.example.com",
+        "kind": "reset",
+        "own": true
+      },
+      "risk": "reset"
+    },
+    "unknown": {
+      "id": "apo_stranger",
+      "app": "nextcloud",
+      "appTitle": "Nextcloud",
+      "kind": "mail",
+      "for": {
+        "who": "unknown",
+        "address": "martin@example.com"
+      },
+      "at": 1798831860,
+      "hidden": true,
+      "until": 1799436660,
+      "unread": false,
+      "important": false,
+      "times": 0,
+      "title": "",
+      "text": ""
+    },
+    "unknownShown": {
+      "id": "apo_stranger",
+      "app": "nextcloud",
+      "appTitle": "Nextcloud",
+      "kind": "mail",
+      "for": {
+        "who": "unknown",
+        "address": "martin@example.com"
+      },
+      "at": 1798831860,
+      "hidden": false,
+      "shown": 1798837200,
+      "until": 1799436660,
+      "unread": false,
+      "important": false,
+      "times": 1,
+      "title": "Lena shared Plans with you",
+      "text": "Lena shared Plans with you.",
+      "link": {
+        "url": "https://files.example.com/s/abc",
+        "host": "files.example.com",
+        "kind": "other",
+        "own": true
+      }
+    }
+  },
+  "rows": {
+    "code": {
+      "app": "vaultwarden",
+      "day": "2027-01-01",
+      "post": "apo_code",
+      "important": false,
+      "has": "code",
+      "count": 1,
+      "leftOut": 0,
+      "last": [
+        {
+          "id": "apo_code",
+          "title": "Vaultwarden Login Verification Code",
+          "text": "Use this code to complete logging in with Vaultwarden.",
+          "at": 1798838400
+        }
+      ]
+    },
+    "gathered": {
+      "app": "films-and-series",
+      "day": "2027-01-01",
+      "important": false,
+      "count": 6,
+      "leftOut": 0,
+      "last": [
+        {
+          "id": "apo_film6",
+          "title": "Episode Downloaded",
+          "text": "The Long Winter - 1x04 - The Ferry [WEBDL-1080p]",
+          "at": 1798827600
+        },
+        {
+          "id": "apo_film5",
+          "title": "Episode Downloaded",
+          "text": "The Long Winter - 1x03 - Low Tide [WEBDL-1080p]",
+          "at": 1798827540
+        },
+        {
+          "id": "apo_film4",
+          "title": "Movie Downloaded",
+          "text": "Harbour Lights (2026) [Bluray-1080p]",
+          "at": 1798819320
+        }
+      ]
+    },
+    "important": {
+      "app": "audiobookshelf",
+      "day": "2027-01-01",
+      "post": "apo_backup",
+      "important": true,
+      "count": 1,
+      "leftOut": 0,
+      "last": [
+        {
+          "id": "apo_backup",
+          "title": "Backup failed",
+          "text": "Audiobookshelf says: database or disk is full",
+          "at": 1798830300
+        }
+      ]
+    },
+    "many": {
+      "app": "weather",
+      "day": "2026-12-31",
+      "important": false,
+      "count": 212,
+      "leftOut": 92,
+      "last": [
+        {
+          "id": "apo_wind3",
+          "title": "Wind 64 km/h",
+          "text": "",
+          "at": 1798690320
+        },
+        {
+          "id": "apo_wind2",
+          "title": "Wind 61 km/h",
+          "text": "",
+          "at": 1798690260
+        },
+        {
+          "id": "apo_wind1",
+          "title": "Wind 66 km/h",
+          "text": "",
+          "at": 1798690200
+        }
+      ]
+    },
+    "reset": {
+      "app": "nextcloud",
+      "day": "2027-01-01",
+      "post": "apo_reset",
+      "important": false,
+      "has": "link",
+      "count": 1,
+      "leftOut": 0,
+      "last": [
+        {
+          "id": "apo_reset",
+          "title": "Nextcloud password reset",
+          "text": "Click the following link to reset your password. If you have not requested the password reset, then ignore this email.",
+          "at": 1798836900
+        }
+      ]
+    },
+    "single": {
+      "app": "immich",
+      "day": "2027-01-01",
+      "important": false,
+      "count": 1,
+      "leftOut": 0,
+      "last": [
+        {
+          "id": "apo_album",
+          "title": "New media has been added to an album - Summer at the lake",
+          "text": "New media has been added to Summer at the lake. Check it out!",
+          "at": 1798828920
+        }
+      ]
+    }
+  }
+}

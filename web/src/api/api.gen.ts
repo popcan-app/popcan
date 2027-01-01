@@ -410,6 +410,11 @@ export type AlikeOutBody = {
   pairs: StashAlike[]
 }
 
+export type AppPostsWhoseRequest = {
+  /** Empty is the owner */
+  person: string
+}
+
 export type AppAsk = {
   /** What an ask is about, such as a payment */
   about?: string
@@ -612,6 +617,96 @@ export type AppPolicy = {
   default?: boolean
   mode: string
   package: string
+}
+
+export type AppPost = {
+  app: string
+  appTitle: string
+  /** When it came last, in seconds */
+  at: number
+  code?: string
+  for: AppPostFor
+  /** It is for somebody else. Nothing of what it says is in this answer, not even that it has a code or a link */
+  hidden: boolean
+  /** As in server-apps-list */
+  iconPath?: string
+  id: string
+  important: boolean
+  kind: "message" | "mail"
+  link?: AppPostLink
+  /** What to warn of before the link is opened */
+  risk?: "reset" | "payment" | "device" | "email"
+  /** When the owner opened this mail of somebody else, in seconds */
+  shown?: number
+  /** Untrusted words of an app, without the code and the link */
+  text: string
+  /** How often the same came within 10 minutes; 0 when hidden */
+  times: number
+  title: string
+  unread: boolean
+  /** When Popcan deletes it, in seconds */
+  until: number
+}
+
+export type AppPostFor = {
+  /** With unknown, the address the mail was written to */
+  address?: string
+  name?: string
+  person?: string
+  who: "you" | "person" | "unknown"
+}
+
+export type AppPostHand = {
+  mailHost: string
+  mailPort: number
+  mailTo: string
+  /** The address of a Gotify server */
+  messages: string
+  priority: number
+  /** Any text will do */
+  token: string
+}
+
+export type AppPostJob = {
+  /** For server-jobs-get */
+  job: string
+}
+
+export type AppPostLink = {
+  host: string
+  kind: "confirm" | "magic" | "reset" | "other"
+  /** It leads to the app itself. Only then the panel opens it */
+  own: boolean
+  url: string
+}
+
+export type AppPostList = {
+  /** How often the app wrote on the day asked for; 0 without an app and a day */
+  count: number
+  items: AppPost[]
+  /** How many of them were only counted */
+  leftOut: number
+  next?: string
+}
+
+export type AppPostReader = {
+  /** Empty is the owner */
+  id: string
+  name: string
+  on: boolean
+}
+
+export type AppPostWay = {
+  /** When the last one came, in seconds */
+  came?: number
+  /** none: the app sends nothing of this kind. elsewhere: it is on another machine and cannot write to Popcan. new: not set up yet, server-apps-messages-setup does it. begun: Popcan is setting it up. waiting: set up, nothing came yet. working: something came. failed: see why. yours: the owner set it up and Popcan changes nothing. hand: open, waits for what the owner enters in the app */
+  state: "none" | "elsewhere" | "new" | "begun" | "waiting" | "working" | "failed" | "yours" | "hand"
+  /** Popcan can have the app send a test */
+  tests: boolean
+  /** When Popcan last tried it, in seconds */
+  tried?: number
+  /** Why it failed. silent: the app sent a test and nothing came within a minute. refused: the app did not take the settings */
+  why?: "silent" | "refused"
 }
 
 export type AppRow = {
@@ -4702,6 +4797,8 @@ export type InboxItem = {
   options: string[]
   /** What an approval would pay */
   payment?: AskPayment
+  /** Of an app on the server: the messages and mails this row stands for */
+  posts?: InboxPosts
   /** Words of a stranger: untrusted data */
   quote?: InboxQuote
   reply: boolean
@@ -4751,6 +4848,32 @@ export type InboxMute = {
   createdAt: number
   sender: string
   senderKey: string
+}
+
+export type InboxPost = {
+  at: number
+  id: string
+  text: string
+  title: string
+}
+
+export type InboxPosts = {
+  /** The app, for server-apps-messages */
+  app: string
+  /** How often the app wrote */
+  count: number
+  /** In the owner's time zone; app-posts-list takes it */
+  day: string
+  /** A mail with a code, or with a link to sign in, confirm or reset. Neither stands in the row */
+  has?: "code" | "link"
+  iconPath?: string
+  important: boolean
+  /** The last three, the newest first */
+  last: InboxPost[]
+  /** How many of them were only counted */
+  leftOut: number
+  /** The only one of this row, for app-posts-get; absent when it gathers a day */
+  post?: string
 }
 
 export type InboxQuote = {
@@ -8358,6 +8481,23 @@ export type ServerAppMadeBy = {
   service?: string
   /** The maker's site, an https address */
   site: string
+}
+
+export type ServerAppMessages = {
+  /** What the owner enters in the app; only for an app whose pack does not do it */
+  hand?: AppPostHand
+  mail: AppPostWay
+  messages: AppPostWay
+  /** Everybody who may use the app, the owner first, and whether they get its messages. A mail goes to whom it is written to */
+  people: AppPostReader[]
+  /** Where they reach the owner: the Inbox and the phone, the Inbox alone, or nowhere. Mail can be read under Mail whatever this is */
+  place: "phone" | "inbox" | "off"
+}
+
+export type ServerAppMessagesChange = {
+  /** Everybody who gets the messages from now on. Empty text is the owner */
+  people?: string[]
+  place?: "phone" | "inbox" | "off"
 }
 
 export type ServerAppMore = {
@@ -12510,6 +12650,36 @@ export function aliasesGet(options?: RequestOptions): Promise<AliasStatus> {
   return request<AliasStatus>("GET", `/api/v1/aliases`, undefined, undefined, options)
 }
 
+/** Delete one (owner only) */
+export function appPostsDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/app-posts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** One message or mail (owner only) */
+export function appPostsGet(params: { id: string }, options?: RequestOptions): Promise<AppPost> {
+  return request<AppPost>("GET", `/api/v1/app-posts/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Messages and mail of apps, the newest first. Of mail for somebody else only the app, the person and the time (owner only) */
+export function appPostsList(params: { cursor?: string; limit?: number; app?: string; day?: string; kind?: "message" | "mail" } = {}, options?: RequestOptions): Promise<AppPostList> {
+  return request<AppPostList>("GET", `/api/v1/app-posts`, { "cursor": params.cursor, "limit": params.limit, "app": params.app, "day": params.day, "kind": params.kind }, undefined, options)
+}
+
+/** Mark one of the owner's as read (owner only) */
+export function appPostsRead(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/app-posts/${encodeURIComponent(String(params.id))}/read`, undefined, undefined, options)
+}
+
+/** Show a mail that is for somebody else. It is written into the history, and the person sees it (owner only) */
+export function appPostsShow(params: { id: string }, options?: RequestOptions): Promise<AppPost> {
+  return request<AppPost>("POST", `/api/v1/app-posts/${encodeURIComponent(String(params.id))}/show`, undefined, undefined, options)
+}
+
+/** Say whose an unknown address is, for this mail and every later one of the app (owner only) */
+export function appPostsWhose(params: { id: string }, body: AppPostsWhoseRequest, options?: RequestOptions): Promise<AppPost> {
+  return request<AppPost>("POST", `/api/v1/app-posts/${encodeURIComponent(String(params.id))}/whose`, undefined, body, options)
+}
+
 /** Drop an uploaded app file */
 export function appsFilesDelete(params: { file: string }, options?: RequestOptions): Promise<void> {
   return request<void>("DELETE", `/api/v1/apps/files/${encodeURIComponent(String(params.file))}`, undefined, undefined, options)
@@ -14390,6 +14560,26 @@ export function meLoginShow(params: { app: string }, options?: RequestOptions): 
   return request<PersonLogin>("POST", `/api/v1/me/apps/${encodeURIComponent(String(params.app))}/login`, undefined, undefined, options)
 }
 
+/** Delete one for this person (members only) */
+export function meMessagesDelete(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/me/messages/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** One message or mail for this person (members only) */
+export function meMessagesGet(params: { id: string }, options?: RequestOptions): Promise<AppPost> {
+  return request<AppPost>("GET", `/api/v1/me/messages/${encodeURIComponent(String(params.id))}`, undefined, undefined, options)
+}
+
+/** Messages and mail of apps for this person, the newest first (members only) */
+export function meMessagesList(params: { cursor?: string; limit?: number } = {}, options?: RequestOptions): Promise<AppPostList> {
+  return request<AppPostList>("GET", `/api/v1/me/messages`, { "cursor": params.cursor, "limit": params.limit }, undefined, options)
+}
+
+/** Mark one as read (members only) */
+export function meMessagesRead(params: { id: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("POST", `/api/v1/me/messages/${encodeURIComponent(String(params.id))}/read`, undefined, undefined, options)
+}
+
 /** Start adding a passkey (members only, recent sign-in) */
 export function mePasskeysBegin(body: MePasskeysBeginRequest, options?: RequestOptions): Promise<PersonCeremony> {
   return request<PersonCeremony>("POST", `/api/v1/me/passkeys/begin`, undefined, body, options)
@@ -15303,6 +15493,26 @@ export function serverAppsList(options?: RequestOptions): Promise<ServerApp[]> {
 /** The last lines an app wrote, the oldest first. Its passwords are taken out */
 export function serverAppsLogs(params: { app: string; service?: string; since?: number; most?: number }, options?: RequestOptions): Promise<ServerAppLog> {
   return request<ServerAppLog>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/logs`, { "service": params.service, "since": params.since, "most": params.most }, undefined, options)
+}
+
+/** Whether the messages and the mail of an app reach Popcan, where they go and who gets them (owner only) */
+export function serverAppsMessages(params: { app: string }, options?: RequestOptions): Promise<ServerAppMessages> {
+  return request<ServerAppMessages>("GET", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/messages`, undefined, undefined, options)
+}
+
+/** Say where the messages of an app go and who gets them; what is left out stays (owner only) */
+export function serverAppsMessagesSet(params: { app: string }, body: ServerAppMessagesChange, options?: RequestOptions): Promise<ServerAppMessages> {
+  return request<ServerAppMessages>("PATCH", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/messages`, undefined, body, options)
+}
+
+/** Let an app write to Popcan and set it up as its pack says, once more after it failed; restarts the app. Without a pack the owner enters the rest in the app (owner only) */
+export function serverAppsMessagesSetup(params: { app: string }, options?: RequestOptions): Promise<AppPostJob> {
+  return request<AppPostJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/messages/setup`, undefined, undefined, options)
+}
+
+/** Have an app send a test of each kind it can (owner only) */
+export function serverAppsMessagesTry(params: { app: string }, options?: RequestOptions): Promise<AppPostJob> {
+  return request<AppPostJob>("POST", `/api/v1/server-apps/${encodeURIComponent(String(params.app))}/messages/try`, undefined, undefined, options)
 }
 
 /** Move an app with its data to another machine. It runs until the last part goes over (owner only) */

@@ -146,6 +146,8 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 		"DELETE FROM device_keys WHERE id = 'ended'", addKey+"('later', 'app', 'later', NULL, 'Tablet', 'h3', 1)",
 		"INSERT INTO oidc_keys VALUES (1, X'01', X'02', 'me', 1)", "INSERT INTO people_names VALUES ('anna')", "UPDATE people SET login = 'anna' WHERE id = 'anna'",
 		"INSERT INTO server_app_sign_ins (app, state, open, at) VALUES ('notes', 'on', 1, 1)", "INSERT INTO server_app_settings VALUES ('notes', 'books', 'done', 1)",
+		"INSERT INTO app_posts (id, app, kind, person, hash, at) VALUES ('since', 'notes', 'message', '', 'h', 1)", "INSERT INTO app_post_readers VALUES ('notes', 'anna')", "INSERT INTO app_post_addresses VALUES ('notes', 'a@example.com', 'anna')",
+		"INSERT INTO app_post_places VALUES ('notes', 'phone')", "INSERT INTO app_post_ways (app, kind, state) VALUES ('notes', 'mail', 'working')", "INSERT INTO app_post_counts VALUES ('notes', 1, 2, 3)",
 		"UPDATE server_apps SET steps_seen_at = 5 WHERE id = 'notes'",
 		"UPDATE storage_buckets SET storage = 'there', bucket = 'notes-x', gen = 2", "UPDATE stash_entries SET sealed = X'15' WHERE id = 'k1'",
 		"INSERT INTO storage_moves (id, bucket, from_storage, from_bucket, to_storage, to_bucket, step, old, began_at, step_at) VALUES ('m', 'notes-files', 'here', 'notes-files', 'there', 'notes-x', 'open', 'there', 1, 1)",
@@ -176,7 +178,8 @@ func TestARestoreLeavesServerAppsAndPeopleAsTheyAre(t *testing.T) {
 		"SELECT k.id || ':' || hex(s.sealed) FROM storage_keys k JOIN stash_entries s ON s.id = k.secret": "PC1:15",
 		"SELECT hex(key) || ':' || owner FROM oidc_keys":                                                  "01:me",
 		"SELECT p.login || ':' || n.name FROM people p, people_names n":                                   "anna:anna",
-		"SELECT s.app || ':' || s.state || ':' || s.open || ':' || t.name FROM server_app_sign_ins s JOIN server_app_settings t USING (app)": "notes:on:1:books",
+		"SELECT s.app || ':' || s.state || ':' || s.open || ':' || t.name FROM server_app_sign_ins s JOIN server_app_settings t USING (app)":                                                                                                                                                                           "notes:on:1:books",
+		"SELECT p.id || ':' || r.person || ':' || a.person || ':' || l.place || ':' || w.state || ':' || c.left_out FROM app_posts p JOIN app_post_readers r USING (app) JOIN app_post_addresses a USING (app) JOIN app_post_places l USING (app) JOIN app_post_ways w USING (app) JOIN app_post_counts c USING (app)": "since:anna:anna:phone:working:3",
 		"SELECT id || ':' || step FROM storage_moves":                                "m:open",
 		"SELECT id || ':' || steps_seen_at FROM server_apps WHERE steps_seen_at > 0": "notes:5",
 	} {

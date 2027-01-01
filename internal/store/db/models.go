@@ -274,6 +274,58 @@ type AppPolicy struct {
 	DeleteRule string
 }
 
+type AppPost struct {
+	ID        string
+	App       string
+	Kind      string
+	Person    string
+	Address   string
+	Title     string
+	Body      string
+	Code      string
+	Link      string
+	LinkKind  string
+	Risk      string
+	Important int64
+	Times     int64
+	Hash      string
+	At        int64
+	ReadAt    int64
+	ShownAt   int64
+}
+
+type AppPostAddress struct {
+	App     string
+	Address string
+	Person  string
+}
+
+type AppPostCount struct {
+	App     string
+	Hour    int64
+	Kept    int64
+	LeftOut int64
+}
+
+type AppPostPlace struct {
+	App   string
+	Place string
+}
+
+type AppPostReader struct {
+	App    string
+	Person string
+}
+
+type AppPostWay struct {
+	App     string
+	Kind    string
+	State   string
+	Why     string
+	TriedAt int64
+	CameAt  int64
+}
+
 type AppUpdateSource struct {
 	ID        string
 	Name      string
@@ -905,6 +957,7 @@ type InboxItem struct {
 	Result     string
 	Push       string
 	Pushed     int64
+	Posts      string
 }
 
 type InboxMute struct {

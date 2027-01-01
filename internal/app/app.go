@@ -286,6 +286,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	}
 	serverlog.Register(a.API, a.serverLog)
 	a.wireServerSide(ctx)
+	a.wireAppPosts()
 	a.wirePacks()
 	a.startServerApps(ctx, a.serverSide.manager)
 	a.wireNetApply(ctx)

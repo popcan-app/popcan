@@ -20,9 +20,9 @@ import (
 // memberRoutes are all a member of the household gets into. A new route starts closed: it stands in neither list and
 // must answer a member as it answers a stranger.
 var memberRoutes = []string{
-	"DELETE /api/v1/me", "DELETE /api/v1/me/apps/{app}/keys/{id}", "DELETE /api/v1/me/passkeys/{id}", "DELETE /api/v1/me/sessions", "GET /api/v1/me", "GET /api/v1/me/apps", "GET /api/v1/me/apps/{app}/keys", "GET /api/v1/me/passkeys", "GET /api/v1/me/sessions",
+	"DELETE /api/v1/me", "DELETE /api/v1/me/apps/{app}/keys/{id}", "DELETE /api/v1/me/messages/{id}", "DELETE /api/v1/me/passkeys/{id}", "DELETE /api/v1/me/sessions", "GET /api/v1/me", "GET /api/v1/me/apps", "GET /api/v1/me/apps/{app}/keys", "GET /api/v1/me/messages", "GET /api/v1/me/messages/{id}", "GET /api/v1/me/passkeys", "GET /api/v1/me/sessions",
 	"PATCH /api/v1/me/passkeys/{id}", "POST /api/v1/door/{app}/enter", "POST /api/v1/door/{app}/open", "POST /api/v1/me/apps/{app}/keys", "POST /api/v1/me/apps/{app}/login",
-	"POST /api/v1/me/passkeys/begin", "POST /api/v1/me/passkeys/finish",
+	"POST /api/v1/me/messages/{id}/read", "POST /api/v1/me/passkeys/begin", "POST /api/v1/me/passkeys/finish",
 }
 
 type oneMember string

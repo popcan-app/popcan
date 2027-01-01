@@ -6768,3 +6768,49 @@ Decided by the agent and may be revisited.
 - **A disk that cannot be taken stays in the list with its reason**, and a choice that stops being possible falls back to the suggested disk.
 - **While the disk of an app is away the panel offers neither its start nor the deletion of its data**, only the page of the disk, a stop and a removal that leaves the data.
 - **A storage that changes its disk is shown as two**, each with how far the move is. Both lose their buttons for a move and a removal until it is over.
+
+## 610. Messages and mail of apps are two ways that hold no app in its place (2027-01-01, adds to 515)
+
+Decided by the agent and may be revisited. Apps tell people things in messages and in mails, and had nobody to send them to.
+
+- **An app writes to `popcan.internal`, messages to port 9002 and mail to 9003.** Both are open only for the containers that are made now, as the sign-in is, and stand in no kept plan, or no app could be moved to another machine any more.
+- **Apps on another machine have neither yet.** The page of such an app says so.
+
+## 611. The socket says which app writes (2027-01-01)
+
+Decided by the agent and may be revisited.
+
+- **There is no key and no password.** Each app has sockets of its own; what it says about itself counts for nothing. Where an app insists on a token, any text will do.
+- **Gotify and the one request `POST /notify` of Apprise first**, since the checked apps speak one of them. ntfy and webhooks wait.
+- **Whoever takes a post reads and cleans it, the store decides the rest**: whose it is, its code and link, limits, the Inbox. So every form is treated alike (`appposts.Taker`).
+
+## 612. The envelope names the person, and only they get the words (2027-01-01)
+
+Decided by the agent and may be revisited. A link to a new password opens the account it belongs to.
+
+- **A mail belongs to the address in `RCPT TO`**, never to the line `To:`, which the app writes. A message names nobody, so the owner chooses who gets those of an app.
+- **Of a mail for somebody else the owner gets the app, the person and the time.** `AppPost.Hide` builds that answer anew from named fields, so a field added later stays away too. The words leave only through `app-posts-show`, which is written into the history and seen by the person. That a message came for somebody else the owner does not hear at all.
+- **A mail to an address nobody has** shows the address to the owner, who can say whose it is.
+
+## 613. One table of posts, one row a day in the Inbox (2027-01-01)
+
+Decided by the agent and may be revisited.
+
+- **`app_posts` holds everything, a row for each recipient.** A row of the Inbox stands for the posts of one app and day, or for one that is important or has a code or a link, and keeps three lines of them for the list (`InboxItem.posts`).
+- **One choice for an app: Inbox and phone, Inbox, or off.** The switch for notices of phone apps does not count there.
+- **Posts go with their app and with their person**, the second by a trigger, since the owner and a stranger are no row of `people`. After a restore on the same server they stay as they were, like the apps.
+
+## 614. Packs say how an app is set up to write, and "working" is what arrived (2027-01-01, adds to 517)
+
+Decided by the agent and may be revisited.
+
+- **`messages` and `mail` in `setup.yaml` are made of the steps that exist** (`spec.Sending`), each one block or a list, since a pack can have several programs.
+- **A way is `working` only after something came.** A test that does not arrive within a minute is a failure of the way and never of the app.
+- **One operation sets up, with a pack and without** (`server-apps-messages-setup`). Without one it opens the ways and the owner enters the address in the app.
+
+## 615. Mail of apps stays on the server (2027-01-01)
+
+Decided by the agent and may be revisited.
+
+- **Nothing is sent on, and the app is told "accepted".** It never learns who is known here. So a mail to a stranger is always shown to the owner.
+- **A pack leaves mail off where that would mislead people**, such as an app that offers to send documents by mail.

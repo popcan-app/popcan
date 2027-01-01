@@ -136,6 +136,8 @@ type InboxItem struct {
 
 	Ticket string `json:"ticket,omitempty" doc:"The talk with the support of popcan.app that has an answer; tickets-get takes it (owner only)"`
 
+	Posts *InboxPosts `json:"posts,omitempty" doc:"Of an app on the server: the messages and mails this row stands for"`
+
 	Conversation string `json:"conversation,omitempty" doc:"The call or the SMS conversation a message is about; conversations-get takes it"`
 
 	push PushKind
@@ -194,13 +196,14 @@ func (it InboxItem) ForAgents(p agentpolicy.Policy) (InboxItem, bool) {
 	if it.Source != "app" {
 		return it, true
 	}
-	text := []string{it.Title, it.Body, it.Details}
+	text := append([]string{it.Title, it.Body, it.Details}, it.Posts.texts()...)
 	for _, m := range it.Thread {
 		text = append(text, m.Text)
 	}
-	listed, words := p.Notice(msgscan.Secretive(strings.Join(text, "\n")))
+	listed, words := p.Notice(it.Posts.secret() || msgscan.Secretive(strings.Join(text, "\n")))
 	if listed && !words {
 		it.Title, it.Body, it.Details, it.Thread, it.Actions, it.Withheld = "", "", "", []InboxMessage{}, []string{}, true
+		it.Posts = it.Posts.withheld()
 	}
 	return it, listed
 }
@@ -805,7 +808,7 @@ func toItem(r db.InboxItem) InboxItem {
 		ID: r.ID, Kind: Kind(r.Kind), Source: r.Source, Sender: r.Sender, SenderKey: r.SenderKey, Task: r.Task,
 		Title: r.Title, Body: r.Body, Color: r.Color, Reply: r.Reply == 1, Status: r.Status,
 		Answer: r.Answer, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, Unread: r.ReadAt == 0, Chat: r.Chat, Skill: r.Skill, TaskID: r.TaskID,
-		Options: []string{}, Actions: []string{}, Thread: []InboxMessage{}, Stale: r.StaleAt != 0, push: PushKind(r.Push),
+		Options: []string{}, Actions: []string{}, Thread: []InboxMessage{}, Stale: r.StaleAt != 0, push: PushKind(r.Push), Posts: postsOf(r.Posts),
 		FromVisitors: strings.HasPrefix(r.SenderKey, agentdata.KindPage+":"),
 	}
 	if it.Kind == KindQuestion && r.Details == questionText {
