@@ -58,7 +58,8 @@ func TestITServerAppsRunPrograms(t *testing.T) {
 			"a folder":                   {run.Command{Args: []string{"/etc"}}, run.Result{Exit: 126}},
 		} {
 			got := do(x.c)
-			if x.want.Exit == run.NoProgram || x.want.Exit == 126 {
+			// Podman says there itself that nobody took the rest of the text, depending on who is quicker.
+			if x.want.Exit == run.NoProgram || x.want.Exit == 126 || name == "a text nobody reads" {
 				got.Out = ""
 			}
 			if got != x.want {
