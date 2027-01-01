@@ -67,6 +67,9 @@ type far struct {
 	starts   time.Time
 	updating time.Time
 	tried    time.Time
+	// order is the last number root there was given for its disks, and orderAt when.
+	order   int64
+	orderAt time.Time
 }
 
 // maker keeps a phone from being made where it is not placed any more.
@@ -261,7 +264,7 @@ func (s *Service) look(ctx context.Context, row db.Machine, f *far) {
 		f.noted = now
 	}
 	starting := f.said.Facts.Apps == wire.AppsRoom{} && time.Now().Before(f.starts)
-	busy := f.said.Facts.System != nil && f.said.Facts.System.Doing != ""
+	busy := f.said.Facts.System != nil && f.said.Facts.System.Doing != "" || f.ordering(now)
 	fresh := !turned && !starting && !busy && now.Unix()-f.said.CheckedAt < int64(factsEvery/time.Second)
 	f.mu.Unlock()
 	if turned {
@@ -325,6 +328,15 @@ func (s *Service) missed(ctx context.Context, row db.Machine, f *far, now time.T
 	if n, err := s.o.Store.Q.MachineTold(ctx, db.MachineToldParams{ToldAt: now.Unix(), ID: row.ID}); err == nil && n > 0 {
 		s.o.Tell(ctx, row.Name+" does not answer", "Popcan has not reached this server for a while. What runs on it goes on there, but cannot be reached.")
 	}
+}
+
+// ordering says that root there is at an order about a disk, or may still take one up. Called with the lock.
+func (f *far) ordering(now time.Time) bool {
+	d := f.said.Facts.Disks
+	if d == nil {
+		return false
+	}
+	return d.Number > 0 && d.Ended == "" || d.Number < f.order && now.Sub(f.orderAt) < 2*time.Minute
 }
 
 func (f *far) since(row db.Machine) time.Time {

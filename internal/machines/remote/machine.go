@@ -43,6 +43,11 @@ func (p *Provider) System(ctx context.Context, w wire.SystemWish) error {
 	return p.tell(ctx, wire.MachineSystem, w)
 }
 
+// Disks gives root of the machine an order about its disks.
+func (p *Provider) Disks(ctx context.Context, w wire.DiskWish) error {
+	return p.tell(ctx, wire.MachineDisks, w)
+}
+
 // Leave ends the bond and removes what lies there. A machine that left already is no error.
 func (p *Provider) Leave(ctx context.Context) error {
 	err := p.tell(ctx, wire.MachineLeave, wire.Leave{Data: true})
