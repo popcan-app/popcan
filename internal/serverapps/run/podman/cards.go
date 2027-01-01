@@ -135,7 +135,7 @@ func (r *Runtime) lies(g ground, app string, placement int64) error {
 	defer root.Close()
 	c, err := readCard(root, app)
 	if errors.Is(err, fs.ErrNotExist) || err == nil && (c.Placement != placement || c.State != cardHere) {
-		return r.unlessAway(g.seat, run.ErrFolder)
+		return r.unlessAway(g.seat, run.ErrGone)
 	}
 	return r.cardErr(g.seat, err)
 }
@@ -147,9 +147,55 @@ func (r *Runtime) still(ctx context.Context, g ground, p spec.Plan, placement in
 	}
 	got, err := r.work(ctx, g, folders.Job{There: []string{p.App}}, nil, nil)
 	if err == nil && len(got.Names) == 0 {
-		err = run.ErrFolder
+		err = run.ErrGone
 	}
 	return err
+}
+
+// strange refuses a disk with the card of an app nobody here put there: its files would mix with those of the new one. It
+// refuses one without the card of an app that was removed and left its files there, unless they come from elsewhere.
+func (r *Runtime) strange(g ground, app string, was record, came bool) error {
+	known := was.Seat == g.seat && was.Placement > 0 && !was.Empty
+	if g.seat == "" || known && (came || !was.Removed || was.Laid == 0) {
+		return nil
+	}
+	root, err := os.OpenRoot(g.disk.Folder)
+	if err != nil {
+		return r.cardErr(g.seat, err)
+	}
+	defer root.Close()
+	switch _, err = root.Lstat(cardName(app)); {
+	case errors.Is(err, fs.ErrNotExist) && known:
+		return r.unlessAway(g.seat, run.ErrGone)
+	case errors.Is(err, fs.ErrNotExist), err == nil && known:
+		return nil
+	case err == nil:
+		return run.ErrLeft
+	}
+	return r.cardErr(g.seat, err)
+}
+
+// missed keeps in mind that the folders of an app were not on its disk, until the disk goes or they are there again.
+func (r *Runtime) missed(a *app, err error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	a.missing = errors.Is(err, run.ErrGone)
+}
+
+// emptied says that an app has a disk without its folders.
+func (r *Runtime) emptied(name string, x record) bool {
+	if x.Seat == "" || x.Removed || x.Laid != x.Placement {
+		return false
+	}
+	g, err := r.ground(x.Seat)
+	if err != nil {
+		return false
+	}
+	a := r.live(name)
+	r.mu.Lock()
+	missing := a.missing
+	r.mu.Unlock()
+	return missing || errors.Is(r.lies(g, name, x.Placement), run.ErrGone)
 }
 
 func (r *Runtime) dropCard(g ground, app string) error {

@@ -3,6 +3,7 @@ package serverapps
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/popcan-app/popcan/internal/serverapps/run"
@@ -64,10 +65,15 @@ func (m *Manager) present(ctx context.Context, r record) error {
 	return nil
 }
 
+// errEmptied is ErrNoData for an app whose disk is there without its files.
+var errEmptied = fmt.Errorf("%w: its disk has nothing of it any more", ErrNoData)
+
 func hasData(st *run.AppState) error {
 	switch {
 	case st == nil:
 		return ErrNoData
+	case st.Why == run.WhyGone:
+		return errEmptied
 	case st.Why == run.WhyAway:
 		return run.ErrAway
 	}

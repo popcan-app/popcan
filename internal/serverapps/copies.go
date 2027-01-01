@@ -16,6 +16,9 @@ import (
 // ErrCopy: a copy could not be made, read or put back.
 var ErrCopy = errors.New("serverapps: the copy could not be used")
 
+// ErrPlaceAway: no place the copy may go to can be reached.
+var ErrPlaceAway = errors.New("serverapps: no place for the copy can be reached")
+
 // ErrThere: an app that should come back from another server is on this one already.
 var ErrThere = errors.New("serverapps: the app is there already")
 
@@ -272,7 +275,7 @@ func (m *Manager) Restore(ctx context.Context, app string, in ServerAppRestore, 
 			return ServerJob{}, err
 		}
 	}
-	return m.restore(ctx, app, in, by, missing)
+	return m.restore(ctx, app, in, by, missing, errors.Is(is, errEmptied))
 }
 
 // BringBack restores an app that came from another server without its data, and starts it. It is ErrBusy while a job works
@@ -285,10 +288,14 @@ func (m *Manager) BringBack(ctx context.Context, app, copyID string) (ServerJob,
 	if last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+app)); err != nil || last != nil && last.Status == string(JobRunning) {
 		return ServerJob{}, firstOf(err, ErrBusy)
 	}
-	if st, err := m.stateOf(ctx, r.Machine, app); err != nil || st != nil {
+	st, err := m.stateOf(ctx, r.Machine, app)
+	if err != nil || hasData(st) == nil {
 		return ServerJob{}, firstOf(err, ErrThere)
 	}
-	return m.restore(ctx, app, ServerAppRestore{Copy: copyID}, By{Key: "owner", Owner: true}, true)
+	if is := hasData(st); errors.Is(is, run.ErrAway) {
+		return ServerJob{}, is
+	}
+	return m.restore(ctx, app, ServerAppRestore{Copy: copyID}, By{Key: "owner", Owner: true}, true, st != nil)
 }
 
 // BringAll leaves out what runs, what was removed and what waits for a word about another server. It goes on after an app
@@ -316,7 +323,7 @@ func (m *Manager) BringAll(ctx context.Context) ([]ServerApp, error) {
 	return m.List(ctx)
 }
 
-func (m *Manager) restore(ctx context.Context, app string, in ServerAppRestore, by By, came bool) (ServerJob, error) {
+func (m *Manager) restore(ctx context.Context, app string, in ServerAppRestore, by By, came, emptied bool) (ServerJob, error) {
 	if !by.Owner {
 		return ServerJob{}, ErrYes
 	}
@@ -338,7 +345,7 @@ func (m *Manager) restore(ctx context.Context, app string, in ServerAppRestore, 
 			return err
 		}
 		d.Copy = &copyData{ID: in.Copy, Keep: in.Keep, Files: in.Files}
-		return again(ctx, q, now, to, came, d)
+		return again(ctx, q, now, to, came, emptied, d)
 	}, Running, Starting, Failing, Stopped, Removed)
 }
 
@@ -424,8 +431,9 @@ func bringPlan(ctx context.Context, q *db.Queries, app string, c ServerAppCopy, 
 	return err
 }
 
-// again finds out whether the app is nowhere now, and takes its next placement then. The row changes with the switch.
-func again(ctx context.Context, q *db.Queries, now db.ServerApp, to *machines.AppMachine, came bool, d *jobData) error {
+// again finds out whether the app is nowhere now, and takes its next placement then. The row changes with the switch. emptied
+// says that its disk is there without its files.
+func again(ctx context.Context, q *db.Queries, now db.ServerApp, to *machines.AppMachine, came, emptied bool, d *jobData) error {
 	gone, err := lost(ctx, q, now.Machine)
 	if err != nil {
 		return err
@@ -456,7 +464,7 @@ func again(ctx context.Context, q *db.Queries, now db.ServerApp, to *machines.Ap
 	fresh := gone && !slices.ContainsFunc(old, func(r db.WaysBack) bool { return r.Kind == WayMove && r.Machine == at })
 	d.Copy.Again, d.Copy.Fresh, d.Copy.At, d.Wanted = true, fresh, at, true
 	d.Copy.Keep = d.Copy.Keep && !fresh
-	if d.Copy.Seat, err = comesTo(ctx, q, now, old, at, came || gone); err != nil {
+	if d.Copy.Seat, err = comesTo(ctx, q, now, old, at, emptied || !came && !gone && State(now.State) == Removed); err != nil {
 		return err
 	}
 	d.Placement, err = q.ServerAppPlacementNext(ctx, now.ID)

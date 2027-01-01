@@ -28223,7 +28223,7 @@
             "type": "string"
           },
           "seatName": {
-            "description": "The owner's word for that disk. The code disk-away says that it is not connected",
+            "description": "The owner's word for that disk. The code disk-away says that it is not connected, disk-trouble that it is and cannot be used",
             "type": "string"
           },
           "server": {
@@ -29493,7 +29493,7 @@
             "type": "string"
           },
           "seatName": {
-            "description": "The owner's word for that disk. The code disk-away says that it is not connected",
+            "description": "The owner's word for that disk. The code disk-away says that it is not connected, disk-trouble that it is and cannot be used",
             "type": "string"
           },
           "seats": {

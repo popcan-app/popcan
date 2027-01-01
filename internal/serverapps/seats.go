@@ -99,6 +99,15 @@ func (m *Manager) seats(ctx context.Context, r record) ([]rooms.DiskRoom, error)
 	return out, nil
 }
 
+// diskCode tells a disk that is not connected from one that is and cannot be used: a cable helps only with the first.
+func (m *Manager) diskCode(ctx context.Context, seat string) (string, error) {
+	d, err := some(m.o.Store.Q.DiskGet(ctx, seat))
+	if err == nil && d != nil && !slices.Contains([]string{string(wire.DiskHere), string(wire.DiskAway), string(wire.DiskHeld)}, d.State) {
+		return CodeDiskTrouble, nil
+	}
+	return CodeDiskAway, err
+}
+
 // takesSeat says whether a new app can go to a disk of a machine, as the rows name both.
 func (m *Manager) takesSeat(ctx context.Context, machine, seat string) error {
 	if seat == "" {
@@ -145,9 +154,9 @@ func seatAt(ctx context.Context, q *db.Queries, now db.ServerApp, chosen string,
 
 // comesTo is the disk an app that is nowhere comes to with a copy: the one that has its data from before, and else the main
 // one.
-func comesTo(ctx context.Context, q *db.Queries, now db.ServerApp, old []db.WaysBack, machine string, lost bool) (string, error) {
+func comesTo(ctx context.Context, q *db.Queries, now db.ServerApp, old []db.WaysBack, machine string, stays bool) (string, error) {
 	seat := ""
-	if !lost && State(now.State) == Removed && machine == now.Machine {
+	if stays && machine == now.Machine {
 		seat = now.Seat
 	}
 	if i := slices.IndexFunc(old, func(r db.WaysBack) bool { return r.Kind == WayMove && r.Machine == machine }); i >= 0 {
@@ -182,6 +191,19 @@ func (m *Manager) seatNames(ctx context.Context, rows ...db.ServerApp) map[strin
 		out[d.ID] = d.Name
 	}
 	return out
+}
+
+// stand stops what its machine still has to run on a disk the app leaves. Nothing is prepared elsewhere before.
+func (w *work) stand(ctx context.Context, rt run.Runtime) error {
+	all, err := rt.State(ctx)
+	if err != nil {
+		return err
+	}
+	st := pick(all, w.app)
+	if st == nil || st.Before || st.Seat == w.d.Seat || st.Placement >= w.d.Placement {
+		return nil
+	}
+	return rt.Stop(ctx, w.app, st.Placement)
 }
 
 // followSeat keeps the disk a machine has an app on, as after a restore of Popcan.

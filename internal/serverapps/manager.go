@@ -625,6 +625,11 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 			}
 		}
 	}
+	if out.Code == CodeDiskAway {
+		if out.Code, err = m.diskCode(ctx, r.Seat); err != nil {
+			return out, err
+		}
+	}
 	up := func(string) bool { return false }
 	if (out.State == Running || out.State == Failing) && out.Code != CodeAway {
 		up = m.wellAtLook(r.ID, out.State == Running && out.Code == "")

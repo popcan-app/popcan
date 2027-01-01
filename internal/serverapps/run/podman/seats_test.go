@@ -231,7 +231,7 @@ func TestACardTellsWhatLiesOnADisk(t *testing.T) {
 	if err := r.lies(g, "films", 7); err != nil {
 		t.Error(err)
 	}
-	if err := r.lies(g, "films", 8); !errors.Is(err, run.ErrFolder) {
+	if err := r.lies(g, "films", 8); !errors.Is(err, run.ErrGone) {
 		t.Error("the card of an earlier number counts:", err)
 	}
 	outside := filepath.Join(t.TempDir(), "card")
@@ -244,7 +244,7 @@ func TestACardTellsWhatLiesOnADisk(t *testing.T) {
 	if err := errors.Join(r.dropCard(g, "films"), r.dropCard(g, "films")); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.lies(g, "films", 7); !errors.Is(err, run.ErrFolder) {
+	if err := r.lies(g, "films", 7); !errors.Is(err, run.ErrGone) {
 		t.Error("an app without its card starts:", err)
 	}
 }
@@ -339,5 +339,78 @@ func TestACopyToOneDiskDoesNotEndForAnother(t *testing.T) {
 	}
 	if !r.endTakes(t.Context(), big) || len(e.all) != 1 || e.all["popcan-carry-notes"].Names == nil {
 		t.Errorf("%+v", e.all)
+	}
+}
+
+func TestAnAppWhoseFilesLeftItsDiskSaysSoAndDoesNotStartEmpty(t *testing.T) {
+	t.Parallel()
+	p := once("films", nil, spec.RestartUnasked)
+	r, e := watched(t, p)
+	d := twoDisks(t, r)
+	seated(t, r, p)
+	if err := r.put("films", func(x *record) { x.Laid = 1 }); err != nil {
+		t.Fatal(err)
+	}
+	if s := stateOf(t, r, "films"); s.Why != "" {
+		t.Fatalf("%+v", s)
+	}
+	if err := os.Remove(filepath.Join(d.d.Folder, "cards", "app.films.json")); err != nil {
+		t.Fatal(err)
+	}
+	if s := stateOf(t, r, "films"); s.Why != run.WhyGone || s.State != run.Stopped {
+		t.Fatalf("%+v", s)
+	}
+	_ = r.tend(t.Context(), r.live("films"), p, "m")
+	if err := r.Start(t.Context(), "films", 1, 0); !errors.Is(err, run.ErrGone) || len(e.started()) != 0 {
+		t.Fatal(err)
+	}
+	d.plug(false)
+	if s := stateOf(t, r, "films"); s.Why != run.WhyAway {
+		t.Fatalf("%+v", s)
+	}
+}
+
+func TestADiskWithFilesOfAnotherAppOfThatNameIsLeftAlone(t *testing.T) {
+	t.Parallel()
+	p := once("films", nil, spec.RestartUnasked)
+	p.Services[0].Image = spec.Image{Source: "docker.io/library/alpine", Digest: "sha256:" + strings.Repeat("a", 64)}
+	r, _ := watched(t)
+	d := twoDisks(t, r)
+	g, err := r.ground(big)
+	if err := errors.Join(err, r.putCard(g, p, "h", 3)); err != nil {
+		t.Fatal(err)
+	}
+	at := filepath.Join(d.d.Folder, "cards", "app.films.json")
+	before, err := os.ReadFile(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for what, was := range map[string]record{
+		"nobody knows it":       {},
+		"it was on the main":    {Placement: 1},
+		"it went with its data": {Placement: 1, Seat: big, Removed: true, Empty: true},
+	} {
+		if err := r.put("films", func(x *record) { *x = was }); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Prepare(t.Context(), run.Slot{Plan: p, Placement: 2, Seat: big}); !errors.Is(err, run.ErrLeft) || r.record("films") != was {
+			t.Errorf("%s: %v %+v", what, err, r.record("films"))
+		}
+	}
+	if b, err := os.ReadFile(at); err != nil || string(b) != string(before) {
+		t.Fatalf("%s %v", b, err)
+	}
+	left := record{Placement: 1, Laid: 1, Seat: big, Removed: true}
+	if err := errors.Join(r.strange(g, "films", left, false), r.strange(r.main(), "films", record{}, false)); err != nil {
+		t.Error("an app that was removed and left its files there:", err)
+	}
+	if err := os.Remove(at); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.strange(g, "films", left, false); !errors.Is(err, run.ErrGone) {
+		t.Error("it would begin empty:", err)
+	}
+	if err := r.strange(g, "films", left, true); err != nil {
+		t.Error("its files come from a copy:", err)
 	}
 }

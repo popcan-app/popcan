@@ -164,6 +164,8 @@ type app struct {
 	turned time.Time
 	// fault is why the last try to bring the app up failed.
 	fault error
+	// missing says that its folders were not on its disk.
+	missing bool
 }
 
 type service struct {
@@ -493,7 +495,7 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 		return run.ErrInvalid
 	}
 	name := s.Plan.App
-	ctx, _, done, err := r.take(ctx, name, false)
+	ctx, a, done, err := r.take(ctx, name, false)
 	if err != nil {
 		return err
 	}
@@ -518,8 +520,12 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 	if err != nil {
 		return err
 	}
+	if err := r.strange(g, name, was, s.Came); err != nil {
+		return err
+	}
 	if before, bad := r.f.plan(name, was.Next); bad == nil && was.Laid == s.Placement {
-		if err := r.still(ctx, g, before, s.Placement); err != nil {
+		err := r.still(ctx, g, before, s.Placement)
+		if r.missed(a, err); err != nil {
 			return err
 		}
 	}
@@ -575,6 +581,7 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 	}); err != nil {
 		return err
 	}
+	r.missed(a, nil)
 	x := r.record(name)
 	keep := []string{x.NextMark}
 	if r.running(there, name, x.RunsMark) {
@@ -634,6 +641,7 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 	g, err := r.ground(x.Seat)
 	if err == nil {
 		err = r.still(ctx, g, p, x.Placement)
+		r.missed(a, err)
 	}
 	if err != nil {
 		return err
@@ -946,7 +954,7 @@ func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data
 			if data {
 				left = ""
 			}
-			*x = record{Placement: placement, Removed: true, Empty: data, Before: x.Before, Seat: x.Seat, Volumes: left}
+			*x = record{Placement: placement, Removed: true, Empty: data, Before: x.Before, Seat: x.Seat, Laid: x.Laid, Volumes: left}
 		})
 	}
 	if err != nil {
@@ -1014,7 +1022,9 @@ func (r *Runtime) State(ctx context.Context) ([]run.AppState, error) {
 		if names[n] {
 			s := r.state(n, records[n], there)
 			if s.Seat = records[n].Seat; gone[n] {
-				withoutDisk(&s, records[n], r.running(there, n, records[n].RunsMark))
+				withoutDisk(&s, run.WhyAway, records[n], r.running(there, n, records[n].RunsMark))
+			} else if !r.running(there, n, records[n].RunsMark) && r.emptied(n, records[n]) {
+				withoutDisk(&s, run.WhyGone, records[n], false)
 			}
 			s.Disk, s.Shared, s.Images, s.AllShared = sizes[n], others[n].shared, others[n].images, others[n].all
 			if x := records[n]; x.Wanted {
@@ -1026,9 +1036,10 @@ func (r *Runtime) State(ctx context.Context) ([]run.AppState, error) {
 	return out, nil
 }
 
-// withoutDisk is an app that waits for its disk. One that should run is off until then, and failing while it still has to end.
-func withoutDisk(s *run.AppState, x record, runs bool) {
-	s.Why = run.WhyAway
+// withoutDisk is an app without its folders. One that should run is off until they are back, and failing while it still has
+// to end.
+func withoutDisk(s *run.AppState, why run.Why, x record, runs bool) {
+	s.Why = why
 	if !x.Wanted {
 		return
 	}

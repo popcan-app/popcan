@@ -147,13 +147,14 @@ const KINDS = {
 export const pageOf = (job: Pick<ServerJob, "kind">): AppPart | undefined =>
   Object.hasOwn(KINDS, job.kind) ? KINDS[job.kind as keyof typeof KINDS] : undefined
 
-/** The disk of an app is not connected, so nothing of it can be started, read or deleted. */
-export const isDiskAway = (a: { code?: string }) => a.code === "disk-away"
+/** The disk of an app is not connected or cannot be used, so nothing of it can be started, read or deleted. */
+export const isDiskAway = (a: { code?: string }) => a.code === "disk-away" || a.code === "disk-trouble"
 
 export function stateText(a: Seen): string {
   if (works(a.job)) return t(`serverapps.working.${a.job.kind}`)
   if (a.asks && a.state === "draft") return t("serverapps.asks.row")
-  if (isDiskAway(a) && a.state !== "removed") return t("serverapps.state.diskAway")
+  if (isDiskAway(a) && a.state !== "removed")
+    return t(a.code === "disk-away" ? "serverapps.state.diskAway" : "serverapps.state.diskTrouble")
   return t(`serverapps.state.${a.code === "away" ? "failing" : a.state}`)
 }
 

@@ -60,6 +60,12 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, CodeNoData, "the data of the app is not on this server; bring it back from a copy first")
 	case errors.Is(err, run.ErrAway):
 		return api.Coded(http.StatusConflict, CodeDiskAway, "the disk is not connected")
+	case errors.Is(err, run.ErrGone):
+		return api.Coded(http.StatusConflict, CodeNoData, "the files of the app are not on its disk any more; bring it back from a copy first")
+	case errors.Is(err, run.ErrLeft):
+		return api.Coded(http.StatusConflict, CodeDiskLeft, "the disk has files of an app of this name already; choose another disk")
+	case errors.Is(err, ErrPlaceAway):
+		return api.Coded(http.StatusConflict, CodePlaceAway, "no place for the copy can be reached")
 	case errors.Is(err, ErrThere):
 		return api.Coded(http.StatusConflict, "there", "another app has this name now; put it away or delete it first")
 	case errors.Is(err, ErrNoPlace):

@@ -490,3 +490,69 @@ func TestAnAppOfALostServerComesBackToTheDiskOfItsOldSide(t *testing.T) {
 		t.Fatalf("%+v %+v", j, r.row())
 	}
 }
+
+func TestAnAppWhoseDiskCameBackWithoutItsFilesComesFromACopy(t *testing.T) {
+	t.Parallel()
+	for name, x := range map[string]struct {
+		seat, text string
+		again      func(r *rig) serverapps.ServerJob
+	}{
+		"a copy": {big, "one", func(r *rig) serverapps.ServerJob {
+			return did[serverapps.ServerJob](r.t)(r.m.Restore(r.t.Context(), app, serverapps.ServerAppRestore{Copy: r.copies()[0].ID}, owner))
+		}},
+		"by itself": {big, "one", func(r *rig) serverapps.ServerJob {
+			return did[serverapps.ServerJob](r.t)(r.m.BringBack(r.t.Context(), app, r.copies()[0].ID))
+		}},
+		"empty": {"", "", func(r *rig) serverapps.ServerJob {
+			return did[serverapps.ServerJob](r.t)(r.m.StartEmpty(r.t.Context(), app, owner))
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := seatedApp(t)
+			r.ended(did[serverapps.ServerJob](t)(r.m.Copy(t.Context(), app, owner)).ID)
+			r.pulled()
+			r.looked()
+			r.box.Emptied(app)
+			r.back()
+			if got := r.looked(); got.State != string(serverapps.Failing) || got.Code != serverapps.CodeNoData || got.Seat != big {
+				t.Fatalf("%+v", got)
+			}
+			calls := len(r.copier.Saves())
+			for what, f := range map[string]func() error{
+				"start": func() error { _, err := r.m.Start(t.Context(), app, owner); return err },
+				"copy":  func() error { _, err := r.m.CopyByPlan(t.Context(), app); return err },
+			} {
+				if err := f(); !errors.Is(err, serverapps.ErrNoData) {
+					t.Errorf("%s: %v", what, err)
+				}
+			}
+			if len(r.copier.Saves()) != calls {
+				t.Error("nothing was saved over the good copies")
+			}
+			if j := r.ended(x.again(r).ID); j.Status != serverapps.JobDone {
+				t.Fatalf("%+v", j)
+			}
+			if got := r.looked(); got.State != string(serverapps.Running) || got.Seat != x.seat || r.onMachine().Seat != x.seat || r.box.Text(app) != x.text {
+				t.Fatalf("%+v %+v %q", got, r.onMachine(), r.box.Text(app))
+			}
+		})
+	}
+}
+
+func TestADiskThatIsThereAndCannotBeUsedIsNotCalledUnplugged(t *testing.T) {
+	t.Parallel()
+	r := seatedApp(t)
+	r.pulled()
+	r.looked()
+	for state, code := range map[string]string{"away": serverapps.CodeDiskAway, "held": serverapps.CodeDiskAway, "read-only": serverapps.CodeDiskTrouble, "broken": serverapps.CodeDiskTrouble, "older": serverapps.CodeDiskTrouble, "closed": serverapps.CodeDiskTrouble} {
+		r.diskIs(state)
+		if d := r.get(); d.Code != code || d.SeatName != "Big" {
+			t.Errorf("%s: %+v", state, d)
+		}
+	}
+	r.back()
+	if got := r.looked(); got.State != string(serverapps.Running) || r.get().Code != "" {
+		t.Fatalf("%+v", got)
+	}
+}

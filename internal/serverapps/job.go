@@ -703,6 +703,9 @@ func (w *work) ready(ctx context.Context, p spec.Plan) error {
 		if err := w.bringFiles(ctx, rt, p); err != nil {
 			return err
 		}
+		if err := w.stand(ctx, rt); err != nil {
+			return err
+		}
 		return rt.Prepare(ctx, s)
 	}
 	err = w.call(ctx, prepare)
@@ -851,6 +854,8 @@ func why(st *run.AppState) error {
 		return run.ErrHost
 	case run.WhyAway:
 		return run.ErrAway
+	case run.WhyGone:
+		return run.ErrGone
 	}
 	out := errUnhealthy
 	if st.State == run.Stopped || st.Why == run.WhyEnded {

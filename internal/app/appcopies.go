@@ -174,8 +174,12 @@ func copyFault(ctx context.Context, err error) error {
 		return nil
 	case ctx.Err() != nil:
 		return ctx.Err()
-	case errors.Is(err, run.ErrDisk), errors.Is(err, run.ErrUnavailable), errors.Is(err, run.ErrPlacement):
+	case errors.Is(err, run.ErrDisk), errors.Is(err, run.ErrUnavailable), errors.Is(err, run.ErrPlacement), errors.Is(err, run.ErrAway):
 		return err
+	case errors.Is(err, run.ErrGone):
+		return errors.Join(serverapps.ErrNoData, err)
+	case errors.Is(err, engine.ErrPlaceGone):
+		return errors.Join(serverapps.ErrPlaceAway, err)
 	case errors.Is(err, backup.ErrNotFound):
 		return errors.Join(serverapps.ErrNotFound, err)
 	case errors.Is(err, backup.ErrInvalid):

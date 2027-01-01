@@ -27,6 +27,19 @@ func (i *illCopies) Save(_ context.Context, _ string, _ int64, v run.Vault, _ fu
 	return i.saved, i.err
 }
 
+func TestACopySaysWhichDiskIsMissing(t *testing.T) {
+	t.Parallel()
+	for name, x := range map[string]struct{ err, want error }{
+		"the disk of the app":      {run.ErrAway, run.ErrAway},
+		"the files of the app":     {run.ErrGone, serverapps.ErrNoData},
+		"the place of the backups": {engine.ErrPlaceGone, serverapps.ErrPlaceAway},
+	} {
+		if got := copyFault(t.Context(), x.err); !errors.Is(got, x.want) || errors.Is(got, serverapps.ErrCopy) {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
 func TestWhatAMachineSaysAboutACopy(t *testing.T) {
 	t.Parallel()
 	for name, x := range map[string]struct {

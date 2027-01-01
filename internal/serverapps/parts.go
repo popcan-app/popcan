@@ -22,6 +22,12 @@ const (
 	CodeTaken = "shared-taken"
 	// CodeDiskAway is an app whose disk is not connected. One that should run starts by itself when the disk is back.
 	CodeDiskAway = "disk-away"
+	// CodeDiskTrouble is the same for a disk that is connected and cannot be used. Only answers have it.
+	CodeDiskTrouble = "disk-trouble"
+	// CodeDiskLeft is an app that did not go to a disk with files of an app of its name.
+	CodeDiskLeft = "disk-left"
+	// CodePlaceAway is a copy whose places could not be reached.
+	CodePlaceAway = "place-away"
 )
 
 // ErrNotBuilt: this version of Popcan cannot do it yet. Nothing was changed.
@@ -122,6 +128,7 @@ var partCodes = []struct {
 	code string
 }{
 	{ErrNotBuilt, CodeNotBuilt},
+	{ErrPlaceAway, CodePlaceAway},
 	{ErrCopy, CodeCopy},
 	{ErrNoData, CodeNoData},
 	{carry.ErrRoom, CodeDisk},
@@ -129,4 +136,6 @@ var partCodes = []struct {
 	{run.ErrBefore, CodeBefore},
 	{errTaken, CodeTaken},
 	{run.ErrAway, CodeDiskAway},
+	{run.ErrGone, CodeNoData},
+	{run.ErrLeft, CodeDiskLeft},
 }

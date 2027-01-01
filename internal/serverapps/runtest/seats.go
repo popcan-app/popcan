@@ -23,6 +23,18 @@ func (f *Fake) Unplug(seat string) { f.plug(seat, false) }
 
 func (f *Fake) Plug(seat string) { f.plug(seat, true) }
 
+// Emptied is a disk that came back without the files of an app, as after somebody had it in another computer.
+func (f *Fake) Emptied(app string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	a := f.apps[app]
+	a.emptied, a.resumes = true, a.resumes || a.state == run.Healthy
+	a.state = run.Stopped
+	f.folders.mu.Lock()
+	defer f.folders.mu.Unlock()
+	delete(f.folders.text, app)
+}
+
 func (f *Fake) plug(seat string, in bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -36,7 +48,7 @@ func (f *Fake) plug(seat string, in bool) {
 			continue
 		}
 		switch {
-		case in && a.resumes:
+		case in && a.resumes && !a.emptied:
 			a.state, a.since, a.resumes = run.Healthy, f.now(), false
 		case !in && a.state == run.Healthy:
 			a.state, a.since, a.resumes, a.until = run.Stopped, f.now(), a.until.IsZero(), time.Time{}

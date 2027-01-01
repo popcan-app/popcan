@@ -7325,6 +7325,10 @@ export type MessageKey =
   | "serverapps.disk.awayOn"
   | "serverapps.disk.text"
   | "serverapps.disk.title"
+  | "serverapps.disk.trouble"
+  | "serverapps.disk.troubleNameless"
+  | "serverapps.disk.troubleOff"
+  | "serverapps.disk.troubleOn"
   | "serverapps.editor.drop"
   | "serverapps.editor.dropText"
   | "serverapps.editor.dropTitle"
@@ -7348,6 +7352,7 @@ export type MessageKey =
   | "serverapps.error.changed"
   | "serverapps.error.copy"
   | "serverapps.error.diskAway"
+  | "serverapps.error.diskLeft"
   | "serverapps.error.elsewhere"
   | "serverapps.error.filesFull"
   | "serverapps.error.fit"
@@ -7359,6 +7364,7 @@ export type MessageKey =
   | "serverapps.error.pack"
   | "serverapps.error.parts"
   | "serverapps.error.place"
+  | "serverapps.error.placeAway"
   | "serverapps.error.registry"
   | "serverapps.error.registryLimit"
   | "serverapps.error.secure"
@@ -8285,6 +8291,7 @@ export type MessageKey =
   | "serverapps.signin.always"
   | "serverapps.signin.as"
   | "serverapps.state.diskAway"
+  | "serverapps.state.diskTrouble"
   | "serverapps.state.draft"
   | "serverapps.state.failing"
   | "serverapps.state.installing"
@@ -8374,9 +8381,12 @@ export type MessageKey =
   | "serverapps.why.differs"
   | "serverapps.why.disk"
   | "serverapps.why.diskAway"
+  | "serverapps.why.diskLeft"
+  | "serverapps.why.diskTrouble"
   | "serverapps.why.elsewhere"
   | "serverapps.why.ended"
   | "serverapps.why.engine"
+  | "serverapps.why.filesGone"
   | "serverapps.why.gone"
   | "serverapps.why.host"
   | "serverapps.why.interrupted"
@@ -8393,6 +8403,7 @@ export type MessageKey =
   | "serverapps.why.otherPlan"
   | "serverapps.why.pages"
   | "serverapps.why.partEnded"
+  | "serverapps.why.placeAway"
   | "serverapps.why.placement"
   | "serverapps.why.pull"
   | "serverapps.why.queued"
@@ -15609,6 +15620,9 @@ export interface MessageArgs {
   "serverapps.disk.away": { disk: string | number }
   "serverapps.disk.awayOff": { title: string | number }
   "serverapps.disk.awayOn": { title: string | number }
+  "serverapps.disk.trouble": { disk: string | number }
+  "serverapps.disk.troubleOff": { title: string | number }
+  "serverapps.disk.troubleOn": { title: string | number }
   "serverapps.file.lineOf": { line: string | number }
   "serverapps.files.better": { name: string | number }
   "serverapps.files.binary": { size: string | number }
@@ -15812,6 +15826,7 @@ export interface MessageArgs {
   "serverapps.version.titleNew": { title: string | number }
   "serverapps.version.titleNone": { title: string | number }
   "serverapps.why.awayOn": { name: string | number }
+  "serverapps.why.filesGone": { disk: string | number }
   "serverapps.why.lostBack": { name: string | number; when: string | number }
   "serverapps.why.memoryMissing": { missing: string | number }
   "serverapps.why.pages": { count: number; names: string | number }

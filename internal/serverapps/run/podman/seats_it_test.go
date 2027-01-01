@@ -182,9 +182,12 @@ func TestITServerAppsThatAreGoneFromTheirDiskDoNotBeginEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 	for what, err := range map[string]error{"a start": b.Start(t.Context(), "one", 1, 0), "a change": b.Prepare(t.Context(), s)} {
-		if !errors.Is(err, run.ErrFolder) {
+		if !errors.Is(err, run.ErrGone) {
 			t.Errorf("%s: %v", what, err)
 		}
+	}
+	if got := stateOf(t, b.Runtime, "one"); got.Why != run.WhyGone {
+		t.Errorf("%+v", got)
 	}
 	s.Placement = 2
 	// A cut after the new number was written down, with the plan of the old one still there.

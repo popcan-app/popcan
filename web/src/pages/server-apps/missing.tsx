@@ -35,7 +35,11 @@ export function MissingData({ detail, reload }: { detail: ServerAppDetail; reloa
         </>
       }
     >
-      <p>{t(lost ? "serverapps.why.lost" : "serverapps.why.noData")}</p>
+      <p>
+        {!lost && detail.seatName
+          ? t("serverapps.why.filesGone", { disk: detail.seatName })
+          : t(lost ? "serverapps.why.lost" : "serverapps.why.noData")}
+      </p>
       {last && <p>{t("serverapps.missing.copy", { when: saidWhen(last.created, now) })}</p>}
       {last && files && files.own > 0 && (
         <p>{t(files.made[last.id] === undefined ? "serverapps.missing.filesNone" : "serverapps.missing.files")}</p>

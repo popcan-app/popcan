@@ -36,16 +36,29 @@ export function SeatChoice({ rooms, seat, onSeat }: Seat & { onSeat: (disk: stri
   )
 }
 
-/** An app whose disk is not connected: what to do, and whether it comes back by itself. */
+/** An app whose disk is not connected or cannot be used: what to do, and whether it comes back by itself. */
 export function SeatAway({ detail }: { detail: ServerAppDetail }) {
   const { seat, seatName } = detail
   const title = detail.title || detail.id
+  const off = detail.state === "stopped"
+  const [named, nameless, text] =
+    detail.code === "disk-trouble"
+      ? ([
+          "serverapps.disk.trouble",
+          "serverapps.disk.troubleNameless",
+          off ? "serverapps.disk.troubleOff" : "serverapps.disk.troubleOn",
+        ] as const)
+      : ([
+          "serverapps.disk.away",
+          "serverapps.disk.awayNameless",
+          off ? "serverapps.disk.awayOff" : "serverapps.disk.awayOn",
+        ] as const)
   return (
     <Notice
-      title={seatName ? t("serverapps.disk.away", { disk: seatName }) : t("serverapps.disk.awayNameless")}
+      title={seatName ? t(named, { disk: seatName }) : t(nameless)}
       end={seat && <Act onClick={() => navigate(diskPath(seat))}>{t("disks.done.open")}</Act>}
     >
-      <p>{t(detail.state === "stopped" ? "serverapps.disk.awayOff" : "serverapps.disk.awayOn", { title })}</p>
+      <p>{t(text, { title })}</p>
     </Notice>
   )
 }

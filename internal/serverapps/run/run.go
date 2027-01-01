@@ -37,6 +37,10 @@ var (
 	ErrDisk   = errors.New("run: not enough room on the disk")
 	// ErrFolder is a folder that cannot be used: a link is in its way, or its user is not in the image.
 	ErrFolder = errors.New("run: a folder of the app cannot be used")
+	// ErrGone: the disk of the app is there, and the folders of the app are no longer on it.
+	ErrGone = errors.New("run: the files of the app are not on its disk any more")
+	// ErrLeft: the disk has files of an app of this name that this machine knows nothing of.
+	ErrLeft = errors.New("run: the disk has files of an app of this name already")
 	// ErrBefore is an app of this name from before the machine joined. Only Remove with its data makes room for a new one.
 	ErrBefore = errors.New("run: an app of this name from before is still here")
 	// ErrNeeds is a Start that gave up on a service others wait for. The machine may only be busy.
@@ -161,6 +165,8 @@ const (
 	WhyHost Why = "host"
 	// WhyAway: the disk of the app is not connected. An app that should run starts by itself when it is back.
 	WhyAway Why = "disk-away"
+	// WhyGone: the disk is there without the folders of the app. It does not start empty by itself.
+	WhyGone Why = "files-gone"
 )
 
 // Whys are all reasons there are.

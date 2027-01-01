@@ -79,6 +79,8 @@ var refusals = []struct {
 	{"app-registry-limit", run.ErrRegistryLimit},
 	{"app-late", run.ErrLate},
 	{"app-away", run.ErrAway},
+	{"app-gone", run.ErrGone},
+	{"app-left", run.ErrLeft},
 	{"unsupported", errors.ErrUnsupported},
 	{"cancelled", context.Canceled},
 	{"unavailable", devices.ErrUnavailable},

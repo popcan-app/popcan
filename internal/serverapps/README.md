@@ -132,6 +132,8 @@ A registry that has some trouble is asked twice more, and is `registry` or `regi
 - The machine starts a wanted app when the disk is back. `startWaiting` starts one that a job had left stopped there.
 - A disk the owner forgot has no row in `disks`. Its apps are `no-data`: a restore or `StartEmpty` puts them on the main disk, and a removal with data asks nobody for that disk.
 - An app that is nowhere comes back to the disk that has its data from before, else to the main one. While that disk is away the restore is refused.
+- A disk that is connected and cannot be used is `disk-trouble`, told from `disk-away` by the row in `disks`. One without the files of the app is `no-data`, and a copy brings them back to it. One with files of an earlier app of that name is refused (`disk-left`).
+- Before an app is prepared on another disk, `stand` stops it where it was.
 - After a restore of Popcan the row follows the disk its machine names (`followSeat`).
 
 ## Several machines

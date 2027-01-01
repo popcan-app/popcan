@@ -64,7 +64,7 @@ func runs(ctx context.Context, err error) error {
 	case errors.Is(err, devices.ErrDownload), errors.Is(err, errors.ErrUnsupported):
 		return err
 	}
-	for _, known := range []error{run.ErrInvalid, run.ErrNotFound, run.ErrState, run.ErrPlacement, run.ErrMissing, run.ErrFiles, run.ErrThere, run.ErrPart, run.ErrMemory, run.ErrDisk, run.ErrFolder, run.ErrNeeds, run.ErrDatabase, run.ErrBefore, run.ErrEngine, run.ErrHost, run.ErrRefused, run.ErrRegistry, run.ErrRegistryLimit, run.ErrLate, run.ErrAway} {
+	for _, known := range []error{run.ErrInvalid, run.ErrNotFound, run.ErrState, run.ErrPlacement, run.ErrMissing, run.ErrFiles, run.ErrThere, run.ErrPart, run.ErrMemory, run.ErrDisk, run.ErrFolder, run.ErrNeeds, run.ErrDatabase, run.ErrBefore, run.ErrEngine, run.ErrHost, run.ErrRefused, run.ErrRegistry, run.ErrRegistryLimit, run.ErrLate, run.ErrAway, run.ErrGone, run.ErrLeft} {
 		if errors.Is(err, known) {
 			return err
 		}

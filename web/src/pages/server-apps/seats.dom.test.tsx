@@ -185,6 +185,22 @@ for (const [state, words, other] of [
     expect(location.pathname).toBe(`/settings/system/disk/${away.seat}`)
   })
 
+test("a disk that is there and cannot be used is not called unplugged", async () => {
+  serve({ "/settings": settings, "/server-apps/jellyfin": detail({ ...away, state: "stopped", code: "disk-trouble" }) })
+  page = await openPage("/apps/server/app/jellyfin", Apps)
+  await says("cannot be used right now")
+  await says("Open the page of the disk to see what to do.")
+  expect(text()).not.toContain("not connected")
+  expect(text()).not.toContain("Check the cable")
+})
+
+test("an app whose files are gone from its disk names the disk and offers a copy", async () => {
+  serve({ "/settings": settings, "/server-apps/jellyfin": detail({ ...away, state: "stopped", code: "no-data" }) })
+  page = await openPage("/apps/server/app/jellyfin", Apps)
+  await says(`The disk “${away.seatName}” is connected, but the files of this app are not on it any more.`)
+  expect(byText("button", "Start")).toBeUndefined()
+})
+
 test("without its disk an app can only be stopped", () => {
   const a = { ...away, plan: "h0", job: undefined }
   expect(doable(a)).toEqual({ start: false, again: false, stop: true, restart: false })
@@ -194,7 +210,7 @@ test("without its disk an app can only be stopped", () => {
 test("the data of an app is not deleted while its disk is away", async () => {
   const sent = serve({ "/settings": settings, "DELETE /server-apps/jellyfin": {} })
   page = mount(<RemoveDialog detail={detail({ ...away })} reload={() => undefined} onClose={() => undefined} />)
-  await says("Not possible while its disk is not connected.")
+  await says("Not possible while its disk cannot be used.")
   expect((await radio("Delete it for good")).hasAttribute("disabled")).toBe(true)
   expect((await radio("Leave its data here")).getAttribute("aria-checked")).toBe("true")
   await click(await button("Remove"))

@@ -195,7 +195,7 @@ type ServerApp struct {
 	Machine    string          `json:"machine" doc:"Empty is the machine of the server"`
 	Server     string          `json:"server,omitempty" doc:"The owner's word for the machine; absent while all apps are on the one of the server"`
 	Seat       string          `json:"seat,omitempty" doc:"The id of the disk its data is on; absent for the one its server starts from"`
-	SeatName   string          `json:"seatName,omitempty" doc:"The owner's word for that disk. The code disk-away says that it is not connected"`
+	SeatName   string          `json:"seatName,omitempty" doc:"The owner's word for that disk. The code disk-away says that it is not connected, disk-trouble that it is and cannot be used"`
 	State      State           `json:"state" enum:"draft,installing,starting,running,stopped,failing,updating,removed" doc:"updating stands still while a job changes, updates, moves or restores it"`
 	Code       string          `json:"code" doc:"Why it is in this state, when there is more to say"`
 	Since      int64           `json:"since"`

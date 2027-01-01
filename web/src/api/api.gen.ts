@@ -7770,7 +7770,7 @@ export type ServerApp = {
   pages: ServerAppPage[]
   /** The id of the disk its data is on; absent for the one its server starts from */
   seat?: string
-  /** The owner's word for that disk. The code disk-away says that it is not connected */
+  /** The owner's word for that disk. The code disk-away says that it is not connected, disk-trouble that it is and cannot be used */
   seatName?: string
   /** The owner's word for the machine; absent while all apps are on the one of the server */
   server?: string
@@ -8170,7 +8170,7 @@ export type ServerAppDetail = {
   qr?: string[]
   /** The id of the disk its data is on; absent for the one its server starts from */
   seat?: string
-  /** The owner's word for that disk. The code disk-away says that it is not connected */
+  /** The owner's word for that disk. The code disk-away says that it is not connected, disk-trouble that it is and cannot be used */
   seatName?: string
   /** The disks the draft can go to, as in a check */
   seats?: DiskRoom[]

@@ -83,6 +83,10 @@ func (r *Runtime) Run(ctx context.Context) {
 			gone := r.gone(records)
 			next := r.next(without(records, gone), there)
 			for name, x := range records {
+				if gone[name] {
+					// Another look decides when the disk is back.
+					r.missed(r.live(name), nil)
+				}
 				if gone[name] && x.Wanted {
 					if r.stirred(name) || !x.Until.IsZero() || r.running(there, name, x.RunsMark) {
 						r.attend(ctx, &work, name)
@@ -374,7 +378,14 @@ func (r *Runtime) tend(ctx context.Context, a *app, p spec.Plan, mark string) er
 		return err
 	}
 	if resume && !now.Before(a.later) {
-		err := r.blame(ctx, r.up(ctx, a, p, mark, true))
+		g, err := r.ground(x.Seat)
+		if err == nil && g.seat != "" {
+			err = r.still(ctx, g, p, x.Placement)
+			r.missed(a, err)
+		}
+		if err == nil {
+			err = r.blame(ctx, r.up(ctx, a, p, mark, true))
+		}
 		if errors.Is(err, run.ErrNeeds) {
 			if !r.record(p.App).Wanted {
 				return nil

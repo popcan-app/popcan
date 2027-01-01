@@ -306,6 +306,8 @@ func seen(r db.ServerApp, st *run.AppState, data bool) (state State, code string
 		return Failing, CodeDiskAway, true
 	case st.Why == run.WhyAway && !isBroken(r):
 		return Stopped, CodeDiskAway, true
+	case st.Why == run.WhyGone && !isBroken(r):
+		return map[bool]State{true: Failing, false: Stopped}[wanted], CodeNoData, true
 	case st.State == run.Healthy:
 		switch {
 		case st.Plan != r.Plan:

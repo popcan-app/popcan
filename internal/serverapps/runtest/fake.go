@@ -40,6 +40,8 @@ type Fake struct {
 }
 
 type fakeApp struct {
+	// emptied is an app whose files left its disk.
+	emptied bool
 	// resumes is an app that ran when its disk went.
 	resumes bool
 	// adds are the places its image has now, made those of the next containers, added those of the ones that run.
@@ -259,6 +261,10 @@ func (f *Fake) Prepare(ctx context.Context, s run.Slot) error {
 		a = &fakeApp{state: run.Prepared, since: f.now(), broken: map[string]bool{}}
 		f.apps[app] = a
 	}
+	if a.emptied && a.placement == s.Placement {
+		return run.ErrGone
+	}
+	a.emptied = false
 	a.placement, a.next, a.address = s.Placement, s.Plan, ""
 	if s.Plan.HoldsAddress() {
 		a.address = s.Address
@@ -289,6 +295,9 @@ func (f *Fake) Start(ctx context.Context, app string, placement int64, trial tim
 	}
 	if err := f.ready(f.seats[app]); err != nil {
 		return err
+	}
+	if a.emptied {
+		return run.ErrGone
 	}
 	if a.state == run.Healthy {
 		if hash(*a.runs) != hash(a.next) || a.runsAt != a.address || a.added != a.made {
@@ -392,6 +401,8 @@ func (f *Fake) State(ctx context.Context) ([]run.AppState, error) {
 		}
 		if f.ready(s.Seat) != nil {
 			s.Why = run.WhyAway
+		} else if a.emptied {
+			s.Why = run.WhyGone
 		}
 		for _, x := range plan.Services {
 			st := a.state

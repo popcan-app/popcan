@@ -6715,13 +6715,23 @@ Decided by the agent and may be revisited.
 - **The disk is told of once, by the disks.** Ten apps on it would be ten messages about one cable.
 - **A restore is refused while the disk is away.** A second set of the data elsewhere would leave two, and nobody could say which is the right one.
 
+## 593. A disk that is there is not called unplugged (2027-01-01, amends 591, 595)
+
+Decided by the agent and may be revisited.
+
+- **A disk that is connected and cannot be used is `disk-trouble`**, one that is not connected `disk-away`. A cable helps only with the second.
+- **An app whose files are gone from its disk has no data, like any other**, and does not start empty by itself. Without this it was offered only its removal. A copy brings it back to the same disk.
+- **Files an earlier app of the same name left on a disk are refused, not taken over.** Nobody here knows what they are, and mixing or erasing them cannot be undone.
+- **An app that leaves a forgotten disk is stopped there before it is prepared elsewhere**, so it never runs twice.
+- **A storage on a forgotten disk is removed without its data.** Otherwise it would stay in the list for good.
+
 ## 596. What lay on a forgotten disk is gone (2027-01-01, amends 591)
 
 Decided by the agent and may be revisited.
 
 - **Once the owner forgets a disk, its apps have no data**, and a backup or an empty start brings them back on the main disk. Nothing on the disk itself is touched.
 - **An old side an app left on a further disk counts as lying there**, so the disk is not taken out unnoticed.
-- **The first copy of an app is made on another disk than its own.** Before, a further disk was preferred even when the app lay on it.
+- **The first copy of an app or a bucket is made on another disk than its own.** Before, a further disk was preferred even when the app lay on it.
 
 ## 597. An agent may name the disk of a new app (2027-01-01, amends 591)
 
