@@ -36,6 +36,7 @@ func (m appsMachine) run(t *testing.T, script string, args []string, env ...stri
 		"nft":         note("nft") + `case "$1" in -f) cat >>"$CALLS"; [ "${NOFENCE:-}" != 1 ] ;; list) [ "${FENCED:-}" = 1 ] ;; esac`,
 		"podman":      `echo "${PHONE:-}"`,
 		"su-exec":     note("su-exec"),
+		"setsid":      "",
 		"rc-service":  note("rc-service") + `case "$*" in *status) [ "${RUNS:-}" = 1 ] ;; *start) [ "${BROKEN:-}" != 1 ] ;; esac`,
 		"popcan-apps": "",
 	}), append(env, "CALLS="+m.log)...)

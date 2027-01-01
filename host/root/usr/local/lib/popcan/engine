@@ -19,10 +19,17 @@ apps_state() {
 	cat "$1/etc/popcan/apps.conf" 2>/dev/null || true
 }
 
+has_disks() { grep -q ' /var/lib/popcan-disks ' "$1/proc/self/mountinfo" 2>/dev/null; }
+
 # renew_apps brings the ground of server apps up to date. They go on running unless their engine changed: $2 is its
 # state from before.
 renew_apps() {
+	again=
+	has_disks "$1" || again=disks
 	rc-service -q popcan-apps-ground start
 	"$1/usr/local/sbin/popcan-apps" ground
-	[ "$(apps_state "$1")" = "$2" ] || ! rc-service -q popcan-apps status >/dev/null 2>&1 || rc-service -q popcan-apps restart
+	# An engine from before the folder for disks would never see one.
+	has_disks "$1" || again=
+	[ "$(apps_state "$1")" = "$2" ] || again=changed
+	[ -z "$again" ] || ! rc-service -q popcan-apps status >/dev/null 2>&1 || rc-service -q popcan-apps restart
 }

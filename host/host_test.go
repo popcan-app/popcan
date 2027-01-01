@@ -368,7 +368,7 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 		"pull -q ghcr.io/popcan-app/popcan:main\n",
 		"--cap-drop ALL --security-opt no-new-privileges --read-only",
 		"-p 0.0.0.0:8080:8080", "-p 0.0.0.0:8081:8081", "-p 0.0.0.0:8100-8163:8100-8163", "-p 0.0.0.0:20000:20000/udp",
-		"--group-add 101", "-v /run/podman:/run/podman", "/data-places:/var/lib/popcan-places ",
+		"--group-add 101", "-v /run/podman:/run/podman",
 		"--log-opt max-size=512k",
 		"rename popcan-new popcan\nstart popcan\n",
 	} {
@@ -403,9 +403,6 @@ func TestTheServerIsLockedDownAndPublished(t *testing.T) {
 	}
 	if got := read(t, mounted[1]); got != "192.0.2.7:8080\n" {
 		t.Errorf("address %q", got)
-	}
-	if st, err := os.Stat(strings.TrimSuffix(mounted[1], "conf.address") + "data-places"); err != nil || st.Mode().Perm() != 0o755 {
-		t.Errorf("the server cannot enter the folder of the disks: %v %v", st, err)
 	}
 }
 
@@ -719,7 +716,7 @@ func TestTheServersUserReadsWhatTheMachineWrites(t *testing.T) {
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatal(string(out), err)
 		}
-		for name, want := range map[string]fs.FileMode{"conf": 0o644, "conf.address": 0o644, "conf.addresses": 0o644, "conf.app-ports": 0o644, "data-places": 0o755, "data": 0o700} {
+		for name, want := range map[string]fs.FileMode{"conf": 0o644, "conf.address": 0o644, "conf.addresses": 0o644, "conf.app-ports": 0o644, "data": 0o700} {
 			st, err := os.Stat(filepath.Join(dir, name))
 			if err != nil {
 				t.Fatal(err)

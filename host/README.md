@@ -51,7 +51,7 @@ Podman's OpenRC service starts the container at every boot, and the server start
 
 `APP_PORTS=8100-8163` publishes a port for each server app on the address of the panel, and an empty value closes them. `popcan-server` tells the server in `/etc/conf.d/popcan.app-ports`: `open`, `closed`, or `taken 8101` when something else on the machine uses a port of that range. Then the server starts without any of them, since a taken port would keep it off; make the port free and run `popcan-server` again. A port of Popcan itself in that range, such as `LISTEN=:8110`, closes them too. The same happens at boot when the other program was first: Podman does not start the server then, and `/etc/local.d/popcan-ports.start` runs `popcan-server`, which also downloads the newest image.
 
-The server's user reads these files and enters the folder of the disks, so these scripts set their modes themselves: at the first start they run with `umask 077`, which keeps the log with the setup link to root.
+The server's user reads these files, so these scripts set their modes themselves: at the first start they run with `umask 077`, which keeps the log with the setup link to root.
 
 `popcan-addresses` writes the machine's own addresses to `/etc/conf.d/popcan.addresses`, for a server and for a helper: with every run of `popcan-server`, at boot, every hour and, from `popcan-wishes`, twice a minute. The file is written in place with one write, blanks at its end when the list got shorter, because the container has this very file. The container sees none of them otherwise, and the server keeps the phone's apps from the public ones (DECISIONS 391).
 
@@ -76,6 +76,7 @@ A server that another one took over from (`replaced` in `machine/role.json`) can
 | `apps`      | `on` or `off`                                 | starts or stops the engine for server apps  |
 | `addresses` | public addresses of the machine, one per line | puts them into the fence around server apps |
 | `system`    | `look`, `update` or `restart`, and a number   | `popcan-system` with that word, once        |
+| `disks`     | one order of the table below                  | `popcan-disks`, once ([Disks](#disks))      |
 
 `role` comes with a move of the main server (DECISIONS 424, 425). The other container gets the very image that runs, and nothing is downloaded. It has 60 seconds to say that it works, or the one before comes back; a wish that failed is tried again once in a minute. What worked is in `/etc/conf.d/popcan.role` and beats `ROLE` in the settings. A helper that becomes a server has the ports of `popcan.conf` and 20001/udp, unless its settings name others.
 
@@ -150,6 +151,40 @@ What this does not cover:
 
 What a drive said of its health stands in `/run/popcan-host/disk-health/<print>.json`, as `smartctl` wrote it. Root does not read it. When the drive answered is in the file itself, as `local_time`. A drive that sleeps is not woken for it, and the file of before stays.
 
+A drive that did not answer is asked again after an hour, the others once a day.
+
+### How disks are opened
+
+`popcan-disks ground` makes `/var/lib/popcan-disks` before Podman starts: a small read-only file system in memory. The folder of a disk, named by its id, is there only while the disk is open, so nothing can be written to the main disk in its place, not even by an engine that makes missing folders. It is mounted once in each start of the machine, because an engine does not see what is mounted over the folder later; `setup.sh` restarts the engine for server apps when it runs from before. The server and the helper see it at the same path, and disks that come later too.
+
+`popcan-wishes` starts `popcan-disks see` when a drive or a mount came or went, and every 5 minutes: every 10 seconds while an app still holds a disk that is gone, and every minute during a check. All orders take one lock and hold it for seconds; a check goes on beside them.
+
+- **Only disks on root's list, `/var/lib/popcan-disk-list`, are opened by themselves.** The list keeps the count of changes of each disk. One that comes back with a lower count is an old copy, stays closed and is reported as `older`.
+- **Disks are btrfs, opened with `nosuid,nodev,noatime`.** At its top a disk has `cards` and `backups` of the server, `apps` of the apps' user with `data` and `shared`, and `.popcan-disk` with its id. When one of them is a link, or a file in place of a folder, the disk is not taken.
+- **A disk is `closed` only when the kernel has let go of it.** An unmount alone proves nothing, since an app in its own view of the mounts can hold it. When something still does, the disk is opened again and the answer is `busy`.
+- **A drive to look at** is made read-only first, and its largest part that can be read is opened at `guest/drive`, in a folder of root alone, without its journal. It is closed by the next start of the machine.
+- **A check** reads 100 MB a second at most and goes on after a restart. Nothing is ever repaired by force.
+
+### Before a drive is erased
+
+Root looks again, right before the first write. Any of these ends the order, and nothing changed:
+
+| It is refused when                                                                                                                                                           | Answer    |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| the wish is older than 2 minutes, or from the future                                                                                                                         | `old`     |
+| no drive has this print any more, or the owner saw it empty and it is not                                                                                                    | `changed` |
+| it is not empty and looks like another drive: the same serial number, or none and the same maker, model and size                                                             | `double`  |
+| the machine needs it, or root does not find the drive of the system                                                                                                          | `used`    |
+| it is mounted, swap, a part of something else or named in `/etc/fstab`; a program has it open; the kernel refuses to read its table anew, as it does for a mount nobody sees | `used`    |
+| its disk is on the list, open or not: first it is closed and forgotten                                                                                                       | `used`    |
+| it has less than 1 GiB                                                                                                                                                       | `failed`  |
+
+A line of `/etc/fstab` for `/dev/usbdisk` or `/dev/cdrom` does not count: Alpine has one for whatever stick is there.
+
+From the first write on, a fault or a power cut leaves the drive `unfinished`, and it takes another yes to go on. Only when the new file system was complete does root finish by itself. The log is `/var/log/popcan-disks.log`.
+
+`popcan-system` waits for an order that runs before it installs or restarts anything. `popcan-clean` trims the open disks too, and moves contents together on a disk with less than 2 GiB that is given to nothing, since otherwise no new file fits there although `df` shows room.
+
 ## The engine for server apps
 
 Server apps run in a second Podman without root, as the user `popcan-apps` (2100) with the numbers from 1000000 on. It runs only while the wish `apps` is `on`; until then there are the user, empty folders and an empty cgroup.
@@ -186,7 +221,9 @@ The server mounts the directory, because a mounted socket file would stay the ol
 
 `popcan-off` stops the server, the phone and every container they started, and takes the server's restart policy away, so that Podman does not start it at the next boot. It removes nothing, `popcan-server` turns all of it on again, and a helper refuses it.
 
-`popcan-uninstall` removes the server and every container it started. The data, the phone's volumes, the agents' sign-in and the settings stay, and `popcan-server` brings all of it back. `popcan-uninstall --purge` removes those too, with Popcan's images, networks and files of this folder; it leaves the packages, the kernel with `psi=1`, `/etc/conf.d/podman` and `/etc/conf.d/syslog`, images the owner gave a name of his own, a data directory without a `popcan.db`, `/var/lib/popcan-places` when something is in it, and the folder this one was unpacked to. It names the last two. Podman itself stays, runs and starts with the machine, and `rc_cgroup_mode` stays in `/etc/rc.conf`; it says both, and that backups in other places stay. The table `inet netavark` goes when no container is left, the group `docker` while it has no member and `/etc/containers/nodocker` while it is empty. A tunnel at Cloudflare stays there.
+`popcan-uninstall` removes the server and every container it started. The data, the phone's volumes, the agents' sign-in and the settings stay, and `popcan-server` brings all of it back. `popcan-uninstall --purge` removes those too, with Popcan's images, networks and files of this folder; it leaves the packages, the kernel with `psi=1`, `/etc/conf.d/podman` and `/etc/conf.d/syslog`, images the owner gave a name of his own, a data directory without a `popcan.db`, and the folder this one was unpacked to, which it names. Podman itself stays, runs and starts with the machine, and `rc_cgroup_mode` stays in `/etc/rc.conf`; it says both, and that backups in other places stay. The table `inet netavark` goes when no container is left, the group `docker` while it has no member and `/etc/containers/nodocker` while it is empty. A tunnel at Cloudflare stays there.
+
+Both ways close the other disks and change nothing on them, and they say so. Without `--purge` the disks stay closed until `popcan-server` runs again; with it root's list of them goes too. When something still uses a disk, it says to turn the machine off before one is unplugged.
 
 ## Reaching the panel
 
@@ -211,4 +248,4 @@ The server mounts the directory, because a mounted socket file would stay the ol
 
 ## Tests
 
-`go test ./host` runs the functions of `setup.sh` on files in a temporary directory, `popcan-server`, `popcan-uninstall` and `popcan-memory` with stubs for the programs they call, the two jobs on a folder of logs, and `podman-sock` on a socket that is replaced. It also checks that `popcan-uninstall` knows every kind of container the server starts. `scripts/host-vm.sh` boots Alpine's cloud image in QEMU with `cloud-init.yaml`; the workflow `Image` does that every night and before a release, with an update, a restart and both ways to uninstall ([docs/RELEASE.md](../docs/RELEASE.md)).
+`go test ./host` runs the functions of `setup.sh` on files in a temporary directory, `popcan-server`, `popcan-uninstall` and `popcan-memory` with stubs for the programs they call, the two jobs on a folder of logs, and `podman-sock` on a socket that is replaced. `popcan-disks` runs there on drives that are files, with each reason against an erase on its own, and the server's parser reads its reports. It also checks that `popcan-uninstall` knows every kind of container the server starts. `scripts/host-disks.sh <new folder>` tries the disks in a virtual machine with real kernels and file systems: disks that are plugged, pulled, exchanged, copied and in use; run it after each change of `popcan-disks`. `scripts/host-vm.sh` boots Alpine's cloud image in QEMU with `cloud-init.yaml`; the workflow `Image` does that every night and before a release, with an update, a restart and both ways to uninstall ([docs/RELEASE.md](../docs/RELEASE.md)).

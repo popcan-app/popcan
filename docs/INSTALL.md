@@ -198,7 +198,7 @@ Keep the port on your home network or behind a VPN such as WireGuard. Do not for
 - `podman logs popcan` shows the server log; it never contains screen content or secrets.
 - [Backups](#backups) are made by themselves. Save the backup key outside the server.
 - **When the server is lost**, leave the old one off for good (`popcan-off` there, if you can still reach it): two servers with the same accounts, phone and numbers work against each other. Install a new one and choose "I have a backup" on its first page: it finds the backups on your NAS, disk or S3 and opens them with the saved key ([moving](#moving-here-from-another-server)). The same key opens them with plain [restic](https://restic.net): `restic -r <place>/popcan-<name>/popcan --password-file key.txt restore latest --target out` (after starting over there may be two folders: `popcan`, which is empty and answers "wrong password", and `popcan-<four characters>`; try the other one). [Apps on the server](SERVER-APPS.md#when-the-server-is-lost) come back with a button after that, and with [other servers](SERVERS.md#the-main-server-is-lost) of yours there is more to do.
-- To keep backups on another disk, mount it in a folder of `/var/lib/popcan-places` (with an entry in `/etc/fstab`), give it to the server with `chown 65532:65532`, run `popcan-server` and add the place in the panel.
+- To keep backups on another disk, connect it and prepare it in the panel. It needs no entry in `/etc/fstab`.
 
 ## Backups
 
@@ -234,7 +234,7 @@ popcan-uninstall --purge   # also the phone's data, external agents with their s
 
 `--purge` deletes the backups in the data directory too, also those a server kept from the time it was the main one. What stays, and is yours to delete:
 
-- `/var/lib/popcan-places` when something is in it: the disks you mounted there, with the backups on them,
+- other disks with all files on them, which are closed and not changed,
 - the folder `popcan-main`, where you unpacked it for the setup,
 - backups in other places,
 - Alpine's packages, the kernel with its option `psi=1` and the line `rc_cgroup_mode` in `/etc/rc.conf`,

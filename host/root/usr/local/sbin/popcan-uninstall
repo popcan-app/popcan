@@ -42,6 +42,10 @@ remove app.popcan.agent
 remove app.popcan.runner
 remove app.popcan.backup.role=helper
 remove app.popcan.backup
+disks=
+for f in "$root"/var/lib/popcan-disk-list/????????-????-????-????-????????????; do [ ! -f "$f" ] || disks=1; done
+"$root/usr/local/sbin/popcan-disks" leave "$conf" "$root" || [ -z "$disks" ] || say "another disk is still in use, so turn the machine off before you unplug one"
+[ -z "$disks" ] || say "the other disks of this machine keep their files, and nothing on them was changed"
 [ "$ROLE" != helper ] || say "remove this machine in the panel of its Popcan too; it cannot tell it any more"
 [ -z "$tunnel" ] || say "the tunnel and its DNS records stay in your Cloudflare account; delete them there"
 
@@ -109,7 +113,7 @@ rc-service -q podman-sock stop >/dev/null 2>&1 || true
 rc-update -q del podman-sock default >/dev/null 2>&1 || true
 rm -f "$conf" "$conf.address" "$conf.addresses" "$conf.card" "$conf.app-ports" "$conf.image" "$conf.role" "$root/etc/init.d/popcan-wishes" "$root/run/popcan-engine" "$root/var/log/popcan-setup.log" \
 	"$root/etc/local.d/popcan-memory.start" "$root/etc/local.d/popcan-addresses.start" "$root/etc/local.d/popcan-ports.start" "$root/etc/local.d/popcan-system.start" "$root/etc/modules-load.d/popcan.conf" "$root/etc/sysctl.d/popcan.conf" "$root/etc/init.d/podman-sock" \
-	"$root/etc/periodic/hourly/popcan-logs" "$root/etc/periodic/hourly/popcan-clean" "$root/etc/periodic/hourly/popcan-addresses" "$root/etc/periodic/hourly/popcan-system" "$root/usr/local/lib/popcan/engine" "$root/usr/local/lib/popcan/packages" "$root/usr/local/lib/popcan/services" "$root/run/popcan-setup" "$root/run/popcan-server.lock" "$root/usr/local/sbin/popcan-files" "$root/usr/local/sbin/popcan-system" "$root/var/log/popcan-system.log" "$root/var/lib/misc/popcan-clean" \
+	"$root/etc/periodic/hourly/popcan-logs" "$root/etc/periodic/hourly/popcan-clean" "$root/etc/periodic/hourly/popcan-addresses" "$root/etc/periodic/hourly/popcan-system" "$root/usr/local/lib/popcan/engine" "$root/usr/local/lib/popcan/packages" "$root/usr/local/lib/popcan/services" "$root/run/popcan-setup" "$root/run/popcan-server.lock" "$root/usr/local/sbin/popcan-files" "$root/usr/local/sbin/popcan-system" "$root/var/log/popcan-system.log" "$root/usr/local/lib/popcan/disks" "$root/usr/local/sbin/popcan-disks" "$root/var/log/popcan-disks.log" "$root/run/popcan-disks.lock" "$root/var/lib/misc/popcan-clean" \
 	"$root/etc/containers/containers.conf.d/popcan-engine.conf" "$root/etc/containers/containers.conf.d/popcan-logs.conf" \
 	"$root/etc/containers/registries.conf.d/popcan.conf" "$root/etc/ssh/sshd_config.d/popcan.conf" \
 	"$root/usr/local/sbin/docker" "$root/usr/local/sbin/popcan-memory" "$root/usr/local/sbin/popcan-podman-sock" \
@@ -118,9 +122,11 @@ rm -f "$conf" "$conf.address" "$conf.addresses" "$conf.card" "$conf.app-ports" "
 	"$root/usr/local/sbin/popcan-server" "$root/usr/local/sbin/popcan-off" "$root/usr/local/sbin/popcan-uninstall"
 system="$root/var/lib/popcan-system"
 rm -rf "${system:?}"
+# A disk that could not be closed is still mounted in there, so nothing here deletes what is inside.
+umount "$root/var/lib/popcan-disks" 2>/dev/null || true
+rmdir "$root/var/lib/popcan-disks" 2>/dev/null || true
+for f in "$root/var/lib/popcan-disk-list" "$root/run/popcan-disks"; do rm -rf "${f:?}"; done
 rmdir "$root/etc/popcan" "$root/usr/local/lib/popcan" 2>/dev/null || true
-# Other disks are mounted below it, so only an empty folder goes.
-rmdir "$DATA-places" 2>/dev/null || [ ! -d "$DATA-places" ] || say "$DATA-places stays, with the disks mounted there and the backups on them"
 say "removed Popcan with all its data; the packages, the kernel and its option psi=1 stay, and so does rc_cgroup_mode in /etc/rc.conf"
 say "Podman stays too: it runs now and starts with the machine; \"rc-update del podman\" and \"rc-service podman stop\" end that"
 say "backups in other places, such as a NAS or a cloud, stay there and open with your backup key; delete them there"

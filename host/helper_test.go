@@ -37,6 +37,7 @@ func (h aHelper) run(t *testing.T, script string, args []string, env ...string) 
 		"chown":   "",
 		"id":      "echo 0",
 		"sleep":   "",
+		"setsid":  "",
 		"timeout": `shift; exec "$@"`,
 	}), append([]string{"CALLS=" + h.log, "LINK="}, env...)...)
 	b, err := cmd.CombinedOutput()
@@ -320,6 +321,14 @@ func TestServerAppsGoOnWhenTheMachineIsUpdated(t *testing.T) {
 	}
 	if got := did(""); got != ground {
 		t.Error("they do not run:", got)
+	}
+	write(t, filepath.Join(dir, "etc/popcan/apps.conf"), "a\n", 0o644)
+	write(t, filepath.Join(dir, "usr/local/sbin/popcan-apps"), "#!/bin/sh\necho \"popcan-apps $*\" >>\"$CALLS\"\nmkdir -p \"$APK_ROOT/proc/self\"; echo '40 20 0:40 / /var/lib/popcan-disks ro - tmpfs x ro' >\"$APK_ROOT/proc/self/mountinfo\"\n", 0o755)
+	if got := did("yes"); got != ground+again {
+		t.Error("an engine from before the folder for disks goes on without it:", got)
+	}
+	if got := did("yes"); got != ground {
+		t.Error("the folder was there already:", got)
 	}
 }
 

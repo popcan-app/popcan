@@ -1,0 +1,375 @@
+# shellcheck shell=sh
+# What popcan-disks does with drives and their parts. Nothing here knows of wishes or of the list of disks.
+# It needs $root, empty outside of tests, $top, the folder of the disks, and $memo, a folder of root in memory.
+# shellcheck disable=SC2034,SC2154
+
+now() { date +%s; }
+mounts="$root/proc/self/mountinfo"
+
+# words makes one word of the report of each line: blanks at the ends cut, $1 bytes at most, unusual bytes as %XX.
+words() {
+	LC_ALL=C od -An -v -tu1 | LC_ALL=C awk -v most="$1" '
+		function blank(c) { return c == 32 || c == 0 || c > 8 && c < 14 }
+		function out(  a, z, i, s) {
+			a = 0; z = n
+			while (a < z && blank(b[a])) a++
+			while (z > a && blank(b[z - 1])) z--
+			if (z - a > most) z = a + most
+			while (z > a && blank(b[z - 1])) z--
+			for (i = a; i < z; i++) s = s t[b[i]]
+			if (s == "") s = "-"; else if (s == "-") s = "%2D"
+			print s; n = 0; lines++
+		}
+		BEGIN { for (i = 0; i < 256; i++) { c = sprintf("%c", i); t[i] = i > 32 && i < 127 && c ~ /[A-Za-z0-9._~-]/ ? c : sprintf("%%%02X", i) } }
+		{ for (i = 1; i <= NF; i++) if ($i == 10) out(); else b[n++] = $i + 0 }
+		END { if (n || !lines) out() }'
+}
+word() { tr '\n' ' ' | words 64; }
+file_word() { cat "$1" 2>/dev/null | word; }
+
+dev_of() { printf '%s/dev/%s\n' "$root" "$(printf %s "$1" | tr '!' /)"; }
+# A plain file at the place of a device is what something wrote there, and only tests have such drives.
+is_device() { [ -b "$1" ] || { [ -n "$root" ] && [ -f "$1" ]; }; }
+has_node() {
+	for _ in $(seq 30); do
+		! is_device "$1" || return 0
+		mdev -s 2>/dev/null || true
+		sleep 0.1
+	done
+	return 1
+}
+
+# drive_names lists the real drives of the machine.
+drive_names() {
+	for s in "$root"/sys/block/*; do
+		[ -e "$s/size" ] || continue
+		name="${s##*/}"
+		case "$name" in loop* | ram* | zram* | dm-* | md* | sr* | fd[0-9]* | nbd* | mtd* | mmcblk*boot* | mmcblk*rpmb*) continue ;; esac
+		[ "$(cat "$s/size")" -gt 0 ] && [ "$(cat "$s/hidden" 2>/dev/null)" != 1 ] || continue
+		# The seed of cloud-init and of Lima.
+		[ "$(cat "$s/ro" 2>/dev/null)" != 1 ] || [ "$(blkid -p -s TYPE -o value "$(dev_of "$name")" 2>/dev/null)" != iso9660 ] || continue
+		echo "$name"
+	done
+}
+
+part_names() { for p in "$root/sys/block/$1/$1"*; do [ ! -f "$p/partition" ] || echo "${p##*/}"; done; }
+sequence() { cat "$root/sys/block/$1/diskseq" 2>/dev/null || echo 0; }
+# shape changes when the drive is another one or is divided in another way.
+shape() {
+	echo "$(sequence "$1") $(cat "$root/sys/block/$1/size") $(for p in $(part_names "$1"); do echo "$p $(cat "$root/sys/block/$1/$p/start" "$root/sys/block/$1/$p/size" | tr '\n' ' ')"; done | tr '\n' ' ')"
+}
+
+serial_of() {
+	s="$root/sys/block/$1"
+	w="$(file_word "$s/serial")"
+	[ "$w" != - ] || w="$(file_word "$s/device/serial")"
+	[ "$w" != - ] || w="$(tail -c +5 "$s/device/vpd_pg80" 2>/dev/null | word)"
+	if [ "$w" = - ] && [ "$2" = usb ]; then
+		u="$(readlink -f "$s/device" 2>/dev/null || true)"
+		while [ "$w" = - ] && [ -n "$u" ] && [ "$u" != "$root" ]; do
+			w="$(file_word "$u/serial")"
+			u="${u%/*}"
+		done
+	fi
+	echo "$w"
+}
+
+bus_of() {
+	case "$(readlink -f "$root/sys/block/$1")" in
+	*/usb[0-9]*) echo usb ;;
+	*/ata[0-9]*) echo sata ;;
+	*/nvme/*) echo nvme ;;
+	*/virtio[0-9]*) echo virtio ;;
+	*) echo other ;;
+	esac
+}
+
+probe() { blkid -p -s "$2" -o value "$1" 2>/dev/null | word; }
+inside() { timeout 20 btrfs inspect-internal dump-super "$1" 2>/dev/null | awk -v k="$2" '$1 == k { print $2; exit }'; }
+generation() {
+	g="$(inside "$1" generation)"
+	case "$g" in "" | *[!0-9]*) return 1 ;; esac
+	echo "$g"
+}
+
+piece() { dd if="$1" bs="$2" skip="$3" count="$4" 2>/dev/null; }
+all_zero() { [ "$(sha256sum)" = "$(head -c "$1" /dev/zero | sha256sum)" ]; }
+# zeros looks at the start, the end and 1024 places between. What cannot be read is not zero.
+zeros() {
+	[ "$2" -ge 1073741824 ] || return 1
+	piece "$1" 1048576 0 64 | all_zero 67108864 || return 1
+	piece "$1" 512 $(($2 / 512 - 8192)) 8192 | all_zero 4194304 || return 1
+	step=$(($2 / 4096 / 1025))
+	for i in $(seq 1024); do piece "$1" 4096 $((i * step)) 1; done | all_zero 4194304
+}
+
+# judge takes one signature into account: $kind is what lies on the drive, as far as it was looked at.
+judge() {
+	said=0
+	blkid -p "$1" >/dev/null 2>&1 || said=$?
+	[ "$said" = 2 ] || bare=
+	[ "$2" != - ] || return 0
+	case "$2" in
+	btrfs)
+		n="$(inside "$1" num_devices)"
+		if [ "${n:-1}" != 1 ]; then kind=member; fi
+		;;
+	*_member | bcache | ceph* | drbd* | *raid*) kind=member ;;
+	esac
+	[ "$kind" != member ] || return 0
+	if [ "$2 $4" = "btrfs popcan" ]; then kind=popcan; fi
+	[ "$kind" != popcan ] && [ "$3" -gt "$largest" ] || return 0
+	largest="$3"
+	case "$2" in crypto_LUKS | BitLocker | cs_fvault2) kind=locked ;; *) kind=files ;; esac
+}
+
+# examine reads a drive and keeps in $memo/drives what it found:
+# drive NAME PRINT SIZE BUS TURNING CONTENTS MAKER MODEL SERIAL SEQUENCE
+# part NAME NUMBER SIZE TYPE LABEL ID NAME-OF-THE-PART ID-OF-THE-PART DEVICE
+examine() (
+	file="$memo/drives/$1"
+	mkdir -p "$memo/drives"
+	s="$root/sys/block/$1"
+	d="$(dev_of "$1")"
+	# Taken before the drive is read, so that a change on the way is seen the next time.
+	shape "$1" >"$file.shape"
+	bytes=$(($(cat "$s/size") * 512))
+	bus="$(bus_of "$1")"
+	maker="$(file_word "$s/device/vendor")" model="$(file_word "$s/device/model")"
+	[ "$model" != - ] || model="$(file_word "$s/device/name")"
+	[ "$maker" != ATA ] || maker=-
+	about="$bytes $bus $(cat "$s/queue/rotational" 2>/dev/null || echo 0)"
+	serial="$(serial_of "$1" "$bus")"
+	kind='' largest=-1 bare=1
+	: >"$file.parts"
+	if has_node "$d"; then
+		type="$(probe "$d" TYPE)"
+		[ "$(probe "$d" PTTYPE)" = - ] || bare=
+		judge "$d" "$type" "$bytes" -
+		[ "$type" = - ] || echo "part $1 0 $bytes $type $(probe "$d" LABEL) $(probe "$d" UUID) - - $1" >>"$file.parts"
+		for p in $(part_names "$1"); do
+			bare=
+			size=$(($(cat "$s/$p/size") * 512)) at="$(dev_of "$p")"
+			if [ "$size" -le 1024 ] || ! has_node "$at"; then continue; fi
+			type="$(probe "$at" TYPE)" called="$(probe "$at" PART_ENTRY_NAME)"
+			judge "$at" "$type" "$size" "$called"
+			echo "part $1 $(cat "$s/$p/partition") $size $type $(probe "$at" LABEL) $(probe "$at" UUID) $called $(probe "$at" PART_ENTRY_UUID) $p" >>"$file.parts"
+		done
+		if [ -z "$kind" ] && [ -n "$bare" ] && zeros "$d" "$bytes"; then kind=empty; fi
+	fi
+	print="$({
+		cat "$root/proc/sys/kernel/random/boot_id"
+		echo "$(sequence "$1") $about $maker $model $serial"
+		cat "$file.parts"
+		piece "$d" 1048576 0 1
+		piece "$d" 512 $((bytes / 512 - 2048)) 2048
+	} 2>/dev/null | sha256sum | cut -c1-64)"
+	{
+		echo "drive $1 $print $about ${kind:-unknown} $maker $model $serial $(sequence "$1")"
+		cat "$file.parts"
+	} >"$file.new"
+	rm -f "${file:?}.parts" "${file:?}.asked"
+	mv "$file.new" "$file"
+)
+
+# look_at_drives examines only what is new, so that a sleeping drive is left alone, and writes $memo/table.
+look_at_drives() (
+	mkdir -p "$memo/drives"
+	names="$(drive_names)"
+	for f in "$memo"/drives/*; do
+		name="${f##*/}"
+		printf '%s\n' "$names" | grep -qxF "${name%%.*}" || rm -f "${f:?}"
+	done
+	: >"$memo/table.new"
+	for name in $names; do
+		[ -s "$memo/drives/$name" ] && [ "$(shape "$name")" = "$(cat "$memo/drives/$name.shape" 2>/dev/null)" ] || examine "$name"
+		cat "$memo/drives/$name" >>"$memo/table.new"
+	done
+	mv "$memo/table.new" "$memo/table"
+)
+
+# drive prints one field of the line of a drive, by its name.
+drive() { awk -v n="$1" -v f="$2" '$1 == "drive" && $2 == n { print $f }' "$memo/table"; }
+by_print() { awk -v p="$1" '$1 == "drive" && $3 == p { print $2 }' "$memo/table"; }
+# homes prints the devices that carry the file system with this id.
+homes() { awk -v id="$1" '$1 == "part" && $5 == "btrfs" && $7 == id { print $10 }' "$memo/table"; }
+drive_with() { awk -v p="$1" '$1 == "part" && $10 == p { print $2 }' "$memo/table"; }
+
+# kernel_name says how the kernel calls the device of a mount with this path and number.
+kernel_name() {
+	at="$root/sys/dev/block/${2:-none}"
+	if [ ! -e "$at" ]; then
+		n="$(stat -L -c '%t:%T' "$1" 2>/dev/null || echo 0:0)"
+		at="$root/sys/dev/block/$((0x${n%:*})):$((0x${n#*:}))"
+	fi
+	[ -e "$at" ] || at="$root/sys/class/block/$(basename "$1")"
+	[ ! -e "$at" ] || basename "$(readlink -f "$at")"
+}
+
+# drives_below prints the drives a device lies on, also through LVM, encryption and arrays.
+drives_below() (
+	at="$(readlink -f "$root/sys/class/block/$1")"
+	[ ! -f "$at/partition" ] || at="${at%/*}"
+	found=
+	for b in "$at"/slaves/*; do
+		[ -e "$b" ] || continue
+		found=1
+		drives_below "${b##*/}"
+	done
+	[ -n "$found" ] || echo "${at##*/}"
+)
+
+# system_drives prints the drives under the folders the machine and Popcan cannot do without.
+system_drives() {
+	for p in / /boot /boot/efi "$@" /var/lib/containers /var/lib/popcan-apps; do
+		awk -v p="$p" '
+			{ m = $5; if (m == p || m == "/" || index(p, m "/") == 1) if (length(m) >= l) { l = length(m); for (i = 7; i < NF && $i != "-"; i++); r = $3 " " $(i + 2) } }
+			END { if (r != "") print r }' "$mounts"
+	done | sort -u | while read -r number source; do
+		case "$source" in /*) kernel_name "$source" "$number" ;; esac
+	done | sort -u | while read -r name; do drives_below "$name"; done | sort -u
+}
+
+# in_use prints the devices something else uses: mounted, a part of something, swap, or named in fstab.
+# The disks of the list and the guest are named in $1, as "id" or "device" between blanks.
+in_use() {
+	while read -r _ _ number _ at rest; do
+		case "$at" in "$top"/*) continue ;; esac
+		rest="${rest#*- }"
+		rest="${rest#* }"
+		case "$rest" in /*) kernel_name "${rest%% *}" "$number" ;; esac
+	done <"$mounts"
+	for f in "$root"/sys/fs/btrfs/*/devices/*; do
+		[ -e "$f" ] || [ -L "$f" ] || continue
+		id="${f%/devices/*}"
+		case " $1 " in *" ${id##*/} "* | *" ${f##*/} "*) ;; *) echo "${f##*/}" ;; esac
+	done
+	for f in "$root"/sys/block/*/holders/* "$root"/sys/block/*/*/holders/*; do
+		[ -e "$f" ] || [ -L "$f" ] || continue
+		f="${f%/holders/*}"
+		echo "${f##*/}"
+	done
+	sed 1d "$root/proc/swaps" 2>/dev/null | while read -r source _; do
+		case "$source" in /*) kernel_name "$source" ;; esac
+	done
+	while read -r source _; do
+		source="$(printf %s "$source" | tr -d \")"
+		case "$source" in
+		# Alpine gives these names to whatever stick or disc is there.
+		/dev/usbdisk | /dev/cdrom) ;;
+		/*) kernel_name "$source" ;;
+		UUID=* | LABEL=* | PARTLABEL=* | PARTUUID=*)
+			case "$source" in LABEL=*) f=6 ;; UUID=*) f=7 ;; PARTLABEL=*) f=8 ;; *) f=9 ;; esac
+			awk -v f="$f" -v v="$(printf %s "${source#*=}" | word)" '$1 == "part" && $f == v { print $10 }' "$memo/table"
+			;;
+		esac
+	done <<FSTAB
+$(cat "$root/etc/fstab" 2>/dev/null || true)
+FSTAB
+}
+
+# one_of says that the drive or a part of it is among the names.
+one_of() {
+	for n in "$1" $(part_names "$1"); do
+		! printf '%s\n' "$2" | grep -qxF "$n" || return 0
+	done
+	return 1
+}
+
+# opened says that a program has the drive or a part of it open, whatever the program calls it. This one does not count.
+opened() (
+	exec 8<&-
+	for p in "$root"/proc/[0-9]*; do
+		[ "${p##*/}" = "$$" ] || printf '%s\n' "$p"/fd/*
+	done | xargs stat -L -c '%F:%t:%T' 2>/dev/null | sed -n 's/^block special file://p' | sort -u >"$memo/open"
+	for n in "$1" $(part_names "$1"); do
+		! grep -qxF "$(stat -L -c '%t:%T' "$(dev_of "$n")")" "$memo/open" || exit 0
+	done
+	exit 1
+)
+
+# looks_like_another says that the owner could not tell this drive from another one.
+looks_like_another() {
+	awk -v n="$1" '
+		$1 != "drive" { next }
+		$2 == n { size = $4; maker = $8; model = $9; serial = $10; next }
+		{ s[$2] = $4; m[$2] = $8 " " $9; r[$2] = $10 }
+		END {
+			for (o in r) if (serial != "-" ? r[o] == serial : r[o] == "-" && s[o] == size && m[o] == maker " " model) exit 0
+			exit 1
+		}' "$memo/table"
+}
+
+# reread asks the kernel to read the drive's table anew. It refuses while anything holds the drive, also what no list shows.
+reread() {
+	for _ in $(seq 50); do
+		if blockdev --rereadpt "$1" 2>/dev/null; then
+			for p in $(part_names "$2"); do has_node "$(dev_of "$p")" || return 1; done
+			return 0
+		fi
+		sleep 0.1
+	done
+	return 1
+}
+
+# prepare makes one btrfs with the id $3 of a whole drive. $wiped says that something may be gone already.
+prepare() {
+	wiped=
+	for p in $(part_names "$2"); do
+		wipefs -a -q "$(dev_of "$p")" || return 1
+		wiped=1
+	done
+	wipefs -a -q "$1" || return 1
+	wiped=1
+	block="$(cat "$root/sys/block/$2/queue/logical_block_size" 2>/dev/null || echo 512)"
+	# The 200 MiB at the end let a disk of the same size, which is often a little smaller, take its place.
+	sfdisk -q --lock=yes --wipe always --wipe-partitions always "$1" <<TABLE || return 1
+label: gpt
+start=$((1048576 / block)), size=$((($(cat "$root/sys/block/$2/size") * 512 - 210763776) / block)), type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=popcan
+TABLE
+	mdev -s 2>/dev/null || true
+	p="$(part_names "$2")"
+	[ -n "$p" ] && has_node "$(dev_of "$p")" || return 1
+	# The features are named, so that the kernel of before an update still opens the disk.
+	mkfs.btrfs -q -K -L popcan -U "$3" -d single -m dup --csum crc32c -n 16384 -s 4096 -O block-group-tree,free-space-tree,no-holes "$(dev_of "$p")"
+}
+
+grounded() { grep -q " $top .* - tmpfs " "$mounts" 2>/dev/null; }
+# folder makes or removes one in the folder of the disks, which nobody can write to otherwise.
+folder() {
+	grounded && mount -o remount,rw "$top" || return 1
+	done=0
+	"$@" 2>/dev/null || done=$?
+	mount -o remount,ro "$top" || true
+	return "$done"
+}
+is_open() { grep -q " $top/$1 .* - btrfs " "$mounts"; }
+is_writable() { grep " $top/$1 .* - btrfs " "$mounts" | grep -q ' rw[^ ]*$'; }
+kernel_has() { [ -e "$root/sys/fs/btrfs/$1" ]; }
+
+# forget_devices keeps the kernel from opening what it remembers and nobody has looked at.
+forget_devices() {
+	modprobe btrfs 2>/dev/null || true
+	timeout 30 btrfs device scan --forget >/dev/null 2>&1 || true
+}
+
+# attach opens the file system $2 on the device $1.
+attach() {
+	grounded || return 1
+	forget_devices
+	[ -d "$top/$2" ] || folder mkdir -m 0755 "$top/$2" || return 1
+	d="$(dev_of "$1")"
+	if timeout 120 mount -t btrfs -o "nosuid,nodev,noatime,skip_balance,device=$d" "$d" "$top/$2"; then return 0; fi
+	folder rmdir "$top/$2" || true
+	return 1
+}
+
+# free_of is the smaller of what df says and what btrfs can still give to contents.
+free_of() {
+	a="$(df -Pk "$1" | awk 'NR == 2 { printf "%.0f", $4 * 1024 }')"
+	timeout 20 btrfs filesystem usage -b "$1" 2>/dev/null | awk -v a="${a:-0}" '
+		/Device unallocated:/ { u = $3 }
+		/^Data,/ { if (match($0, /Size:[0-9]+/)) s += substr($0, RSTART + 5, RLENGTH - 5); if (match($0, /Used:[0-9]+/)) s -= substr($0, RSTART + 5, RLENGTH - 5) }
+		END { f = u + s; if (u == "" || f > a) f = a; if (f < 0) f = 0; printf "%.0f\n", f }'
+}
+unallocated() { timeout 20 btrfs filesystem usage -b "$1" 2>/dev/null | awk '/Device unallocated:/ { print $3; exit }'; }

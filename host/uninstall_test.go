@@ -51,7 +51,7 @@ func (m machine) uninstall(t *testing.T, purge string, env ...string) (calls, ou
 	log := filepath.Join(t.TempDir(), "calls")
 	write(t, log, "", 0o644)
 	cmd := exec.Command("sh", sbin+"popcan-uninstall", purge, m.conf, m.root)
-	cmd.Env = append(programs(t, map[string]string{"podman": uninstallPodman, "id": "echo 0", "swapoff": "", "nft": `echo "nft $*" >>"$CALLS"`, "delgroup": `echo "delgroup $*" >>"$CALLS"`, "deluser": "", "rc-service": "", "rc-update": ""}), append(env, "CALLS="+log)...)
+	cmd.Env = append(programs(t, map[string]string{"podman": uninstallPodman, "id": "echo 0", "swapoff": "", "nft": `echo "nft $*" >>"$CALLS"`, "delgroup": `echo "delgroup $*" >>"$CALLS"`, "deluser": "", "rc-service": "", "rc-update": "", "flock": "", "timeout": `shift; exec "$@"`, "btrfs": "", "sync": "", "sleep": "", "umount": `[ "${STAYS:-}" != "in use" ]`}), append(env, "CALLS="+log)...)
 	b, err := cmd.CombinedOutput()
 	return read(t, log), string(b), err
 }
@@ -153,21 +153,25 @@ func TestPurgeLeavesAFolderThatIsNotPopcans(t *testing.T) {
 
 func TestPurgeSaysWhatStays(t *testing.T) {
 	t.Parallel()
-	for _, disk := range []bool{false, true} {
+	for _, disk := range []string{"", "closed", "in use"} {
 		m := aMachine(t)
-		places := m.data + "-places"
-		if err := os.MkdirAll(places, 0o755); err != nil {
-			t.Fatal(err)
+		top := filepath.Join(m.root, "var/lib/popcan-disks")
+		film := filepath.Join(top, diskA, "apps/data/film")
+		env := []string{"STAYS=" + disk}
+		if disk != "" {
+			write(t, filepath.Join(m.root, "var/lib/popcan-disk-list", diskA), "format 1\n", 0o600)
+			write(t, film, "x", 0o600)
+			write(t, filepath.Join(m.root, "proc/self/mountinfo"), "50 40 0:50 / "+filepath.Join(top, diskA)+" rw - btrfs /dev/sdb1 rw\n", 0o644)
 		}
-		if disk {
-			write(t, filepath.Join(places, "usb", "config"), "x", 0o600)
-		}
-		_, out, err := m.uninstall(t, "--purge")
-		if err != nil || !strings.Contains(out, "popcan-main") || strings.Contains(out, places+" stays") != disk {
+		_, out, err := m.uninstall(t, "--purge", env...)
+		if err != nil || !strings.Contains(out, "popcan-main") || strings.Contains(out, "keep their files") != (disk != "") || strings.Contains(out, "turn the machine off") != (disk == "in use") {
 			t.Fatal(err, out)
 		}
-		if _, err := os.Stat(places); (err == nil) != disk {
-			t.Errorf("a disk is there: %v, the folder: %v", disk, err)
+		if disk != "" && read(t, film) != "x" {
+			t.Error("a file of a disk is gone")
+		}
+		if _, err := os.Stat(filepath.Join(m.root, "var/lib/popcan-disk-list")); err == nil {
+			t.Error("the list stays")
 		}
 	}
 }

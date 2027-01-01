@@ -1,0 +1,715 @@
+#!/bin/sh
+# popcan-disks WORD [CONF [ROOT]] looks at the disks of this machine and does what the server wishes of them (DECISIONS 570, 571).
+#   ground  makes the folder in which disks appear; before Podman, once in each start of the machine
+#   see     opens the disks on the list, notices what came and went, and writes the report
+#   wish    does what the server wrote, once for each number
+#   leave   closes all disks until wake, for popcan-uninstall
+#   tidy    trims the open disks and gives room back to small files, once a day
+# shellcheck disable=SC2013,SC2034
+# Only a disk on the list in /var/lib/popcan-disk-list is ever opened by itself, and only the wish "erase" erases.
+set -eu
+word="${1:-}"
+conf="${2:-/etc/conf.d/popcan}"
+root="${3:-}"
+top="$root/var/lib/popcan-disks"
+list="$root/var/lib/popcan-disk-list"
+memo="$root/run/popcan-disks"
+report="$root/run/popcan-host/disks"
+health="$root/run/popcan-host/disk-health"
+server=65532
+apps=2100
+case "$word" in
+ground | see | wish | wake | leave | tidy) ;;
+*) echo "usage: popcan-disks see" >&2; exit 1 ;;
+esac
+[ "$(id -u)" = 0 ] || { echo "popcan-disks: run as root" >&2; exit 1; }
+umask 077
+# shellcheck source=../lib/popcan/disks
+. "$(dirname "$0")/../lib/popcan/disks"
+say() { echo "$(date '+%F %T') $word: $*"; }
+
+# ground is mounted once: an engine that runs already does not see what is mounted over the folder later. In memory and
+# read-only, because an engine makes a folder that is missing, and it would lie on the main disk.
+ground() {
+	modprobe btrfs 2>/dev/null || true
+	! grounded || return 0
+	mkdir -p "$top"
+	chmod 0755 "$top"
+	mount -t tmpfs -o size=1m,nr_inodes=1k,mode=0755,nosuid,nodev,noexec popcan-disks "$top"
+	mount --make-private "$top"
+	mount --make-rshared "$top"
+	mount -o remount,ro "$top"
+}
+
+if [ "$word" = ground ]; then
+	ground
+	exit 0
+fi
+if [ -z "${POPCAN_DISKS_LOCKED:-}" ]; then
+	mkdir -p "$list" "$memo" "$root/var/log"
+	chmod 0700 "$list" "$memo"
+	[ -t 1 ] || exec >>"$root/var/log/popcan-disks.log" 2>&1
+	export POPCAN_DISKS_LOCKED=1
+	# The work itself does not have the file, or a check that goes on beside it would hold the lock. tidy can take hours.
+	exec 9>"$root/run/popcan-disks.lock"
+	[ "$word" = tidy ] || flock 9
+	done=0
+	"$0" "$@" 9>&- || done=$?
+	exit "$done"
+fi
+unset POPCAN_DISKS_LOCKED
+MACHINE='' DATA=''
+# shellcheck disable=SC1090
+. "$conf"
+# A drive that answers with errors must not end the look at the others, so each step below says itself what it needs.
+set +e
+
+keep() { printf '%s\n' "$2" >"$list/$1.new" && mv "$list/$1.new" "$list/$1" && sync; }
+known() { cat "$list/$1" 2>/dev/null || true; }
+is_id() { printf '%s\n' "$1" | grep -qxE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}'; }
+is_print() { printf '%s\n' "$1" | grep -qxE '[0-9a-f]{64}'; }
+is_number() { printf '%s\n' "$1" | grep -qxE '0*[1-9][0-9]*' && [ "${#1}" -le 16 ]; }
+listed() { for f in "$list"/????????-????-????-????-????????????; do [ ! -f "$f" ] || echo "${f##*/}"; done; }
+on_list() { [ -f "$list/$1" ]; }
+
+# load reads what root keeps of a disk. Some faults set the counters of btrfs back to 0, so the sums are kept here.
+load() {
+	size=0 seen=0 closed=0 errors=0 last_errors=0 damage=0 last_damage=0 checked=0 changed=0 check=0
+	[ -f "$list/$1" ] || return 0
+	while read -r key value; do
+		case "$value" in "" | *[!0-9]*) continue ;; esac
+		case "$key" in size | seen | closed | errors | last_errors | damage | last_damage | checked | changed | check) eval "$key=\$value" ;; esac
+	done <"$list/$1"
+}
+save() {
+	text="$(echo "format 1"; for key in size seen closed errors last_errors damage last_damage checked changed check; do eval "echo \"$key \$$key\""; done)"
+	[ "$text" = "$(known "$1")" ] || keep "$1" "$text"
+}
+
+scan() {
+	look_at_drives
+	guest_part="$(sed -n 's/^part //p' "$memo/guest" 2>/dev/null || true)"
+	system="$(system_drives "$DATA")"
+	used="$(in_use "$(listed | tr '\n' ' ') ${guest_part:-none}")"
+}
+
+# identity is what of a drive stays the same after a restart.
+identity() { awk -v n="$1" '$1 == "drive" && $2 == n { print $4, $5, $8, $9, $10 }' "$memo/table"; }
+
+contents() {
+	if printf '%s\n' "$system" | grep -qxF "$1"; then echo system; return; fi
+	if one_of "$1" "$used"; then echo other; return; fi
+	what="$(drive "$1" 7)"
+	[ "$what" != unknown ] || ! grep -qxF "$(identity "$1")" "$list/unfinished" 2>/dev/null || what=unfinished
+	echo "$what"
+}
+
+tell() {
+	mkdir -p "${report%/*}"
+	{
+		echo "format 1"
+		echo "boot $(tr -d '\n-' <"$root/proc/sys/kernel/random/boot_id" | cut -c1-16)"
+		echo "at $(now)"
+		echo "machine ${MACHINE:--}"
+		for k in wish ended; do
+			v="$(known "$k")"
+			[ -z "$v" ] || echo "$k $v"
+		done
+		n=0
+		for name in $(awk '$1 == "drive" && i++ < 32 { print $2 }' "$memo/table"); do
+			n=$((n + 1))
+			echo "drive $n $(drive "$name" 3) $(drive "$name" 4) $(drive "$name" 5) $(drive "$name" 6) $(contents "$name") $(drive "$name" 8) $(drive "$name" 9) $(drive "$name" 10)"
+			awk -v d="$name" -v n="$n" '$1 == "part" && $2 == d && i++ < 8 { print $1, n, $3, $4, $5, $6, $7 }' "$memo/table"
+		done
+		head -n 32 "$memo/disks" 2>/dev/null || true
+		cat "$memo/works" 2>/dev/null || true
+		for id in $(listed); do sed "s/^/damaged $id /" "$list/damaged.$id" 2>/dev/null || true; done | head -n 20
+		grep -E '^(guest|folder) ' "$memo/guest" 2>/dev/null || true
+	} >"$report.new"
+	chmod 0644 "$report.new"
+	mv "$report.new" "$report"
+}
+
+# again asks popcan-wishes to look again after so many seconds, before its five minutes are over.
+again() {
+	soon="$(cat "$memo/again" 2>/dev/null || echo 300)"
+	[ "$soon" -le "$1" ] || echo "$1" >"$memo/again"
+}
+
+# sound says that the folders of a disk are folders. A disk of a stranger could have a link to a folder of the system there.
+sound() {
+	for f in cards apps backups; do
+		[ ! -L "$top/$1/$f" ] || return 1
+		[ ! -e "$top/$1/$f" ] || [ -d "$top/$1/$f" ] || return 1
+	done
+	[ ! -L "$top/$1/.popcan-disk" ] && [ ! -d "$top/$1/.popcan-disk" ]
+}
+
+# furnish touches the folders alone and nothing in them.
+furnish() {
+	at="$top/$1"
+	chown 0:0 "$at" && chmod 0755 "$at" && sound "$1" || return 1
+	if [ ! -d "$at/apps" ]; then
+		mkdir -m 0711 "$at/apps" && install -d -m 0700 -o "$apps" -g "$apps" "$at/apps/data" "$at/apps/shared" || return 1
+	fi
+	install -d -m 0700 -o "$server" -g "$server" "$at/cards" "$at/backups" && install -d -m 0711 -o "$apps" -g "$apps" "$at/apps" || return 1
+	mark="$(printf 'popcan-disk 1\nid %s' "$1")"
+	[ "$mark" != "$(cat "$at/.popcan-disk" 2>/dev/null)" ] || return 0
+	rm -f "${at:?}/.popcan-disk.new"
+	printf '%s\n' "$mark" >"$at/.popcan-disk.new" && chmod 0644 "$at/.popcan-disk.new" && mv "$at/.popcan-disk.new" "$at/.popcan-disk" || return 1
+	sync
+}
+
+# which_drive names the device of a disk so that another drive with the same name is not taken for it.
+which_drive() { echo "$1 $(sequence "$(drive_with "$1")")"; }
+
+open_disk() {
+	attach "$2" "$1" || return 1
+	which_drive "$2" >"$memo/open.$1"
+	rm -f "${memo:?}/broken.$1" "${memo:?}/gone.$1"
+}
+
+# let_go waits until the kernel has let go of a disk that is not mounted any more. An app that holds a file keeps it.
+let_go() {
+	for _ in $(seq "$2"); do
+		if ! kernel_has "$1"; then
+			[ ! -d "$top/$1" ] || folder rmdir "$top/$1" || true
+			rm -f "${memo:?}/open.$1" "${memo:?}/gone.$1"
+			return 0
+		fi
+		sleep 0.2
+	done
+	return 1
+}
+
+# grow adds to the sum $1 what a counter of btrfs has more than the last time.
+grow() {
+	was=0
+	eval "was=\$last_$1"
+	more="$2"
+	[ "$2" -lt "$was" ] || more=$(($2 - was))
+	eval "$1=\$(($1 + more)) last_$1=\$2"
+}
+
+measure() {
+	at="$top/$1"
+	size="$(awk -v p="$2" '$1 == "part" && $10 == p { print $4 }' "$memo/table")"
+	free="$(free_of "$at")"
+	g="$(cat "$root/sys/fs/btrfs/$1/generation" 2>/dev/null || true)"
+	case "$g" in
+	"" | *[!0-9]*) ;;
+	*) [ "$g" = "$seen" ] || { seen="$g"; changed="$(now)"; } ;;
+	esac
+	if stats="$(timeout 20 btrfs device stats "$at" 2>/dev/null)"; then
+		grow errors "$(printf '%s\n' "$stats" | awk '/_io_errs/ { s += $2 } END { print s + 0 }')"
+		grow damage "$(printf '%s\n' "$stats" | awk '/corruption_errs|generation_errs/ { s += $2 } END { print s + 0 }')"
+	fi
+}
+
+# reads_all starts or resumes a check, which goes on beside everything else, at 100 MB/s at most.
+reads_all() {
+	timeout 20 btrfs scrub limit -a -l 100M "$top/$1" >/dev/null 2>&1 || true
+	setsid btrfs scrub "$2" -c 3 "$top/$1" </dev/null >/dev/null 2>&1
+}
+
+# damaged_names keeps the files the kernel named since the check began, each once.
+damaged_names() {
+	touch "$list/damaged.$1"
+	{
+		cat "$list/damaged.$1"
+		dmesg 2>/dev/null | sed -n "s/^\(<[0-9]*>\)*\[ *\([0-9]*\)[^]]*\].*BTRFS.*(device $2[ )].*(path: \(.*\))\$/\2 \3/p" |
+			awk -v from="$(cat "$memo/from.$1" 2>/dev/null || echo 0)" '$1 >= from && $2 ~ /^(apps|backups)\// { sub(/^[0-9]+ /, ""); print }' | sort -u | head -n 100 | words 512
+	} | awk '$0 != "-" && !was[$0]++ && i++ < 20' >"$list/damaged.$1.new"
+	mv "$list/damaged.$1.new" "$list/damaged.$1"
+}
+
+# follow looks how far a check is. One that was cut off goes on, five times in a start of the machine at most.
+follow() {
+	status="$(timeout 20 btrfs scrub status "$top/$1" 2>/dev/null || true)"
+	percent="$(printf '%s\n' "$status" | sed -n 's/^Bytes scrubbed:.*(\([0-9]*\)[.0-9]*%).*/\1/p')"
+	damaged_names "$1" "$2"
+	case "$status" in
+	*"Status:"*finished*)
+		# At first it can still be the end of the last one.
+		if [ $(($(now) - check)) -ge 5 ]; then
+			checked="$(now)" check=0
+			rm -f "${memo:?}/tries.$1" "${memo:?}/from.$1"
+			return
+		fi
+		;;
+	*"Status:"*running*) ;;
+	*)
+		tries=$(($(cat "$memo/tries.$1" 2>/dev/null || echo 0) + 1))
+		if [ "$tries" -gt 5 ]; then
+			say "the check of $1 does not get to its end"
+			check=0
+			rm -f "${memo:?}/tries.$1"
+			return
+		fi
+		echo "$tries" >"$memo/tries.$1"
+		reads_all "$1" resume || reads_all "$1" start || true
+		;;
+	esac
+	echo "work $1 check ${percent:--} $check" >>"$memo/works.new"
+	again 60
+}
+
+is_ready() {
+	state=here
+	is_writable "$1" || state=read-only
+	measure "$1" "$2"
+	[ "$check" = 0 ] || follow "$1" "$2"
+}
+
+# settle brings one disk of the list to where it should be, and says how it is.
+settle() {
+	id="$1" state=away free=-
+	load "$id"
+	# shellcheck disable=SC2046
+	set -- $(homes "$id")
+	if is_open "$id"; then
+		if [ ! -e "$memo/open.$id" ] && [ $# = 1 ]; then which_drive "$1" >"$memo/open.$id"; fi
+		held="$(cat "$memo/open.$id" 2>/dev/null || true)"
+		for p; do
+			[ "$held" = "$(which_drive "$p")" ] || continue
+			is_ready "$id" "$p"
+			return
+		done
+		say "$id is gone"
+		umount "$top/$id" 2>/dev/null || umount -l "$top/$id" || true
+	fi
+	looked_at=
+	for p; do [ "$p" != "$guest_part" ] || looked_at=1; done
+	if [ -z "$looked_at" ] && ! let_go "$id" 3; then
+		# The kernel would open a drive that comes back beside the one that is gone.
+		[ -e "$memo/gone.$id" ] || now >"$memo/gone.$id"
+		[ $(($(now) - $(cat "$memo/gone.$id"))) -lt 300 ] || state=held
+		again 10
+		return
+	fi
+	case $# in
+	0)
+		closed=0
+		rm -f "${memo:?}/broken.$id"
+		;;
+	1)
+		if [ "$closed" = 1 ]; then
+			state=closed
+		elif [ "$(which_drive "$1")" = "$(cat "$memo/broken.$id" 2>/dev/null)" ]; then
+			state=broken
+		elif g="$(generation "$(dev_of "$1")")" && [ "$g" -lt $((seen - 1)) ]; then
+			state=older
+		elif ! grounded || [ -n "$looked_at" ]; then
+			state=closed
+		elif open_disk "$id" "$1" && { ! is_writable "$id" || furnish "$id"; }; then
+			is_ready "$id" "$1"
+		else
+			say "$id does not open"
+			! is_open "$id" || umount "$top/$id" || true
+			let_go "$id" 50 || true
+			which_drive "$1" >"$memo/broken.$id"
+			state=broken
+		fi
+		;;
+	*) state=double ;;
+	esac
+}
+
+number_or_not() { if [ "$1" = 0 ]; then echo -; else echo "$1"; fi; }
+settle_all() {
+	rm -f "${memo:?}/again"
+	: >"$memo/disks.new"
+	: >"$memo/works.new"
+	for one in $(listed); do
+		if [ -e "$list/resting" ]; then
+			load "$one"
+			id="$one" state=closed free=-
+		else
+			settle "$one"
+			save "$one"
+		fi
+		echo "disk $id $state $size $free $errors $damage $(number_or_not "$checked") $(number_or_not "$changed")" >>"$memo/disks.new"
+	done
+	mv "$memo/disks.new" "$memo/disks"
+	mv "$memo/works.new" "$memo/works"
+	[ ! -e "$memo/guest" ] || guest_is_there || guest_closes
+}
+
+# ask_health keeps what a drive says of itself, as it is. A drive that sleeps is not woken, and one that did not answer is
+# asked again after an hour.
+ask_health() {
+	mkdir -p "$health"
+	chmod 0755 "$health"
+	for f in "$health"/*.json; do
+		f="${f##*/}"
+		[ -n "$(by_print "${f%.json}")" ] || rm -f "${health:?}/${f:?}"
+	done
+	for name in $(awk '$1 == "drive" { print $2 }' "$memo/table"); do
+		f="$health/$(drive "$name" 3).json"
+		asked="$memo/drives/$name.asked"
+		wait=60
+		[ ! -e "$f" ] || [ "$asked" -nt "$f" ] || wait=1410
+		[ "$1" = all ] || [ -z "$(find "$asked" -mmin "-$wait" 2>/dev/null)" ] || continue
+		touch "$asked"
+		said=0
+		timeout -s KILL 30 smartctl -j -n standby -i -H -A "$(dev_of "$name")" >"$f.new" 2>/dev/null || said=$?
+		if [ $((said & 3)) = 0 ] && [ -s "$f.new" ]; then
+			chmod 0644 "$f.new"
+			mv "$f.new" "$f"
+		else
+			rm -f "${f:?}.new"
+		fi
+	done
+}
+
+ends() {
+	say "ended: $1"
+	keep ended "$1 $(now) ${2:--}"
+	rm -f "${list:?}/doing"
+}
+
+# adopt puts a disk this script made on the list and opens it.
+adopt() {
+	load "$1"
+	save "$1"
+	open_disk "$1" "$2" && furnish "$1" && return 0
+	! is_open "$1" || umount "$top/$1" || true
+	rm -f "${list:?}/$1"
+	return 1
+}
+
+part_called() { awk -v p="$1" '$1 == "part" && $10 == p { print $8 }' "$memo/table"; }
+
+# finish ends an order that the end of this script or of the machine cut off. Nothing goes on erasing by itself.
+finish() {
+	[ -s "$list/doing" ] || return 0
+	read -r order _ step id who <"$list/doing" || true
+	if [ "$order $step" = "erase writes" ]; then
+		scan
+		made="$(homes "$id")"
+		if [ -n "$made" ] && [ "$(part_called "$made")" = popcan ] && adopt "$id" "$made"; then
+			is_finished "$who"
+			ends ok "$id"
+			return
+		fi
+		unfinished "$who"
+	fi
+	ends cut-off
+}
+unfinished() { grep -qxF "$1" "$list/unfinished" 2>/dev/null || keep unfinished "$(known unfinished; echo "$1")"; }
+is_finished() {
+	[ -f "$list/unfinished" ] || return 0
+	left="$(grep -vxF "$1" "$list/unfinished" || true)"
+	if [ -n "$left" ]; then keep unfinished "$left"; else rm -f "${list:?}/unfinished"; fi
+}
+
+# Each order below says in $code how it ended.
+
+look() {
+	rm -f "${memo:?}"/drives/*
+	scan
+	ask_health all
+	code=ok
+}
+
+use() {
+	code=ok
+	! is_open "$1" || return 0
+	id="$1" older="${2:-}"
+	# shellcheck disable=SC2046
+	set -- $(homes "$id")
+	case $# in
+	0) code=away; return ;;
+	1) ;;
+	*) code=double; return ;;
+	esac
+	[ "$1" != "$guest_part" ] || guest_closes
+	if kernel_has "$id"; then code=busy; return; fi
+	if [ "$(part_called "$1")" != popcan ] || [ "$(drive "$(drive_with "$1")" 7)" != popcan ]; then code=foreign; return; fi
+	load "$id"
+	g="$(generation "$(dev_of "$1")")" || { code=broken; return; }
+	if [ "$g" -lt $((seen - 1)) ] && [ "$older" != older ]; then code=older; return; fi
+	open_disk "$id" "$1" || { code=broken; return; }
+	if is_writable "$id" && ! furnish "$id"; then
+		code=failed
+		sound "$id" || code=foreign
+		umount "$top/$id" || true
+		let_go "$id" 50 || true
+		return
+	fi
+	seen="$g" closed=0
+	save "$id"
+}
+
+# holders prints who still has a file system in sight, by the number of its device.
+holders() {
+	for p in "$root"/proc/[0-9]*; do ! grep -q "^[0-9]* [0-9]* $1 " "$p/mountinfo" 2>/dev/null || echo "${p##*/}"; done | head -n 20 | tr '\n' ' '
+}
+
+close() {
+	on_list "$1" || { code=away; return; }
+	load "$1"
+	if is_open "$1"; then
+		[ "$check" = 0 ] || { code=working; return; }
+		code=busy
+		held="$(cut -d' ' -f1 "$memo/open.$1" 2>/dev/null || true)"
+		seen_as="$(grep " $top/$1 " "$mounts" | cut -d' ' -f3)"
+		sync
+		for _ in $(seq 40); do
+			! umount "$top/$1" 2>/dev/null || break
+			sleep 0.5
+		done
+		if is_open "$1"; then return; fi
+		if ! let_go "$1" 50; then
+			say "$1 is still in use by: $(holders "$seen_as")"
+			# It goes on as it was, since nobody may unplug it.
+			open_disk "$1" "$held" || true
+			return
+		fi
+		if is_device "$(dev_of "$held")"; then
+			timeout 30 btrfs device scan --forget "$(dev_of "$held")" >/dev/null 2>&1 || true
+			! g="$(generation "$(dev_of "$held")")" || seen="$g"
+		fi
+	elif kernel_has "$1"; then
+		code=busy
+		return
+	fi
+	closed=1
+	save "$1"
+	code=ok
+}
+
+forget() {
+	code=ok
+	on_list "$1" || return 0
+	for p in $(homes "$1"); do [ "$p" != "$guest_part" ] || guest_closes; done
+	if is_open "$1" || kernel_has "$1"; then code=busy; return; fi
+	rm -f "${list:?}/${1:?}" "${list:?}/damaged.$1" "${memo:?}/broken.$1" "${memo:?}/gone.$1"
+	sync
+}
+
+check() {
+	code=away
+	on_list "$1" && is_open "$1" && is_writable "$1" || return 0
+	code=ok
+	load "$1"
+	[ "$check" = 0 ] || return 0
+	check="$(now)"
+	rm -f "${list:?}/damaged.$1" "${memo:?}/tries.$1"
+	cut -d. -f1 "$root/proc/uptime" >"$memo/from.$1"
+	if reads_all "$1" start; then save "$1"; else code=failed; fi
+}
+
+guest_is_there() {
+	g="$(sed -n 's/^drive //p' "$memo/guest")"
+	[ "$(sequence "${g%% *}")" = "${g#* }" ]
+}
+
+# guest_closes also makes the drive writable again.
+guest_closes() {
+	[ -e "$memo/guest" ] || return 0
+	d="$top/guest/drive"
+	! grep -q " $d " "$mounts" || umount "$d" 2>/dev/null || umount -l "$d" || true
+	[ ! -d "$top/guest" ] || folder rmdir "$d" "$top/guest" || true
+	if guest_is_there; then
+		for p in "${g%% *}" $(part_names "${g%% *}"); do blockdev --setrw "$(dev_of "$p")" || true; done
+	fi
+	guest_part=
+	rm -f "${memo:?}/guest"
+}
+
+guest_mounts() { timeout 120 mount -t "$1" -o "ro,nosuid,nodev,noexec$2" "$3" "$top/guest/drive"; }
+
+# guest opens the largest part that can be read, so that nothing on the drive changes, not even a journal.
+guest() {
+	guest_closes
+	code=ok
+	[ $# = 1 ] || return 0
+	code=changed
+	name="$(by_print "$1")"
+	[ -n "$name" ] || return 0
+	examine "$name"
+	scan
+	[ "$(drive "$name" 3)" = "$1" ] || return 0
+	code=used
+	case "$(contents "$name")" in system | other) return 0 ;; esac
+	for id in $(listed); do
+		p="$(cut -d' ' -f1 "$memo/open.$id" 2>/dev/null)"
+		if is_open "$id" && [ "$(drive_with "$p")" = "$name" ]; then return 0; fi
+	done
+	code=unreadable
+	found="$(awk -v n="$name" '$1 == "part" && $2 == n && $5 ~ /^(ntfs|exfat|vfat|ext[234]|xfs|btrfs)$/ && $4 > most { most = $4; r = $10 " " $5 " " $4 " " $7 } END { print r }' "$memo/table")"
+	[ -n "$found" ] || return 0
+	# shellcheck disable=SC2086
+	set -- "$1" $found
+	code=double
+	if [ "$3" = btrfs ] && kernel_has "$5"; then return 0; fi
+	for p in $(awk -v p="$2" -v id="$5" '$1 == "part" && $10 != p && $7 == id && id != "-" { print $10 }' "$memo/table"); do
+		if printf '%s\n' "$used" | grep -qxF "$p"; then return 0; fi
+	done
+	code=failed
+	grounded || return 0
+	d="$(dev_of "$2")"
+	printf 'drive %s %s\npart %s\n' "$name" "$(sequence "$name")" "$2" >"$memo/guest"
+	if ! folder mkdir -m 0700 "$top/guest" "$top/guest/drive" || ! blockdev --setro "$d" || ! blockdev --setro "$(dev_of "$name")"; then
+		guest_closes
+		return
+	fi
+	code=unreadable
+	case "$3" in
+	ext[234]) guest_mounts ext4 ,noload "$d" ;;
+	xfs) guest_mounts xfs ,norecovery "$d" ;;
+	ntfs) guest_mounts ntfs3 "" "$d" ;;
+	btrfs)
+		forget_devices
+		guest_mounts btrfs ,rescue=nologreplay "$d" || guest_mounts btrfs ,rescue=usebackuproot,rescue=nologreplay,rescue=ignorebadroots "$d" || guest_mounts btrfs ,rescue=all "$d"
+		;;
+	*) guest_mounts "$3" "" "$d" ;;
+	esac || { guest_closes; return 0; }
+	at="$top/guest/drive"
+	{ names -type d; names ! -type d; } >"$memo/names"
+	{
+		echo "guest $1 $3 $4 $(df -Pk "$at" | awk 'NR == 2 { printf "%.0f", $3 * 1024 }') $(wc -l <"$memo/names" | tr -d ' ')"
+		[ ! -s "$memo/names" ] || head -n 50 "$memo/names" | words 64 | sed 's/^/folder /'
+	} >>"$memo/guest"
+	code=ok
+}
+names() { timeout 30 find "$at" -mindepth 1 -maxdepth 1 "$@" -print0 2>/dev/null | tr '\n\000' '?\n' | sed 's|.*/||' | LC_ALL=C sort; }
+
+# erase asks all that speaks against it before the first byte changes.
+erase() {
+	code=old
+	if [ "$age" -lt 0 ] || [ "$age" -gt 120 ]; then return 0; fi
+	code=changed
+	name="$(by_print "$1")"
+	[ -n "$name" ] && is_device "$(dev_of "$name")" || return 0
+	[ "$(drive_with "${guest_part:-none}")" != "$name" ] || guest_closes
+	# While the drive is open its name belongs to no other.
+	exec 8<"$(dev_of "$name")"
+	erase_held "$name" "$1" "$2"
+	exec 8<&-
+}
+
+erase_held() {
+	dev="$(dev_of "$1")"
+	before="$(sequence "$1")"
+	examine "$1"
+	scan
+	[ "$(drive "$1" 3)" = "$2" ] || return 0
+	what="$(drive "$1" 7)"
+	if [ "$what" != empty ]; then
+		[ "$3" != empty ] || return 0
+		if looks_like_another "$1"; then code=double; return; fi
+	fi
+	code=used
+	# Without the drive of the system something is not as this script knows it.
+	[ -n "$system" ] || return 0
+	case "$(contents "$1")" in system | other) return 0 ;; esac
+	for id in $(listed); do
+		for p in $(homes "$id"); do [ "$(drive_with "$p")" != "$1" ] || return 0; done
+	done
+	! opened "$1" || return 0
+	code=failed
+	[ "$(drive "$1" 4)" -ge 1073741824 ] || return 0
+	code=used
+	reread "$dev" "$1" || return 0
+	code=changed
+	[ "$before" = "$(sequence "$1")" ] || return 0
+	code=failed
+	id="$(cat "$root/proc/sys/kernel/random/uuid")"
+	is_id "$id" || return 0
+	who="$(identity "$1")"
+	keep doing "erase $number writes $id $who"
+	say "erasing $1 ($who), which becomes $id"
+	[ "$(cat "$root/sys/block/$1/ro" 2>/dev/null)" != 1 ] || blockdev --setrw "$dev" || return 0
+	prepare "$dev" "$1" "$id" || code=used
+	# What was known of the drive is no longer true, also when it is divided as before.
+	rm -f "${memo:?}/drives/${1:?}"
+	if [ "$code" = used ]; then
+		[ -z "$wiped" ] || { code=failed; unfinished "$who"; }
+		return
+	fi
+	look_at_drives
+	made="$(homes "$id")"
+	if [ -n "$made" ] && adopt "$id" "$made"; then
+		is_finished "$who"
+		code=ok
+	else
+		unfinished "$who"
+	fi
+}
+
+# wish reads the one line of the server, in exactly the form of the README of host/, and does it once.
+wish() {
+	file="$DATA/host/disks"
+	[ ! -L "$DATA/host" ] && [ ! -L "$file" ] && [ -f "$file" ] || return 0
+	written="$(stat -c %Y "$file")"
+	line="$(timeout 2 head -c 4096 "$file" 2>/dev/null | tr '\000' '?')"
+	[ "$written" = "$(stat -c %Y "$file")" ] || return 0
+	age=$(($(now) - written))
+	set -f
+	# shellcheck disable=SC2086
+	set -- $line
+	set +f
+	[ "$line" = "$*" ] && [ $# -ge 2 ] && is_number "$2" || return 0
+	order="$1" number="$2"
+	shift 2
+	case "$order $#" in
+	"look 0" | "guest 0") ;;
+	"guest 1") is_print "$1" || return 0 ;;
+	"use 1" | "close 1" | "forget 1" | "check 1") is_id "$1" || return 0 ;;
+	"use 2") is_id "$1" && [ "$2" = older ] || return 0 ;;
+	"erase 2") is_print "$1" && { [ "$2" = empty ] || [ "$2" = files ]; } || return 0 ;;
+	*) return 0 ;;
+	esac
+	[ "$number" != "$(known asked)" ] || return 0
+	keep asked "$number"
+	keep doing "$order $number begun"
+	rm -f "${list:?}/ended"
+	keep wish "$order $number"
+	say "$order $*"
+	scan
+	tell
+	code=failed
+	"$order" "$@" || true
+	made=
+	[ "$order $code" != "erase ok" ] || made="$id"
+	ends "$code" "$made"
+}
+
+case "$word" in
+see | wish)
+	finish
+	[ "$word" = see ] || wish
+	scan
+	settle_all
+	tell
+	ask_health due
+	;;
+wake)
+	[ -e "$list/resting" ] || exit 0
+	rm -f "${list:?}/resting"
+	echo 1 >"$memo/again"
+	;;
+leave)
+	finish
+	guest_closes
+	: >"$list/resting"
+	left=0
+	for id in $(listed); do
+		is_open "$id" || continue
+		timeout 20 btrfs scrub cancel "$top/$id" >/dev/null 2>&1 || true
+		umount "$top/$id" && let_go "$id" 50 || left=1
+	done
+	exit "$left"
+	;;
+tidy)
+	for id in $(listed); do
+		if ! is_open "$id" || ! is_writable "$id"; then continue; fi
+		fstrim "$top/$id" 2>/dev/null || true
+		# btrfs may have given all room to contents, and then not one more file fits, whatever df says.
+		room="$(unallocated "$top/$id")"
+		[ "${room:-0}" -ge 2147483648 ] || timeout 3600 btrfs balance start -dusage=60 "$top/$id" || true
+	done
+	;;
+esac

@@ -142,13 +142,18 @@ reach="${ADDRESS:-$address}"
 reach="${reach:-127.0.0.1}"
 # A helper says with it where the panel would be if Popcan moved there.
 printf '%s:%s\n' "$reach" "$port" >"$conf.address"
-# The server is no root: it reads its address and enters the folder of the places, whatever umask this runs with.
+# The server is no root: it reads its address and the ones of its disks, whatever umask this runs with.
 chmod 0644 "$conf.address"
+# Disks that come later appear below it in the container too.
+if "$(dirname "$0")/popcan-disks" ground; then
+	set -- "$@" -v /var/lib/popcan-disks:/var/lib/popcan-disks:rslave
+	"$(dirname "$0")/popcan-disks" wake "$conf" || true
+else
+	say "there is no folder for disks, so the server sees none"
+fi
 if [ "$ROLE" != helper ]; then
-	mkdir -p "$DATA-places"
-	chmod 0755 "$DATA-places"
 	set -- "$@" -p "$address:$port:8080" \
-		-v "$DATA-places:/var/lib/popcan-places" -v "$conf:/etc/conf.d/popcan:ro" \
+		-v "$conf:/etc/conf.d/popcan:ro" \
 		-e "POPCAN_APP_LINK=${APP_LINK:-on}"
 	[ -z "$PAGES_PORT" ] || set -- "$@" -p "$address:$PAGES_PORT:8081"
 	[ -z "${APPS_PORT:-}" ] || set -- "$@" -p "$address:$APPS_PORT:8082"

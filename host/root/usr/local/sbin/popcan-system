@@ -248,7 +248,15 @@ renew() {
 	! old_programs || echo programs >"$root/run/popcan-restart"
 }
 
+# An order of popcan-disks takes seconds, and one that erases must not be cut off in the middle.
+disks_rest() {
+	exec 8>"$root/run/popcan-disks.lock"
+	flock -w 300 8 || say "the disks are still at work"
+}
+
 update() {
+	disks_rest
+	exec 8>&-
 	works || { ends unwell; return; }
 	ask || { ends offline; return; }
 	changes="$(changing --ignore "$kernel")" || { ends failed; return; }
@@ -321,6 +329,7 @@ restart() {
 turn_off() {
 	say "restarting the machine"
 	tell
+	disks_rest
 	podman stop -t 30 popcan >/dev/null 2>&1 || true
 	for label in app.popcan.role=sidecar app.popcan.device; do
 		podman ps --filter "label=$label" --format '{{.ID}}' | xargs -r podman stop -t 60 >/dev/null 2>&1 || true

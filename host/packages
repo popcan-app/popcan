@@ -10,3 +10,8 @@ nftables
 e2fsprogs-extra
 util-linux-misc
 su-exec
+btrfs-progs
+smartmontools
+blkid
+wipefs
+sfdisk

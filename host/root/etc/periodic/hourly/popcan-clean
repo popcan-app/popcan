@@ -7,4 +7,5 @@ podman image prune -f --filter until=24h >/dev/null 2>&1 || true
 rm -rf /var/cache/apk/*
 find "$tmp" -mindepth 1 -mtime +2 -delete >/dev/null 2>&1 || true
 fstrim / >/dev/null 2>&1 || true
+/usr/local/sbin/popcan-disks tidy >/dev/null 2>&1 || true
 touch "$done"

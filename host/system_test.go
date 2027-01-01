@@ -294,7 +294,7 @@ func TestWishesHandOnlyAWordAndANumberToTheSystem(t *testing.T) {
 		write(t, h.log, "", 0o644)
 		write(t, filepath.Join(h.data, "host/system"), wish, 0o600)
 		cmd := exec.Command("sh", sbin+"popcan-wishes", h.conf, "once")
-		cmd.Env = append(programs(t, map[string]string{"setsid": `echo "$*" >>"$CALLS"`, "timeout": `shift; exec "$@"`, "rc-service": "exit 1", "podman": "exit 1", "sleep": "", "ip": ""}), "CALLS="+h.log)
+		cmd.Env = append(programs(t, map[string]string{"setsid": `case "$1" in */popcan-disks) ;; *) echo "$*" >>"$CALLS" ;; esac`, "timeout": `shift; exec "$@"`, "rc-service": "exit 1", "podman": "exit 1", "sleep": "", "ip": ""}), "CALLS="+h.log)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatal(err, string(out))
 		}

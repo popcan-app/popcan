@@ -25,6 +25,7 @@ wish() {
 }
 
 ground() {
+	"$(dirname "$0")/popcan-disks" ground "$conf" "$root" || say "there is no folder for disks, so there are none"
 	# The server's container mounts these, so they are there whatever fails below.
 	install -d -m 2750 -o "$uid" -g "$server" "$run" "$root/run/popcan-doors"
 	install -d -m 2750 -o "$server" -g "$uid" "$root/run/popcan-ways"
