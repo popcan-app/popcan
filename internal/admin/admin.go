@@ -385,6 +385,8 @@ var scrubs = []string{
 	"UPDATE vpn_exits SET config = '{}'",
 	"UPDATE tel_accounts SET hook_id = id",
 	"UPDATE signin_requests SET sealed_key = x'', nonce = ''",
+	"DELETE FROM app_posts WHERE person != ''",
+	"UPDATE app_posts SET code = '', link = ''",
 }
 
 func (s *Service) scrub(ctx context.Context, path string) error {

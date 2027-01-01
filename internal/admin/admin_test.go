@@ -210,6 +210,31 @@ func TestExportHasNoSecrets(t *testing.T) {
 	}
 }
 
+func TestExportHoldsNoPostOfSomebodyElse(t *testing.T) {
+	t.Parallel()
+	e, svc, _, _ := env(t)
+	if _, err := e.Store.DB.ExecContext(t.Context(), `INSERT INTO server_apps (id, title, state, since, created_at) VALUES ('notes', 'Notes', 'running', 1, 1);
+		INSERT INTO app_posts (id, app, kind, person, address, title, code, link, hash, at) VALUES
+		('a', 'notes', 'mail', '', '', 'for-the-owner', 'owners-code', 'https://notes.example.com/owners-link', 'h', 1),
+		('b', 'notes', 'mail', 'ben', '', 'for-ben', 'bens-code', 'https://notes.example.com/bens-link', 'h', 1),
+		('c', 'notes', 'mail', '?', 'martin@example.com', 'for-martin', '', '', 'h', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := svc.Export(t.Context(), &out); err != nil {
+		t.Fatal(err)
+	}
+	b := untar(t, out.Bytes())["popcan.db"]
+	if !bytes.Contains(b, []byte("for-the-owner")) {
+		t.Error("the owner's own is gone")
+	}
+	for _, word := range []string{"owners-code", "owners-link", "for-ben", "bens-", "martin"} {
+		if bytes.Contains(b, []byte(word)) {
+			t.Errorf("the export has %s", word)
+		}
+	}
+}
+
 func TestExportHoldsNoBackupKey(t *testing.T) {
 	_, svc, _, _ := env(t)
 	dir := filepath.Join(svc.data, "backup-keys")

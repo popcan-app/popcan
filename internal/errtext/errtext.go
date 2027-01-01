@@ -10,7 +10,7 @@ const script = "script error: "
 
 // packages are the names the errors of this module begin with.
 var packages = strings.Fields(`
-admin agent agentcli agentdata agenttools agreements ai apigen app appdataapi apphistory appinstall applive applook apppolicy apps appstore appupdates
+admin agent agentcli agentdata agenttools agreements ai apigen app appdataapi apphistory appinstall applive applook apppolicy appposts apps appstore appupdates
 askform asks assets assist attest audio audit auth backup barcode binder blocklist bookings calendar call calls carry catalogue changes chathints check
 closedlist clouds cloudtest config contacts contentline copies cron csvimport declare decode deviceapi deviceapitest devicekeys devices devicesync disks docker doctor
 door dropbox egress engine examples exits exitspeed export fake fence filesapi fixes fleet folders fritzbox gateway gitpack gitssh google
