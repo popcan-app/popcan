@@ -116,6 +116,7 @@ func TestPostsAreCountedAndTidied(t *testing.T) {
 		t.Errorf("%+v", p)
 	}
 	add("s", "mail", "?", "m@example.com", 21)
+	add("bens", "mail", "ben", "", 16)
 	add("b", "message", "", "", 22)
 	add("c", "message", "", "", 23)
 	if n(q.AppPostsOld(ctx, db.AppPostsOldParams{Before: 15, UnknownBefore: 22})) != 1 || n(q.AppPostsMany(ctx, db.AppPostsManyParams{App: "notes", Keep: 2})) != 1 {
@@ -123,6 +124,9 @@ func TestPostsAreCountedAndTidied(t *testing.T) {
 	}
 	_, err := q.AppPostForOwner(ctx, "a")
 	none(t, err)
+	if got := must[[]db.AppPost](t)(q.AppPostsForPerson(ctx, db.AppPostsForPersonParams{Person: "ben", BeforeAt: math.MaxInt64, Lim: 10})); !slices.Equal(idsOf(got), []string{"bens"}) {
+		t.Errorf("many for the owner took one of Ben: %v", idsOf(got))
+	}
 	for _, c := range []db.AppPostCountParams{{App: "notes", Hour: 5, Kept: 1}, {App: "notes", Hour: 5, LeftOut: 2}, {App: "notes", Hour: 6, Kept: 4}, {App: "shelf", Hour: 5, Kept: 9}} {
 		did(t, q.AppPostCount(ctx, c))
 	}

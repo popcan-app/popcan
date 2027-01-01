@@ -29,7 +29,7 @@ const (
 // InboxAsker is who asks, by what the server knows and not by what they call themselves.
 type InboxAsker struct {
 	Kind string `json:"kind" enum:"agent,skill,program,page,app,system"`
-	ID   string `json:"id,omitempty" doc:"The skill, the token, the page or the package; empty for Popcan itself"`
+	ID   string `json:"id,omitempty" doc:"The skill, the token, the page, the package or the app on the server; empty for Popcan itself"`
 }
 
 type InboxRight struct {
@@ -163,6 +163,9 @@ func askerOf(r db.InboxItem) InboxAsker {
 	key := r.SenderKey
 	if pkg, ok := strings.CutPrefix(key, "app:"); ok {
 		return InboxAsker{Kind: "app", ID: pkg}
+	}
+	if app, ok := strings.CutPrefix(key, PostsKey); ok {
+		return InboxAsker{Kind: "app", ID: app}
 	}
 	if page, ok := strings.CutPrefix(key, agentdata.KindPage+":"); ok {
 		return InboxAsker{Kind: "page", ID: page}

@@ -16,6 +16,8 @@ const (
 	PushSupport  PushKind = "support"
 	PushApp      PushKind = "app"
 	PushAppCall  PushKind = "appcall"
+	// PushServerApp is of an app on the server, whose own choice alone decides.
+	PushServerApp PushKind = "serverapp"
 )
 
 func (it InboxItem) Push() PushKind { return it.push }

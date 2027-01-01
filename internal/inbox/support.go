@@ -28,7 +28,8 @@ func reserved(key string) bool {
 		}
 		return r
 	}, key)
-	return strings.EqualFold(textcap.Line(visible, maxRef), SupportKey)
+	visible = strings.ToLower(textcap.Line(visible, maxRef))
+	return visible == SupportKey || strings.HasPrefix(visible, PostsKey)
 }
 
 // Support keeps one entry while support has messages the owner has not seen. It leads to ticket and never has a word of

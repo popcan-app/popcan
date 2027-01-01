@@ -40,13 +40,30 @@ UPDATE app_posts SET read_at = sqlc.arg(now) WHERE id = sqlc.arg(id) AND person 
 
 -- name: AppPostsRead :execrows
 UPDATE app_posts SET read_at = sqlc.arg(now)
-WHERE app = sqlc.arg(app) AND person = '' AND at >= sqlc.arg(from_at) AND at < sqlc.arg(until_at) AND read_at = 0;
+WHERE app = sqlc.arg(app) AND person = '' AND at >= sqlc.arg(from_at) AND at < sqlc.arg(until_at) AND read_at = 0
+  AND important = 0 AND NOT (kind = 'mail' AND (code != '' OR link_kind IN ('confirm', 'magic', 'reset')));
+
+-- name: AppPostsUnread :one
+SELECT COUNT(*) FROM app_posts
+WHERE app = sqlc.arg(app) AND person = '' AND at >= sqlc.arg(from_at) AND at < sqlc.arg(until_at) AND read_at = 0
+  AND important = 0 AND NOT (kind = 'mail' AND (code != '' OR link_kind IN ('confirm', 'magic', 'reset')));
+
+-- name: AppPostsKept :one
+SELECT
+  COUNT(DISTINCT CASE WHEN at > sqlc.arg(hour_at) THEN hash END) AS hour,
+  COUNT(DISTINCT CASE WHEN at >= sqlc.arg(day_at) THEN hash END) AS day,
+  COUNT(DISTINCT CASE WHEN at >= sqlc.arg(day_at) AND kind = 'mail' AND (code != '' OR link_kind IN ('confirm', 'magic', 'reset')) THEN hash END) AS needed,
+  COUNT(DISTINCT CASE WHEN at >= sqlc.arg(day_at) AND important = 1 THEN hash END) AS important
+FROM app_posts WHERE app = sqlc.arg(app) AND at >= min(sqlc.arg(hour_at), sqlc.arg(day_at));
 
 -- name: AppPostDelete :execrows
 DELETE FROM app_posts WHERE id = ?;
 
 -- name: AppPostShown :execrows
 UPDATE app_posts SET shown_at = sqlc.arg(now) WHERE id = sqlc.arg(id) AND person != '' AND kind = 'mail';
+
+-- name: AppPostsOfStranger :many
+SELECT id FROM app_posts WHERE app = ? AND address = ? AND person = '?' ORDER BY id;
 
 -- name: AppPostsWhose :execrows
 UPDATE app_posts SET person = sqlc.arg(person) WHERE app = sqlc.arg(app) AND address = sqlc.arg(address) AND person = '?';
@@ -56,7 +73,7 @@ DELETE FROM app_posts WHERE at < sqlc.arg(before) OR (person = '?' AND at < sqlc
 
 -- name: AppPostsMany :execrows
 DELETE FROM app_posts WHERE id IN (
-  SELECT p.id FROM app_posts p WHERE p.app = sqlc.arg(app) ORDER BY p.at DESC, p.id DESC LIMIT -1 OFFSET sqlc.arg(keep)
+  SELECT p.id FROM app_posts p WHERE p.app = sqlc.arg(app) AND p.person = sqlc.arg(person) ORDER BY p.at DESC, p.id DESC LIMIT -1 OFFSET sqlc.arg(keep)
 );
 
 -- name: AppPostReaders :many
@@ -92,6 +109,9 @@ INSERT INTO app_post_ways (app, kind, state, why, tried_at) VALUES (sqlc.arg(app
 ON CONFLICT (app, kind) DO UPDATE SET state = excluded.state, why = excluded.why,
   tried_at = CASE WHEN excluded.tried_at = 0 THEN tried_at ELSE excluded.tried_at END;
 
+-- name: AppPostWayTried :exec
+UPDATE app_post_ways SET tried_at = ? WHERE app = ? AND kind = ?;
+
 -- name: AppPostWayCame :exec
 INSERT INTO app_post_ways (app, kind, state, came_at) VALUES (sqlc.arg(app), sqlc.arg(kind), 'working', sqlc.arg(now))
 ON CONFLICT (app, kind) DO UPDATE SET state = CASE WHEN state = 'yours' THEN state ELSE 'working' END, why = '', came_at = excluded.came_at;
@@ -108,10 +128,31 @@ FROM app_post_counts WHERE app = sqlc.arg(app) AND hour >= sqlc.arg(from_hour) A
 DELETE FROM app_post_counts WHERE hour < ?;
 
 -- name: InboxPostsOpen :one
-SELECT * FROM inbox_items WHERE source = 'app' AND sender_key = ? AND ref = ? AND done_at = 0 ORDER BY created_at DESC, id DESC LIMIT 1;
+SELECT * FROM inbox_items WHERE source = 'app' AND sender_key = ? AND ref = ? AND posts != '' AND done_at = 0 ORDER BY created_at DESC, id DESC LIMIT 1;
 
 -- name: InboxPostsPut :exec
 UPDATE inbox_items SET title = sqlc.arg(title), body = sqlc.arg(body), posts = sqlc.arg(posts), created_at = sqlc.arg(created_at), read_at = 0,
   push = CASE WHEN CAST(sqlc.arg(push) AS TEXT) = '' THEN push ELSE sqlc.arg(push) END,
   pushed = CASE WHEN CAST(sqlc.arg(push) AS TEXT) = '' THEN pushed ELSE 0 END
 WHERE id = sqlc.arg(id);
+
+-- name: InboxPostsNote :exec
+UPDATE inbox_items SET title = ?, body = ?, posts = ? WHERE id = ?;
+
+-- name: InboxPostsWith :many
+SELECT * FROM inbox_items WHERE source = 'app' AND sender_key = sqlc.arg(sender_key) AND posts != '' AND instr(posts, sqlc.arg(post)) > 0;
+
+-- name: InboxPostsUnread :many
+SELECT * FROM inbox_items WHERE read_at = 0 AND done_at = 0 AND source = 'app' AND posts != '';
+
+-- name: InboxPostsReadRef :exec
+UPDATE inbox_items SET read_at = sqlc.arg(now) WHERE source = 'app' AND sender_key = sqlc.arg(sender_key) AND ref = sqlc.arg(ref) AND posts != '' AND read_at = 0;
+
+-- name: InboxPostsOld :exec
+DELETE FROM inbox_items WHERE source = 'app' AND posts != '' AND created_at < ?;
+
+-- name: InboxPostsStrangers :many
+SELECT * FROM inbox_items WHERE source = 'app' AND posts != '' AND instr(posts, '"to":"') > 0;
+
+-- name: InboxPostsDelete :exec
+DELETE FROM inbox_items WHERE id = ?;

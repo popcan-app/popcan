@@ -91,6 +91,12 @@ test("a notice opens pages of the panel only", () => {
   expect(readNote(() => ({ ...note, path: "//evil.example.com" })).path).toBe("/inbox")
 })
 
+test("a notice has the picture of its app, from this server only", () => {
+  expect(readNote(() => ({ ...note, icon: "/api/v1/icons/notes" })).icon).toBe("/api/v1/icons/notes")
+  for (const icon of [undefined, "", "//evil.example.com/a.png", "https://evil.example.com/a.png"])
+    expect(readNote(() => ({ ...note, icon })).icon).toBe("/icon-192.png")
+})
+
 test("a press goes to an open panel, the one in front first", async () => {
   const back = panel(true)
   const front = panel(true, { visibilityState: "visible" })

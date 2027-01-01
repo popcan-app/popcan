@@ -3,6 +3,7 @@ package push
 import (
 	"bytes"
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/inbox"
@@ -22,6 +23,8 @@ type payload struct {
 	Text  string `json:"text"`
 	// Path is the page of the panel a press opens.
 	Path string `json:"path"`
+	// Icon is a picture of this server, in place of that of Popcan.
+	Icon string `json:"icon,omitempty"`
 	// Quiet takes the place of a notice that is settled, without a sound.
 	Quiet bool `json:"quiet,omitempty"`
 }
@@ -54,16 +57,37 @@ func brief(it inbox.InboxItem) (title, text string) {
 		return it.Sender, "Incoming call"
 	case inbox.PushApp:
 		return it.Sender, "New notification"
+	case inbox.PushServerApp:
+		if n := several(it); n > 1 {
+			return it.Sender, strconv.FormatInt(n, 10) + " new messages"
+		}
+		return it.Sender, "New message"
 	}
 	return product, "You have a new message."
 }
 
+// several is how many messages of an app on the server one notice stands for.
+func several(it inbox.InboxItem) int64 {
+	if it.Posts == nil || it.Posts.Post != "" {
+		return 1
+	}
+	return it.Posts.New
+}
+
 func words(it inbox.InboxItem, whole bool) (title, text string) {
-	if !whole {
+	if !whole || it.Push() == inbox.PushServerApp && several(it) > 1 {
 		return brief(it)
 	}
+	if it.Push() == inbox.PushServerApp && it.Posts != nil {
+		switch it.Posts.Has {
+		case inbox.HasCode:
+			return it.Sender, "A mail with a code came. Open Popcan to see it."
+		case inbox.HasLink:
+			return it.Sender, "A mail with a link came. Open Popcan to see it."
+		}
+	}
 	title, text = it.Title, it.Body
-	if app := it.Push() == inbox.PushApp || it.Push() == inbox.PushAppCall; app && it.Sender != "" && it.Sender != title {
+	if app := it.Push() == inbox.PushApp || it.Push() == inbox.PushAppCall || it.Push() == inbox.PushServerApp; app && it.Sender != "" && it.Sender != title {
 		title = it.Sender + ": " + title
 	}
 	if it.Effect != "" {

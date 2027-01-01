@@ -60,6 +60,8 @@ type Offer struct{ Sets, Tests bool }
 
 type App struct {
 	ID, Title, IconPath string
+	// Login is what the owner signs in with there, if Popcan knows.
+	Login string
 	// Own are the addresses the app opens at, each scheme, host and port. A link opens only when it begins with one of them.
 	Own []string
 	// Here is an app on the main machine, Pack one whose pack says what it sends.

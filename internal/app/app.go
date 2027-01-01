@@ -30,6 +30,7 @@ import (
 	"github.com/popcan-app/popcan/internal/api/settingsapi"
 	"github.com/popcan-app/popcan/internal/apphistory"
 	"github.com/popcan-app/popcan/internal/appinstall"
+	"github.com/popcan-app/popcan/internal/appposts/desk"
 	"github.com/popcan-app/popcan/internal/apps"
 	"github.com/popcan-app/popcan/internal/appstore"
 	"github.com/popcan-app/popcan/internal/appupdates"
@@ -160,6 +161,7 @@ type App struct {
 
 	backupEngine engine.Engine
 	serverSide   serverSide
+	posts        *desk.Desk
 	packSources  *packsources.Service
 	packs        atomic.Pointer[packs.Service]
 	sharer       atomic.Pointer[packs.Sharer]
@@ -286,7 +288,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 	}
 	serverlog.Register(a.API, a.serverLog)
 	a.wireServerSide(ctx)
-	a.wireAppPosts()
+	a.wireAppPosts(ctx)
 	a.wirePacks()
 	a.startServerApps(ctx, a.serverSide.manager)
 	a.wireNetApply(ctx)

@@ -53,6 +53,8 @@ const (
 	maxTries  = 8
 	firstWait = 5 * time.Second
 	perHour   = 60
+	// gathers is how long the messages of one app on the server wait for a notice together.
+	gathers = 10 * time.Minute
 
 	idle = time.Minute
 	look = 15 * time.Second
@@ -95,6 +97,8 @@ type Service struct {
 	rings map[string]string
 	sent  map[string][]time.Time
 	busy  map[string]bool
+	// told is when each app on the server was last told of with a row that gathers a day.
+	told map[string]time.Time
 
 	sending sync.WaitGroup
 }
@@ -103,7 +107,7 @@ func New(o Options) *Service {
 	if o.Client == nil {
 		o.Client = NewClient()
 	}
-	return &Service{o: o, wake: make(chan struct{}, 1), rings: map[string]string{}, sent: map[string][]time.Time{}, busy: map[string]bool{}}
+	return &Service{o: o, wake: make(chan struct{}, 1), rings: map[string]string{}, sent: map[string][]time.Time{}, busy: map[string]bool{}, told: map[string]time.Time{}}
 }
 
 func deviceOf(d db.PushDevice) PushDevice {
@@ -418,6 +422,14 @@ func (s *Service) take(ctx context.Context, now time.Time) time.Duration {
 		if err != nil && !errors.Is(err, inbox.ErrNotFound) {
 			continue
 		}
+		about := cmp.Or(it.Conversation, r.ID)
+		if gathered(it) {
+			about = it.SenderKey
+			if d := s.toldAt(about).Add(gathers).Sub(now); d > 0 && it.Unread {
+				wait = min(wait, d)
+				continue
+			}
+		}
 		until := made.Add(noticeLife)
 		switch {
 		case it.ExpiresAt > 0:
@@ -430,11 +442,36 @@ func (s *Service) take(ctx context.Context, now time.Time) time.Duration {
 			if it.Status != inbox.StatusPending && !calls(it.Push()) {
 				may = func(device string) bool { return s.may(device, now) }
 			}
-			s.put(ctx, r.ID, cmp.Or(it.Conversation, r.ID), now, until, may)
+			s.put(ctx, r.ID, about, now, until, may)
+			if gathered(it) && it.Unread {
+				s.tell(about, now)
+			}
 		}
 		_ = s.o.Q.PushTaken(ctx, db.PushTakenParams{ID: r.ID, CreatedAt: r.CreatedAt})
 	}
 	return wait
+}
+
+// gathered is a row with the messages of a day. One that stands alone, such as a mail with a code, waits for nobody.
+func gathered(it inbox.InboxItem) bool {
+	return it.Push() == inbox.PushServerApp && it.Posts != nil && it.Posts.Post == ""
+}
+
+func (s *Service) toldAt(app string) time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.told[app]
+}
+
+func (s *Service) tell(app string, now time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for other, at := range s.told {
+		if now.Sub(at) >= gathers {
+			delete(s.told, other)
+		}
+	}
+	s.told[app] = now
 }
 
 func calls(k inbox.PushKind) bool { return k == inbox.PushCall || k == inbox.PushAppCall }
@@ -569,6 +606,9 @@ func (s *Service) payload(ctx context.Context, n db.PushNote, whole bool) (p pay
 		return p, false, false
 	}
 	p.Title, p.Text = words(it, whole)
+	if it.Push() == inbox.PushServerApp && it.Posts != nil {
+		p.Icon = it.Posts.IconPath
+	}
 	p.Path = "/inbox/" + it.ID
 	return p, it.Status == inbox.StatusPending || calls(it.Push()), true
 }

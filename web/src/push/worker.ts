@@ -4,6 +4,7 @@ export interface Note {
   text: string
   path: string
   quiet: boolean
+  icon: string
 }
 
 interface WindowClientLike {
@@ -42,12 +43,14 @@ const FALLBACK: Note = {
   text: "Something new is in Popcan.",
   path: "/inbox",
   quiet: false,
+  icon: "/icon-192.png",
 }
 
+const own = (path: unknown, other: string) =>
+  typeof path === "string" && /^\/(?![/\\])[^\s\\]*$/.test(path) ? path : other
+
 /** A page of the panel. Whatever else is written there opens the Inbox. */
-export function ownPage(path: unknown): string {
-  return typeof path === "string" && /^\/(?![/\\])[^\s\\]*$/.test(path) ? path : "/inbox"
-}
+export const ownPage = (path: unknown): string => own(path, FALLBACK.path)
 
 const text = (v: unknown) => (typeof v === "string" ? v : "")
 
@@ -63,6 +66,7 @@ export function readNote(read: () => unknown): Note {
       text: text(n.text),
       path: ownPage(n.path),
       quiet: n.quiet === true,
+      icon: own(n.icon, FALLBACK.icon),
     }
   } catch {
     return FALLBACK
@@ -107,7 +111,7 @@ export function install(w: PushWorkerScope): void {
         tag: n.tag,
         renotify: !n.quiet,
         silent: n.quiet,
-        icon: "/icon-192.png",
+        icon: n.icon,
         badge: "/badge.png",
         data: { path: n.path, quiet: n.quiet },
       }),

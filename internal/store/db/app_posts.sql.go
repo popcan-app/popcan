@@ -450,6 +450,21 @@ func (q *Queries) AppPostWayPut(ctx context.Context, arg AppPostWayPutParams) er
 	return err
 }
 
+const appPostWayTried = `-- name: AppPostWayTried :exec
+UPDATE app_post_ways SET tried_at = ? WHERE app = ? AND kind = ?
+`
+
+type AppPostWayTriedParams struct {
+	TriedAt int64
+	App     string
+	Kind    string
+}
+
+func (q *Queries) AppPostWayTried(ctx context.Context, arg AppPostWayTriedParams) error {
+	_, err := q.db.ExecContext(ctx, appPostWayTried, arg.TriedAt, arg.App, arg.Kind)
+	return err
+}
+
 const appPostWays = `-- name: AppPostWays :many
 SELECT app, kind, state, why, tried_at, came_at FROM app_post_ways WHERE app = ? ORDER BY kind
 `
@@ -615,23 +630,90 @@ func (q *Queries) AppPostsForPerson(ctx context.Context, arg AppPostsForPersonPa
 	return items, nil
 }
 
+const appPostsKept = `-- name: AppPostsKept :one
+SELECT
+  COUNT(DISTINCT CASE WHEN at > ?1 THEN hash END) AS hour,
+  COUNT(DISTINCT CASE WHEN at >= ?2 THEN hash END) AS day,
+  COUNT(DISTINCT CASE WHEN at >= ?2 AND kind = 'mail' AND (code != '' OR link_kind IN ('confirm', 'magic', 'reset')) THEN hash END) AS needed,
+  COUNT(DISTINCT CASE WHEN at >= ?2 AND important = 1 THEN hash END) AS important
+FROM app_posts WHERE app = ?3 AND at >= min(?1, ?2)
+`
+
+type AppPostsKeptParams struct {
+	HourAt int64
+	DayAt  int64
+	App    string
+}
+
+type AppPostsKeptRow struct {
+	Hour      int64
+	Day       int64
+	Needed    int64
+	Important int64
+}
+
+func (q *Queries) AppPostsKept(ctx context.Context, arg AppPostsKeptParams) (AppPostsKeptRow, error) {
+	row := q.db.QueryRowContext(ctx, appPostsKept, arg.HourAt, arg.DayAt, arg.App)
+	var i AppPostsKeptRow
+	err := row.Scan(
+		&i.Hour,
+		&i.Day,
+		&i.Needed,
+		&i.Important,
+	)
+	return i, err
+}
+
 const appPostsMany = `-- name: AppPostsMany :execrows
 DELETE FROM app_posts WHERE id IN (
-  SELECT p.id FROM app_posts p WHERE p.app = ?1 ORDER BY p.at DESC, p.id DESC LIMIT -1 OFFSET ?2
+  SELECT p.id FROM app_posts p WHERE p.app = ?1 AND p.person = ?2 ORDER BY p.at DESC, p.id DESC LIMIT -1 OFFSET ?3
 )
 `
 
 type AppPostsManyParams struct {
-	App  string
-	Keep int64
+	App    string
+	Person string
+	Keep   int64
 }
 
 func (q *Queries) AppPostsMany(ctx context.Context, arg AppPostsManyParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, appPostsMany, arg.App, arg.Keep)
+	result, err := q.db.ExecContext(ctx, appPostsMany, arg.App, arg.Person, arg.Keep)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const appPostsOfStranger = `-- name: AppPostsOfStranger :many
+SELECT id FROM app_posts WHERE app = ? AND address = ? AND person = '?' ORDER BY id
+`
+
+type AppPostsOfStrangerParams struct {
+	App     string
+	Address string
+}
+
+func (q *Queries) AppPostsOfStranger(ctx context.Context, arg AppPostsOfStrangerParams) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, appPostsOfStranger, arg.App, arg.Address)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const appPostsOld = `-- name: AppPostsOld :execrows
@@ -654,6 +736,7 @@ func (q *Queries) AppPostsOld(ctx context.Context, arg AppPostsOldParams) (int64
 const appPostsRead = `-- name: AppPostsRead :execrows
 UPDATE app_posts SET read_at = ?1
 WHERE app = ?2 AND person = '' AND at >= ?3 AND at < ?4 AND read_at = 0
+  AND important = 0 AND NOT (kind = 'mail' AND (code != '' OR link_kind IN ('confirm', 'magic', 'reset')))
 `
 
 type AppPostsReadParams struct {
@@ -676,6 +759,25 @@ func (q *Queries) AppPostsRead(ctx context.Context, arg AppPostsReadParams) (int
 	return result.RowsAffected()
 }
 
+const appPostsUnread = `-- name: AppPostsUnread :one
+SELECT COUNT(*) FROM app_posts
+WHERE app = ?1 AND person = '' AND at >= ?2 AND at < ?3 AND read_at = 0
+  AND important = 0 AND NOT (kind = 'mail' AND (code != '' OR link_kind IN ('confirm', 'magic', 'reset')))
+`
+
+type AppPostsUnreadParams struct {
+	App     string
+	FromAt  int64
+	UntilAt int64
+}
+
+func (q *Queries) AppPostsUnread(ctx context.Context, arg AppPostsUnreadParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, appPostsUnread, arg.App, arg.FromAt, arg.UntilAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const appPostsWhose = `-- name: AppPostsWhose :execrows
 UPDATE app_posts SET person = ?1 WHERE app = ?2 AND address = ?3 AND person = '?'
 `
@@ -694,8 +796,47 @@ func (q *Queries) AppPostsWhose(ctx context.Context, arg AppPostsWhoseParams) (i
 	return result.RowsAffected()
 }
 
+const inboxPostsDelete = `-- name: InboxPostsDelete :exec
+DELETE FROM inbox_items WHERE id = ?
+`
+
+func (q *Queries) InboxPostsDelete(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, inboxPostsDelete, id)
+	return err
+}
+
+const inboxPostsNote = `-- name: InboxPostsNote :exec
+UPDATE inbox_items SET title = ?, body = ?, posts = ? WHERE id = ?
+`
+
+type InboxPostsNoteParams struct {
+	Title string
+	Body  string
+	Posts string
+	ID    string
+}
+
+func (q *Queries) InboxPostsNote(ctx context.Context, arg InboxPostsNoteParams) error {
+	_, err := q.db.ExecContext(ctx, inboxPostsNote,
+		arg.Title,
+		arg.Body,
+		arg.Posts,
+		arg.ID,
+	)
+	return err
+}
+
+const inboxPostsOld = `-- name: InboxPostsOld :exec
+DELETE FROM inbox_items WHERE source = 'app' AND posts != '' AND created_at < ?
+`
+
+func (q *Queries) InboxPostsOld(ctx context.Context, createdAt int64) error {
+	_, err := q.db.ExecContext(ctx, inboxPostsOld, createdAt)
+	return err
+}
+
 const inboxPostsOpen = `-- name: InboxPostsOpen :one
-SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at, ask, answered_in, result, push, pushed, posts FROM inbox_items WHERE source = 'app' AND sender_key = ? AND ref = ? AND done_at = 0 ORDER BY created_at DESC, id DESC LIMIT 1
+SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at, ask, answered_in, result, push, pushed, posts FROM inbox_items WHERE source = 'app' AND sender_key = ? AND ref = ? AND posts != '' AND done_at = 0 ORDER BY created_at DESC, id DESC LIMIT 1
 `
 
 type InboxPostsOpenParams struct {
@@ -774,4 +915,219 @@ func (q *Queries) InboxPostsPut(ctx context.Context, arg InboxPostsPutParams) er
 		arg.ID,
 	)
 	return err
+}
+
+const inboxPostsReadRef = `-- name: InboxPostsReadRef :exec
+UPDATE inbox_items SET read_at = ?1 WHERE source = 'app' AND sender_key = ?2 AND ref = ?3 AND posts != '' AND read_at = 0
+`
+
+type InboxPostsReadRefParams struct {
+	Now       int64
+	SenderKey string
+	Ref       string
+}
+
+func (q *Queries) InboxPostsReadRef(ctx context.Context, arg InboxPostsReadRefParams) error {
+	_, err := q.db.ExecContext(ctx, inboxPostsReadRef, arg.Now, arg.SenderKey, arg.Ref)
+	return err
+}
+
+const inboxPostsStrangers = `-- name: InboxPostsStrangers :many
+SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at, ask, answered_in, result, push, pushed, posts FROM inbox_items WHERE source = 'app' AND posts != '' AND instr(posts, '"to":"') > 0
+`
+
+func (q *Queries) InboxPostsStrangers(ctx context.Context) ([]InboxItem, error) {
+	rows, err := q.db.QueryContext(ctx, inboxPostsStrangers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InboxItem{}
+	for rows.Next() {
+		var i InboxItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Source,
+			&i.Sender,
+			&i.SenderKey,
+			&i.Task,
+			&i.Device,
+			&i.DeviceID,
+			&i.Ref,
+			&i.Asker,
+			&i.GrantKey,
+			&i.Nonce,
+			&i.Title,
+			&i.Body,
+			&i.Details,
+			&i.Options,
+			&i.Actions,
+			&i.Thread,
+			&i.Color,
+			&i.Reply,
+			&i.Status,
+			&i.Answer,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.ReadAt,
+			&i.DoneAt,
+			&i.AnsweredAt,
+			&i.Chat,
+			&i.Skill,
+			&i.TaskID,
+			&i.StaleAt,
+			&i.Ask,
+			&i.AnsweredIn,
+			&i.Result,
+			&i.Push,
+			&i.Pushed,
+			&i.Posts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const inboxPostsUnread = `-- name: InboxPostsUnread :many
+SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at, ask, answered_in, result, push, pushed, posts FROM inbox_items WHERE read_at = 0 AND done_at = 0 AND source = 'app' AND posts != ''
+`
+
+func (q *Queries) InboxPostsUnread(ctx context.Context) ([]InboxItem, error) {
+	rows, err := q.db.QueryContext(ctx, inboxPostsUnread)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InboxItem{}
+	for rows.Next() {
+		var i InboxItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Source,
+			&i.Sender,
+			&i.SenderKey,
+			&i.Task,
+			&i.Device,
+			&i.DeviceID,
+			&i.Ref,
+			&i.Asker,
+			&i.GrantKey,
+			&i.Nonce,
+			&i.Title,
+			&i.Body,
+			&i.Details,
+			&i.Options,
+			&i.Actions,
+			&i.Thread,
+			&i.Color,
+			&i.Reply,
+			&i.Status,
+			&i.Answer,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.ReadAt,
+			&i.DoneAt,
+			&i.AnsweredAt,
+			&i.Chat,
+			&i.Skill,
+			&i.TaskID,
+			&i.StaleAt,
+			&i.Ask,
+			&i.AnsweredIn,
+			&i.Result,
+			&i.Push,
+			&i.Pushed,
+			&i.Posts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const inboxPostsWith = `-- name: InboxPostsWith :many
+SELECT id, kind, source, sender, sender_key, task, device, device_id, ref, asker, grant_key, nonce, title, body, details, options, actions, thread, color, reply, status, answer, created_at, expires_at, read_at, done_at, answered_at, chat, skill, task_id, stale_at, ask, answered_in, result, push, pushed, posts FROM inbox_items WHERE source = 'app' AND sender_key = ?1 AND posts != '' AND instr(posts, ?2) > 0
+`
+
+type InboxPostsWithParams struct {
+	SenderKey string
+	Post      string
+}
+
+func (q *Queries) InboxPostsWith(ctx context.Context, arg InboxPostsWithParams) ([]InboxItem, error) {
+	rows, err := q.db.QueryContext(ctx, inboxPostsWith, arg.SenderKey, arg.Post)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []InboxItem{}
+	for rows.Next() {
+		var i InboxItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Source,
+			&i.Sender,
+			&i.SenderKey,
+			&i.Task,
+			&i.Device,
+			&i.DeviceID,
+			&i.Ref,
+			&i.Asker,
+			&i.GrantKey,
+			&i.Nonce,
+			&i.Title,
+			&i.Body,
+			&i.Details,
+			&i.Options,
+			&i.Actions,
+			&i.Thread,
+			&i.Color,
+			&i.Reply,
+			&i.Status,
+			&i.Answer,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.ReadAt,
+			&i.DoneAt,
+			&i.AnsweredAt,
+			&i.Chat,
+			&i.Skill,
+			&i.TaskID,
+			&i.StaleAt,
+			&i.Ask,
+			&i.AnsweredIn,
+			&i.Result,
+			&i.Push,
+			&i.Pushed,
+			&i.Posts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

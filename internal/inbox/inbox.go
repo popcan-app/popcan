@@ -196,6 +196,10 @@ func (it InboxItem) ForAgents(p agentpolicy.Policy) (InboxItem, bool) {
 	if it.Source != "app" {
 		return it, true
 	}
+	it, some := it.withoutStrangers()
+	if !some {
+		return it, false
+	}
 	text := append([]string{it.Title, it.Body, it.Details}, it.Posts.texts()...)
 	for _, m := range it.Thread {
 		text = append(text, m.Text)
@@ -400,6 +404,7 @@ type Service struct {
 	kept      func(ctx context.Context) []string
 	pushes    func(ctx context.Context, k PushKind) bool
 	changes   func(ctx context.Context)
+	keeper    PostsKeeper
 }
 
 // Limit sets the owner's answers about agents and the apps nobody but the owner reads. Without it tokens see no
@@ -1056,15 +1061,28 @@ func (s *Service) Counts(ctx context.Context) InboxCounts {
 }
 
 func (s *Service) MarkRead(ctx context.Context, id string) error {
-	if _, err := s.Get(ctx, id); err != nil {
+	it, err := s.Get(ctx, id)
+	if err != nil {
 		return err
 	}
 	defer s.changed(ctx)
+	if err := s.seenPosts(ctx, it.Posts); err != nil {
+		return err
+	}
 	return s.q.InboxMarkRead(ctx, db.InboxMarkReadParams{ReadAt: s.now().Unix(), ID: id})
 }
 
 func (s *Service) MarkAllRead(ctx context.Context) error {
 	defer s.changed(ctx)
+	rows, err := s.q.InboxPostsUnread(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if err := s.seenPosts(ctx, postsOf(r.Posts)); err != nil {
+			return err
+		}
+	}
 	return s.q.InboxMarkAllRead(ctx, s.now().Unix())
 }
 
@@ -1077,6 +1095,9 @@ func (s *Service) MarkDone(ctx context.Context, id string) error {
 		return ErrNotPending
 	}
 	defer s.changed(ctx)
+	if err := s.seenPosts(ctx, it.Posts); err != nil {
+		return err
+	}
 	now := s.now().Unix()
 	_, err = s.q.InboxMarkDone(ctx, db.InboxMarkDoneParams{DoneAt: now, ReadAt: now, ID: id})
 	return err
@@ -1503,6 +1524,17 @@ func (s *Service) Mute(ctx context.Context, id string) error {
 		return ErrInvalid
 	}
 	now := s.now().Unix()
+	if app, ok := strings.CutPrefix(it.SenderKey, PostsKey); ok && it.Posts != nil {
+		k := s.postsKeeper()
+		if k == nil {
+			return ErrUnavailable
+		}
+		if err := k.MutePosts(ctx, app); err != nil {
+			return err
+		}
+		defer s.changed(ctx)
+		return s.q.InboxDoneBySender(ctx, db.InboxDoneBySenderParams{DoneAt: now, SenderKey: it.SenderKey})
+	}
 	if err := s.q.InboxMute(ctx, db.InboxMuteParams{SenderKey: it.SenderKey, Sender: it.Sender, CreatedAt: now}); err != nil {
 		return err
 	}
