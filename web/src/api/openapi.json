@@ -17237,7 +17237,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "description": "The skill, the token, the page or the package; empty for Popcan itself",
+            "description": "The skill, the token, the page, the package or the app on the server; empty for Popcan itself",
             "type": "string"
           },
           "kind": {
@@ -17655,6 +17655,10 @@
           },
           "title": {
             "type": "string"
+          },
+          "to": {
+            "description": "Of a mail to somebody who is not in Popcan: the address. It was not sent on, and the row has none of its words",
+            "type": "string"
           }
         },
         "required": [
@@ -17704,6 +17708,11 @@
           },
           "leftOut": {
             "description": "How many of them were only counted",
+            "format": "int64",
+            "type": "integer"
+          },
+          "new": {
+            "description": "How many came since the row was read",
             "format": "int64",
             "type": "integer"
           },

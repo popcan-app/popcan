@@ -4734,7 +4734,7 @@ export type InboxReplyRequest = {
 }
 
 export type InboxAsker = {
-  /** The skill, the token, the page or the package; empty for Popcan itself */
+  /** The skill, the token, the page, the package or the app on the server; empty for Popcan itself */
   id?: string
   kind: "agent" | "skill" | "program" | "page" | "app" | "system"
 }
@@ -4855,6 +4855,8 @@ export type InboxPost = {
   id: string
   text: string
   title: string
+  /** Of a mail to somebody who is not in Popcan: the address. It was not sent on, and the row has none of its words */
+  to?: string
 }
 
 export type InboxPosts = {
@@ -4872,6 +4874,8 @@ export type InboxPosts = {
   last: InboxPost[]
   /** How many of them were only counted */
   leftOut: number
+  /** How many came since the row was read */
+  new?: number
   /** The only one of this row, for app-posts-get; absent when it gathers a day */
   post?: string
 }

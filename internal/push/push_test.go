@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -456,5 +457,82 @@ func TestAnAppThatNeverStopsIsHeldBack(t *testing.T) {
 	e.after(2 * time.Hour)
 	if got := e.got(b); len(got) != 0 {
 		t.Errorf("what was on the phone before Popcan looked: %+v", got)
+	}
+}
+
+func (e *env) wrote(app, post, has, title string) {
+	e.t.Helper()
+	r := inbox.PostsRow{App: app, Sender: "Shelf", IconPath: "/icons/" + app, Day: "2027-01-01", Post: post, Has: has, Push: true, Line: inbox.InboxPost{ID: title, Title: title, Text: "swordfish", At: e.now.Unix()}}
+	if err := e.in.PutPosts(e.t.Context(), e.st.Q, r); err != nil {
+		e.t.Fatal(err)
+	}
+	e.in.PostsChanged(e.t.Context())
+}
+
+func TestTheMessagesOfAnAppOnTheServerComeTogether(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	whole, _ := e.browser("laptop", true)
+	brief, _ := e.browser("phone", false)
+	e.wrote("shelf", "", "", "Harbour")
+	e.after(settle)
+	if got := e.got(whole); len(got) != 1 || got[0].Title != "Shelf: Harbour" || got[0].Text != "swordfish" {
+		t.Errorf("%+v", got)
+	}
+	first := e.got(brief)
+	if len(first) != 1 || first[0].Title != "Shelf" || first[0].Text != "New message" {
+		t.Errorf("%+v", first)
+	}
+	for i := range 40 {
+		e.wrote("shelf", "", "", "Number "+strconv.Itoa(i))
+		e.after(settle)
+	}
+	if got := e.got(whole); len(got) != 0 {
+		t.Errorf("within ten minutes: %+v", got)
+	}
+	e.wrote("notes", "", "", "Of another app")
+	e.wrote("shelf", "a", inbox.HasCode, "Ferry 482913")
+	e.wrote("shelf", "b", inbox.HasLink, "Ferry")
+	e.after(settle)
+	texts := []string{}
+	for _, n := range e.got(whole) {
+		texts = append(texts, n.Title+"|"+n.Text)
+	}
+	if slices.Sort(texts); !slices.Equal(texts, []string{"Shelf: Of another app|swordfish", "Shelf|A mail with a code came. Open Popcan to see it.", "Shelf|A mail with a link came. Open Popcan to see it."}) {
+		t.Errorf("%q", texts)
+	}
+	e.after(3 * time.Minute)
+	got := e.got(whole)
+	if len(got) != 1 || got[0].Text != "41 new messages" || got[0].Tag != first[0].Tag {
+		t.Errorf("%+v, the first was %+v", got, first)
+	}
+	for _, n := range e.got(brief) {
+		if s := fmt.Sprint(n); strings.Contains(s, "swordfish") || strings.Contains(s, "Ferry") || strings.Contains(s, "482913") {
+			t.Errorf("a locked screen shows %s", s)
+		}
+	}
+}
+
+func TestWhatTheOwnerReadIsNotSentLater(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	b, _ := e.browser("phone", false)
+	e.wrote("shelf", "", "", "One")
+	e.after(settle)
+	e.got(b)
+	e.wrote("shelf", "", "", "Two")
+	e.after(settle)
+	all, _, err := e.in.List(t.Context(), inbox.FilterAll, "", 5)
+	if err != nil || len(all) != 1 {
+		t.Fatal(all, err)
+	}
+	if err := e.in.MarkRead(t.Context(), all[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	e.after(time.Hour)
+	for _, n := range e.got(b) {
+		if !n.Quiet {
+			t.Errorf("%+v", n)
+		}
 	}
 }

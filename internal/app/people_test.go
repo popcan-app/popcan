@@ -63,6 +63,19 @@ func (h *household) ask(method, path, body string, cookies ...string) *httptest.
 	return w
 }
 
+// askIn reads as a session, a member or, under the name "Bearer", a key.
+func (h *household) askIn(ctx context.Context, path string, as ...string) *httptest.ResponseRecorder {
+	r := httptest.NewRequestWithContext(ctx, http.MethodGet, "http://localhost/api/v1"+path, nil)
+	if as[0] == "Bearer" {
+		r.Header.Set("Authorization", "Bearer "+as[1])
+	} else {
+		r.AddCookie(&http.Cookie{Name: as[0], Value: as[1]})
+	}
+	w := httptest.NewRecorder()
+	h.h.ServeHTTP(w, r)
+	return w
+}
+
 func (h *household) want(w *httptest.ResponseRecorder, code int, into any) {
 	h.t.Helper()
 	if w.Code != code {

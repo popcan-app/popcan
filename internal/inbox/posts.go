@@ -225,10 +225,14 @@ func (s *Service) PostGone(ctx context.Context, q *db.Queries, app, post string)
 func dropLines(ctx context.Context, q *db.Queries, rows []db.InboxItem, gone func(InboxPost) bool) error {
 	for _, r := range rows {
 		p := postsOf(r.Posts)
-		if p == nil || !p.drop(gone) {
+		if p == nil {
 			continue
 		}
-		p.Count = max(p.Count-1, 1)
+		had := len(p.Last)
+		if !p.drop(gone) {
+			continue
+		}
+		p.Count = max(p.Count-int64(had-len(p.Last)), 1)
 		err := notePosts(ctx, q, r.ID, p)
 		if len(p.Last) == 0 {
 			err = q.InboxPostsDelete(ctx, r.ID)

@@ -52,7 +52,7 @@ func (p postingApps) App(ctx context.Context, id string) (appposts.App, error) {
 	}
 	out := appposts.App{
 		ID: id, Title: row.Title, Login: row.OwnerLogin, Here: row.Machine == "",
-		Pack: slices.ContainsFunc(packApps{p.a}.Apps(ctx), func(x serverapps.PackApp) bool { return x.App.Name == id }),
+		Pack: slices.ContainsFunc(packApps(p).Apps(ctx), func(x serverapps.PackApp) bool { return x.App.Name == id }),
 	}
 	m := p.a.serverSide.manager
 	at, err := m.Page(ctx, id)
@@ -80,4 +80,3 @@ func (p postingApps) App(ctx context.Context, id string) (appposts.App, error) {
 func (p postingApps) Setup(context.Context, string) (string, error) { return "", appposts.ErrNotBuilt }
 
 func (p postingApps) Try(context.Context, string) (string, error) { return "", appposts.ErrNotBuilt }
-

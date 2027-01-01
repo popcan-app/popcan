@@ -1,13 +1,13 @@
 # appposts
 
-What apps on the server write to people: messages and mail. This package is the contract of four parts and the operations of the panel; the store is not there yet, and `Unbuilt` answers 501 with the code `not-built` in its place.
+What apps on the server write to people: messages and mail. This package is the contract of four parts and the operations of the panel; the store is `desk`. `Unbuilt` answers 501 with the code `not-built` where there is none, as in tests of the operations.
 
 | Seam      | Who has it             | Who calls it                            |
 | --------- | ---------------------- | --------------------------------------- |
-| `Taker`   | the store              | whoever reads Gotify, Apprise and SMTP  |
-| `Ways`    | the store              | whoever sets an app up as its pack says |
+| `Taker`   | `desk`                 | whoever reads Gotify, Apprise and SMTP  |
+| `Ways`    | `desk`                 | whoever sets an app up as its pack says |
 | `Apps`    | whatever runs the apps | the store                               |
-| `Service` | the store              | the operations                          |
+| `Service` | `desk`                 | the operations                          |
 
 ## A taker
 
