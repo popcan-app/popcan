@@ -4,7 +4,8 @@
 # host/setup.sh without the server; this script writes the wishes in its place. It ends with the first thing that is wrong.
 # host-disks.sh <new folder> <archive> puts the built image of Popcan from this archive (docker save, also with gzip) on the
 # machine and goes through host-disks-server.sh instead: the same disks by the operations of the panel, with an app, a phone,
-# backups and another kernel. That also needs curl, jq and bsdtar. Both can run at the same time.
+# backups and another kernel. That also needs curl and jq. With "apps" after the archive it goes through host-disks-apps.sh:
+# apps and a storage that lie on a second disk. All three can run at the same time.
 # host-disks.sh <folder> ssh <command> enters the machine while it is there, and KEEP=1 leaves it running at the end.
 set -euo pipefail
 
@@ -13,6 +14,7 @@ dir="$1"
 image=https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.1-x86_64-cloudinit-r0.qcow2
 digest=4d63904efaf98fa2ac46b15a5ba5260e961e8638c328705ff410aa7246211d4c68c91b736d2a442b562cf3521ea7428b107a08d97b7de60db2610db8fd5bf641
 server=
+part="${3:-}"
 port=2364
 panel=2366
 memory=4096
@@ -32,6 +34,7 @@ if [ -n "${2:-}" ]; then
 	port=2365
 	memory=10240
 	main=60G
+	[ "$part" != apps ] || port=2367 panel=2368
 fi
 [ -w /dev/kvm ] || { echo "host-disks: no KVM here" >&2; exit 1; }
 [ ! -e "$dir" ] || { echo "host-disks: $dir is there already" >&2; exit 1; }

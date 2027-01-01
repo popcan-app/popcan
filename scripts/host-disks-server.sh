@@ -85,6 +85,12 @@ api PUT /settings/server.name '{"value":"Before"}' >/dev/null
 api POST /device/start >/dev/null
 until_api 60 /disks '.servers | length == 1 and .[0].state == "works" and (.[0].disks | length) == 1 and .[0].disks[0].main and .[0].new == []'
 
+if [ "$part" = apps ]; then
+	# shellcheck source=scripts/host-disks-apps.sh
+	. "$here/scripts/host-disks-apps.sh"
+	return
+fi
+
 step "a disk comes while the server runs, and is used for backups"
 for d in a b c d e; do disk "$d" 40G; done
 plug a scsi SERIALA
