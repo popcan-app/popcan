@@ -43,7 +43,7 @@ The last three rows lie behind `Options.Doors`, which speaks to them in this pro
 
 ## Disks
 
-A place names a disk by its id (`Place.Disk`), never by a path. `Options.Disks.Ready` is asked before each access and answers the folder where the disk is open now; root made `backups` in it. Any other answer is `ErrPlaceGone`, and nothing is made before it. `Save` writes the marker `popcan-<server>/.popcan-place` with the id of the place, only for a new place or another disk, and without it `Reach` answers `ErrPlaceGone` too, as it does for a link in the way. `Gone` says that the disk is not connected. `OnThisDisk` asks whether the disk shares a drive with the main one, so two partitions of one drive are one disk; when nobody knows, they are. `Free` is the room on the disk.
+A place names a disk by its id (`Place.Disk`), never by a path. `Options.Disks.Ready` is asked before each access and answers the folder where the disk is open now; root made `backups` in it. Any other answer is `ErrPlaceGone`, and nothing is made before it. `Save` writes the marker `popcan-<server>/.popcan-place` with the id of the place, only for a new place or another disk, and without it `Reach` answers `ErrPlaceGone` too, as it does for a link in the way. `Gone` says that the disk is not connected. `OnThisDisk` asks whether the disk shares a drive with the main one, so two partitions of one drive are one disk; when nobody knows, they are. `OnDisk` asks the same about any disk. `Free` is the room on the disk.
 
 ## The test of a place
 

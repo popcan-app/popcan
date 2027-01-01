@@ -24,6 +24,7 @@ type Kept struct {
 	Closed  string
 	Bytes   int64
 	Machine string
+	Disk    string
 	At      run.BucketAt
 }
 
@@ -43,7 +44,7 @@ func (d *Desk) Kept(ctx context.Context) ([]Kept, error) {
 			k.App = ""
 		}
 		if p != nil && p.Kind == string(objects.Own) {
-			k.Own, k.Machine = true, p.Machine
+			k.Own, k.Machine, k.Disk = true, p.Machine, p.Disk
 			k.At = run.BucketAt{Name: spec.BucketOf(name), App: own.App(p.ID), Placement: p.Placement, Folder: own.Folder(b.Bucket)}
 		}
 		out = append(out, k)

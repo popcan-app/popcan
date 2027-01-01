@@ -29,10 +29,13 @@ func (p *Popcan) After(ctx context.Context, at time.Time) error {
 }
 
 // OnThisDisk says that a copy lies nowhere but on the disk of this server.
-func (p *Popcan) OnThisDisk(placeIDs []string) bool {
+func (p *Popcan) OnThisDisk(placeIDs []string) bool { return p.OnDisk(placeIDs, "") }
+
+// OnDisk says that a copy lies nowhere but where this disk of the server lies, empty for the one it starts from.
+func (p *Popcan) OnDisk(placeIDs []string, disk string) bool {
 	return !slices.ContainsFunc(placeIDs, func(id string) bool {
 		pl, err := p.book.Get(id)
-		return err == nil && !p.book.OnThisDisk(p.s.life, pl)
+		return err == nil && !p.book.OnDisk(p.s.life, pl, disk)
 	})
 }
 

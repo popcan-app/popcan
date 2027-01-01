@@ -6705,3 +6705,21 @@ Decided by the agent and may be revisited.
 - **A card beside the apps of a disk names each of them.** An app whose card or folder is gone does not start empty; it comes back from its backup under a new installation number.
 - **Erasing all server apps leaves other disks alone.** One yes for a server is not a yes for each disk in it.
 - **A full disk stops only what grew on that disk.** An app of another disk is stopped for the main one only when its containers themselves grew there.
+
+## 598. A storage is proven on its disk before it counts (2027-01-01, amends 591)
+
+Decided by the agent and may be revisited.
+
+- **A new storage writes a file with a type and a word of its own and reads both back.** The program keeps them in extended attributes, and a disk without them would lose them without an error.
+- **10 GiB stay free on every disk but the main one**, where it is 5 GiB. The same number holds for a move of files and for a backup that lies there.
+- **The warning about a backup on the same disk is about the disk of the storage.** A backup on the main disk protects files on another one, and the other way round.
+- **A storage whose disk is not connected is told about by the part that watches the disks**, not a second time as a storage that is away.
+
+## 599. A storage that follows another is one row (2027-01-01, amends 591)
+
+Decided by the agent and may be revisited.
+
+- **There is no order with steps of its own.** What comes next follows from the buckets and their moves, so a stop of the server needs no care. Rejected: a table of jobs, which would say a second time what the moves say.
+- **The new storage takes what is new as soon as it works**, and the old one is not offered any more.
+- **The old storage goes by itself when no bucket can go back to it**, 7 days after the last one, with the files that were moved. Whatever the owner decided otherwise holds it: files they keep, a bucket they took back.
+- **A bucket the owner took back stays where it is** until they move it, and so does the old storage.

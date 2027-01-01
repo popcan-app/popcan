@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/disks/rooms"
 	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/objects/objectstest"
 	"github.com/popcan-app/popcan/internal/objects/own"
@@ -23,7 +24,10 @@ import (
 	"github.com/popcan-app/popcan/internal/store"
 )
 
-const away = "https://s3.example.com"
+const (
+	away = "https://s3.example.com"
+	big  = "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
+)
 
 type engine struct {
 	*runtest.Fake
@@ -70,7 +74,28 @@ type rig struct {
 	backups map[string]bool
 	ahead   time.Duration
 	change  func(*Options)
+	// why is what the list of disks has against the further one.
+	why string
 	*Desk
+}
+
+// listed are the disks of the engine, as the list for the panel has them.
+func (r *rig) listed(ctx context.Context) ([]rooms.DiskRoom, error) {
+	all, err := r.engine.Rooms(ctx)
+	out := []rooms.DiskRoom{{Machine: "m_attic", Disk: "attic"}}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, x := range all {
+		d := rooms.DiskRoom{Disk: x.Seat, Free: x.Free, Size: x.All}
+		if x.Seat != "" {
+			d.Name, d.UsedFor, d.Why = "Big", "large", r.why
+			if !x.Ready {
+				d.Why = rooms.WhyAway
+			}
+		}
+		out = append(out, d)
+	}
+	return out, err
 }
 
 func newRig(t *testing.T) *rig {
@@ -92,10 +117,18 @@ func (r *rig) again() {
 		Store: r.st, Secrets: r.stash, Runtimes: r.engine, Log: slog.New(slog.NewTextHandler(r.log, nil)),
 		Client: func(s objects.Storage, _ func(context.Context) (net.Conn, error)) objects.Client { return r.store(s) },
 		Title:  func(_ context.Context, app string) string { return strings.ToUpper(app) },
-		Room: func(context.Context, string) (int64, int64) {
+		Room: func(ctx context.Context, _, disk string) (int64, int64, error) {
 			r.mu.Lock()
 			defer r.mu.Unlock()
-			return r.free, 500 << 30
+			if disk == "" {
+				return r.free, 500 << 30, nil
+			}
+			x, err := run.RoomOf(ctx, r.engine, disk)
+			return x.Free, x.All, err
+		},
+		Disks: r.listed,
+		DiskName: func(_ context.Context, disk string) string {
+			return map[string]string{big: "Big"}[disk]
 		},
 		Now: func() time.Time {
 			r.mu.Lock()

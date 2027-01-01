@@ -116,7 +116,7 @@ func TestTheCardSaysWhenItsLastBackupWas(t *testing.T) {
 	r := newRig(t)
 	last := map[string]int64{"notes-files": 200, "photos-files": 100, "plain-files": 50}
 	r.change = func(o *Options) {
-		o.Backed = func(_ context.Context, bucket string) (objects.BucketBackup, objects.Warning) {
+		o.Backed = func(_ context.Context, bucket, _ string) (objects.BucketBackup, objects.Warning) {
 			return objects.BucketBackup{Last: last[bucket]}, ""
 		}
 	}

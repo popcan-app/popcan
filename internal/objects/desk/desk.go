@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/dialguard"
+	"github.com/popcan-app/popcan/internal/disks/rooms"
 	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/objects/own"
 	"github.com/popcan-app/popcan/internal/secrets"
@@ -36,16 +37,21 @@ type Options struct {
 
 	// Dial opens the pipe of an app Popcan runs for itself, on the machine of that name.
 	Dial func(ctx context.Context, machine, app, service string, port int) (net.Conn, error)
-	// Room is what is free on the disk of the apps of a machine and how large it is, 0 when that is not known.
-	Room func(ctx context.Context, machine string) (free, total int64)
+	// Room is what is free on a disk of a machine and how large it is, 0 when that is not known. It is objects.ErrDiskAway
+	// for a disk that is not connected.
+	Room func(ctx context.Context, machine, disk string) (free, total int64, err error)
+	// Disks are all disks a storage could lie on. Without it there is only the one each server starts from.
+	Disks func(ctx context.Context) ([]rooms.DiskRoom, error)
+	// DiskName is the owner's word for a disk.
+	DiskName func(ctx context.Context, disk string) string
 	// Allow says which addresses an outside storage may have; nil is dialguard.Network.
 	Allow func(netip.Addr) bool
 	// InBackups says that a place of the backups uses this bucket.
 	InBackups func(address, bucket string) bool
-	// Backed is what the backups know of a bucket. Without it none has one.
-	Backed func(ctx context.Context, bucket string) (objects.BucketBackup, objects.Warning)
+	// Backed is what the backups know of a bucket on this disk. Without it none has one.
+	Backed func(ctx context.Context, bucket, disk string) (objects.BucketBackup, objects.Warning)
 	// New is what holds for a bucket this app would get on a server of the owner. Without it none has a backup.
-	New func(ctx context.Context, app string, copies spec.Copies) objects.Warning
+	New func(ctx context.Context, app string, copies spec.Copies, disk string) objects.Warning
 	// Gone hears of a bucket that was deleted with its files.
 	Gone func(ctx context.Context, bucket string)
 	// Moves and Gate are asked for when they are needed, since both are made with the desk. Either may be nil.
@@ -110,6 +116,9 @@ type place struct {
 	quit context.CancelFunc
 	// stuck says that the image of this release did not work here.
 	stuck bool
+	// later is when a bucket that did not go over to it is tried once more, said what stood in the log about that.
+	later map[string]time.Time
+	said  string
 	// owes says that files changed since its disk was last flushed.
 	owes bool
 }
@@ -156,7 +165,10 @@ func New(o Options) *Desk {
 		o.Title = func(_ context.Context, app string) string { return app }
 	}
 	if o.Room == nil {
-		o.Room = func(context.Context, string) (int64, int64) { return 0, 0 }
+		o.Room = func(context.Context, string, string) (int64, int64, error) { return 0, 0, nil }
+	}
+	if o.DiskName == nil {
+		o.DiskName = func(context.Context, string) string { return "" }
 	}
 	if o.Allow == nil {
 		o.Allow = dialguard.Network.Allows
@@ -514,7 +526,9 @@ func (p *place) whole() objects.Storage {
 func (p *place) ready() bool { return p.State == "ready" }
 
 // low says that nothing more is written to a disk of ours. A disk nobody could measure is not full.
-func (p *place) low() bool { return p.Kind == string(objects.Own) && p.total > 0 && p.free < own.Floor }
+func (p *place) low() bool {
+	return p.Kind == string(objects.Own) && p.total > 0 && p.free < own.FloorOf(p.Disk)
+}
 
 func (d *Desk) Dial(ctx context.Context, id string) (net.Conn, error) {
 	s, ok := d.Storage(id)

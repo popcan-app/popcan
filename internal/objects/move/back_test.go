@@ -224,6 +224,13 @@ func TestPlans(t *testing.T) {
 			r.stores[cloud].Fault(func(f *objectstest.Faults) { f.NoConditions = true })
 		}, cloud, nil},
 		"the test": {"test", func(r *rig) { r.stores[cloud].Fault(func(f *objectstest.Faults) { f.NoConditions = true }) }, cloud, nil},
+		"another disk keeps more free": {"room", func(r *rig) {
+			r.fill(9)
+			_, err := r.st.DB.ExecContext(r.t.Context(), "UPDATE storage_places SET kind = 'own', disk = ? WHERE id = ?", big, cloud)
+			r.must(err)
+			r.set(func() { r.free = 8 << 30 })
+			r.again(false)
+		}, cloud, func(p *objects.BucketMovePlan) bool { return p.Needs > 10<<30 }},
 		"not empty": {"not-empty", func(r *rig) {
 			can := allYes
 			r.place("sto_only", objects.Outside, can, "mine")

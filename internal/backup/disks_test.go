@@ -104,6 +104,27 @@ func TestWhereTheFirstCopyGoes(t *testing.T) {
 	}
 }
 
+func TestNoCopyCanBeMadeWhileItsDiskIsAway(t *testing.T) {
+	t.Parallel()
+	r := withApps(t)
+	far := r.disk("far")
+	r.keeps("films", far)
+	says := func(want string) {
+		t.Helper()
+		if st, err := r.AppCopies(t.Context(), "films"); err != nil || st.Problem != want {
+			t.Fatalf("%q, want %q: %v", st.Problem, want, err)
+		}
+	}
+	says("")
+	r.pull("far")
+	says("place")
+	r.keeps("films", places.Here, far)
+	says("")
+	r.keeps("films", far)
+	r.plugAgain("far")
+	says("")
+}
+
 func TestACopyThatDoesNotFitHereStaysOnItsDisk(t *testing.T) {
 	t.Parallel()
 	r := withApps(t)

@@ -14,7 +14,7 @@ func TestANewBucketIsWarnedOfWhatItsPlanLacks(t *testing.T) {
 	home := r.home("Home")
 	r.provider("Cloud")
 	r.change = func(o *Options) {
-		o.New = func(_ context.Context, app string, c spec.Copies) objects.Warning {
+		o.New = func(_ context.Context, app string, c spec.Copies, _ string) objects.Warning {
 			if app != "notes" || c.When != "daily" {
 				t.Error(app, c)
 			}

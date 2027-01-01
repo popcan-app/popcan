@@ -406,22 +406,41 @@ func (d *Desk) Add(ctx context.Context, in objects.StorageAdd) (objects.StorageC
 	case in.Machine != "":
 		return objects.StorageCard{}, objects.ErrUnsupported
 	case in.Disk != "":
-		return objects.StorageCard{}, objects.ErrNotBuilt
+		if err := d.takes(ctx, in.Disk, 0); err != nil {
+			return objects.StorageCard{}, err
+		}
+		s.Disk = in.Disk
 	}
+	return d.add(ctx, adding{Storage: s, can: can, state: state, image: image, usual: in.Usual, trial: t})
+}
+
+// adding is a storage that gets its row.
+type adding struct {
+	objects.Storage
+	can, state, image string
+	usual             bool
+	// follows is the storage whose place it takes, trial the test it passed.
+	follows string
+	trial   *trial
+}
+
+// add wants the turn of the places.
+func (d *Desk) add(ctx context.Context, in adding) (objects.StorageCard, error) {
+	s := in.Storage
 	s.ID = ids.New(objects.StoragePrefix)
-	if err := d.fits(s); err != nil {
+	if err := d.fits(s, in.follows); err != nil {
 		return objects.StorageCard{}, err
 	}
-	at, err := d.o.Secrets.Put(ctx, "", stashed(name+" storage", s.AccessKey, s.Secret))
+	at, err := d.o.Secrets.Put(ctx, "", stashed(s.Name+" storage", s.AccessKey, s.Secret))
 	if err != nil {
 		return objects.StorageCard{}, err
 	}
 	err = d.o.Store.Tx(ctx, func(q *db.Queries) error {
 		err := q.StoragePlaceAdd(ctx, db.StoragePlaceAddParams{
-			ID: s.ID, Name: name, Kind: string(s.Kind), State: state, Image: image, Provider: s.Provider, Address: s.Address, Region: s.Region,
-			AccessKey: s.AccessKey, Secret: at, OnlyBucket: s.Only, Can: can, CreatedAt: d.o.Now().Unix(),
+			ID: s.ID, Name: s.Name, Kind: string(s.Kind), State: in.state, Disk: s.Disk, Follows: in.follows, Image: in.image, Provider: s.Provider, Address: s.Address, Region: s.Region,
+			AccessKey: s.AccessKey, Secret: at, OnlyBucket: s.Only, Can: in.can, CreatedAt: d.o.Now().Unix(),
 		})
-		if err != nil || !in.Usual {
+		if err != nil || !in.usual {
 			return err
 		}
 		return usual(ctx, q, s.ID)
@@ -433,8 +452,8 @@ func (d *Desk) Add(ctx context.Context, in objects.StorageAdd) (objects.StorageC
 		return objects.StorageCard{}, err
 	}
 	d.mu.Lock()
-	if t != nil {
-		t.used = true
+	if in.trial != nil {
+		in.trial.used = true
 	}
 	if p := d.places[s.ID]; p != nil && !p.ready() {
 		d.beginMaking(p)
@@ -442,10 +461,6 @@ func (d *Desk) Add(ctx context.Context, in objects.StorageAdd) (objects.StorageC
 	d.mu.Unlock()
 	d.nudge()
 	return d.Card(ctx, s.ID)
-}
-
-func (d *Desk) MoveStorage(context.Context, string, objects.StorageTo) (objects.StorageCard, error) {
-	return objects.StorageCard{}, objects.ErrNotBuilt
 }
 
 // unused refuses the one bucket of a storage that an app has through another one, or the backups.
@@ -463,15 +478,15 @@ func (d *Desk) unused(ctx context.Context, s objects.Storage) error {
 	return err
 }
 
-// fits refuses a second storage of one name or one place.
-func (d *Desk) fits(s objects.Storage) error {
+// fits refuses a second storage of one name or one place. One that follows another has its name.
+func (d *Desk) fits(s objects.Storage, follows string) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if len(d.places) >= maxPlaces {
 		return objects.ErrInvalid
 	}
 	for _, p := range d.places {
-		if strings.EqualFold(p.Name, s.Name) {
+		if p.ID != follows && strings.EqualFold(p.Name, s.Name) {
 			return objects.ErrExists
 		}
 	}
@@ -540,7 +555,7 @@ func (d *Desk) Change(ctx context.Context, id string, in objects.StorageChange) 
 		}
 		d.mu.Lock()
 		for _, p := range d.places {
-			ok = ok && (p.ID == id || !strings.EqualFold(p.Name, name))
+			ok = ok && (p.ID == id || p.Follows == id || p.ID == d.places[id].Follows || !strings.EqualFold(p.Name, name))
 		}
 		d.mu.Unlock()
 		if !ok {
@@ -719,11 +734,17 @@ func (d *Desk) erase(ctx context.Context, row db.StoragePlace) error {
 		return errors.Join(objects.ErrAway, err)
 	}
 	app := own.App(row.ID)
-	if err := rt.Stop(ctx, app, row.Placement); err != nil && !errors.Is(err, run.ErrNotFound) {
+	away := func(err error) error {
+		if diskGone(err) {
+			return errors.Join(objects.ErrDiskAway, err)
+		}
 		return errors.Join(objects.ErrAway, err)
 	}
+	if err := rt.Stop(ctx, app, row.Placement); err != nil && !errors.Is(err, run.ErrNotFound) {
+		return away(err)
+	}
 	if err := rt.Remove(ctx, app, row.Placement, true); err != nil && !errors.Is(err, run.ErrNotFound) {
-		return errors.Join(objects.ErrAway, err)
+		return away(err)
 	}
 	return nil
 }
@@ -734,6 +755,8 @@ func ownCode(ctx context.Context, step string, err error) string {
 		return ""
 	case errors.Is(ctx.Err(), context.Canceled):
 		return stopped
+	case diskGone(err):
+		return string(objects.DiskAway)
 	case errors.Is(err, run.ErrDisk), errors.Is(err, objects.ErrFull):
 		return "disk"
 	case step == "pull", errors.Is(err, devices.ErrDownload), errors.Is(err, run.ErrRegistry), errors.Is(err, run.ErrRegistryLimit):

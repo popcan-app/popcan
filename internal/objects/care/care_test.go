@@ -209,10 +209,29 @@ func TestABucketIsCopiedAsLongAsItsStorageTakesFiles(t *testing.T) {
 	r.desk.all[0].Bytes, r.copier.Room = 60<<20, own.Floor+100<<20
 	r.is(r.SaveBuckets(t.Context(), "notes", serverapps.CopyBeforeRestore, nil), run.ErrDisk)
 	r.ok(r.copier.SetPlan(t.Context(), spec.BucketOf(pictures), serverapps.ServerAppCopyPlan{Preset: "light", Places: []string{"here", "far"}}))
-	r.o.OnThisDisk = func(places []string) bool { return !slices.Contains(places, "far") }
+	r.o.OnDisk = func(places []string, _ string) bool { return !slices.Contains(places, "far") }
 	r.is(r.SaveBuckets(t.Context(), "notes", serverapps.CopyBeforeRestore, nil), run.ErrDisk)
 	r.ok(r.copier.SetPlan(t.Context(), spec.BucketOf(pictures), serverapps.ServerAppCopyPlan{Preset: "light", Places: []string{"far"}}))
 	r.ok(r.SaveBuckets(t.Context(), "notes", serverapps.CopyBeforeRestore, nil))
+}
+
+func TestEachDiskKeepsItsOwnRoomFree(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.desk.all[0].Disk, r.desk.all[0].Bytes = "big", 60<<20
+	r.ok(r.copier.SetPlan(t.Context(), spec.BucketOf(pictures), serverapps.ServerAppCopyPlan{Preset: "light", Places: []string{"far"}}))
+	lies := ""
+	r.o.OnDisk = func(_ []string, disk string) bool { return disk == lies }
+	r.copier.Room = own.FloorOf("big") + 100<<20
+	lies = "big"
+	r.is(r.SaveBuckets(t.Context(), "notes", serverapps.CopyBeforeRestore, nil), run.ErrDisk)
+	lies = ""
+	r.ok(r.SaveBuckets(t.Context(), "notes", serverapps.CopyBeforeRestore, nil))
+	for disk, want := range map[string]objects.Warning{"": objects.SameDisk, "big": ""} {
+		if _, w := r.Backed(t.Context(), pictures, disk); w != want {
+			t.Errorf("%q: %q, want %q", disk, w, want)
+		}
+	}
 }
 
 // endless is a Copier whose copies of buckets go on until they are cut, except those with its turn.
@@ -525,7 +544,7 @@ func TestWhatThePageSaysAboutABackup(t *testing.T) {
 	r := newRig(t)
 	says := func(want objects.Warning, there bool) {
 		t.Helper()
-		if x, w := r.Backed(t.Context(), pictures); w != want || (x.Last != 0) != there {
+		if x, w := r.Backed(t.Context(), pictures, ""); w != want || (x.Last != 0) != there {
 			t.Fatalf("%+v %q, want %q", x, w, want)
 		}
 	}
@@ -533,7 +552,7 @@ func TestWhatThePageSaysAboutABackup(t *testing.T) {
 	r.appCopy("a")
 	r.ok(r.SaveBuckets(t.Context(), "notes", serverapps.CopyByHand, nil))
 	says(objects.SameDisk, true)
-	r.o.OnThisDisk = func([]string) bool { return false }
+	r.o.OnDisk = func([]string, string) bool { return false }
 	says("", true)
 	r.ok(r.copier.SetPlan(t.Context(), spec.BucketOf(pictures), serverapps.ServerAppCopyPlan{Preset: planOff}))
 	says(objects.NoBackup, true)

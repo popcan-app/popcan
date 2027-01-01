@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/disks/rooms"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/objects/own"
@@ -30,7 +31,9 @@ const maxMoved = 4 << 10
 func secretText() string { return rand.Text() + rand.Text() }
 
 // near is where a disk counts as nearly full.
-func near(total int64) int64 { return max(2*own.Floor, min(total/20, 50<<30)) }
+func near(disk string, total int64) int64 {
+	return max(2*own.FloorOf(disk), min(total/20, 50<<30))
+}
 
 // shownState wants mu held.
 func (p *place) shownState() objects.StorageState {
@@ -39,7 +42,7 @@ func (p *place) shownState() objects.StorageState {
 		return objects.Making
 	case p.state == objects.Works && p.low():
 		return objects.NoWrites
-	case p.state == objects.Works && p.Kind == string(objects.Own) && p.total > 0 && p.free < near(p.total):
+	case p.state == objects.Works && p.Kind == string(objects.Own) && p.total > 0 && p.free < near(p.Disk, p.total):
 		return objects.NearlyFull
 	}
 	return p.state
@@ -48,14 +51,17 @@ func (p *place) shownState() objects.StorageState {
 func (d *Desk) backed(ctx context.Context, b db.StorageBucket) (objects.BucketBackup, objects.Warning) {
 	d.mu.Lock()
 	p := d.places[b.Storage]
-	mine := p != nil && p.Kind == string(objects.Own)
+	mine, disk := p != nil && p.Kind == string(objects.Own), ""
+	if mine {
+		disk = p.Disk
+	}
 	d.mu.Unlock()
 	if !mine {
 		return objects.BucketBackup{}, objects.NoBackup
 	}
 	out, warning := objects.BucketBackup{}, objects.NoBackup
 	if d.o.Backed != nil {
-		out, warning = d.o.Backed(ctx, b.Name)
+		out, warning = d.o.Backed(ctx, b.Name, disk)
 	}
 	out.Possible, out.On = true, b.Backup == 1
 	if !out.On {
@@ -84,8 +90,16 @@ func (d *Desk) Page(ctx context.Context) (objects.StoragesPage, error) {
 		return objects.StoragesPage{}, err
 	}
 	out := objects.StoragesPage{Storages: d.cards(ctx, old), Old: old, Providers: slices.Clone(providers)}
-	out.FreeHere, _ = d.o.Room(ctx, "")
+	out.FreeHere, _, _ = d.o.Room(ctx, "", "")
+	if all, err := d.disks(ctx); err != nil {
+		d.o.Log.Warn("the disks for storages were not read", "err", err)
+	} else {
+		out.Disks = rooms.Offer(all, rooms.Files)
+	}
 	out.Room = d.roomier(out.Storages)
+	if err := d.addFollows(ctx, out.Storages); err != nil {
+		return objects.StoragesPage{}, err
+	}
 	return out, nil
 }
 
@@ -147,18 +161,21 @@ func (d *Desk) waits(bucket string) bool {
 }
 
 func (d *Desk) cards(ctx context.Context, old []objects.StorageOldFiles) []objects.StorageCard {
-	rows := d.rows()
+	rows, names := d.rows(), d.diskNames(ctx)
 	d.mu.Lock()
 	out, state := []objects.StorageCard{}, map[string]objects.StorageState{}
 	created := map[string]int64{}
 	for _, p := range d.places {
 		s := p.whole()
 		c := objects.StorageCard{
-			ID: s.ID, Name: s.Name, Kind: s.Kind, Disk: s.Disk, Provider: s.Provider, Only: s.Only, Usual: p.Usual == 1, State: p.shownState(), Since: p.since.Unix(),
+			ID: s.ID, Name: s.Name, Kind: s.Kind, Disk: s.Disk, DiskName: names[s.Disk], Provider: s.Provider, Only: s.Only, Usual: p.Usual == 1, State: p.shownState(), Since: p.since.Unix(),
 			Can: objects.StorageCan(s.Can), Affected: []objects.BucketUser{},
 		}
 		if s.Kind == objects.Own {
 			c.Free, c.Total = p.free, p.total
+			if c.State == objects.DiskAway {
+				c.Free = 0
+			}
 		} else {
 			c.Address, c.Region, c.AccessKey, c.Plain = s.Address, s.Region, s.AccessKey, strings.HasPrefix(s.Address, "http://")
 		}
@@ -190,7 +207,7 @@ func (d *Desk) cards(ctx context.Context, old []objects.StorageOldFiles) []objec
 			if last.On && last.Last > 0 && (c.Backup == 0 || last.Last < c.Backup) {
 				c.Backup = last.Last
 			}
-			bad := c.State == objects.Away || c.State == objects.Refused || c.State == objects.NoWrites
+			bad := c.State == objects.Away || c.State == objects.DiskAway || c.State == objects.Refused || c.State == objects.NoWrites
 			if bad && b.App != "" && b.AppGoneAt == 0 && !slices.ContainsFunc(c.Affected, func(u objects.BucketUser) bool { return u.App == b.App }) {
 				c.Affected = append(c.Affected, objects.BucketUser{App: b.App, Title: d.o.Title(ctx, b.App)})
 			}
@@ -215,7 +232,7 @@ func worst(a, b objects.Warning) objects.Warning {
 // roomier is the largest bucket of a storage that gets full which has somewhere to go.
 func (d *Desk) roomier(cards []objects.StorageCard) *objects.StorageRoom {
 	for _, c := range cards {
-		if c.Kind != objects.Own || c.State != objects.NearlyFull && c.State != objects.NoWrites {
+		if c.Kind != objects.Own || c.State != objects.NearlyFull && c.State != objects.NoWrites || d.followed(c.ID) {
 			continue
 		}
 		var best *objects.StorageRoom
@@ -223,8 +240,8 @@ func (d *Desk) roomier(cards []objects.StorageCard) *objects.StorageRoom {
 			if b.Storage != c.ID || b.Closed != "" || b.State != "ready" || b.Bytes == 0 || best != nil && best.Frees >= b.Bytes {
 				continue
 			}
-			for _, o := range d.offers(b, 1, "") {
-				if o.ID != c.ID && o.Why == "" && (o.Kind == objects.Outside || o.Free-b.Bytes-b.Bytes/10 > near(0)) {
+			for _, o := range d.offers(b, 1, nil) {
+				if o.ID != c.ID && o.Why == "" && (o.Kind == objects.Outside || o.Free-b.Bytes-b.Bytes/10 > near(o.disk, 0)) {
 					best = &objects.StorageRoom{Bucket: b.Name, Frees: b.Bytes, To: o.ID, ToName: o.Name}
 					break
 				}
@@ -245,10 +262,9 @@ func (d *Desk) Card(ctx context.Context, id string) (objects.StorageCard, error)
 	if err != nil {
 		return objects.StorageCard{}, err
 	}
-	for _, c := range d.cards(ctx, old) {
-		if c.ID == id {
-			return c, nil
-		}
+	all := d.cards(ctx, old)
+	if i := slices.IndexFunc(all, func(c objects.StorageCard) bool { return c.ID == id }); i >= 0 {
+		return all[i], d.addFollows(ctx, all[i:i+1])
 	}
 	return objects.StorageCard{}, objects.ErrNotFound
 }
@@ -259,30 +275,42 @@ func (d *Desk) Offers(ctx context.Context, app string, copies spec.Copies, bucke
 	if err := d.ready(ctx); err != nil {
 		return nil, err
 	}
-	warning := objects.NoBackup
-	if d.o.New != nil {
-		warning = d.o.New(ctx, app, copies)
+	warnings := map[string]objects.Warning{}
+	for _, disk := range d.usedDisks() {
+		warnings[disk] = objects.NoBackup
+		if d.o.New != nil {
+			warnings[disk] = d.o.New(ctx, app, copies, disk)
+		}
 	}
-	return d.offers(db.StorageBucket{}, buckets, warning), nil
+	out := []objects.StorageOffer{}
+	for _, o := range d.offers(db.StorageBucket{}, buckets, warnings) {
+		out = append(out, o.StorageOffer)
+	}
+	return out, nil
 }
 
-// offers says for each storage what is against it. For a bucket that is there, what it asked for so far counts too. warning
-// is that of a new one on a server of the owner.
-func (d *Desk) offers(b db.StorageBucket, buckets int, warning objects.Warning) []objects.StorageOffer {
+type offer struct {
+	objects.StorageOffer
+	disk string
+}
+
+// offers says for each storage what is against it. For a bucket that is there, what it asked for so far counts too. warnings
+// are those of a new one on each disk of the owner. A storage whose place another one takes gets nothing new.
+func (d *Desk) offers(b db.StorageBucket, buckets int, warnings map[string]objects.Warning) []offer {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if x := d.buckets[b.Name]; x != nil {
 		b = x.StorageBucket
 	}
-	out := []objects.StorageOffer{}
+	out := []offer{}
 	for _, p := range d.places {
-		if !p.ready() || p.leaving {
+		if !p.ready() || p.leaving || d.follower(p.ID) != nil {
 			continue
 		}
 		s := p.whole()
-		o := objects.StorageOffer{ID: s.ID, Name: s.Name, Kind: s.Kind, Usual: p.Usual == 1, Provider: s.Provider}
+		o := offer{objects.StorageOffer{ID: s.ID, Name: s.Name, Kind: s.Kind, Usual: p.Usual == 1, Provider: s.Provider}, s.Disk}
 		if s.Kind == objects.Own {
-			o.Free, o.Warning = p.free, warning
+			o.Free, o.Warning = p.free, warnings[s.Disk]
 			if b.Name != "" && (b.Backup == 0 || d.o.Backed == nil) {
 				o.Warning = objects.NoBackup
 			}
@@ -297,9 +325,9 @@ func (d *Desk) offers(b db.StorageBucket, buckets int, warning objects.Warning) 
 			}
 		}
 		switch state := p.shownState(); {
-		case state == objects.Away || state == objects.Refused:
+		case state == objects.Away || state == objects.DiskAway || state == objects.Refused:
 			o.Why = "away"
-		case state == objects.NoWrites || s.Kind == objects.Own && p.total > 0 && p.free-b.Bytes-b.Bytes/10 < own.Floor:
+		case state == objects.NoWrites || s.Kind == objects.Own && p.total > 0 && p.free-b.Bytes-b.Bytes/10 < own.FloorOf(p.Disk):
 			o.Why = "room"
 		case s.Only != "" && (taken || buckets > 1), s.Only == "" && s.Can.MakeBuckets != objects.Yes:
 			o.Why = "one-bucket"
@@ -310,7 +338,7 @@ func (d *Desk) offers(b db.StorageBucket, buckets int, warning objects.Warning) 
 		}
 		out = append(out, o)
 	}
-	slices.SortFunc(out, func(a, b objects.StorageOffer) int {
+	slices.SortFunc(out, func(a, b offer) int {
 		if a.Usual != b.Usual {
 			if a.Usual {
 				return -1
@@ -358,7 +386,7 @@ func (d *Desk) card(ctx context.Context, r db.StorageBucket) objects.BucketCard 
 		c.State = objects.BucketGone
 	case r.Closed == objects.ClosedMoved:
 		c.State = objects.BucketWaits
-	case r.Closed == objects.ClosedUnseen, state == objects.Away, state == objects.Refused:
+	case r.Closed == objects.ClosedUnseen, state == objects.Away, state == objects.DiskAway, state == objects.Refused:
 		c.State = objects.BucketAway
 	case b.Full, state == objects.NoWrites:
 		c.State = objects.BucketNoWrites
@@ -388,9 +416,9 @@ func (d *Desk) Detail(ctx context.Context, name string) (objects.BucketDetail, e
 	out := objects.BucketDetail{BucketCard: d.card(ctx, r), Access: access, AskedOpen: r.AskedOpen == 1, CanMoveTo: []objects.StorageOffer{}}
 	out.Backup, _ = d.backed(ctx, r)
 	out.Removeable = (r.App == "" || r.AppGoneAt != 0) && !moves
-	for _, o := range d.offers(r, 1, "") {
+	for _, o := range d.offers(r, 1, nil) {
 		if o.ID != r.Storage {
-			out.CanMoveTo = append(out.CanMoveTo, o)
+			out.CanMoveTo = append(out.CanMoveTo, o.StorageOffer)
 		}
 	}
 	return out, nil

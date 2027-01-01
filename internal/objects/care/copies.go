@@ -119,9 +119,13 @@ func (c *Care) save(ctx context.Context, to serverapps.Copier, bucket string, ha
 	if last, ok := newest(have.Copies); ok {
 		need -= last.Size
 	}
-	if s, ok := to.(serverapps.SharedCopier); ok && c.sameDisk(have.Plan.Places) {
+	if s, ok := to.(serverapps.SharedCopier); ok && (c.sameDisk(have.Plan.Places, "") || c.sameDisk(have.Plan.Places, k.Disk)) {
 		// Below the floor every storage on this disk stops taking files.
-		if free := s.RoomFor(ctx, spec.BucketOf(bucket)); need > 0 && free > 0 && need > free-own.Floor-spare {
+		floor := int64(own.Floor)
+		if !c.sameDisk(have.Plan.Places, "") {
+			floor = own.FloorOf(k.Disk)
+		}
+		if free := s.RoomFor(ctx, spec.BucketOf(bucket)); need > 0 && free > 0 && need > free-floor-spare {
 			return run.ErrDisk
 		}
 	}
@@ -139,9 +143,9 @@ func (c *Care) save(ctx context.Context, to serverapps.Copier, bucket string, ha
 	return err
 }
 
-// sameDisk says that a copy for these places also lies on the disk of this server.
-func (c *Care) sameDisk(places []string) bool {
-	return c.o.OnThisDisk == nil || len(places) == 0 || slices.ContainsFunc(places, func(id string) bool { return c.o.OnThisDisk([]string{id}) })
+// sameDisk says that a copy for these places also lies on this disk of the server.
+func (c *Care) sameDisk(places []string, disk string) bool {
+	return c.o.OnDisk == nil || len(places) == 0 || slices.ContainsFunc(places, func(id string) bool { return c.o.OnDisk([]string{id}, disk) })
 }
 
 // following reads a bucket where it lies when its turn has come, which may be hours after it was asked for.
@@ -488,8 +492,8 @@ func (c *Care) dropBeside(ctx context.Context, k desk.Kept, job string) error {
 	return b.DropBucket(ctx, k.At, job)
 }
 
-// Backed is what the page of the storages says about the backup of a bucket.
-func (c *Care) Backed(ctx context.Context, bucket string) (objects.BucketBackup, objects.Warning) {
+// Backed is what the page of the storages says about the backup of a bucket that lies on this disk.
+func (c *Care) Backed(ctx context.Context, bucket, disk string) (objects.BucketBackup, objects.Warning) {
 	from, err := c.copier()
 	if err != nil {
 		return objects.BucketBackup{}, objects.NoBackup
@@ -505,7 +509,7 @@ func (c *Care) Backed(ctx context.Context, bucket string) (objects.BucketBackup,
 		return objects.BucketBackup{}, objects.NoBackup
 	case all.Plan.Preset == planOff:
 		return objects.BucketBackup{Last: last.Created}, objects.NoBackup
-	case c.o.OnThisDisk == nil || c.o.OnThisDisk(last.Places):
+	case c.o.OnDisk == nil || c.o.OnDisk(last.Places, disk):
 		return objects.BucketBackup{Last: last.Created}, objects.SameDisk
 	}
 	return objects.BucketBackup{Last: last.Created}, ""

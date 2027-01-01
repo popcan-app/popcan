@@ -32,7 +32,7 @@ func (a *App) makeCare(g serverAppGround, d *desk.Desk) *care.Care {
 		Tell: a.tellStorage,
 	}
 	if own := a.Surfaces.Own; own != nil {
-		o.Read, o.OnThisDisk = own.AppRead, own.OnThisDisk
+		o.Read, o.OnDisk = own.AppRead, own.OnDisk
 		o.Popcan = func(ctx context.Context, after time.Time) error {
 			err := own.After(ctx, after)
 			if errors.Is(err, backup.ErrBusy) {
@@ -45,7 +45,7 @@ func (a *App) makeCare(g serverAppGround, d *desk.Desk) *care.Care {
 }
 
 // newBucketWarning is what the plan of an app says about a bucket it does not have yet.
-func (a *App) newBucketWarning(ctx context.Context, app string, copies spec.Copies) objects.Warning {
+func (a *App) newBucketWarning(ctx context.Context, app string, copies spec.Copies, disk string) objects.Warning {
 	own := a.Surfaces.Own
 	if own == nil {
 		return objects.NoBackup
@@ -57,7 +57,7 @@ func (a *App) newBucketWarning(ctx context.Context, app string, copies spec.Copi
 		return objects.NoBackup
 	case plan.Off():
 		return objects.NoBackup
-	case own.OnThisDisk(plan.Places):
+	case own.OnDisk(plan.Places, disk):
 		return objects.SameDisk
 	}
 	return ""

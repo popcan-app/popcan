@@ -646,6 +646,8 @@ func (p *Popcan) AppCopies(ctx context.Context, app string) (AppState, error) {
 		out.Problem = presetOff
 	} else if _, err := p.firstPlace(ctx, plan); errors.Is(err, errNoRoom) {
 		out.Problem = "room"
+	} else if errors.Is(err, engine.ErrPlaceGone) {
+		out.Problem = "place"
 	}
 	return out, nil
 }

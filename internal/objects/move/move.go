@@ -588,7 +588,7 @@ func (m *Mover) free(ctx context.Context, s objects.Storage) int64 {
 	if n <= 0 {
 		return -1
 	}
-	return max(n-own.Floor, 0)
+	return max(n-own.FloorOf(s.Disk), 0)
 }
 
 func (j *job) path() string { return filepath.Join(j.m.o.Dir, j.id+".db") }

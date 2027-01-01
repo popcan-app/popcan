@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"net"
 	"path/filepath"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/objects/objectsapi"
 	"github.com/popcan-app/popcan/internal/objects/s3"
 	"github.com/popcan-app/popcan/internal/secrets/stash"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/shell"
 )
@@ -64,10 +66,18 @@ func (a *App) makeObjects(g serverAppGround) {
 			}
 			return g.dialer.Dial(ctx, app, service, port)
 		},
-		Room:      g.disk,
+		Room:  g.roomOn,
+		Disks: a.Disks.Rooms,
+		DiskName: func(ctx context.Context, disk string) string {
+			row, err := a.Store.Q.DiskGet(ctx, disk)
+			if err != nil {
+				return ""
+			}
+			return row.Name
+		},
 		InBackups: inBackups,
-		Backed: func(ctx context.Context, bucket string) (objects.BucketBackup, objects.Warning) {
-			return a.objects.care.Backed(ctx, bucket)
+		Backed: func(ctx context.Context, bucket, disk string) (objects.BucketBackup, objects.Warning) {
+			return a.objects.care.Backed(ctx, bucket, disk)
 		},
 		New:   a.newBucketWarning,
 		Gone:  func(ctx context.Context, bucket string) { a.objects.care.Forget(ctx, bucket) },
@@ -99,6 +109,28 @@ func (a *App) makeObjects(g serverAppGround) {
 	apps := appgate.NewInward(o.gate, inwardHosts, a.Log)
 	a.closers = append(a.closers, apps.Close)
 	o.inward = objects.Inwards{spec.WayStorage: apps}
+}
+
+// roomOn asks the runtime of the apps about every disk but the one the server starts from, since that looks at the disk itself.
+func (g serverAppGround) roomOn(ctx context.Context, machine, disk string) (free, total int64, err error) {
+	if disk == "" {
+		free, total = g.disk(ctx, machine)
+		return free, total, nil
+	}
+	rt, err := g.runtimes.Apps(ctx, machine)
+	if err != nil {
+		return 0, 0, errors.Join(objects.ErrAway, err)
+	}
+	r, err := run.RoomOf(ctx, rt, disk)
+	switch {
+	case errors.Is(err, run.ErrAway):
+		return 0, 0, errors.Join(objects.ErrDiskAway, err)
+	case errors.Is(err, errors.ErrUnsupported):
+		return 0, 0, errors.Join(objects.ErrUnsupported, err)
+	case err != nil:
+		return 0, 0, errors.Join(objects.ErrAway, err)
+	}
+	return max(r.Free, 0), r.All, nil
 }
 
 // dirMoves has the list of names of each move that runs or can go back. It is in no backup.

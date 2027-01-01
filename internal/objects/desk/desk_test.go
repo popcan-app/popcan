@@ -44,12 +44,8 @@ func TestAStorageHereIsMadeAndRemoved(t *testing.T) {
 	}
 	_, err = r.Add(t.Context(), objects.StorageAdd{Name: "home STORAGE"})
 	r.is(err, objects.ErrExists)
-	_, err = r.Add(t.Context(), objects.StorageAdd{Name: "Other", Disk: "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b"})
-	r.is(err, objects.ErrNotBuilt)
 	_, err = r.Add(t.Context(), objects.StorageAdd{Name: "Other", Machine: "m_attic"})
 	r.is(err, objects.ErrUnsupported)
-	_, err = r.MoveStorage(t.Context(), c.ID, objects.StorageTo{Disk: "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b"})
-	r.is(err, objects.ErrNotBuilt)
 	r.must(r.RemoveStorage(t.Context(), c.ID))
 	if r.hidden(c.ID) != nil || r.stash.Len() != 0 {
 		t.Fatal("something of it stayed")

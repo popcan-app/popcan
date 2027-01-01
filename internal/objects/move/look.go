@@ -193,9 +193,10 @@ func (j *job) count(ctx context.Context, c *copier, p *objects.BucketMovePlan) (
 	}
 	p.Needs = p.Bytes + p.Bytes/10
 	if disk {
-		p.Needs += own.Floor
+		floor := own.FloorOf(c.to.storage.Disk)
+		p.Needs += floor
 		if free := j.m.free(ctx, c.to.storage); free >= 0 {
-			p.Free = free + own.Floor
+			p.Free = free + floor
 		}
 	}
 	room := j.m.o.Room()

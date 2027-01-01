@@ -286,6 +286,9 @@ func TestADiskLeadsNowhereElse(t *testing.T) {
 	if !b.OnThisDisk(t.Context(), p) {
 		t.Error("the same drive is not recognised")
 	}
+	if !b.OnDisk(t.Context(), p, p.Disk) || b.OnDisk(t.Context(), b.here(), "another") || b.OnDisk(t.Context(), bucket(), p.Disk) {
+		t.Error("what is lost with another disk is not told apart")
+	}
 	b.o.Disks = unsure{}
 	if !b.OnThisDisk(t.Context(), p) {
 		t.Error("what nobody knows is taken for safe")

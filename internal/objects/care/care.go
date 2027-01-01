@@ -64,11 +64,11 @@ type Options struct {
 	// there is one from after that.
 	Moved  func(ctx context.Context) (time.Time, error)
 	Popcan func(ctx context.Context, after time.Time) error
-	// OnThisDisk says that these places are lost together with the disk of the server.
-	OnThisDisk func(places []string) bool
-	Tell       func(ctx context.Context, n Notice)
-	Now        func() time.Time
-	Log        *slog.Logger
+	// OnDisk says that these places are lost together with a disk of the server, empty for the one it starts from.
+	OnDisk func(places []string, disk string) bool
+	Tell   func(ctx context.Context, n Notice)
+	Now    func() time.Time
+	Log    *slog.Logger
 }
 
 // Care makes backups of buckets and looks after them.

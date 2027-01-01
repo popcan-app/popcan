@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -41,6 +42,7 @@ const (
 func (d *Desk) Run(ctx context.Context) {
 	var all sync.WaitGroup
 	defer all.Wait()
+	all.Go(func() { d.following(ctx) })
 	t := time.NewTicker(lookEvery)
 	defer t.Stop()
 	for {
@@ -159,8 +161,15 @@ func (d *Desk) care(ctx context.Context, id string) {
 		return
 	}
 	if s.Kind == objects.Own {
-		d.room(ctx, id, s.Machine)
-		if err := d.keepUp(ctx, id); err != nil {
+		err := d.room(ctx, s)
+		if err == nil {
+			err = d.keepUp(ctx, id)
+		}
+		if diskGone(err) {
+			d.saw(id, objects.DiskAway)
+			return
+		}
+		if err != nil {
 			d.o.Log.Warn("a storage on a server does not run", "storage", id, "err", err)
 			d.saw(id, objects.Away)
 			return
@@ -189,13 +198,26 @@ func (d *Desk) saw(id string, state objects.StorageState) {
 	}
 }
 
-func (d *Desk) room(ctx context.Context, id, machine string) {
-	free, total := d.o.Room(ctx, machine)
+func diskGone(err error) bool {
+	return errors.Is(err, objects.ErrDiskAway) || errors.Is(err, run.ErrAway)
+}
+
+// room fails only for a disk that is not connected.
+func (d *Desk) room(ctx context.Context, s objects.Storage) error {
+	free, total, err := d.o.Room(ctx, s.Machine, s.Disk)
+	if diskGone(err) {
+		return err
+	}
+	if err != nil {
+		d.o.Log.Warn("the room of a storage was not asked for", "storage", s.ID, "err", err)
+		return nil
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if p := d.places[id]; p != nil {
+	if p := d.places[s.ID]; p != nil {
 		p.free, p.total, p.roomAt = free, total, d.o.Now()
 	}
+	return nil
 }
 
 func (d *Desk) making(ctx context.Context, id string, t *trial) {
@@ -246,10 +268,31 @@ func (d *Desk) build(ctx context.Context, id string, t *trial, step func(string)
 	}
 	can, err := try.Outside(ctx, c, "", func(r objects.StorageTried) { d.tried(t, r) })
 	can.Tried = d.o.Now().Unix()
+	if err == nil {
+		err = keepsWords(ctx, c)
+	}
 	if err != nil {
 		return can, err
 	}
 	return can, d.flushDisk(ctx, id)
+}
+
+// keepsWords writes a file with a type and a word of its own and reads both back. The program keeps them in extended
+// attributes, which not every disk has.
+func keepsWords(ctx context.Context, c objects.Client) error {
+	if err := c.MakeBucket(ctx, probeName); err != nil && !errors.Is(err, objects.ErrExists) {
+		return err
+	}
+	name, is := objects.TryFolder+"words/"+strings.ToLower(secretText()[:12]), objects.Object{Type: "text/x-popcan", Meta: map[string]string{"made-by": "popcan"}}
+	if _, err := c.Put(ctx, probeName, name, strings.NewReader("popcan"), 6, is, objects.Condition{}); err != nil {
+		return err
+	}
+	got, err := c.Head(ctx, probeName, name)
+	if err == nil && (got.Type != is.Type || got.Meta["made-by"] != "popcan") {
+		err = fmt.Errorf("%w: what a file says about itself is lost on this disk", objects.ErrStorage)
+	}
+	_, gone := c.Delete(ctx, probeName, []string{name})
+	return errors.Join(err, gone)
 }
 
 func (d *Desk) built(ctx context.Context, id string, can objects.Can) error {
@@ -286,7 +329,7 @@ func (d *Desk) slot(ctx context.Context, id, image string) (run.Slot, run.Runtim
 		return run.Slot{}, nil, err
 	}
 	rt, err := d.o.Runtimes.Apps(ctx, s.Machine)
-	return run.Slot{Plan: p, Placement: placement, Secrets: map[string]string{own.SecretRef: s.Secret.Open()}}, rt, err
+	return run.Slot{Plan: p, Placement: placement, Seat: s.Disk, Secrets: map[string]string{own.SecretRef: s.Secret.Open()}}, rt, err
 }
 
 // reroot makes another root key when the Stash lost the old one. Nobody but Popcan knew it, and no file depends on it.
@@ -356,6 +399,9 @@ func (d *Desk) keepUp(ctx context.Context, id string) error {
 	hash, err := spec.Hash(slot.Plan)
 	if err != nil {
 		return err
+	}
+	if i >= 0 && all[i].Why == run.WhyAway {
+		return run.ErrAway
 	}
 	runs := i >= 0 && !lost && all[i].Plan == hash && (all[i].State == run.Healthy || all[i].State == run.Starting)
 	if !runs {

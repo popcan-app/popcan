@@ -23,13 +23,22 @@ const (
 	AccessKey = "popcan"
 	SecretRef = "root"
 
-	// Floor is what has to stay free on the disk of a storage: below it nothing more is written.
+	// Floor is what has to stay free on the disk a server starts from: below it nothing more is written. FloorOf is that of
+	// any disk.
 	Floor = 5 << 30
 
 	memory = 1 << 30
 	soft   = 512 << 20
 	folder = "data"
 )
+
+// FloorOf is twice as much on every other disk, whose file system needs room even to delete.
+func FloorOf(disk string) int64 {
+	if disk == "" {
+		return Floor
+	}
+	return 2 * Floor
+}
 
 // App is the name of the app behind a storage. It never goes through the manager of the apps, so it is in no list.
 func App(storage string) string {

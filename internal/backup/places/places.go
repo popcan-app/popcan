@@ -375,17 +375,21 @@ func (p Place) Fingerprint() string {
 }
 
 // OnThisDisk says whether a place is lost together with the disk of this server. It is true too when nobody knows.
-func (b *Book) OnThisDisk(ctx context.Context, p Place) bool {
-	if p.Kind == KindHere {
-		return true
-	}
-	if p.Kind != KindDisk {
+func (b *Book) OnThisDisk(ctx context.Context, p Place) bool { return b.OnDisk(ctx, p, "") }
+
+// OnDisk says that of any disk of this server.
+func (b *Book) OnDisk(ctx context.Context, p Place, disk string) bool {
+	if p.Kind != KindHere && p.Kind != KindDisk {
 		return false
 	}
-	if b.o.Disks == nil {
+	at := p.Disk
+	if p.Kind == KindHere {
+		at = ""
+	}
+	if at == disk || b.o.Disks == nil {
 		return true
 	}
-	same, err := b.o.Disks.SharesDrive(ctx, "", "", p.Disk)
+	same, err := b.o.Disks.SharesDrive(ctx, "", disk, at)
 	return same || err != nil
 }
 

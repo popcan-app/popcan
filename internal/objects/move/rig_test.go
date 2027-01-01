@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/disks/rooms"
 	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/objects/desk"
 	"github.com/popcan-app/popcan/internal/objects/gate"
@@ -35,6 +36,7 @@ const (
 	home  = "sto_home"
 	cloud = "sto_cloud"
 	files = "notes-files"
+	big   = "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
 )
 
 type engine struct{ *runtest.Fake }
@@ -73,6 +75,7 @@ type rig struct {
 	log   *logs
 	dir   string
 	times times
+	apps  engine
 
 	mu      sync.Mutex
 	stores  map[string]*objectstest.Store
@@ -108,6 +111,7 @@ func newRigOf(t *testing.T, real map[string]objects.Client) *rig {
 	t.Cleanup(func() { _ = st.Close() })
 	r := &rig{
 		t: t, st: st, stash: memory.New(), log: &logs{}, dir: filepath.Join(t.TempDir(), "moves"), clients: map[string]objects.Client{}, free: 400 << 30, single: 1 << 10, part: 400,
+		apps:   engine{runtest.NewFake(time.Now)},
 		stores: map[string]*objectstest.Store{home: objectstest.NewStore(), cloud: objectstest.NewStore()},
 		times: times{
 			settle: 250 * time.Millisecond, quiet: 100 * time.Millisecond, hold: 3 * time.Second, now: 5 * time.Second, tick: 5 * time.Millisecond, again: 20 * time.Millisecond,
@@ -180,13 +184,18 @@ func (r *rig) begin() {
 	clients, wraps, step := r.clients, r.wraps, r.step
 	r.mu.Unlock()
 	d := desk.New(desk.Options{
-		Store: r.st, Secrets: r.stash, Runtimes: engine{runtest.NewFake(time.Now)}, Log: log, Now: r.now,
+		Store: r.st, Secrets: r.stash, Runtimes: r.apps, Log: log, Now: r.now,
 		Client: func(s objects.Storage, _ func(context.Context) (net.Conn, error)) objects.Client {
 			r.mu.Lock()
 			defer r.mu.Unlock()
+			if clients[s.ID] == nil {
+				r.stores[s.ID] = objectstest.NewStore()
+				clients[s.ID] = r.stores[s.ID]
+			}
 			return clients[s.ID]
 		},
-		Room:  func(context.Context, string) (int64, int64) { return r.free, 500 << 30 },
+		Room:  func(context.Context, string, string) (int64, int64, error) { return r.free, 500 << 30, nil },
+		Disks: func(context.Context) ([]rooms.DiskRoom, error) { return []rooms.DiskRoom{{}, {Disk: big}}, nil },
 		Moves: func() objects.MoveService { return r.mover },
 	})
 	r.desk = d
