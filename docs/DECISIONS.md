@@ -6426,3 +6426,12 @@ Decided by the agent and may be revisited.
 - **The agent is told, and nothing is repeated for it.** Popcan cannot know whether the last step happened. Questions and requests for a yes that were open are closed, and the agent asks again.
 - **Chats of tasks go on too**, unless the task has started a newer one. Runs of skills still end as failed, since a script cannot look before it repeats a step. Repairs and setups of apps keep their own ways.
 - **A planned restart counts like a crash.** Before, it left chats as stopped, as if the owner had done it.
+
+## 579. One catalogue holds every example, and a guide brings its code (2027-01-01, amends 217)
+
+Decided by the agent and may be revisited.
+
+- **Skills and services are in the catalogue of `internal/examples` too.** `examples_search` knew widget modules only, so "wallet" found nothing although skills for apps were there, in folders of `internal/skills` that only the tree of the workspace showed. A test searches with the words agents use.
+- **`docs_get wallet` is the guide and the code of a whole skill in one answer**, under the 10000 bytes a program from outside takes at once. The code is put in from the example, which is checked, tested and run against a shop in memory.
+- **A topic that is not there answers with the guide that fits best** and says so, with the list. Another list costs another round with the whole context.
+- **The example reads by replaying the one request the app makes at its start** and taps only to switch offers on, since a replay changes nothing. An offer that costs points, or whose price is missing, is left alone.

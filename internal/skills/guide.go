@@ -35,7 +35,7 @@ Storage: data.tables.orders.upsert(rows) writes many rows in one transaction; fi
 
 Views: over about 50 rows, give the widget or item table: { table, columns, order, search, filter, child } and Popcan pages it.
 
-Wallet: write the skill before adding offers by hand. Without wallet.ts: wallet.upsert, then one wallet.offers per card.
+Wallet (cards, coupons, purchases): docs_get wallet is the guide with a whole skill. Write the skill before adding offers by hand.
 
 Data, the first that fits. Look before you read types: device_launch_app with fresh, use the app, traffic_list, traffic_grep.
 1. An app's: traffic.capture, then traffic.replay.

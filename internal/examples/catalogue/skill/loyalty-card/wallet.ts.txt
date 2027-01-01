@@ -1,0 +1,36 @@
+import { defineWallet } from "popcan"
+import { data } from "./db"
+
+export const card = defineWallet({
+  render: () =>
+    data.tables.card.find().map((c) => ({
+      key: "card",
+      kind: "card",
+      title: "Greenleaf",
+      subtitle: "Loyalty card",
+      package: "com.greenleaf.example",
+      number: c.number,
+      codeFormat: "ean13",
+      balance: String(c.points),
+      unit: "points",
+      balanceValue: `€${c.worth.toFixed(2)}`,
+      data: { tier: c.tier },
+      actions: { refresh: "com-greenleaf-example#sync" },
+      offers: data.tables.offers.find({}, { orderBy: "ends", limit: 100 }).map((o) => ({
+        key: `offer.${o.id}`,
+        title: o.title,
+        subtitle: o.text,
+        deadline: o.ends,
+        data: { offerKind: "info", badge: o.active ? "On" : o.points ? `${o.points} pts` : "", note: o.personal ? "For you" : "" },
+      })),
+      table: {
+        title: "Purchases",
+        table: "purchases",
+        key: "id",
+        columns: [{ name: "ts", label: "Date", kind: "date" }, { name: "shop", label: "Shop" }, { name: "total", label: "Total, €", kind: "number" }],
+        order: "-ts",
+        search: ["shop"],
+        child: { title: "Receipt", table: "lines", parent: "purchase", columns: [{ name: "name", label: "Item" }, { name: "qty", label: "Qty", kind: "number" }, { name: "sum", label: "Sum, €", kind: "number" }] },
+      },
+    })),
+})

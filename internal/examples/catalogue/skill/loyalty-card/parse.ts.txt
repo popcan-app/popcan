@@ -1,0 +1,27 @@
+import type { ApiOffer, ApiPurchase, Node } from "./types"
+
+export const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1000)
+
+export function purchaseRows(items: ApiPurchase[]) {
+  return {
+    purchases: items.map((p) => ({ id: p.id, ts: seconds(p.at), shop: p.shop.trim(), total: p.total })),
+    lines: items.flatMap((p) => p.lines.map((l, i) => ({ id: `${p.id}.${i}`, purchase: p.id, name: l.name.trim(), qty: l.qty, sum: l.sum }))),
+  }
+}
+
+export const toSwitchOn = (offers: ApiOffer[]) => offers.filter((o) => !o.active && o.points === 0)
+
+export function switches(root: Node) {
+  const found: { title: string; x: number; y: number }[] = []
+  const all = (n: Node): Node[] => [n, ...(n.children ?? []).flatMap(all)]
+  const is = (id: string) => (n: Node) => n.resource?.endsWith(`:id/${id}`) ?? false
+  for (const card of all(root).filter(is("offer_card"))) {
+    const parts = all(card)
+    const title = parts.find(is("offer_title"))?.text?.trim()
+    const button = parts.find(is("offer_activate"))
+    if (!title || !button || parts.some(is("offer_points"))) continue
+    const [left = 0, top = 0, right = 0, bottom = 0] = button.bounds
+    found.push({ title, x: Math.round((left + right) / 2), y: Math.round((top + bottom) / 2) })
+  }
+  return found
+}

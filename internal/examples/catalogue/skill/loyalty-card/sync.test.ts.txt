@@ -1,0 +1,6 @@
+import { expect, test } from "popcan/test"
+import { sync } from "./index"
+
+test("reads everything and switches on what is free", async () => {
+  expect(await sync({})).toEqual({ offers: 3, on: 2, purchases: 2 })
+})

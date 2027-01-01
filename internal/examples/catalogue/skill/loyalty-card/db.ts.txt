@@ -1,0 +1,19 @@
+import { defineDatabase } from "popcan"
+
+export const data = defineDatabase({
+  migrations: [
+    [
+      "CREATE TABLE card (number TEXT PRIMARY KEY, points INTEGER, worth REAL, tier TEXT)",
+      "CREATE TABLE offers (id TEXT PRIMARY KEY, title TEXT, text TEXT, ends INTEGER, personal INTEGER, active INTEGER, points INTEGER, seen INTEGER)",
+      "CREATE TABLE purchases (id TEXT PRIMARY KEY, ts INTEGER, shop TEXT, total REAL)",
+      "CREATE TABLE lines (id TEXT PRIMARY KEY, purchase TEXT, name TEXT, qty REAL, sum REAL)",
+      "CREATE INDEX lines_purchase ON lines (purchase)",
+    ],
+  ],
+  tables: {
+    card: { columns: { number: "text", points: "int", worth: "real", tier: "text" }, key: "number" },
+    offers: { columns: { id: "text", title: "text", text: "text", ends: "int", personal: "bool", active: "bool", points: "int", seen: "int" } },
+    purchases: { columns: { id: "text", ts: "int", shop: "text", total: "real" } },
+    lines: { columns: { id: "text", purchase: "text", name: "text", qty: "real", sum: "real" } },
+  },
+})

@@ -1,0 +1,5 @@
+{
+  "title": "New files of the phone",
+  "summary": "Sends each new file an app prints, downloads or saves to a server app or an address, then keeps, renames, moves or deletes it",
+  "tags": ["file", "print", "download", "pdf", "hook", "upload"]
+}

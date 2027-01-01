@@ -1,0 +1,5 @@
+{
+  "title": "City library service",
+  "summary": "A service other programs call over MCP: tools that search a site's API with a key from Stash",
+  "tags": ["service", "mcp", "api", "tool", "key", "search"]
+}

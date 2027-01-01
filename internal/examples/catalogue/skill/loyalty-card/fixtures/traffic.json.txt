@@ -1,0 +1,8 @@
+[
+  {"method": "GET", "url": "https://api.greenleaf.example/v1/card", "status": 200, "body": {"number": "2900001234566", "points": 1240, "worth": 12.4, "tier": "Gold"}},
+  {"method": "GET", "url": "https://api.greenleaf.example/v1/offers", "status": 200, "body": {"items": [{"id": "c1", "title": "Rye bread -20%", "text": "One loaf", "ends": "2026-12-27T21:59:59Z", "personal": false, "active": false, "points": 0}, {"id": "c2", "title": "Free coffee", "text": "For your points", "ends": "2026-12-31T21:59:59Z", "personal": false, "active": false, "points": 300}, {"id": "p1", "title": "Apples -30%", "text": "You often buy them", "ends": "2026-12-24T21:59:59Z", "personal": true, "active": false, "points": 0}]}},
+  {"method": "GET", "url": "https://api.greenleaf.example/v1/purchases?page=1", "status": 200, "body": {"items": [{"id": "r2", "at": "2026-12-18T17:20:00Z", "shop": "Greenleaf Harbour", "total": 5.47, "lines": [{"name": "Milk 1 L", "qty": 2, "sum": 1.98}, {"name": "Apples", "qty": 1.2, "sum": 3.49}]}], "next": 2}},
+  {"method": "GET", "url": "https://api.greenleaf.example/v1/purchases?page=2", "status": 200, "body": {"items": [{"id": "r1", "at": "2026-12-11T09:05:00Z", "shop": "Greenleaf Station", "total": 2.3, "lines": [{"name": "Rye bread", "qty": 1, "sum": 2.3}]}], "next": null}},
+  {"method": "POST", "url": "https://api.greenleaf.example/v1/offers/c1/activate", "status": 200, "body": {}},
+  {"method": "POST", "url": "https://api.greenleaf.example/v1/offers/p1/activate", "status": 200, "body": {}}
+]

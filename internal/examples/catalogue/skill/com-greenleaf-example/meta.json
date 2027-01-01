@@ -1,0 +1,5 @@
+{
+  "title": "Promos of an app",
+  "summary": "Reads the current promos of a shop's app from its own traffic, or from the screen when the response cannot be read",
+  "tags": ["promo", "offer", "app", "traffic", "screen", "shop", "checkpoint"]
+}

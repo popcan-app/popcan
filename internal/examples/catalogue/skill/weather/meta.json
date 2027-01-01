@@ -1,0 +1,5 @@
+{
+  "title": "Weather from a public API",
+  "summary": "One request to a public address, kept for an hour, with a test and its fixture",
+  "tags": ["weather", "api", "http", "fetch"]
+}

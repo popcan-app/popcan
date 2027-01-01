@@ -2,54 +2,23 @@ package skills
 
 import (
 	"context"
-	"embed"
-	"io/fs"
-	"path"
 	"slices"
-	"strings"
 
+	"github.com/popcan-app/popcan/internal/examples"
 	"github.com/popcan-app/popcan/internal/scripthost"
 )
 
-//go:embed seed
-var seedFS embed.FS
-
-//go:embed services
-var serviceFS embed.FS
-
-//go:embed samples
-var sampleFS embed.FS
-
-func SeedFiles() (map[string]scripthost.Files, error) { return embedded(seedFS, "seed") }
-
-// ServiceExamples are services to start from. They are shown to agents and never added to the workspace.
-func ServiceExamples() (map[string]scripthost.Files, error) { return embedded(serviceFS, "services") }
-
-// Samples are skills an agent adds when the owner asks for what they do, with the choices in them made by the owner.
-func Samples() (map[string]scripthost.Files, error) { return embedded(sampleFS, "samples") }
-
-func embedded(from embed.FS, root string) (map[string]scripthost.Files, error) {
+// SeedFiles are the examples of the catalogue a new workspace starts with.
+func SeedFiles() (map[string]scripthost.Files, error) {
 	out := map[string]scripthost.Files{}
-	err := fs.WalkDir(from, root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		rel := strings.TrimPrefix(p, root+"/")
-		slug, name, ok := strings.Cut(rel, "/")
-		if !ok || path.Ext(name) != ".txt" {
-			return nil
-		}
-		b, err := from.ReadFile(p)
+	for _, slug := range seedOrder {
+		e, err := examples.Get(slug)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if out[slug] == nil {
-			out[slug] = scripthost.Files{}
-		}
-		out[slug][strings.TrimSuffix(name, ".txt")] = string(b)
-		return nil
-	})
-	return out, err
+		out[slug] = e.Module()
+	}
+	return out, nil
 }
 
 var seedOrder = []string{"com-greenleaf-example", "weather"}

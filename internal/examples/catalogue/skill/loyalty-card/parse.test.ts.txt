@@ -1,0 +1,22 @@
+import { expect, test } from "popcan/test"
+import recorded from "./fixtures/traffic.json"
+import screen from "./fixtures/ui.json"
+import type { ApiOffer, ApiPurchase } from "./types"
+import { purchaseRows, switches, toSwitchOn } from "./parse"
+
+const items = (path: string) => (recorded.find((r) => r.url.includes(path))?.body as { items: unknown[] }).items
+
+test("only offers that cost no points are switched on", () => {
+  expect(toSwitchOn(items("/v1/offers") as ApiOffer[]).map((o) => o.id)).toEqual(["c1", "p1"])
+  expect(switches(screen)).toEqual([
+    { title: "Rye bread -20%", x: 900, y: 260 },
+    { title: "Apples -30%", x: 900, y: 660 },
+  ])
+})
+
+test("a purchase and its lines", () => {
+  const { purchases, lines } = purchaseRows(items("/v1/purchases?page=1") as ApiPurchase[])
+  expect(purchases).toEqual([{ id: "r2", ts: 1797614400, shop: "Greenleaf Harbour", total: 5.47 }])
+  expect(lines.map((l) => l.id)).toEqual(["r2.0", "r2.1"])
+  expect(purchaseRows([])).toEqual({ purchases: [], lines: [] })
+})

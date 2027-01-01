@@ -16,6 +16,20 @@ func TestSearchFindsByTagTitleAndCode(t *testing.T) {
 		"capture a document": "scan-docs",
 		"exchange rate":      "currency-rate",
 		"useAction check":    "shopping-list",
+		"zzzz weather":       "weather-now",
+		"wallet":             "loyalty-card",
+		"loyalty":            "loyalty-card",
+		"card":               "loyalty-card",
+		"coupons":            "loyalty-card",
+		"purchases":          "loyalty-card",
+		"receipts":           "loyalty-card",
+		"points":             "loyalty-card",
+		"balance":            "loyalty-card",
+		"purchase history":   "loyalty-card",
+		"personal offers":    "loyalty-card",
+		"promos":             "com-greenleaf-example",
+		"downloads":          "files-to-app",
+		"mcp":                "library",
 	}
 	for q, want := range cases {
 		got, err := Search(q, "", 3)
@@ -23,11 +37,14 @@ func TestSearchFindsByTagTitleAndCode(t *testing.T) {
 			t.Errorf("%q: %+v %v", q, got, err)
 		}
 	}
+	if got, _ := Search("loyalty card with coupons and purchases", "", 0); len(got) > 2 {
+		t.Errorf("%d examples for one that fits", len(got))
+	}
 	pages, err := Search("", KindPage, 0)
 	if err != nil || len(pages) == 0 || slices.ContainsFunc(pages, func(s Summary) bool { return s.Kind != KindPage }) {
 		t.Fatalf("%+v %v", pages, err)
 	}
-	if got, _ := Search("zzzz-nothing", "", 0); len(got) != 0 {
+	if got, _ := Search("zzzz", "", 0); len(got) != 0 {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -64,8 +81,14 @@ func TestEveryExampleIsComplete(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range all {
-		if !strings.HasPrefix(e.Files[Readme], "# ") || !strings.Contains(e.Files[Entry], "export default defineWidget") {
-			t.Errorf("%s: a README with a title and one default widget", e.ID)
+		if !strings.HasPrefix(e.Files[Readme], "# ") {
+			t.Errorf("%s: a README with a title", e.ID)
+		}
+		if e.Kind == KindSkill || e.Kind == KindService {
+			continue
+		}
+		if !strings.Contains(e.Files[Entry], "export default defineWidget") {
+			t.Errorf("%s: one default widget", e.ID)
 		}
 		if strings.Contains(e.Files[Entry], "//") && !strings.Contains(e.Files[Entry], "https://") {
 			t.Errorf("%s has comments", e.ID)
@@ -80,6 +103,45 @@ func TestEveryExampleIsComplete(t *testing.T) {
 	}
 }
 
+func TestTheGuideThatFitsBestAnswers(t *testing.T) {
+	for topic, want := range map[string]string{
+		"loyalty":          "wallet",
+		"wallet card":      "wallet",
+		"coupons":          "wallet",
+		"purchase history": "wallet",
+		"receipts":         "wallet",
+		"source":           "sources",
+		"house style":      "style",
+	} {
+		got, err := Doc(topic)
+		doc, _ := Doc(want)
+		if err != nil || !strings.HasPrefix(got, "The guide that fits best is "+want+" ") || !strings.HasSuffix(got, doc) {
+			t.Errorf("%q: %.80q %v", topic, got, err)
+		}
+	}
+	for _, topic := range []string{"", "nope", "a", "skill"} {
+		if _, err := Doc(topic); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%q: %v", topic, err)
+		}
+	}
+}
+
+// A program from outside takes 10000 bytes at once, and the guide of the Wallet has to come whole.
+func TestTheWalletGuideIsOneAnswer(t *testing.T) {
+	d, err := Doc("wallet")
+	if err != nil || len(d) > 9850 || strings.Contains(d, "{{") {
+		t.Fatalf("%d bytes, %v", len(d), err)
+	}
+	for _, want := range []string{"`index.ts`", "`sync.ts`", "traffic.replay", "defineWallet", "tasks_schedule"} {
+		if !strings.Contains(d, want) {
+			t.Errorf("the guide lost %s", want)
+		}
+	}
+	if _, err := withCode("{{nope: index.ts}}", nil); err == nil {
+		t.Error("a guide may name an example that is not there")
+	}
+}
+
 func TestABrokenCatalogueIsRefused(t *testing.T) {
 	ok := fstest.MapFS{
 		"catalogue/widget/a/README.md":    {Data: []byte("# A")},
@@ -88,12 +150,17 @@ func TestABrokenCatalogueIsRefused(t *testing.T) {
 		"catalogue/widget/a/fixture.json": {Data: []byte("{}")},
 		"catalogue/widget/a/meta.json":    {Data: []byte(`{"title":"A","summary":"S","tags":["t"]}`)},
 		"catalogue/page":                  {Mode: fs.ModeDir | 0o755},
+		"catalogue/skill/b/README.md":     {Data: []byte("# B")},
+		"catalogue/skill/b/index.ts.txt":  {Data: []byte("x")},
+		"catalogue/skill/b/meta.json":     {Data: []byte(`{"title":"B","summary":"S","tags":["t"]}`)},
+		"catalogue/service":               {Mode: fs.ModeDir | 0o755},
 	}
 	if _, err := read(ok); err != nil {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(fstest.MapFS){
 		"no test": func(m fstest.MapFS) { delete(m, "catalogue/widget/a/test.ts") },
+		"no code": func(m fstest.MapFS) { delete(m, "catalogue/skill/b/index.ts.txt") },
 		"bad meta": func(m fstest.MapFS) {
 			m["catalogue/widget/a/meta.json"] = &fstest.MapFile{Data: []byte(`{"title":""}`)}
 		},

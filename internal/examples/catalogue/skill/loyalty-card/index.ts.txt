@@ -1,0 +1,10 @@
+import type { Meta } from "popcan"
+
+export const meta: Meta = {
+  name: "Greenleaf card",
+  app: "com.greenleaf.example",
+  description: "Card, points, offers and purchases of the Greenleaf shop in the Wallet (an invented example)",
+  hosts: ["api.greenleaf.example"],
+}
+
+export { sync } from "./sync"

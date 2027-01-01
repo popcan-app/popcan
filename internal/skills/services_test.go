@@ -3,7 +3,6 @@ package skills_test
 import (
 	"context"
 	"encoding/json"
-	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agenttools/fetch"
 	"github.com/popcan-app/popcan/internal/declare"
+	"github.com/popcan-app/popcan/internal/examples"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/typecheck"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -18,11 +18,11 @@ import (
 
 func libraryFiles(t *testing.T) scripthost.Files {
 	t.Helper()
-	all, err := skills.ServiceExamples()
-	if err != nil || all["library"] == nil {
-		t.Fatal(err, all)
+	e, err := examples.Get("library")
+	if err != nil {
+		t.Fatal(err)
 	}
-	return maps.Clone(all["library"])
+	return e.Module()
 }
 
 func library(t *testing.T, change func(*skills.Deps)) env {

@@ -1,0 +1,31 @@
+export interface ApiCard {
+  number: string
+  points: number
+  worth: number
+  tier: string
+}
+
+export interface ApiOffer {
+  id: string
+  title: string
+  text: string
+  ends: string
+  personal: boolean
+  active: boolean
+  points: number
+}
+
+export interface ApiPurchase {
+  id: string
+  at: string
+  shop: string
+  total: number
+  lines: { name: string; qty: number; sum: number }[]
+}
+
+export interface Node {
+  text?: string
+  resource?: string
+  bounds: number[]
+  children?: Node[]
+}

@@ -1,0 +1,27 @@
+{
+  "title": "Loyalty card of a shop in the Wallet",
+  "summary": "Card with its code, points balance, purchase history with receipts, coupons and personal offers, switched on by themselves unless they cost points",
+  "tags": [
+    "wallet",
+    "loyalty",
+    "card",
+    "coupon",
+    "offer",
+    "purchase",
+    "receipt",
+    "point",
+    "balance",
+    "history",
+    "order",
+    "discount",
+    "promo",
+    "shop",
+    "store",
+    "barcode",
+    "app",
+    "traffic",
+    "replay",
+    "schedule",
+    "sync"
+  ]
+}

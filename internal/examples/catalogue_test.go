@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,26 +43,37 @@ func service(t *testing.T) *skills.Service {
 }
 
 // Every example compiles without a problem, passes its own tests, which measure it in every frame, and draws from its
-// fixture alone in every size it declares.
+// fixture alone in every size it declares. Skills and services have nothing to draw.
 func TestEveryExampleCompilesTestsAndDrawsFromItsFixture(t *testing.T) {
 	all, err := examples.All()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) < 15 {
-		t.Errorf("%d examples, at least 15", len(all))
+	if len(all) < 20 {
+		t.Errorf("%d examples, at least 20", len(all))
 	}
 	svc := service(t)
 	for _, e := range all {
 		t.Run(e.ID, func(t *testing.T) {
 			files := scripthost.Files(e.Module())
-			_, fns, problems, err := svc.CheckProblems(t.Context(), files)
+			meta, fns, problems, err := svc.CheckProblems(t.Context(), files)
+			if err == nil && meta.App != "" {
+				_, _, problems, err = svc.CheckProblemsFor(t.Context(), strings.ReplaceAll(meta.App, ".", "-"), files)
+			}
 			if err != nil || len(problems) > 0 {
 				t.Fatalf("%v %+v", err, problems)
 			}
 			run := svc.TestFiles(t.Context(), e.ID, files)
 			if run.Error != "" || len(run.Results) == 0 || slices.ContainsFunc(run.Results, func(o scripthost.TestOutcome) bool { return !o.OK }) {
 				t.Fatalf("%+v", run)
+			}
+			if e.Kind == examples.KindSkill || e.Kind == examples.KindService {
+				for _, f := range fns {
+					if strings.Contains(f.Why, "delete") != slices.Contains(f.Risk, "deletes") {
+						t.Errorf("%s says %q with the risk %v", f.Name, f.Why, f.Risk)
+					}
+				}
+				return
 			}
 			fx, err := skills.ParseFixture(json.RawMessage(e.Files[examples.Fixture]))
 			if err != nil {

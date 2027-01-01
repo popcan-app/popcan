@@ -347,13 +347,13 @@ Which way to draw:
 | a widget with its own data, buttons or settings | a widget module (widgets/<name>/) |
 | a long list, search, details | a page: pages/<name>.mdx of the skill, or definePage of the module |
 | one view over several skills | a page of a workflow |
-| a loyalty card, ticket or coupon to show at a till | the Wallet (wallet.ts) |
+| a loyalty card, ticket or coupon to show at a till, purchases, points | the Wallet (wallet.ts); docs_get wallet has the guide with a whole skill |
 | a card for now, with no code behind it | widget_preview, then widget_define |
 | something strangers open | public/<name>/ |
 
 Local checks: tsconfig.json and .popcan/ hold the same types the server checks with, so where you have workspace_shell, tsc -p /workspace checks the types (not those of public/, which workspace_edit answers) and bun test runs plain logic quickly. It is the pinned compiler; do not install one. bun install in a module's folder puts the packages its package.json pins into node_modules, to read what is in them; node_modules, lock files and bunfig.toml are never saved. These are a convenience only: skills_check, skills_test, workspace_test and skills_dryrun run in the real runner and decide.
 
-How to work: to use an app's data, look at the app and its traffic before you read types or examples. workspace_tree (examples are one line each; dir opens a folder), workspace_read and workspace_grep read any file. workspace_edit changes files outside skills in your draft, skills_save those of a skill; both go to the same draft, nobody else sees it, and main keeps running until you apply. workspace_test checks and tests all it changes; skills_apply lands one skill with the files of shared/ it loads, workspace_apply everything. What others landed meanwhile is merged in; a file both changed is refused and named: save it again with fresh. While you edit a skill it is yours: others are told so, and its scheduled tasks are skipped until you apply, discard or stop for 15 minutes.
+How to work: to use an app's data, look at the app and its traffic before you read types or examples. Once you saw the requests you need, save a first draft. workspace_tree (examples are one line each; dir opens a folder), workspace_read and workspace_grep read any file. workspace_edit changes files outside skills in your draft, skills_save those of a skill; both go to the same draft, nobody else sees it, and main keeps running until you apply. workspace_test checks and tests all it changes; skills_apply lands one skill with the files of shared/ it loads, workspace_apply everything. What others landed meanwhile is merged in; a file both changed is refused and named: save it again with fresh. While you edit a skill it is yours: others are told so, and its scheduled tasks are skipped until you apply, discard or stop for 15 minutes.
 `
 
 const WorkspaceTSConfig = `{
@@ -376,6 +376,16 @@ const WorkspaceTSConfig = `{
 }
 `
 
+func exampleDir(e examples.Example) string {
+	switch {
+	case slices.Contains(seedOrder, e.ID):
+		return e.ID
+	case e.Kind == examples.KindService:
+		return workspace.Services + "/" + e.ID
+	}
+	return e.Kind + "/" + e.ID
+}
+
 // generated are the files Popcan writes when the workspace is read.
 func (s *Service) generated(ctx context.Context, mods []workspace.Module) map[string]func() string {
 	text := func(v string) func() string { return func() string { return v } }
@@ -388,31 +398,10 @@ func (s *Service) generated(ctx context.Context, mods []workspace.Module) map[st
 	for p, src := range typeFiles() {
 		out[workspace.Generated+"/types/"+p] = text(src)
 	}
-	if seeds, err := SeedFiles(); err == nil {
-		for slug, seed := range seeds {
-			for p, src := range seed {
-				out[workspace.Generated+"/examples/"+slug+"/"+p] = text(src)
-			}
-		}
-	}
-	if all, err := Samples(); err == nil {
-		for slug, files := range all {
-			for p, src := range files {
-				out[workspace.Generated+"/examples/"+workspace.Workflows+"/"+slug+"/"+p] = text(src)
-			}
-		}
-	}
-	if all, err := ServiceExamples(); err == nil {
-		for slug, files := range all {
-			for p, src := range files {
-				out[workspace.Generated+"/examples/"+workspace.Services+"/"+slug+"/"+p] = text(src)
-			}
-		}
-	}
 	if all, err := examples.All(); err == nil {
 		for _, e := range all {
 			for p, src := range e.Files {
-				out[workspace.Generated+"/examples/"+e.Kind+"/"+e.ID+"/"+p] = text(src)
+				out[workspace.Generated+"/examples/"+exampleDir(e)+"/"+p] = text(src)
 			}
 		}
 	}
