@@ -163,7 +163,7 @@ func (s *Service) server(ctx context.Context, st *state, m Machine) (DiskServer,
 		v.New = append(v.New, n)
 	}
 	if g := r.Guest; g != nil && v.State == "works" {
-		v.Guest = &DiskGuest{Print: g.Print, Type: g.Type, Size: g.Size, Used: g.Used, Folders: slices.Concat([]string{}, g.Folders), Count: g.Count}
+		v.Guest = &DiskGuest{Print: g.Print, Type: g.Type, Size: g.Size, Used: g.Used, Folders: append([]string{}, g.Folders...), Count: g.Count}
 	}
 	last, err := s.o.Store.Q.DiskOrderLast(ctx, keyOf(m))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -256,7 +256,7 @@ func recent(now time.Time, at []int64) int {
 
 // together is the health of a disk: what its drives say of themselves and what was seen of it here.
 func together(drives []DiskDrive, why []DiskReason) (string, []DiskReason) {
-	none, all := healthSilent, slices.Concat([]DiskReason{}, why)
+	none, all := healthSilent, append([]DiskReason{}, why...)
 	for _, d := range drives {
 		if d.Health != healthSilent {
 			none = healthFine

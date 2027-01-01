@@ -1,7 +1,9 @@
 package disks
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -152,6 +154,21 @@ func (r *rig) heard(want ...string) {
 		r.t.Errorf("told %q, not %q", r.told, want)
 	}
 	r.told, r.push = nil, nil
+}
+
+// The panel goes through these lists without asking whether they are there.
+func TestAListWithNothingInItIsNoNull(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.here = Parse(example(t, "report.txt"))
+	r.here.Damaged, r.here.Guest.Folders, r.here.Guest.Count = nil, nil, 0
+	for i := range r.here.Disks {
+		r.here.Disks[i].Damage, r.here.Disks[i].Errors = 0, 0
+	}
+	b, err := json.Marshal(r.list())
+	if err != nil || !bytes.Contains(b, []byte(`"folders":[]`)) || bytes.Contains(b, []byte("null")) {
+		t.Errorf("%v %s", err, b)
+	}
 }
 
 func TestTheListIsWhatRootSays(t *testing.T) {
