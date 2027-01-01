@@ -81,18 +81,21 @@ type Action struct {
 }
 
 type UINode struct {
-	Class     string   `json:"class,omitempty"`
-	Role      string   `json:"role,omitempty"`
-	Name      string   `json:"name,omitempty"`
-	Text      string   `json:"text,omitempty"`
-	Desc      string   `json:"desc,omitempty"`
-	Resource  string   `json:"resource,omitempty"`
-	Package   string   `json:"package,omitempty"`
-	Bounds    [4]int   `json:"bounds"`
-	Clickable bool     `json:"clickable,omitempty"`
-	Enabled   bool     `json:"enabled,omitempty"`
-	Focused   bool     `json:"focused,omitempty"`
-	Checked   bool     `json:"checked,omitempty"`
+	Class     string `json:"class,omitempty"`
+	Role      string `json:"role,omitempty"`
+	Name      string `json:"name,omitempty"`
+	Text      string `json:"text,omitempty"`
+	Desc      string `json:"desc,omitempty"`
+	Resource  string `json:"resource,omitempty"`
+	Package   string `json:"package,omitempty"`
+	Bounds    [4]int `json:"bounds"`
+	Clickable bool   `json:"clickable,omitempty"`
+	Enabled   bool   `json:"enabled,omitempty"`
+	Focused   bool   `json:"focused,omitempty"`
+	Checked   bool   `json:"checked,omitempty"`
+	Selected  bool   `json:"selected,omitempty"`
+	// Hidden is in the tree but not on the screen, such as what is scrolled out.
+	Hidden    bool     `json:"hidden,omitempty"`
 	Sensitive bool     `json:"sensitive,omitempty"`
 	Moving    bool     `json:"moving,omitempty"`
 	Children  []UINode `json:"children,omitempty"`

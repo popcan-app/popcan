@@ -468,8 +468,17 @@ func flatten(n agenttools.UINode, depth int, out *strings.Builder, count *int, t
 	if n.Clickable {
 		out.WriteString(" clickable")
 	}
+	if !n.Enabled && (n.Clickable || digest.Control(n)) {
+		out.WriteString(" disabled")
+	}
 	if n.Checked {
 		out.WriteString(" checked")
+	}
+	if n.Selected {
+		out.WriteString(" selected")
+	}
+	if n.Hidden {
+		out.WriteString(" off screen")
 	}
 	if n.Focused {
 		out.WriteString(" focused")

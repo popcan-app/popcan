@@ -401,7 +401,7 @@ func TestUITreeOrdersWindowsWithTheirBounds(t *testing.T) {
 	dev.Update(func(s *deviceapitest.State) {
 		app := s.Windows[0]
 		s.Windows = []deviceapi.Window{
-			{WindowID: 7, Display: 0, Type: "system", Bounds: []int{0, 0, 1080, 80}, Package: "com.android.systemui", Nodes: []deviceapi.Node{{Ref: "w7:0", Class: "android.view.View", Bounds: []int{0, 0, 1080, 80}}}},
+			{WindowID: 7, Display: 0, Type: "system", Bounds: []int{0, 0, 1080, 80}, Package: "com.android.systemui", Nodes: []deviceapi.Node{{Ref: "w7:0", Class: "android.view.View", Bounds: []int{0, 0, 1080, 80}, Visible: new(false), Focused: true, Selected: true}}},
 			{WindowID: 8, Display: 0, Type: "application", Bounds: []int{0, 0, 1080, 2400}, Package: "com.example.other"},
 			app,
 			{WindowID: 9, Display: 0, Type: "input_method", Bounds: []int{0, 1600, 1080, 2400}, Package: "app.popcan.device"},
@@ -424,6 +424,9 @@ func TestUITreeOrdersWindowsWithTheirBounds(t *testing.T) {
 	}
 	if root.Children[0].Bounds != [4]int{0, 80, 1080, 2320} || root.Children[3].Bounds != [4]int{0, 0, 1080, 80} || !root.Truncated {
 		t.Fatalf("%+v", root)
+	}
+	if n := root.Children[3].Children[0]; !n.Hidden || !n.Focused || !n.Selected {
+		t.Fatalf("%+v", n)
 	}
 }
 

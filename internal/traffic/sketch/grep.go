@@ -43,12 +43,12 @@ func Grep(re *regexp.Regexp, p Part, limit int) []Match {
 	if !utf8.Valid(p.Body) {
 		return nil
 	}
-	s := string(p.Body)
+	s := MaskBody(p)
 	if out := GrepText(re, s, limit); len(out) > 0 {
 		return out
 	}
 	for _, sep := range []string{`":`, `": `} {
-		if out := GrepText(re, colons.ReplaceAllString(unescape.Replace(s), sep), limit); len(out) > 0 {
+		if out := GrepText(re, maskLoose(colons.ReplaceAllString(unescape.Replace(s), sep)), limit); len(out) > 0 {
 			for i := range out {
 				out[i].Offset = 0
 			}

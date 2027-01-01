@@ -165,3 +165,49 @@ func TestPlacesWithoutTextKeepTheIDs(t *testing.T) {
 		t.Error(out)
 	}
 }
+
+func TestAScreenKeepsWhatAnAgentMustSee(t *testing.T) {
+	t.Parallel()
+	el := func(role, text string, y int) agenttools.UINode {
+		return at(agenttools.UINode{Class: "android.view.View", Role: role, Text: text, Enabled: true}, 0, y, 100, 20)
+	}
+	pay := el("button", "Pay", 100)
+	pay.Enabled = false
+	filled := el("textbox", "Kim", 200)
+	filled.Name, filled.Focused = "First name", true
+	empty := el("textbox", "", 300)
+	empty.Name = "Last name"
+	card := box("", true, 0, 400, 100, 20, el("text", "Coffee", 400), el("text", "5.00", 400), el("text", "1 piece", 400))
+	card.Text = "Coffee for 15.00"
+	tab := el("text", "Offers", 500)
+	tab.Clickable, tab.Selected = true, true
+	below := el("text", "Terms", 600)
+	below.Hidden = true
+	scrolled := el("text", "More", 700)
+	scrolled.Bounds[3] = scrolled.Bounds[1]
+	long := strings.Repeat("If you go on, all points are lost. ", 4)
+	home := screen(shopApp, "Greenleaf", pay, filled, empty, card, tab, below, scrolled, el("progressbar", "", 800))
+	dialog := agenttools.UINode{Class: "window", Package: shopApp, Text: "Warning", Children: []agenttools.UINode{el("text", long, 900), el("text", strings.Repeat("x", 300), 950), el("button", "Delete", 1000)}}
+	home.Children = append([]agenttools.UINode{dialog}, home.Children...)
+	out := "\n" + strings.Join(Places(*home, true), "\n") + "\n"
+	for _, want := range []string{
+		`text "` + strings.TrimSpace(long) + `" @50,910`, strings.Repeat("x", 200) + `…" @`, `button "Delete" @50,1010`,
+		"other window " + shopApp + ` "Greenleaf" @`,
+		`button "Pay" disabled @50,110`, `textbox "Kim" "First name" focused @50,210`, `textbox "Last name" @50,310`,
+		`button "Coffee for 15.00" "5.00" "1 piece" @50,410`, `"Offers" selected @50,510`, `text "Terms" off screen`, `text "More" off screen`, `progressbar @50,810`,
+	} {
+		if !strings.Contains(out, want+"\n") && !strings.HasSuffix(want, "@") || !strings.Contains(out, want) {
+			t.Errorf("%q missing:\n%s", want, out)
+		}
+	}
+}
+
+func TestOneOfSeveralAlikeIsNamedByItsPlace(t *testing.T) {
+	t.Parallel()
+	add := func(y int) string { return fmt.Sprintf(`button "Add" @50,%d`, y) }
+	got := strings.Join(changed([]string{add(1), add(2), add(3), `text "Total" @1,1`, `text "Old" @2,2`}, []string{add(1), add(4), `text "Total" @1,9`}), "\n")
+	want := "~ " + add(4) + " (was @50,2)\n~ text \"Total\" @1,9\n− " + add(3) + "\n− text \"Old\""
+	if got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}

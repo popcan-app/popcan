@@ -128,7 +128,7 @@ func TestAProgramIsToldHowToReadLittle(t *testing.T) {
 		t.Fatal(err)
 	}
 	said := cs.InitializeResult().Instructions
-	for _, want := range []string{"untrusted", "docs_get", "observe full only", "shape of a response before its body", "draft of a skill early"} {
+	for _, want := range []string{"untrusted", "docs_get", "observe full answers", "shape of a response before its body", "draft of a skill early"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("no %q in %q", want, said)
 		}

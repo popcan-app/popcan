@@ -187,33 +187,55 @@ func (c *Cursor) like(display int, text bool, lines []string) (best *given, chan
 	return best, changes
 }
 
-// changed lists what came (+), what moved (~) and what went (−).
+// changed lists what came (+), what moved (~) and what went (−), with the old place where several have the same name.
 func changed(before, after []string) []string {
 	added, removed := diff(before, after)
-	gone := map[string]int{}
+	same := map[string]int{}
+	for _, lines := range [][]string{before, after} {
+		n := map[string]int{}
+		for _, l := range lines {
+			n[name(l)]++
+			same[name(l)] = max(same[name(l)], n[name(l)])
+		}
+	}
+	gone := map[string][]string{}
 	for _, l := range removed {
-		gone[name(l)]++
+		gone[name(l)] = append(gone[name(l)], l)
 	}
 	var out []string
 	for _, l := range added {
-		mark := "+ "
-		if gone[name(l)] > 0 {
-			gone[name(l)]--
-			mark = "~ "
+		n := name(l)
+		old := gone[n]
+		if len(old) == 0 {
+			out = append(out, "+ "+l)
+			continue
 		}
-		out = append(out, mark+l)
+		gone[n] = old[1:]
+		if same[n] > 1 {
+			l += " (was" + strings.TrimPrefix(old[0], n) + ")"
+		}
+		out = append(out, "~ "+l)
 	}
 	for _, l := range removed {
-		if n := name(l); gone[n] > 0 {
-			gone[n]--
-			out = append(out, "− "+n)
+		n := name(l)
+		if !slices.Contains(gone[n], l) {
+			continue
 		}
+		at := slices.Index(gone[n], l)
+		gone[n] = slices.Delete(slices.Clone(gone[n]), at, at+1)
+		if same[n] == 1 {
+			l = n
+		}
+		out = append(out, "− "+l)
 	}
 	return out
 }
 
 // name is a line of Places without its place.
 func name(line string) string {
+	if before, ok := strings.CutSuffix(line, offScreen); ok {
+		return before
+	}
 	before, _, _ := strings.CutLast(line, " @")
 	return before
 }
@@ -376,7 +398,7 @@ func line(n agenttools.UINode, text bool) string {
 	var b strings.Builder
 	b.WriteString(role(n))
 	if label != "" {
-		fmt.Fprintf(&b, " %s%q", attr, textcap.Line(label, 60))
+		fmt.Fprintf(&b, " %s%q", attr, short(label, 60))
 	}
 	if id != "" {
 		fmt.Fprintf(&b, " id=%s", textcap.Line(id, 60))
@@ -389,7 +411,10 @@ func state(n agenttools.UINode) string {
 	if n.Checked {
 		s += " checked"
 	}
-	if !n.Enabled && n.Clickable {
+	if n.Selected {
+		s += " selected"
+	}
+	if !n.Enabled && (n.Clickable || Control(n)) {
 		s += " disabled"
 	}
 	return s

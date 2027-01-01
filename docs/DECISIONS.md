@@ -6492,7 +6492,8 @@ Decided by the agent and may be revisited.
 
 - **`traffic_grep` looks at names too.** It compared the pattern with values only, so `"active":true` found nothing in a body that had it. Now a name, `"name": value` with or without the space, and JSON kept as text inside a value are found. A name alone counts once for all items of a list and comes after the values. Without a match the nearest fields come with a value, so a wrong guess of the type shows at once.
 - **`format: json` without a path is the default answer.** Agents asked for it out of habit and got 8 KB each time. `whole: true` gives the JSON itself.
-- **`skills_fixture` cuts until it fits.** Fewer items first, then shorter texts, and an item of every shape as long as that is possible. The answer says what was cut and has the shape of each fixture, so that nobody reads the file back. One that cannot be made is named, and the others are saved.
+- **No way to read a body shows a credential.** `format: text`, a path to the field itself and the search of a body that is no whole JSON (events, a page, a body cut while it was captured) gave it as it was.
+- **`skills_fixture` cuts until it fits.** Fewer items first, then shorter texts, and an item of every shape as long as that is possible. The answer says what was cut, also when a list had more shapes than are left, and has the shape of each fixture, so that nobody reads the file back. One that cannot be made is named, and the others are saved.
 - **Without a draft it begins one**, with an `index.ts` of one line, in the folder of the app when the skill is called after it. Rejected: holding the files until the code comes, since a skill is known by its entry file everywhere else.
 
 ## 581. A screen is told by what an agent acts on (2027-01-01, amends 576)
@@ -6500,6 +6501,7 @@ Decided by the agent and may be revisited.
 Decided by the agent and may be revisited. A full report of a real screen of about 100 nodes reached the limit of 5,000 bytes. A report that is cut is never the base of a difference, so each tap cost 5 KB again.
 
 - **One line for a button and the texts in it**, no groups without a text or an action, and a resource id only where no other node has it. Screens of 73 to 115 nodes went from 3.6 to 5.2 KB (two of them cut) to 0.9 to 1.8 KB. `device_ui_tree` still has every node.
+- **Nothing that matters is left out quietly.** A button that is off, a selected tab, the hint of a field and a progress bar are told, a text is cut at 200 characters with `…`, every window after the first has a line, what is scrolled out says `off screen` instead of a place, and one of several alike is named with its old place.
 - **Whole screens have numbers, and the last 6 are remembered.** Going back to one is told as `s1, unchanged` or by what is new, moved or gone. When the differences add up to as many lines as the screen has, it is given whole again. `device_ui_tree` with `full` always prints everything, for agents whose context lost it.
 
 ## 582. Claude Code loads tools by need, and the guide of the Wallet holds its types (2027-01-01, amends 92, 579)

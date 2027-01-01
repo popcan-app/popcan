@@ -536,7 +536,7 @@ func (d agentDevices) Text(ctx context.Context, display int, text string) error 
 }
 
 func uiNode(n deviceapi.Node) agenttools.UINode {
-	u := agenttools.UINode{Class: n.Class, Role: n.Role, Name: n.Name, Text: n.Text, Desc: n.Desc, Resource: n.ID, Package: n.Package, Clickable: n.Clickable, Enabled: n.Enabled == nil || *n.Enabled, Checked: n.Checked != nil && *n.Checked, Sensitive: n.Sensitive}
+	u := agenttools.UINode{Class: n.Class, Role: n.Role, Name: n.Name, Text: n.Text, Desc: n.Desc, Resource: n.ID, Package: n.Package, Clickable: n.Clickable, Enabled: n.Enabled == nil || *n.Enabled, Checked: n.Checked != nil && *n.Checked, Focused: n.Focused, Selected: n.Selected, Hidden: n.Visible != nil && !*n.Visible, Sensitive: n.Sensitive}
 	if len(n.Bounds) == 4 {
 		copy(u.Bounds[:], n.Bounds)
 	}

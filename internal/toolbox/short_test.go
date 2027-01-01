@@ -167,6 +167,9 @@ func TestAFlowIsReadAsItsShapeFirst(t *testing.T) {
 	if card := s.say("traffic_get", `{"flow":`+itoa(s.id["/v2/me/card"])+`,"format":"json","path":"$.card.accessToken"}`); strings.Contains(card, "GL-card-secret") {
 		t.Fatal(card)
 	}
+	if card := s.say("traffic_get", `{"flow":`+itoa(s.id["/v2/me/card"])+`,"format":"text"}`); strings.Contains(card, "GL-card-secret") || !strings.Contains(card, "9440001234567") {
+		t.Fatal(card)
+	}
 	_, err := text(t, s.box, work.With(t.Context(), s.work), owner, "traffic_get", `{"flow":`+orders+`,"path":"$.orders[0].price"}`)
 	if err == nil || !strings.Contains(err.Error(), "nearest: $.orders[0].items[0].price") {
 		t.Fatal(err)

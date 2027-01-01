@@ -323,3 +323,28 @@ func FuzzSketch(f *testing.F) {
 		_ = MaskForm(string(b))
 	})
 }
+
+func TestABodyThatIsNoWholeJSONHidesItsCredentials(t *testing.T) {
+	t.Parallel()
+	jwt := strings.Join([]string{"eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NSJ9", "c2lnbmF0dXJl"}, ".")
+	for name, p := range map[string]Part{
+		"events":     {ContentType: "text/event-stream", Body: []byte("data: {\"points\": 12, \"accessToken\": \"GL-se\\\"cret\"}\n\ndata: {\"tokens\":[\"GL-secret\"]}\n")},
+		"cut":        {ContentType: "application/json", Truncated: true, Body: []byte(`{"points":12,"pin":4711,"session":{"id":"GL-secret"},"accessToken":"GL-secr`)},
+		"in a page":  {ContentType: "text/html", Body: []byte(`<script>x("{\"points\":12,\"password\":\"GL-secret\"}", "` + jwt + `")</script>`)},
+		"whole JSON": {ContentType: "application/json", Body: []byte(`{"points":12,"accessToken":"GL-secret","deep":"{\"pin\":4711}"}`)},
+		"form":       {ContentType: "application/x-www-form-urlencoded", Body: []byte(`points=12&password=GL-secret`)},
+	} {
+		out := MaskBody(p)
+		if strings.Contains(out, "GL-se") || strings.Contains(out, "cret") || strings.Contains(out, "4711") || strings.Contains(out, jwt) || !strings.Contains(out, "12") {
+			t.Errorf("%s: %s", name, out)
+		}
+		for _, secret := range []string{"GL-secr?", "4711", "eyJzdWI", `\\"cret`} {
+			if hits := Grep(regexp.MustCompile(secret), p, 5); len(hits) > 0 {
+				t.Errorf("%s: %q found %v", name, secret, hits)
+			}
+		}
+		if name != "form" && len(Grep(regexp.MustCompile(`"points":\s*12`), p, 5)) == 0 {
+			t.Errorf("%s: the other fields are lost", name)
+		}
+	}
+}

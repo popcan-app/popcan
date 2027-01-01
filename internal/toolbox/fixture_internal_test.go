@@ -2,6 +2,7 @@ package toolbox
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -51,5 +52,23 @@ func TestWithTrafficRecord(t *testing.T) {
 		if !slices.Equal(got, tc.want) {
 			t.Fatalf("%s: %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestACutFixtureSaysWhenShapesAreMissing(t *testing.T) {
+	t.Parallel()
+	list := func(shapes int) any {
+		var out []any
+		for i := range 40 {
+			out = append(out, map[string]any{"id": "x", fmt.Sprintf("kind%d", i%shapes): true})
+		}
+		return map[string]any{"rewards": out}
+	}
+	v, _, cut, ok := fitFixture(list(8), 3, maxFixtureBytes)
+	if !ok || cut != "$.rewards 40 to 8" || len(v.(map[string]any)["rewards"].([]any)) != 8 {
+		t.Error(ok, cut, v)
+	}
+	if _, _, cut, ok = fitFixture(list(14), 3, maxFixtureBytes); !ok || cut != "$.rewards 40 to 10 (it has 14 shapes, not all are left)" {
+		t.Error(ok, cut)
 	}
 }

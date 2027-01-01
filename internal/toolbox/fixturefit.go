@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	maxFixtureKinds = 5
+	maxFixtureKinds = 10
 	maxFixtureKeys  = 1000
 	maxCutsNamed    = 6
 )
@@ -23,9 +23,12 @@ type fixtureTrim struct {
 	items, kinds, text, keys int
 
 	ranks map[*any]ranked
-	lists map[string][2]int
+	lists map[string]listCut
 	strs  int
 }
+
+// listCut is a list that was cut; lost says how many shapes it had when not all of them are left.
+type listCut struct{ from, to, lost int }
 
 type ranked struct {
 	order []int
@@ -60,7 +63,7 @@ func (t *fixtureTrim) value(v any, path string, depth int) any {
 	case map[string]any:
 		keys := slices.Sorted(maps.Keys(x))
 		if len(keys) > t.keys {
-			t.cut(path+" (fields)", len(keys), t.keys)
+			t.cut(path+" (fields)", listCut{from: len(keys), to: t.keys})
 			keys = keys[:t.keys]
 		}
 		out := make(map[string]any, len(keys))
@@ -73,13 +76,17 @@ func (t *fixtureTrim) value(v any, path string, depth int) any {
 		for i := range keep {
 			keep[i] = i
 		}
+		lost := 0
 		if len(x) > t.items {
 			r := t.rank(x)
 			keep = slices.Clone(r.order[:min(len(x), max(t.items, min(r.kinds, t.kinds)))])
+			if r.kinds > len(keep) {
+				lost = r.kinds
+			}
 			slices.Sort(keep)
 		}
 		if len(keep) < len(x) {
-			t.cut(path, len(x), len(keep))
+			t.cut(path, listCut{len(x), len(keep), lost})
 		}
 		out := make([]any, 0, len(keep))
 		for _, i := range keep {
@@ -99,10 +106,15 @@ func (t *fixtureTrim) value(v any, path string, depth int) any {
 	return v
 }
 
-func (t *fixtureTrim) cut(path string, from, to int) {
-	if was := t.lists[path]; from > was[0] {
-		t.lists[path] = [2]int{from, to}
+func (t *fixtureTrim) cut(path string, c listCut) {
+	was, ok := t.lists[path]
+	if lost := max(was.lost, c.lost); !ok || c.from > was.from {
+		was = c
+		was.lost = lost
+	} else {
+		was.lost = lost
 	}
+	t.lists[path] = was
 }
 
 func (t *fixtureTrim) String() string {
@@ -112,7 +124,12 @@ func (t *fixtureTrim) String() string {
 			parts = append(parts, fmt.Sprintf("%d more lists", len(t.lists)-maxCutsNamed))
 			break
 		}
-		parts = append(parts, fmt.Sprintf("%s %d to %d", textcap.Line(p, 120), t.lists[p][0], t.lists[p][1]))
+		c := t.lists[p]
+		s := fmt.Sprintf("%s %d to %d", textcap.Line(p, 120), c.from, c.to)
+		if c.lost > 0 {
+			s += fmt.Sprintf(" (it has %d shapes, not all are left)", c.lost)
+		}
+		parts = append(parts, s)
 	}
 	if t.strs > 0 {
 		parts = append(parts, fmt.Sprintf("%d texts to %d bytes", t.strs, t.text))
@@ -128,7 +145,7 @@ func fitFixture(v any, items, max int) (cut any, content, what string, ok bool) 
 	}
 	t := fixtureTrim{items: items, kinds: maxFixtureKinds, text: maxFixtureString, keys: maxFixtureKeys, ranks: map[*any]ranked{}}
 	for {
-		t.lists, t.strs = map[string][2]int{}, 0
+		t.lists, t.strs = map[string]listCut{}, 0
 		out := t.value(v, "$", 0)
 		b, err := json.MarshalIndent(out, "", "  ")
 		switch {
@@ -141,7 +158,7 @@ func fitFixture(v any, items, max int) (cut any, content, what string, ok bool) 
 		case t.text > 100:
 			t.text /= 4
 		case t.kinds > 1:
-			t.kinds--
+			t.kinds -= (t.kinds + 3) / 4
 		case t.keys > 10:
 			t.keys /= 2
 		default:

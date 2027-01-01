@@ -102,7 +102,7 @@ func (d Deps) getFlow(ctx context.Context, in getSpec, format string, whole bool
 		if p.Err != nil {
 			return "", fmt.Errorf("%w: the body cannot be decoded", ErrArgs)
 		}
-		return fitBody(head, strings.ToValidUTF8(string(p.Body), "�"), budget), nil
+		return fitBody(head, sketch.MaskBody(p), budget), nil
 	}
 	if in.Path == "" && in.Part != "req" && f.Method != http.MethodGet && f.Method != http.MethodHead && len(f.ReqBody) > 0 {
 		req := sketch.Of(sketch.Decoded(f, false), sketch.Options{Samples: true, Max: sketch.MaxContract / 4})

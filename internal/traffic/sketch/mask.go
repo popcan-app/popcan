@@ -3,6 +3,7 @@ package sketch
 import (
 	"encoding/json"
 	"net/url"
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -103,6 +104,43 @@ func maskText(s string) string {
 		return s
 	}
 	return string(now)
+}
+
+var (
+	loosePair    = regexp.MustCompile(`("([^"\\]{1,64})"\s*:\s*)("(?:[^"\\]|\\.)*(?:"|\\?$)|[\[{][^\]}]*(?:[\]}]|$)|[^\s,}\]"\[{]+)`)
+	looseEscaped = regexp.MustCompile(`(\\"([^"\\]{1,64})\\"\s*:\s*)(\\"(?:[^"\\]|\\[^"])*(?:\\"|\\?$)|[\[{][^\]}]*(?:[\]}]|$)|[^\s,}\]"\\\[{]+)`)
+	looseJWT     = regexp.MustCompile(`(?i:bearer\s+)[A-Za-z0-9._~+/=-]{8,}|eyJ[A-Za-z0-9_=-]{8,}\.[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]*`)
+)
+
+// maskLoose masks credentials in text that is no whole JSON, such as a stream of events or a body cut while it was captured.
+func maskLoose(s string) string {
+	for _, re := range []*regexp.Regexp{loosePair, looseEscaped} {
+		s = re.ReplaceAllStringFunc(s, func(m string) string {
+			if g := re.FindStringSubmatch(m); SecretKey(g[2]) {
+				return g[1] + Redacted
+			}
+			return m
+		})
+	}
+	return looseJWT.ReplaceAllString(s, Redacted)
+}
+
+// MaskBody is a decoded body as text with the credentials in it replaced.
+func MaskBody(p Part) string {
+	if v, ok := JSON(p); ok {
+		was, now := encode(v), encode(Masked(v))
+		if was != now {
+			return now
+		}
+		return strings.ToValidUTF8(string(p.Body), "�")
+	}
+	s := strings.ToValidUTF8(string(p.Body), "�")
+	if mediaType(p.ContentType) == "application/x-www-form-urlencoded" {
+		if f := MaskForm(s); f != "" {
+			return f
+		}
+	}
+	return maskLoose(s)
 }
 
 // MaskForm replaces the values of credential fields of a form body, re-encoding it only then; a body that is not a form comes back empty.

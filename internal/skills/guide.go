@@ -12,7 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/workspace"
 )
 
-const Guide = `How to write a skill that keeps working. skills_types has the API by topic. Save a first draft early: skills_fixture needs it. skills_save warns where it strays from this.
+const Guide = `How to write a skill that keeps working. skills_types has the API by topic. Save a draft early; skills_fixture begins one. skills_save warns where it strays from this.
 
 Files, one job each:
 - index.ts: only meta and re-exports: import type { Meta } from "popcan", export const meta: Meta = { name, description, app, hosts }, export { sync } from "./sync". No logic, no types.
