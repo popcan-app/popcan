@@ -45,11 +45,11 @@ func TestWhatAnAgentReadsStaysSmall(t *testing.T) {
 		return words, schemas
 	}
 	words, schemas := size()
-	under("descriptions, base set", words, 29500)
-	under("schemas, base set", schemas, 56600)
+	under("descriptions, base set", words, 29600)
+	under("schemas, base set", schemas, 54600)
 	words, schemas = size(toolbox.GroupSkill)
-	under("descriptions, with skills", words, 35600)
-	under("schemas, with skills", schemas, 67900)
+	under("descriptions, with skills", words, 35550)
+	under("schemas, with skills", schemas, 65500)
 
 	under("base rules", len(agent.PopcanRules), 4170)
 	under("skill guide", len(skills.Guide), 3540)
