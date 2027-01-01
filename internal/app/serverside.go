@@ -82,6 +82,7 @@ func (a *App) wireServerSide(ctx context.Context) {
 	s.keys = a.newDeviceKeys()
 	door := a.newDoor(s.ground.dialer)
 	s.door = door
+	a.makePosts()
 	manager := a.newServerApps(ctx, *s.ground)
 	s.closeStreams, s.manager = manager.CloseStreams, manager
 	if a.machines.service != nil {

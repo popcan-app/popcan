@@ -268,9 +268,12 @@ func (p postsOf) App(ctx context.Context, app string) (appposts.App, error) {
 		return appposts.App{}, err
 	}
 	_, pack := p.m.packOf(ctx, app)
-	out := appposts.App{ID: r.ID, Title: cmp.Or(r.Title, r.ID), IconPath: p.m.iconPath(ctx, r.ID), Own: []string{}, Here: r.Machine == "", Pack: pack}
+	out := appposts.App{ID: r.ID, Title: cmp.Or(r.Title, r.ID), IconPath: p.m.iconPath(ctx, r.ID), Own: []string{}, Here: r.Machine == "", Pack: pack, Login: r.OwnerLogin}
 	if r.runs == nil {
 		return out, nil
+	}
+	if login, joined, err := p.m.LoginAt(ctx, app, appposts.Owner, "", false); err == nil && joined {
+		out.Login = login
 	}
 	plan := r.runs.plan
 	out.Pack = pack || plan.Sends()
