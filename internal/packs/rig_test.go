@@ -448,6 +448,8 @@ func (f files) Files(_ context.Context, dirs []string) (map[string]string, error
 }
 
 func (f files) Declared(_ context.Context, all map[string]string) (map[string][]skills.SkillSetting, error) {
+	f.w.mu.Lock()
+	defer f.w.mu.Unlock()
 	out := map[string][]skills.SkillSetting{}
 	for _, m := range modules(all) {
 		for _, first := range []string{"setting", "needs"} {
