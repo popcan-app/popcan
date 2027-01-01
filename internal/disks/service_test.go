@@ -244,7 +244,7 @@ func TestAnEraseIsOnlyForTheDriveTheOwnerSaw(t *testing.T) {
 			}
 			continue
 		}
-		if len(r.wishes) != 1 || r.wishes[0] != (wire.DiskWish{Do: wire.DiskErase, Number: o.Number, Print: print("c"), Expect: "files"}) || o.Drive == nil || o.Drive.Serial != "WDc1234" || o.Drive.Print != "" {
+		if len(r.wishes) != 1 || r.wishes[0] != (wire.DiskWish{Do: wire.DiskErase, Number: o.Number, Print: print("c"), Expect: "files"}) || o.Drive == nil || o.Drive.Serial != "WDc1234" || o.Drive.Print != print("c") {
 			t.Errorf("%s: %+v %+v", name, r.wishes, o)
 		}
 	}
@@ -397,9 +397,10 @@ func TestUseFindsTheDiskOnItsServer(t *testing.T) {
 	}
 	// Root lost its list, as after an installation anew.
 	r.here.Disks, r.here.Drives = nil, r.here.Drives[:2]
-	if d := r.one(big); d.State != "unknown" {
-		t.Errorf("%+v", d)
+	if d := r.one(big); d.State != string(wire.DiskClosed) || len(d.Drives) != 1 || d.Drives[0].Print == "" {
+		t.Errorf("it cannot be used again: %+v", d)
 	}
+	r.here.Drives = nil
 	if o, err := r.Forget(ctx, big); err != nil || o.Code != "ok" || len(r.wishes) != 1 {
 		t.Error(o, err, r.wishes)
 	}
@@ -508,11 +509,41 @@ func TestADiskThatComesAndGoesIsNotMissed(t *testing.T) {
 	r.look()
 	r.pass(13 * 24 * time.Hour)
 	r.look()
-	r.heard()
 	r.pass(24 * time.Hour)
 	r.look()
 	r.look()
-	r.heard("“Copies” was not connected for two weeks")
+	r.heard()
+}
+
+func TestADiskThatWasTakenOutIsNotMissed(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.disk(big, "b", wire.DiskHere)
+	r.look()
+	r.here.Disks[0].State = wire.DiskClosed
+	r.look()
+	seen := r.one(big).SeenAt
+	r.unplug(big, wire.DiskAway)
+	r.look()
+	r.pass(time.Hour)
+	r.look()
+	r.heard()
+	if d := r.one(big); d.State != string(wire.DiskClosed) || d.SeenAt != seen {
+		t.Errorf("seen at %v: %+v", seen, d)
+	}
+	r.here.Disks = nil
+	r.disk(big, "b", wire.DiskHere)
+	r.look()
+	if d := r.one(big); d.State != string(wire.DiskHere) {
+		t.Errorf("%+v", d)
+	}
+	r.unplug(big, wire.DiskAway)
+	r.look()
+	r.pass(time.Hour)
+	r.look()
+	if n := len(r.told); n != 1 {
+		t.Errorf("pulled out while it was in use: told %d times", n)
+	}
 }
 
 func TestAFailingDiskIsToldOnceAWeek(t *testing.T) {

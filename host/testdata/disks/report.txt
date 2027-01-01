@@ -18,7 +18,7 @@ part 5 0 8589934592 linux_raid_member box%3A0 22222222-3333-4444-8555-6666666666
 disk 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b here 4000576266240 3100000000000 2 1 1797000000 1798790380
 disk 7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918 away 2000197033984 - 0 0 - 1798300000
 work 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b check 42 1798780000
-damaged 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b apps/data/photos/2019/summer%20party.jpg
+damaged 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b apps%2Fdata%2Fphotos%2F2019%2Fsummer%20party.jpg
 guest cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc ntfs 4000768327680 1200000000000 15
 folder Photos
 folder Documents

@@ -294,9 +294,9 @@ func (s *Service) nameFor(ctx context.Context, m Machine, except string, a *aske
 	return nil
 }
 
-// seen is what stays in the record of a drive. Its print would say nothing later.
+// seen is what stays in the record of a drive, with the print by which the panel finds the order that is about it.
 func seen(d DiskDrive) *DiskDrive {
-	d.Print, d.Advice = "", nil
+	d.Advice = nil
 	return &d
 }
 

@@ -24,8 +24,6 @@ const (
 var (
 	token   = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 	escaped = regexp.MustCompile(`^([A-Za-z0-9._~-]|%[0-9A-F]{2})+$`)
-	// In the path of a damaged file the folders stay apart.
-	paths  = regexp.MustCompile(`^([A-Za-z0-9._~/-]|%[0-9A-F]{2})+$`)
 	states = []wire.DiskState{wire.DiskHere, wire.DiskReadOnly, wire.DiskAway, wire.DiskBroken, wire.DiskOlder, wire.DiskDouble, wire.DiskClosed, wire.DiskHeld}
 	buses  = []string{"sata", "nvme", "usb", "virtio"}
 	fills  = []wire.DriveContents{wire.DriveSystem, wire.DriveOther, wire.DriveEmpty, wire.DriveFiles, wire.DriveLocked, wire.DriveMember, wire.DrivePopcan, wire.DriveUnfinished}
@@ -129,7 +127,7 @@ func (p *parser) line(f []string) {
 			d.Works = append(d.Works, v)
 		}
 	case "damaged":
-		v := wire.DamagedFile{Disk: r.disk(1, false), Path: r.in(paths, 2, wire.MaxDiskPath)}
+		v := wire.DamagedFile{Disk: r.disk(1, false), Path: r.text(2, wire.MaxDiskPath)}
 		if !r.bad && v.Path != "" && len(d.Damaged) < wire.MaxDamaged {
 			d.Damaged = append(d.Damaged, v)
 		}
@@ -184,14 +182,12 @@ func (r *fields) disk(i int, none bool) string {
 }
 
 // text is what a disk says of itself, in words of whoever had it before.
-func (r *fields) text(i, most int) string { return r.in(escaped, i, most) }
-
-func (r *fields) in(form *regexp.Regexp, i, most int) string {
+func (r *fields) text(i, most int) string {
 	s := r.f[i]
 	if s == "-" {
 		return ""
 	}
-	if !form.MatchString(s) {
+	if !escaped.MatchString(s) {
 		r.bad = true
 		return ""
 	}

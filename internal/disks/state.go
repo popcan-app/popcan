@@ -351,8 +351,13 @@ func (s *Service) observe(ctx context.Context, st *state, d *disk) error {
 	now, r := s.o.Now().Unix(), m.Disks
 	next, connected, e := d.Disk, drivesOf(r, d.ID), entryOf(r, d.ID)
 	switch {
+	// The owner knows that a disk is away that was taken out.
+	case e != nil && e.State == wire.DiskAway && d.State == string(wire.DiskClosed):
 	case e != nil:
 		next.State = string(e.State)
+	// Root does not open a disk that is not on its list, as after this Popcan came here from a backup.
+	case len(connected) == 1 && connected[0].Contents == wire.DrivePopcan:
+		next.State = string(wire.DiskClosed)
 	case len(connected) > 0:
 		next.State = string(wire.DiskUnknown)
 	default:
@@ -388,7 +393,7 @@ func (s *Service) observe(ctx context.Context, st *state, d *disk) error {
 		n.Errors = e.Errors
 	}
 	stale := now - d.SeenAt
-	if !gone(is) && (next.State != d.State || next.Drives != d.Drives || stale >= int64(seenEvery/time.Second)) ||
+	if len(connected) > 0 && !gone(is) && (next.State != d.State || next.Drives != d.Drives || stale >= int64(seenEvery/time.Second)) ||
 		gone(is) && !gone(was) && stale < int64(2*seenEvery/time.Second) {
 		next.SeenAt = now
 	}

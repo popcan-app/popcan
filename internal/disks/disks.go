@@ -58,7 +58,7 @@ type Disk struct {
 	ID      string       `json:"id" doc:"Empty for the main disk"`
 	Name    string       `json:"name" doc:"Empty for the main disk"`
 	Main    bool         `json:"main" doc:"The server starts from it"`
-	State   string       `json:"state" enum:"here,read-only,away,broken,older,double,closed,held,unknown" doc:"read-only: it takes no more changes; broken: it is connected and cannot be opened; older: it has older files than it had last time and was not opened; double: two connected disks are copies of each other; closed: it was taken out and can be unplugged; held: it was unplugged while in use, and the server has to be restarted to use it again"`
+	State   string       `json:"state" enum:"here,read-only,away,broken,older,double,closed,held,unknown" doc:"read-only: it takes no more changes; broken: it is connected and cannot be opened; older: it has older files than it had last time and was not opened; double: two connected disks are copies of each other; closed: Popcan does not use it, since it was taken out or belongs to this Popcan and was not opened here yet. While its drive has no print it is unplugged already; held: it was unplugged while in use, and the server has to be restarted to use it again"`
 	Since   int64        `json:"since" doc:"Since when it is in this state, in Unix seconds"`
 	SeenAt  int64        `json:"seenAt" doc:"When it was connected last, in Unix seconds"`
 	Size    int64        `json:"size"`
@@ -185,7 +185,8 @@ type DiskGuestInput struct {
 
 type DiskEraseInput struct {
 	DiskWhich
-	DiskChange
+	Name    string `json:"name" minLength:"1" maxLength:"60"`
+	UsedFor string `json:"usedFor,omitempty" enum:"large,backups"`
 	Print  string `json:"print" pattern:"^[0-9a-f]{64}$" doc:"Of the drive the owner saw"`
 	Expect string `json:"expect" enum:"empty,files" doc:"empty only when the drive was shown as empty"`
 	Typed  string `json:"typed,omitempty" maxLength:"32" doc:"What the owner typed to confirm; an empty drive needs none"`

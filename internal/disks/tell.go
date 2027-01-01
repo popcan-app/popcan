@@ -16,8 +16,7 @@ import (
 )
 
 const (
-	tellGone  = 2 * time.Minute
-	tellComes = 14 * 24 * time.Hour
+	tellGone = 2 * time.Minute
 )
 
 // What the owner is told of a disk.
@@ -32,7 +31,6 @@ const (
 	saysSoon     = "soon"
 	saysDamaged  = "damaged"
 	saysAlmost   = "almost"
-	saysComes    = "comes"
 )
 
 // news is what holds of a disk now and is worth a word.
@@ -55,11 +53,7 @@ func (s *Service) newsOf(d Disk, where string, told map[string]int64) []news {
 	away := now.Sub(time.Unix(d.Since, 0))
 	switch wire.DiskState(d.State) {
 	case wire.DiskAway:
-		switch {
-		case d.Comes && now.Sub(time.Unix(d.SeenAt, 0)) >= tellComes:
-			add(saysComes, name+" was not connected for two weeks", "Connect it, so that new backups can be copied to it.", false)
-		case d.Comes || drops >= manyDrops || away < tellGone && told[saysGone] == 0:
-		default:
+		if !d.Comes && drops < manyDrops && (away >= tellGone || told[saysGone] > 0) {
 			add(saysGone, name+" is not connected", "Popcan erased nothing. Check the cable and the power of the disk. Once it is connected again, Popcan uses it by itself.", true)
 		}
 	case wire.DiskHeld:

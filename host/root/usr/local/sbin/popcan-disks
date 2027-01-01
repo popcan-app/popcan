@@ -142,7 +142,8 @@ sound() {
 		[ ! -L "$top/$1/$f" ] || return 1
 		[ ! -e "$top/$1/$f" ] || [ -d "$top/$1/$f" ] || return 1
 	done
-	[ ! -L "$top/$1/.popcan-disk" ] && [ ! -d "$top/$1/.popcan-disk" ]
+	# Reading a pipe would never end.
+	[ ! -L "$top/$1/.popcan-disk" ] && { [ ! -e "$top/$1/.popcan-disk" ] || [ -f "$top/$1/.popcan-disk" ]; }
 }
 
 # furnish touches the folders alone and nothing in them.
@@ -154,7 +155,7 @@ furnish() {
 	fi
 	install -d -m 0700 -o "$server" -g "$server" "$at/cards" "$at/backups" && install -d -m 0711 -o "$apps" -g "$apps" "$at/apps" || return 1
 	mark="$(printf 'popcan-disk 1\nid %s' "$1")"
-	[ "$mark" != "$(cat "$at/.popcan-disk" 2>/dev/null)" ] || return 0
+	[ "$mark" != "$(head -c 200 "$at/.popcan-disk" 2>/dev/null | tr '\000' '?')" ] || return 0
 	rm -f "${at:?}/.popcan-disk.new"
 	printf '%s\n' "$mark" >"$at/.popcan-disk.new" && chmod 0644 "$at/.popcan-disk.new" && mv "$at/.popcan-disk.new" "$at/.popcan-disk" || return 1
 	sync
@@ -372,7 +373,7 @@ ends() {
 adopt() {
 	load "$1"
 	save "$1"
-	open_disk "$1" "$2" && furnish "$1" && return 0
+	{ is_open "$1" || open_disk "$1" "$2"; } && furnish "$1" && return 0
 	! is_open "$1" || umount "$top/$1" || true
 	rm -f "${list:?}/$1"
 	return 1
