@@ -12,9 +12,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"go.yaml.in/yaml/v3"
+
 	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/takes"
 	"github.com/popcan-app/popcan/internal/workspace"
 )
@@ -191,6 +194,27 @@ func (c *checking) serverApp() {
 		c.look("The server app was not planned: this Popcan cannot read it out of a pack.")
 	} else if err != nil {
 		c.refuse(packfile.File, 0, codeServer, "Popcan cannot offer this app: %v", err)
+	} else {
+		c.setsUp()
+	}
+}
+
+// setsUp names what people will have to do by themselves. It may be meant.
+func (c *checking) setsUp() {
+	var runs struct {
+		Popcan struct {
+			First spec.First `yaml:"first"`
+		} `yaml:"x-popcan"`
+	}
+	var does map[string]any
+	if yaml.Unmarshal(c.pack.Files[packfile.ComposeFile], &runs) != nil || yaml.Unmarshal(c.pack.Files[packfile.SetupFile], &does) != nil {
+		return
+	}
+	if does["signin"] == nil && runs.Popcan.First != spec.FirstNone {
+		c.look("This pack has no signin in %s, so people sign in to the app themselves. Say why under know.", packfile.SetupFile)
+	}
+	if does["settings"] == nil {
+		c.look("This pack has no settings in %s, so the owner sets everything up. Look whether something can be ready from the start.", packfile.SetupFile)
 	}
 }
 

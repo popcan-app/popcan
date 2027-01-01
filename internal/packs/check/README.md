@@ -6,7 +6,7 @@ Checks a pack, on the owner's server and in a repository alike. `packfile` has j
 - **With `Skills`**, which `skills.Service` fulfils: types, tests, every take replayed, a take or test for each function, the setup, the migrations from the version before, and what the pack can do. The code runs in the container for scripts, without a network.
 - **For Community** (`Community`): the packs of `goes_with` are there, and `README.md` is the one Popcan makes.
 - A take without a call of a function that needs the phone or the network tests nothing and is refused, and so is a test file in which no test ran. Code can still tell a replay from a run by its clock: a person reads the code.
-- `Report.Problems` refuse a pack. `Report.Look` is for a person: things that are often fine.
+- `Report.Problems` refuse a pack. `Report.Look` is for a person: things that are often fine. A server app whose `setup.yaml` has no `signin` or no `settings` is named there.
 - `Report.Untested` names the functions without a take or test, for whoever makes a pack.
 - `MakeTake` cleans a recorded run and replays it at once, with up to 60 sets of stand-ins in 30 seconds. `ErrMattered` comes with the texts that had to stay.
 

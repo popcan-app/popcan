@@ -18,6 +18,7 @@ import (
 	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
+	"github.com/popcan-app/popcan/internal/serverapps/shelf/shelftest"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/takes"
 )
@@ -461,5 +462,48 @@ func TestEveryChoiceOfPartsIsTried(t *testing.T) {
 		return x.Code == "choice" && x.File == packfile.ComposeFile && x.Line == 8
 	}) {
 		t.Errorf("%+v", rep.Problems)
+	}
+}
+
+func TestAServerAppThatIsNotSetUpIsNamed(t *testing.T) {
+	t.Parallel()
+	demo := files{}
+	for name, f := range shelftest.Files(t, nil) {
+		if in, ok := strings.CutPrefix(name, "packs/demo/"); ok {
+			demo[in] = f.Data
+		}
+	}
+	const signin = "signin:\n  way: accounts\n  person: [{path: /users, body: '{login} {password}'}]\n"
+	const settings = "settings:\n  - name: one\n    says: One\n    do: [{method: PUT, path: /one}]\n    check: {path: /one}\n"
+	with := func(setup string) files {
+		f := maps.Clone(demo)
+		f[packfile.TestFile] = []byte(`{"signIn":[{"method":"GET","path":"/","status":200}],"write":[{"method":"GET","path":"/","status":200}],"read":[{"method":"GET","path":"/","status":200}],"enter":{}}`)
+		if setup != "" {
+			f[packfile.SetupFile] = []byte(setup)
+		}
+		return f
+	}
+	none := with(settings)
+	none[packfile.ComposeFile] = []byte("name: demo\nservices:\n  web:\n    image: docker.io/example/demo:1\nx-popcan:\n  version: 1\n  first: none\n  web: {service: web, port: 80, title: Demo}\n")
+	none[packfile.TestFile] = []byte(`{"write":[{"method":"GET","path":"/","status":200}],"read":[{"method":"GET","path":"/","status":200}]}`)
+	for name, x := range map[string]struct {
+		pack files
+		want []string
+	}{
+		"nothing":               {with(""), []string{"no signin", "no settings"}},
+		"a sign-in":             {with(signin), []string{"no settings"}},
+		"settings":              {with(settings), []string{"no signin"}},
+		"both":                  {with(signin + settings), nil},
+		"an app of no accounts": {none, nil},
+	} {
+		p := packfile.Pack{Files: x.pack}
+		p.Header, _ = packfile.Parse("demo", x.pack[packfile.File])
+		rep := checked(t, nil, nil, p)
+		if slices.ContainsFunc(rep.Problems, func(q packfile.Problem) bool { return q.Code == "server-app" }) {
+			t.Errorf("%s: %+v", name, rep.Problems)
+		}
+		if len(rep.Look) != len(x.want) || slices.ContainsFunc(x.want, func(w string) bool { return !strings.Contains(strings.Join(rep.Look, "\n"), w) }) {
+			t.Errorf("%s: %q", name, rep.Look)
+		}
 	}
 }
