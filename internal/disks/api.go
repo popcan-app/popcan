@@ -144,7 +144,7 @@ func apiErr(err error) error {
 		{ErrUnclear, "unclear", "what lies on this disk cannot be read now; try again in a minute"},
 		{ErrName, "name", "another disk of this server has this name"},
 		{ErrChanged, "changed", "this is another disk than the one shown; look again"},
-		{ErrUsed, "used", "this disk is in use and is not erased"},
+		{ErrUsed, "used", "this disk is in use"},
 		{ErrDouble, "double", "two disks look the same; unplug the one to keep and look again"},
 	} {
 		if errors.Is(err, e.is) {
@@ -152,8 +152,6 @@ func apiErr(err error) error {
 		}
 	}
 	switch {
-	case errors.Is(err, ErrNotBuilt):
-		return api.Coded(http.StatusNotImplemented, "not-built", "this version of Popcan cannot do this yet")
 	case errors.Is(err, ErrTyped):
 		return api.Coded(http.StatusUnprocessableEntity, "typed", "the characters do not fit this disk")
 	case errors.Is(err, ErrNotFound):

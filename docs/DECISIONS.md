@@ -6669,3 +6669,6 @@ Decided by the agent and may be revisited. An opened card stayed on the page aft
 - **Loyalty cards in the panel's chat follow the Wallet**: one that is gone disappears, and balance and name are renewed. Offers there are not read again, an ended one says so in grey. The chat of another program cannot listen and keeps "As of".
 
 - **A backup place of the kind `disk` names a disk by its id**, in the field `disk`, and no folder somebody typed. Until that is built the field is refused.
+- **The health of a drive is judged by what grew within a week**, and by the drive's own word that it fails. Old damaged places that stay as they are need no message.
+- **Nothing that comes and goes is told twice.** A disk counts as gone after 2 minutes, one the owner plugs in now and then after two weeks.
+- **The server writes an order down before root hears it.** When nobody answers, the order ends as `lost` and not as done.

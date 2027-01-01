@@ -24,21 +24,32 @@ const (
 var (
 	token   = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 	escaped = regexp.MustCompile(`^([A-Za-z0-9._~-]|%[0-9A-F]{2})+$`)
-	states  = []wire.DiskState{wire.DiskHere, wire.DiskReadOnly, wire.DiskAway, wire.DiskBroken, wire.DiskOlder, wire.DiskDouble, wire.DiskClosed, wire.DiskHeld}
-	buses   = []string{"sata", "nvme", "usb", "virtio"}
-	fills   = []wire.DriveContents{wire.DriveSystem, wire.DriveOther, wire.DriveEmpty, wire.DriveFiles, wire.DriveLocked, wire.DriveMember, wire.DrivePopcan, wire.DriveUnfinished}
-	orders  = []wire.DiskDo{wire.DiskLook, wire.DiskUse, wire.DiskGuests, wire.DiskClose, wire.DiskForget, wire.DiskCheck, wire.DiskErase}
-	kinds   = []string{"pc", "server", "mac"}
-	codes   = []string{"ok", "changed", "used", "double", "busy", "working", "away", "broken", "older", "foreign", "unreadable", "old", "cut-off", "failed"}
+	// In the path of a damaged file the folders stay apart.
+	paths  = regexp.MustCompile(`^([A-Za-z0-9._~/-]|%[0-9A-F]{2})+$`)
+	states = []wire.DiskState{wire.DiskHere, wire.DiskReadOnly, wire.DiskAway, wire.DiskBroken, wire.DiskOlder, wire.DiskDouble, wire.DiskClosed, wire.DiskHeld}
+	buses  = []string{"sata", "nvme", "usb", "virtio"}
+	fills  = []wire.DriveContents{wire.DriveSystem, wire.DriveOther, wire.DriveEmpty, wire.DriveFiles, wire.DriveLocked, wire.DriveMember, wire.DrivePopcan, wire.DriveUnfinished}
+	orders = []wire.DiskDo{wire.DiskLook, wire.DiskUse, wire.DiskGuests, wire.DiskClose, wire.DiskForget, wire.DiskCheck, wire.DiskErase}
+	kinds  = []string{"pc", "server", "mac"}
+	codes  = []string{"ok", "changed", "used", "double", "busy", "working", "away", "broken", "older", "foreign", "unreadable", "old", "cut-off", "failed"}
 )
 
-// Read is what root says of the disks of this machine, nil while it says nothing.
+// Read is what root says of the disks of this machine and what its drives say of themselves, nil while root says nothing.
 func Read(file func(path string) ([]byte, error)) *wire.Disks {
 	b, err := file(File)
 	if err != nil {
 		return nil
 	}
-	return Parse(b)
+	d := Parse(b)
+	if d == nil {
+		return nil
+	}
+	for i := range d.Drives {
+		if b, err := file(HealthDir + "/" + d.Drives[i].Print + ".json"); err == nil {
+			d.Drives[i].Health = ParseHealth(b)
+		}
+	}
+	return d
 }
 
 // Parse passes over every line it does not know. It is nil when the file is no report.
@@ -118,7 +129,7 @@ func (p *parser) line(f []string) {
 			d.Works = append(d.Works, v)
 		}
 	case "damaged":
-		v := wire.DamagedFile{Disk: r.disk(1, false), Path: r.text(2, wire.MaxDiskPath)}
+		v := wire.DamagedFile{Disk: r.disk(1, false), Path: r.in(paths, 2, wire.MaxDiskPath)}
 		if !r.bad && v.Path != "" && len(d.Damaged) < wire.MaxDamaged {
 			d.Damaged = append(d.Damaged, v)
 		}
@@ -173,12 +184,14 @@ func (r *fields) disk(i int, none bool) string {
 }
 
 // text is what a disk says of itself, in words of whoever had it before.
-func (r *fields) text(i, most int) string {
+func (r *fields) text(i, most int) string { return r.in(escaped, i, most) }
+
+func (r *fields) in(form *regexp.Regexp, i, most int) string {
 	s := r.f[i]
 	if s == "-" {
 		return ""
 	}
-	if !escaped.MatchString(s) {
+	if !form.MatchString(s) {
 		r.bad = true
 		return ""
 	}

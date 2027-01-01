@@ -1,0 +1,20 @@
+{
+  "json_format_version": [1, 0],
+  "smartctl": { "version": [7, 5], "argv": ["smartctl", "-j", "-n", "standby", "-i", "-H", "-A", "/dev/nvme0"], "exit_status": 0 },
+  "local_time": { "time_t": 1798786800, "asctime": "Fri Jan  1 07:00:00 2027 UTC" },
+  "device": { "name": "/dev/nvme0", "info_name": "/dev/nvme0", "type": "nvme", "protocol": "NVMe" },
+  "model_name": "Example SSD 250",
+  "serial_number": "S4EVNF0M000001",
+  "smart_support": { "available": true, "enabled": true },
+  "smart_status": { "passed": false, "nvme": { "value": 2 } },
+  "nvme_smart_health_information_log": {
+    "critical_warning": 2,
+    "temperature": 84,
+    "available_spare": 100,
+    "available_spare_threshold": 10,
+    "percentage_used": 3,
+    "media_errors": 0,
+    "num_err_log_entries": 12
+  },
+  "temperature": { "current": 84 }
+}

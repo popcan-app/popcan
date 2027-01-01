@@ -61,7 +61,13 @@ func TestTheReportsOfRootAreRead(t *testing.T) {
 			t.Errorf("%s: %v\n%s", name, err, got)
 		}
 		for line := range strings.Lines(string(text)) {
-			if f := strings.Fields(line); f[0] != "format" && len(f) != words[f[0]]+1 {
+			f := strings.Fields(line)
+			if f[0] == "format" {
+				continue
+			}
+			// A line that is taken leaves something behind that is not there without it.
+			rest := strings.Replace(string(text), line, "", 1)
+			if without := Parse([]byte(rest)); len(f) != words[f[0]]+1 || reflect.DeepEqual(without, d) {
 				t.Errorf("%s has a line that is passed over: %s", name, line)
 			}
 		}

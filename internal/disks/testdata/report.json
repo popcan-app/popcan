@@ -138,7 +138,12 @@
       "since": 1798780000
     }
   ],
-  "damaged": [],
+  "damaged": [
+    {
+      "disk": "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+      "path": "apps/data/photos/2019/summer party.jpg"
+    }
+  ],
   "guest": {
     "print": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
     "type": "ntfs",

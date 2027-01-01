@@ -12,11 +12,13 @@ import (
 // Dir is where root opens the disks, each as a folder with the name of its id that is there only while the disk is.
 const Dir = "/var/lib/popcan-disks"
 
+// ScopeRead lets an agent read which disks there are.
+const ScopeRead = "server.read"
+
 // CodeLost is the code of an order nobody on the machine took up. All others are those of root.
 const CodeLost = "lost"
 
 var (
-	ErrNotBuilt  = errors.New("disks: not built yet")
 	ErrNoMachine = errors.New("disks: there is no such machine")
 	ErrNotFound  = errors.New("disks: there is no such disk")
 	ErrNoRoot    = errors.New("disks: nothing on this machine takes care of its disks")
@@ -200,10 +202,18 @@ type Holder interface {
 	Lying(ctx context.Context, machine string) ([]Lying, error)
 }
 
-// Machine is one Popcan runs on. Disks is nil while its root said nothing.
+type HolderFunc func(ctx context.Context, machine string) ([]Lying, error)
+
+func (f HolderFunc) Lying(ctx context.Context, machine string) ([]Lying, error) {
+	return f(ctx, machine)
+}
+
+// Machine is one Popcan runs on. Disks is nil while its root said nothing. Size and Free are those of its main disk, 0 when
+// nobody knows.
 type Machine struct {
-	ID, Name string
-	Main     bool
-	Away     bool
-	Disks    *wire.Disks
+	ID, Name   string
+	Main       bool
+	Away       bool
+	Size, Free int64
+	Disks      *wire.Disks
 }

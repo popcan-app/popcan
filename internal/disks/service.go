@@ -2,11 +2,20 @@ package disks
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"os"
+	"sync"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/machines/wire"
 	"github.com/popcan-app/popcan/internal/store"
+)
+
+const (
+	lookEvery  = 5 * time.Second
+	checkEvery = 30 * 24 * time.Hour
+	checkAgain = 3 * 24 * time.Hour
 )
 
 type Options struct {
@@ -14,16 +23,30 @@ type Options struct {
 	// Here is what root of this machine says, Machines all of them once there are several.
 	Here     func() *wire.Disks
 	Machines func(ctx context.Context) ([]Machine, error)
+	// Room is the main disk of this machine.
+	Room func() (free, size int64)
 	// TellHere and Tell give root a wish.
 	TellHere func(w wire.DiskWish) error
 	Tell     func(ctx context.Context, machine string, w wire.DiskWish) error
 	Holders  []Holder
 	Notice   func(ctx context.Context, title, body string, push bool) error
+	// Quiet says that the owner lets heavy work begin now.
+	Quiet func(ctx context.Context) bool
+	// Audit writes an order into the log of everything.
+	Audit func(ctx context.Context, actor, action, target string)
+	// Dir and ReadFile are Dir and os.ReadFile, unless a test has its own.
+	Dir      string
+	ReadFile func(path string) ([]byte, error)
 	Now      func() time.Time
 	Log      *slog.Logger
 }
 
-type Service struct{ o Options }
+type Service struct {
+	o Options
+	// mu is held while the rows follow root's words, and while an order is written down.
+	mu   sync.Mutex
+	lies lies
+}
 
 func New(o Options) *Service {
 	if o.Now == nil {
@@ -32,57 +55,120 @@ func New(o Options) *Service {
 	if o.Log == nil {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
-	return &Service{o: o}
+	if o.Here == nil {
+		o.Here = func() *wire.Disks { return nil }
+	}
+	if o.Dir == "" {
+		o.Dir = Dir
+	}
+	if o.ReadFile == nil {
+		o.ReadFile = os.ReadFile
+	}
+	return &Service{o: o, lies: lies{by: map[string]lie{}}}
 }
 
-func (s *Service) List(context.Context) (DiskList, error) { return DiskList{}, ErrNotBuilt }
-
-// Orders are the last ones, the newest first; disk is empty for all.
-func (s *Service) Orders(context.Context, string) ([]DiskOrder, error) { return nil, ErrNotBuilt }
-
-func (s *Service) Look(context.Context, string) (DiskOrder, error) { return DiskOrder{}, ErrNotBuilt }
-
-func (s *Service) Set(context.Context, string, DiskChange) error { return ErrNotBuilt }
-
-func (s *Service) CheckDisk(context.Context, string) (DiskOrder, error) {
-	return DiskOrder{}, ErrNotBuilt
+func (s *Service) state(ctx context.Context) (*state, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.sync(ctx)
 }
 
-func (s *Service) Use(context.Context, string, DiskUseInput) (DiskOrder, error) {
-	return DiskOrder{}, ErrNotBuilt
+// ask asks every holder anew. With an error there may be more than it answers.
+func (s *Service) ask(ctx context.Context, machine string) ([]Lying, error) {
+	out, errs := []Lying{}, []error{}
+	for _, h := range s.o.Holders {
+		all, err := h.Lying(ctx, machine)
+		out = append(out, all...)
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return out, errors.Join(errs...)
 }
-
-func (s *Service) Close(context.Context, string, bool) (DiskOrder, error) {
-	return DiskOrder{}, ErrNotBuilt
-}
-
-func (s *Service) Forget(context.Context, string) (DiskOrder, error) { return DiskOrder{}, ErrNotBuilt }
-
-func (s *Service) OpenGuest(context.Context, DiskGuestInput) (DiskOrder, error) {
-	return DiskOrder{}, ErrNotBuilt
-}
-
-func (s *Service) CloseGuest(context.Context, string) (DiskOrder, error) {
-	return DiskOrder{}, ErrNotBuilt
-}
-
-func (s *Service) Erase(context.Context, DiskEraseInput) (DiskOrder, error) {
-	return DiskOrder{}, ErrNotBuilt
-}
-
-// Ready answers the folder of a disk of this machine, or ErrNotReady. It is asked before anything is read or written there.
-func (s *Service) Ready(context.Context, string) (string, error) { return "", ErrNotBuilt }
 
 // UsedBy is what lies on a disk. ErrUnclear means that there may be more.
-func (s *Service) UsedBy(context.Context, string) ([]DiskThing, error) { return nil, ErrNotBuilt }
-
-// SharesDrive says whether two disks of a machine are lost together. The main disk is empty. With an error the answer is yes.
-func (s *Service) SharesDrive(_ context.Context, _, a, b string) (bool, error) {
-	if a == b {
-		return true, nil
+func (s *Service) UsedBy(ctx context.Context, id string) ([]DiskThing, error) {
+	st, err := s.state(ctx)
+	if err != nil {
+		return nil, errors.Join(ErrUnclear, err)
 	}
-	return true, ErrNotBuilt
+	d := st.disk(id)
+	if d == nil {
+		return nil, ErrNotFound
+	}
+	return s.usedBy(ctx, d)
+}
+
+func (s *Service) usedBy(ctx context.Context, d *disk) ([]DiskThing, error) {
+	all, err := s.ask(ctx, d.Machine)
+	if err != nil {
+		err = errors.Join(ErrUnclear, err)
+	}
+	return on(all, d.ID), err
 }
 
 // Run tells the owner what changed and orders what is due.
-func (s *Service) Run(context.Context) {}
+func (s *Service) Run(ctx context.Context) {
+	t := time.NewTicker(lookEvery)
+	defer t.Stop()
+	said := ""
+	for {
+		text := ""
+		if err := s.round(ctx); err != nil && ctx.Err() == nil {
+			if text = err.Error(); text != said {
+				s.o.Log.Warn("the disks were not looked after", "err", err)
+			}
+		}
+		said = text
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+func (s *Service) round(ctx context.Context) error {
+	s.mu.Lock()
+	st, err := s.sync(ctx)
+	if err == nil {
+		err = s.tell(ctx, st)
+	}
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return s.due(ctx, st)
+}
+
+// due orders that a disk is read through once a month, one on each machine at a time.
+func (s *Service) due(ctx context.Context, st *state) error {
+	if s.o.Quiet == nil || !s.o.Quiet(ctx) {
+		return nil
+	}
+	now, busy := s.o.Now(), map[string]bool{}
+	var errs []error
+	for i := range st.disks {
+		d := &st.disks[i]
+		m, there := st.machine(d.Machine)
+		if !there || m.Away || m.Disks == nil || d.State != string(wire.DiskHere) || len(m.Disks.Works) > 0 || busy[d.Machine] {
+			continue
+		}
+		e := entryOf(m.Disks, d.ID)
+		if e == nil || now.Sub(time.Unix(max(e.Checked, d.AddedAt), 0)) < checkEvery {
+			continue
+		}
+		last, err := s.o.Store.Q.DiskOrdersOf(ctx, dbOrdersOf(d.ID))
+		if err != nil {
+			return err
+		}
+		if checkedLately(last, now) {
+			continue
+		}
+		busy[d.Machine] = true
+		if _, err := s.check(ctx, d.ID, actorPopcan); err != nil && !errors.Is(err, ErrDoing) && !errors.Is(err, ErrWorking) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
