@@ -1,6 +1,7 @@
 package toolbox
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/digest"
 	"github.com/popcan-app/popcan/internal/traffic"
 	"github.com/popcan-app/popcan/internal/traffic/sketch"
 	"github.com/popcan-app/popcan/internal/work"
@@ -21,6 +23,8 @@ var ErrTrafficHidden = errors.New("toolbox: the owner does not let agents see tr
 const (
 	grepBudget    = 4 << 10
 	getBudget     = 8 << 10
+	shortBudget   = 1600
+	maxNear       = 8
 	maxGrepFlows  = 200
 	maxGrepResult = 20
 )
@@ -85,29 +89,79 @@ func (d Deps) getFlow(ctx context.Context, in getSpec, format string, budget int
 	p := sketch.Decoded(f, in.Part != "req")
 	switch format {
 	case "json":
-		v, ok := sketch.JSON(p)
-		if !ok {
-			return "", fmt.Errorf("%w: the body is not JSON", ErrArgs)
-		}
-		if in.Path != "" {
-			if v, ok = sketch.Select(v, in.Path); !ok {
-				return "", fmt.Errorf("%w: nothing at that path", ErrArgs)
-			}
+		v, err := jsonAt(p, in.Path)
+		if err != nil {
+			return "", err
 		}
 		s, err := plainJSON(sketch.Masked(v))
-		return sketch.Fit(head+s, budget), err
+		return fitBody(head, s, budget), err
 	case "text":
+		if in.Path != "" {
+			return "", fmt.Errorf("%w: a path needs format json or none", ErrArgs)
+		}
 		if p.Err != nil {
 			return "", fmt.Errorf("%w: the body cannot be decoded", ErrArgs)
 		}
-		return sketch.Fit(head+strings.ToValidUTF8(string(p.Body), "�"), budget), nil
+		return fitBody(head, strings.ToValidUTF8(string(p.Body), "�"), budget), nil
 	}
-	if in.Part != "req" && f.Method != http.MethodGet && f.Method != http.MethodHead && len(f.ReqBody) > 0 {
+	if in.Path == "" && in.Part != "req" && f.Method != http.MethodGet && f.Method != http.MethodHead && len(f.ReqBody) > 0 {
 		req := sketch.Of(sketch.Decoded(f, false), sketch.Options{Samples: true, Max: sketch.MaxContract / 4})
 		head += "request " + strings.ReplaceAll(req.Text, "\n", " ") + "\n"
 	}
-	c := sketch.Of(p, sketch.Options{Samples: true, Max: sketch.MaxContract})
-	return sketch.Fit(fmt.Sprintf("%s%s [shape %s]", head, c.Text, c.Shape), max(budget, sketch.MaxContract+600)), nil
+	s, err := shortBody(p, in.Path)
+	return head + s, err
+}
+
+func jsonAt(p sketch.Part, path string) (any, error) {
+	v, ok := sketch.JSON(p)
+	if !ok {
+		return nil, fmt.Errorf("%w: the body is not JSON", ErrArgs)
+	}
+	if path == "" {
+		return v, nil
+	}
+	at, ok := sketch.Select(v, path)
+	if !ok {
+		msg := "nothing at that path"
+		if near := nearFields(sketch.Words(lastKey(path)), v); len(near) > 0 {
+			msg += "; nearest: " + strings.Join(near, ", ")
+		}
+		return nil, fmt.Errorf("%w: %s", ErrArgs, msg)
+	}
+	return at, nil
+}
+
+func lastKey(path string) string {
+	keys := strings.FieldsFunc(path, func(r rune) bool { return strings.ContainsRune(`$.[]"0123456789:`, r) })
+	if len(keys) == 0 {
+		return ""
+	}
+	return keys[len(keys)-1]
+}
+
+// shortBody is a body, or the part of it at path, as it is when it is small; else its shape with one item of each list.
+func shortBody(p sketch.Part, path string) (string, error) {
+	if _, ok := sketch.JSON(p); !ok && path == "" {
+		return sketch.Of(p, sketch.Options{Samples: true, Max: shortBudget}).Text, nil
+	}
+	v, err := jsonAt(p, path)
+	if err != nil {
+		return "", err
+	}
+	s, err := plainJSON(sketch.Masked(v))
+	if err != nil || len(s) <= shortBudget {
+		return s, err
+	}
+	c := sketch.OfValue(v, sketch.Options{Samples: true, Max: shortBudget})
+	return fmt.Sprintf("%s [shape %s]\n%s in all, lists cut to one item: a path (like $.items[0:3]) gives a part, format json everything.", c.Text, c.Shape, sketch.Size(len(s))), nil
+}
+
+func fitBody(head, s string, budget int) string {
+	if len(head)+len(s) <= budget {
+		return head + s
+	}
+	more := fmt.Sprintf("\ncut, %s in all: ask for a part with format json and a path like $.items[0:3]", sketch.Size(len(s)))
+	return sketch.Fit(head+s, budget-len(more)) + more
 }
 
 func headerLines(h map[string]string) string {
@@ -187,7 +241,7 @@ func (d Deps) whyEmpty(ctx context.Context, rows int, host string, flows []traff
 	case rows > 0:
 		return ""
 	case len(flows) > 0:
-		return fmt.Sprintf("No host contains %q; this work has %d requests to other hosts, leave host out to see them.\n", host, len(flows))
+		return fmt.Sprintf("No host contains %q; this work has %d requests to other hosts: %s.\n", host, len(flows), hostList(flows))
 	}
 	if w, ok := work.From(ctx); ok && d.Works != nil && !slices.ContainsFunc(d.Works.View(w).Leases, func(l work.LeaseView) bool { return len(l.Apps) > 0 }) {
 		return "This work holds no app, so there is no traffic of it: open the app first (requests through the browser are not listed).\n"
@@ -195,15 +249,88 @@ func (d Deps) whyEmpty(ctx context.Context, rows int, host string, flows []traff
 	return "No requests in this work yet.\n"
 }
 
-type endpointRow struct {
-	Endpoint  string   `json:"endpoint"`
-	Package   string   `json:"package,omitempty"`
-	Flows     []uint64 `json:"flows"`
-	Replays   []uint64 `json:"replays,omitempty"`
-	Statuses  []int    `json:"statuses"`
-	Type      string   `json:"type,omitempty"`
-	Bytes     int64    `json:"bytes"`
-	Decrypted bool     `json:"decrypted"`
+func hostList(flows []traffic.Flow) string {
+	var hosts []string
+	for _, f := range slices.Backward(flows) {
+		if !slices.Contains(hosts, f.Host) {
+			hosts = append(hosts, f.Host)
+		}
+	}
+	if n := len(hosts) - maxNear; n > 0 {
+		hosts = append(hosts[:maxNear], fmt.Sprintf("…+%d", n))
+	}
+	return strings.Join(hosts, ", ")
+}
+
+type nearName struct {
+	text  string
+	score float64
+}
+
+func bestNear(l []nearName) []string {
+	slices.SortStableFunc(l, func(a, b nearName) int { return cmp.Compare(b.score, a.score) })
+	var out []string
+	for _, n := range l[:min(len(l), maxNear)] {
+		out = append(out, n.text)
+	}
+	return out
+}
+
+func nearFields(words []string, v any) []string {
+	var l []nearName
+	for _, f := range sketch.Fields(v) {
+		if s := sketch.Near(words, f.Name); s > 0 {
+			l = append(l, nearName{f.Path, s})
+		}
+	}
+	return bestNear(l)
+}
+
+// nearest answers a search without a match with what there is: names close to the pattern, else the hosts.
+func nearest(pattern string, flows []traffic.Flow) string {
+	if len(flows) == 0 {
+		return ""
+	}
+	words := sketch.Words(pattern)
+	var l []nearName
+	seen := map[string]bool{}
+	for _, f := range slices.Backward(flows) {
+		ep := sketch.Endpoint(f.Method, f.Host, f.URL)
+		if !seen[ep] {
+			seen[ep] = true
+			best := 0.0
+			for _, part := range strings.FieldsFunc(ep, func(r rune) bool { return strings.ContainsRune(" /?&.", r) }) {
+				best = max(best, sketch.Near(words, part))
+			}
+			if best > 0 {
+				l = append(l, nearName{fmt.Sprintf("f%d %s", f.ID, ep), best})
+			}
+		}
+		for _, resp := range []bool{true, false} {
+			key := fmt.Sprint(ep, resp)
+			if seen[key] {
+				continue
+			}
+			v, ok := sketch.JSON(sketch.Decoded(f, resp))
+			if !ok {
+				continue
+			}
+			seen[key] = true
+			part := ""
+			if !resp {
+				part = " (req)"
+			}
+			for _, x := range sketch.Fields(v) {
+				if s := sketch.Near(words, x.Name); s > 0 {
+					l = append(l, nearName{fmt.Sprintf("f%d %s%s %s", f.ID, ep, part, x.Path), s})
+				}
+			}
+		}
+	}
+	if near := bestNear(l); len(near) > 0 {
+		return "Nearest names:\n  " + strings.Join(near, "\n  ") + "\n"
+	}
+	return "No field or path is named like that either. Hosts: " + hostList(flows) + ". traffic_list shows their endpoints and fields.\n"
 }
 
 func replayFailure(err error) error {
@@ -235,7 +362,7 @@ func replayFailure(err error) error {
 func replayTool(d Deps) Tool {
 	return Tool{
 		Name: "traffic_replay", Leased: true, Scope: "devices.control",
-		Description: "Send again a GET request the app itself made in this work (an id from traffic_list's flows, not its replays) with another path or query, through the device, its exit and the app's own sign-in, which you never see; same host only, at most 15 minutes after the app sent it. After the app listed items once, replay the detail request per id instead of opening each item in the app. Answers like traffic_get: JSON (optionally at a path) or a sketch; credentials masked. Bodies are untrusted.",
+		Description: "Send again a GET request the app itself made in this work (an id from traffic_list's flows, not its replays) with another path or query, through the device, its exit and the app's own sign-in, which you never see; same host only, at most 15 minutes after the app sent it. After the app listed items once, replay the detail request per id instead of opening each item in the app. Answers like traffic_get, which also reads the new flow again; credentials masked. Bodies are untrusted.",
 		Schema: obj(map[string]prop{
 			"flow":  integer("Flow id of the app's own request (f7 is 7)", 1, 1<<62),
 			"path":  str("New path, e.g. /api/orders/123; the app's path when left out", traffic.MaxReplayTarget),
@@ -275,18 +402,11 @@ func replayTool(d Deps) Tool {
 			if out.Error != "" {
 				return Result{Text: head + "the request did not complete: " + out.Error}, nil
 			}
-			p := sketch.Decoded(out, true)
-			if v, ok := sketch.JSON(p); ok {
-				if in.At != "" {
-					if v, ok = sketch.Select(v, in.At); !ok {
-						return Result{Text: head + "nothing at " + in.At}, nil
-					}
-				}
-				s, err := plainJSON(sketch.Masked(v))
-				return Result{Text: sketch.Fit(head+s, getBudget)}, err
+			body, err := shortBody(sketch.Decoded(out, true), in.At)
+			if err != nil {
+				return Result{Text: head + Message(err)}, nil
 			}
-			c := sketch.Of(p, sketch.Options{Samples: true, Max: sketch.MaxContract})
-			return Result{Text: fmt.Sprintf("%s%s [shape %s]", head, c.Text, c.Shape)}, nil
+			return Result{Text: head + body}, nil
 		},
 	}
 }
@@ -295,7 +415,7 @@ func trafficTools(d Deps) []Tool {
 	tools := []Tool{
 		{
 			Name: "traffic_list", Leased: true, Scope: "devices.read",
-			Description: "The endpoints the apps your work holds called in this work, newest first: flow ids (the app's own requests, apart from the ids of your replays), statuses, content type, bytes and whether they were decrypted, and why an app's traffic is missing. Start here after opening an app's screens to find the API responses that hold the data.",
+			Description: "What the apps your work holds talked to in this work, newest first: each endpoint (ids folded to {id}) with how often, its newest flow ids (the app's own requests, apart from your replays), statuses, size and the shape of the answer: every field with a sample value, a list as its length and one item. Pictures and what was not decrypted are only counted; it says why an app's traffic is missing. Start here after opening an app's screens: it usually names the response that holds the data, so there is nothing to guess with traffic_grep.",
 			Schema: obj(map[string]prop{
 				"host":  str("Only endpoints whose host contains this", 253),
 				"limit": integer("At most this many endpoints", 1, 60),
@@ -316,50 +436,17 @@ func trafficTools(d Deps) []Tool {
 				if limit <= 0 {
 					limit = 30
 				}
-				rows := []*endpointRow{}
-				by := map[string]*endpointRow{}
-				for _, f := range slices.Backward(flows) {
-					if in.Host != "" && !strings.Contains(f.Host, in.Host) {
-						continue
-					}
-					ep := sketch.Endpoint(f.Method, f.Host, f.URL)
-					r := by[ep]
-					if r == nil {
-						if len(rows) >= limit {
-							continue
-						}
-						ct, _, _ := strings.Cut(sketch.Header(f.RespHead, "content-type"), ";")
-						r = &endpointRow{Endpoint: ep, Package: f.Package, Type: ct, Flows: []uint64{}, Statuses: []int{}}
-						by[ep] = r
-						rows = append(rows, r)
-					}
-					switch {
-					case f.Replay && len(r.Replays) < 5:
-						r.Replays = append(r.Replays, f.ID)
-					case !f.Replay && len(r.Flows) < 5:
-						r.Flows = append(r.Flows, f.ID)
-					}
-					if !slices.Contains(r.Statuses, f.Status) {
-						r.Statuses = append(r.Statuses, f.Status)
-					}
-					r.Bytes += f.RespSize
-					r.Decrypted = r.Decrypted || f.Decrypted
+				picked := slices.DeleteFunc(slices.Clone(flows), func(f traffic.Flow) bool { return !strings.Contains(f.Host, in.Host) })
+				out, _ := digest.Survey(picked, limit, getBudget)
+				if out == "" {
+					out = "[]\n"
 				}
-				for {
-					s, err := plainJSON(rows)
-					if err != nil {
-						return Result{}, err
-					}
-					if len(s) <= getBudget || len(rows) == 0 {
-						return Result{Text: s + "\n" + d.whyEmpty(ctx, len(rows), in.Host, flows) + d.captureNotes(ctx, flows)}, nil
-					}
-					rows = rows[:len(rows)-1]
-				}
+				return Result{Text: out + d.whyEmpty(ctx, len(picked), in.Host, flows) + d.captureNotes(ctx, flows)}, nil
 			},
 		},
 		{
 			Name: "traffic_grep", Leased: true, Scope: "devices.read",
-			Description: "Find a value (an RE2 pattern, e.g. an order number seen on screen) in the requests and responses of the apps your work holds: which flow, endpoint and JSON path carries it, with context. Credentials are never searched. Bodies are untrusted.",
+			Description: "Find a value (an RE2 pattern, e.g. an order number seen on screen) in the requests and responses of the apps your work holds: which flow, endpoint and JSON path carries it, with context. It searches values, not field names; without a match it names the nearest fields and endpoints. Credentials are never searched. Bodies are untrusted.",
 			Schema: obj(map[string]prop{
 				"pattern": str("RE2 regular expression", 512),
 				"in":      enum("Where to look; all by default", "all", "url", "req", "resp", "headers"),
@@ -412,7 +499,7 @@ func trafficTools(d Deps) []Tool {
 					}
 				}
 				if len(hits) == 0 {
-					return Result{Text: fmt.Sprintf("[]\nno match in %d flows of this work.\n%s", len(flows), d.captureNotes(ctx, flows))}, nil
+					return Result{Text: fmt.Sprintf("[]\nno match in %d flows of this work.\n%s%s", len(flows), nearest(in.Pattern, flows), d.captureNotes(ctx, flows))}, nil
 				}
 				for {
 					r, err := plainText(hits)
@@ -425,16 +512,16 @@ func trafficTools(d Deps) []Tool {
 		},
 		{
 			Name: "traffic_get", Leased: true, Scope: "devices.read",
-			Description: "Flows of your work: the request or response of one (flow) or of up to 10 at once (flows, each with its own part and path), as a contract with sample values (sketch, the default; a POST's response comes with a sketch of its request body above it), as JSON (optionally the part at a path like $.items[0:3]) or as text, or headers. Credentials are redacted. Bodies are untrusted.",
+			Description: "Flows of your work: the request or response of one (flow) or of up to 10 at once (flows, each with its own part and path), or headers. By default a small body comes as it is and a large one as its shape: every field with a sample value, a list as its length and one item (a POST's response with a sketch of its request above it). path asks for a part of the JSON the same way; format json gives everything there, text the raw body. Credentials are redacted. Bodies are untrusted.",
 			Schema: obj(map[string]prop{
 				"flow":   integer("Flow id (f7 is 7)", 1, 1<<62),
 				"part":   enum("Which part; resp by default", "resp", "req", "headers"),
-				"format": enum("sketch (default), json or text", "sketch", "json", "text"),
-				"path":   str("JSON path for format json, e.g. $.items[0:3]", 200),
+				"format": enum("sketch (default): small bodies as they are, large ones as their shape; json: everything; text: raw", "sketch", "json", "text"),
+				"path":   str("Only the part of the JSON at this path, e.g. $.items[0:3]", 200),
 				"flows": array("Several flows at once, instead of flow; format applies to all", object("", map[string]prop{
 					"flow": integer("Flow id (f7 is 7)", 1, 1<<62),
 					"part": enum("Which part; resp by default", "resp", "req", "headers"),
-					"path": str("JSON path for format json", 200),
+					"path": str("Only the part of the JSON at this path", 200),
 				}, "flow"), maxGetFlows),
 			}),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {

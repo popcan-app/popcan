@@ -28,6 +28,7 @@ const (
 	FullMax  = 8000
 
 	maxScreen = 400
+	maxPlaces = 5000
 	maxShapes = 512
 	MaxFlows  = 64
 )
@@ -46,7 +47,7 @@ type limits struct {
 
 func (m Mode) limits() limits {
 	if m == Full {
-		return limits{FullMax, 40, 24}
+		return limits{FullMax, 0, 24}
 	}
 	return limits{BriefMax, 12, 10}
 }
@@ -61,6 +62,8 @@ type Cursor struct {
 	pkg    string
 	screen []string
 	seen   bool
+	shown  string
+	places []string
 	shapes map[string]string
 }
 
@@ -96,6 +99,8 @@ type Input struct {
 	Display int
 	Work    string
 	Tree    *agenttools.UINode
+	// Whole stands for everything on the screen, empty when the tree is cut or still moving.
+	Whole   string
 	Text    bool
 	Traffic bool
 	Flows   []traffic.Flow
@@ -111,7 +116,7 @@ func (c *Cursor) Report(in Input, m Mode) string {
 	defer c.mu.Unlock()
 	var b strings.Builder
 	fmt.Fprintf(&b, "settled %dms · display %d · work %s\n", in.Settled.Milliseconds(), in.Display, in.Work)
-	c.ui(&b, in, lim)
+	c.ui(&b, in, m, lim)
 	if in.Traffic {
 		c.net(&b, in.Flows, m, lim)
 	} else {
@@ -125,7 +130,65 @@ func (c *Cursor) Report(in Input, m Mode) string {
 	return out
 }
 
-func (c *Cursor) ui(b *strings.Builder, in Input, lim limits) {
+// Shown says whether the caller has this whole screen before it already.
+func (c *Cursor) Shown(whole string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return whole != "" && c.shown == whole
+}
+
+// Show keeps the whole screen the caller was given; an empty one means it has none.
+func (c *Cursor) Show(whole string, root agenttools.UINode, text bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.show(whole, Places(root, text))
+}
+
+func (c *Cursor) show(whole string, places []string) {
+	if whole == "" || len(places) >= maxScreen {
+		whole, places = "", nil
+	}
+	c.shown, c.places = whole, places
+}
+
+// full lists the whole screen with the places to tap, or what changed when the caller has the rest.
+func (c *Cursor) full(b *strings.Builder, in Input) {
+	if in.Whole != "" && c.shown == in.Whole {
+		b.WriteString(" · unchanged\n")
+		return
+	}
+	lines := Places(*in.Tree, in.Text)
+	marked := make([]string, 0, len(lines))
+	for _, l := range lines {
+		marked = append(marked, "· "+l)
+	}
+	head := fmt.Sprintf(" · %d nodes, each with the middle of its place\n", len(lines))
+	if c.shown != "" {
+		if added, removed := diff(c.places, lines); len(added)+len(removed) < len(lines) {
+			head = fmt.Sprintf(" +%d −%d, the rest stands as you saw it\n", len(added), len(removed))
+			marked = marked[:0]
+			for _, l := range added {
+				marked = append(marked, "+ "+l)
+			}
+			for _, l := range removed {
+				marked = append(marked, "− "+l)
+			}
+		}
+	}
+	b.WriteString(head)
+	size, whole := 0, in.Whole
+	for i, l := range marked {
+		if size += len(l) + 3; size > maxPlaces {
+			fmt.Fprintf(b, "  …+%d more (device_ui_tree)\n", len(marked)-i)
+			whole = ""
+			break
+		}
+		b.WriteString("  " + l + "\n")
+	}
+	c.show(whole, lines)
+}
+
+func (c *Cursor) ui(b *strings.Builder, in Input, m Mode, lim limits) {
 	if in.Tree == nil {
 		b.WriteString("ui unavailable\n")
 		return
@@ -139,19 +202,25 @@ func (c *Cursor) ui(b *strings.Builder, in Input, lim limits) {
 	if c.seen && c.pkg != pkg && c.pkg != "" {
 		fmt.Fprintf(b, " (was %s)", c.pkg)
 	}
-	if !c.seen {
+	switch {
+	case m == Full:
+		c.full(b, in)
+	case !c.seen:
 		fmt.Fprintf(b, " · %d nodes\n", len(lines))
 		list(b, "·", lines, lim.nodes)
-	} else {
+	default:
 		added, removed := diff(c.screen, lines)
 		if len(added)+len(removed) == 0 {
 			b.WriteString(" · unchanged\n")
-		} else {
-			fmt.Fprintf(b, " +%d −%d\n", len(added), len(removed))
-			na := min(len(added), max(lim.nodes-min(len(removed), lim.nodes/3), lim.nodes*2/3))
-			list(b, "+", added, na)
-			list(b, "−", removed, lim.nodes-na)
+			break
 		}
+		fmt.Fprintf(b, " +%d −%d\n", len(added), len(removed))
+		na := min(len(added), max(lim.nodes-min(len(removed), lim.nodes/3), lim.nodes*2/3))
+		list(b, "+", added, na)
+		list(b, "−", removed, lim.nodes-na)
+	}
+	if c.shown != in.Whole {
+		c.show("", nil)
 	}
 	c.pkg, c.screen, c.seen = pkg, lines, true
 }
@@ -186,6 +255,30 @@ func window(root agenttools.UINode) (string, string) {
 // Screen lists the nodes worth reporting: role, text or description, resource id.
 // Without text, only nodes with a resource id are listed and their text is left out.
 func Screen(root agenttools.UINode, text bool) []string {
+	return walk(root, func(n agenttools.UINode) string { return line(n, text) })
+}
+
+// Places is Screen with the middle of every node's place, and with the nodes that can only be tapped.
+func Places(root agenttools.UINode, text bool) []string {
+	return walk(root, func(n agenttools.UINode) string {
+		l := line(n, text)
+		if l == "" {
+			if !n.Clickable && !n.Sensitive {
+				return ""
+			}
+			l = role(n) + state(n)
+		}
+		if n.Sensitive {
+			l += " sensitive"
+		}
+		if n.Focused {
+			l += " focused"
+		}
+		return fmt.Sprintf("%s @%d,%d", l, (n.Bounds[0]+n.Bounds[2])/2, (n.Bounds[1]+n.Bounds[3])/2)
+	})
+}
+
+func walk(root agenttools.UINode, line func(agenttools.UINode) string) []string {
 	var out []string
 	var walk func(n agenttools.UINode, depth int)
 	walk = func(n agenttools.UINode, depth int) {
@@ -193,7 +286,7 @@ func Screen(root agenttools.UINode, text bool) []string {
 			return
 		}
 		if n.Class != "window" && n.Class != "display" {
-			if l := line(n, text); l != "" {
+			if l := line(n); l != "" {
 				out = append(out, l)
 			}
 		}
@@ -229,13 +322,18 @@ func line(n agenttools.UINode, text bool) string {
 	if id != "" {
 		fmt.Fprintf(&b, " id=%s", textcap.Line(id, 60))
 	}
+	return b.String() + state(n)
+}
+
+func state(n agenttools.UINode) string {
+	s := ""
 	if n.Checked {
-		b.WriteString(" checked")
+		s += " checked"
 	}
 	if !n.Enabled && n.Clickable {
-		b.WriteString(" disabled")
+		s += " disabled"
 	}
-	return b.String()
+	return s
 }
 
 var roles = map[string]string{
@@ -341,10 +439,7 @@ func (c *Cursor) endpoint(b *strings.Builder, g *group, m Mode) {
 	}
 	var codes []string
 	for _, f := range g.flows {
-		s := strconv.Itoa(f.Status)
-		if f.Status == 0 {
-			s = "error"
-		}
+		s := status(f)
 		if !slices.Contains(codes, s) {
 			codes = append(codes, s)
 		}

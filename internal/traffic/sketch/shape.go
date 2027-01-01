@@ -15,7 +15,7 @@ import (
 
 const (
 	maxDepth     = 6
-	maxKeys      = 24
+	maxKeys      = 40
 	arraySample  = 20
 	sampleRunes  = 40
 	maxEnum      = 5

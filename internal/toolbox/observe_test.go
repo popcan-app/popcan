@@ -126,7 +126,7 @@ func TestTrafficTools(t *testing.T) {
 		t.Fatalf("credentials searched: %s", out)
 	}
 	out, err = text(t, box, ctx, owner, "traffic_get", `{"flow":`+itoa(mine)+`}`)
-	if err != nil || !strings.Contains(out, `number: "GL-48213"`) || strings.Contains(out, "abc") || strings.Contains(out, "GL-secret") {
+	if err != nil || !strings.Contains(out, `"number":"GL-48213"`) || strings.Contains(out, "abc") || strings.Contains(out, "GL-secret") {
 		t.Fatalf("get: %v %s", err, out)
 	}
 	out, err = text(t, box, ctx, owner, "traffic_get", `{"flow":`+itoa(mine)+`,"format":"json","path":"$.order.total"}`)
@@ -205,7 +205,7 @@ func TestTrafficListAndWhyNothingWasFound(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"endpoint":"GET api.shop.example/v1/coupons/{id}"`, `"type":"application/json"`, `"bytes":28`, `"decrypted":true`, "com.example.shop: captured, 2 decrypted", "pins its certificates for pay.example", "com.example.bank: the owner keeps", "lt.example.app: not captured yet", "com.example.old: not captured; the phone's image cannot", traffic.Browser + ": the browser's own traffic is not read by default", "http_fetch and via"} {
+	for _, want := range []string{"GET api.shop.example/v1/coupons/{id} ×2 · f2 f1 · 200 · 14B\n  {coupons: []}\n", "+2 not decrypted: news.example, pay.example", "com.example.shop: captured, 2 decrypted", "pins its certificates for pay.example", "com.example.bank: the owner keeps", "lt.example.app: not captured yet", "com.example.old: not captured; the phone's image cannot", traffic.Browser + ": the browser's own traffic is not read by default", "http_fetch and via"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("%q missing:\n%s", want, out)
 		}
@@ -252,10 +252,10 @@ func (r *replayRing) Replay(_ context.Context, wk string, id uint64, ch traffic.
 		return traffic.Flow{}, r.err
 	}
 	r.asked = append(r.asked, ch)
-	u, _ := traffic.ReplayURL("https://iki.lt/wp-json/iki-app/v1/orders", ch)
+	u, _ := traffic.ReplayURL("https://api.greenleaf.example/v1/orders", ch)
 	f := traffic.Flow{
-		Work: wk, Method: "GET", URL: u, Host: "iki.lt", Status: 200, Decrypted: true, Replay: true,
-		RespHead: map[string]string{"Content-Type": "application/json"}, RespBody: []byte(`{"id":7,"items":[{"name":"Pienas","price":1.2}],"token":"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc"}`),
+		Work: wk, Method: "GET", URL: u, Host: "api.greenleaf.example", Status: 200, Decrypted: true, Replay: true,
+		RespHead: map[string]string{"Content-Type": "application/json"}, RespBody: []byte(`{"id":7,"items":[{"name":"Oat milk","price":1.2}],"token":"` + "eyJhbGciOiJIUzI1NiJ9." + `eyJzdWIiOiIxIn0.abc"}`),
 	}
 	if r.blocked {
 		f.Status, f.RespHead, f.RespBody, f.Error = 0, nil, nil, traffic.ReplayBlocked
@@ -277,11 +277,11 @@ func TestTrafficReplayTool(t *testing.T) {
 	w, _ := ws.Begin(work.KindChat, "agent:builtin", "chat", 0)
 	defer ws.End(w)
 	ctx := work.With(t.Context(), w)
-	list := r.Add(traffic.Flow{Work: w.ID, Package: "lt.iki.app", Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Decrypted: true, Status: 200})
-	other := r.Add(traffic.Flow{Work: "wk_other", Package: "lt.iki.app", Method: "GET", URL: "https://iki.lt/wp-json/iki-app/v1/orders", Host: "iki.lt", Decrypted: true, Status: 200})
+	list := r.Add(traffic.Flow{Work: w.ID, Package: "com.greenleaf.example", Method: "GET", URL: "https://api.greenleaf.example/v1/orders", Host: "api.greenleaf.example", Decrypted: true, Status: 200})
+	other := r.Add(traffic.Flow{Work: "wk_other", Package: "com.greenleaf.example", Method: "GET", URL: "https://api.greenleaf.example/v1/orders", Host: "api.greenleaf.example", Decrypted: true, Status: 200})
 
-	out, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`,"path":"/wp-json/iki-app/v1/orders/7","at":"$.items[0]"}`)
-	if err != nil || !strings.Contains(out, `"name":"Pienas"`) || !strings.Contains(out, "replay") || r.asked[0].Path != "/wp-json/iki-app/v1/orders/7" {
+	out, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`,"path":"/v1/orders/7","at":"$.items[0]"}`)
+	if err != nil || !strings.Contains(out, `"name":"Oat milk"`) || !strings.Contains(out, "replay") || r.asked[0].Path != "/v1/orders/7" {
 		t.Fatalf("%v %s", err, out)
 	}
 	out, _ = text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`,"query":"page=2"}`)
@@ -292,15 +292,15 @@ func TestTrafficReplayTool(t *testing.T) {
 		t.Fatalf("another work's flow: %v", err)
 	}
 	out, _ = text(t, box, ctx, owner, "traffic_list", `{}`)
-	if !strings.Contains(out, `"flows":[`+itoa(list)+`]`) || !strings.Contains(out, `"replays":[`) {
+	if !strings.Contains(out, `/v1/orders ×1 · f`+itoa(list)+` ·`) || !strings.Contains(out, `· replays f`) {
 		t.Fatalf("replays listed apart from the app's flows: %s", out)
 	}
-	out, _ = text(t, box, ctx, owner, "traffic_grep", `{"pattern":"Pienas"}`)
+	out, _ = text(t, box, ctx, owner, "traffic_grep", `{"pattern":"Oat milk"}`)
 	if !strings.Contains(out, `"replay":true`) {
 		t.Fatalf("grep marks replays: %s", out)
 	}
 	r.blocked = true
-	if out, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`}`); err != nil || !strings.Contains(out, "route blocks iki.lt") {
+	if out, err := text(t, box, ctx, owner, "traffic_replay", `{"flow":`+itoa(list)+`}`); err != nil || !strings.Contains(out, "route blocks api.greenleaf.example") {
 		t.Fatalf("blocked: %v %s", err, out)
 	}
 	r.blocked = false

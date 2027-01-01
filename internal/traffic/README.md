@@ -28,7 +28,7 @@ the question and ID that was asked. `HTTPHost` reads the `Host` of a plain HTTP 
 
 `decode` turns a captured body into what the app saw: `gzip` (multistream), `deflate` (zlib or raw), `br` and `zstd`, at most two layers, output capped at 4 MiB (more is returned cut and marked truncated), zstd windows and memory at 8 MiB; other encodings are `ErrUnsupported`. It has a fuzz target.
 
-`sketch` describes bodies for agents within a budget: `Endpoint` (method, host, path with id-like segments as `{id}`, sorted query keys), `Of` (a contract of JSON, NDJSON or SSE events, forms, HTML titles, image sizes, text or binary; depth 6, 24 keys an object, samples of 40 runes, enums up to 5 values), `Merge` (presence per key across flows), `Grep` and `Select` (JSON paths). Credential keys and values (`SecretKey`, `SecretValue`, `MaskURL`) are always shown as `‹redacted›`. Every output is bounded (`MaxContract`, `Max`) and the package has fuzz targets.
+`sketch` describes bodies for agents within a budget: `Endpoint` (method, host, path with id-like segments as `{id}`, sorted query keys), `Of` (a contract of JSON, NDJSON or SSE events, forms, HTML titles, image sizes, text or binary; depth 6, 40 keys an object, samples of 40 runes, enums up to 5 values), `Merge` (presence per key across flows), `Grep` and `Select` (JSON paths). Credential keys and values (`SecretKey`, `SecretValue`, `MaskURL`) are always shown as `‹redacted›`. Every output is bounded (`MaxContract`, `Max`) and the package has fuzz targets.
 
 `Replays` (DECISIONS 123) keeps, per flow id, what sending a request again needs: the package, work, uid,
 destination address, SNI host, method, URL and the app's own request headers as the sidecar reported them, before the

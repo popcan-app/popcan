@@ -51,7 +51,7 @@ func withObserve(schema json.RawMessage) json.RawMessage {
 	if props == nil {
 		props = map[string]any{}
 	}
-	props["observe"] = enum("Report after the action: brief (default), full or none", "brief", "full", "none")
+	props["observe"] = enum("Report after the action: brief (default, what changed), full (the whole screen with the middle of each place, ready to tap, so no device_ui_tree after it, and the shapes of new answers) or none", "brief", "full", "none")
 	m["properties"] = props
 	b, err := json.Marshal(m)
 	if err != nil {
@@ -96,6 +96,7 @@ func (o *observer) report(ctx context.Context, args json.RawMessage) string {
 	rep := digest.Input{Settled: settled, Display: display, Work: w.ID, Text: o.d.screenText(ctx)}
 	if tree, err := o.d.Devices.UITree(ctx, display); err == nil {
 		rep.Tree = &tree
+		_, rep.Whole = printTree(tree, display, rep.Text)
 	}
 	if o.d.Traffic != nil {
 		rep.Traffic = o.d.Traffic.Visible(ctx)

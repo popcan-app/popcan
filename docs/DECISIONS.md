@@ -6393,3 +6393,19 @@ Decided by the agent and may be revisited.
 - **An app whose pack brings more than the app** has one button before the installation, to the page of the pack.
 - **When one page of several does not answer, the panel and the notice name it.** The advice to remove the app would be wrong there.
 - **An agent that sets an app up hears the choice as a sentence with ids** in the wish of the owner, never the names, which are words of strangers. Where no agent can hear it, the choice goes with the plain installation, and Popcan does not set the app up alone. While a setup runs the parts are only shown, and an app with parts gets its yes on its own page, never in the chat.
+
+## 575. Agents read traffic as shapes first (2027-01-01, amends 86, 117)
+
+Decided by the agent and may be revisited. Every round of a chat repeats the whole context, so a large answer of a tool is paid for again and again. In one real task most of the tokens went to raw JSON and to searches for guessed words.
+
+- **`traffic_list` is the one survey.** It gives the shape of an answer of each endpoint, not only its address, so there is no tool more and no guess which response holds the data. Pictures and encrypted hosts are only counted.
+- **`traffic_get` shows a large body as its shape, with one item of each list.** A small one comes as it is, and a `path` works the same way inside the body. Everything is one argument away (`format: json`), and an answer that is cut says how much there is.
+- **A shape that does not fit loses its insides, never the names of its outer fields.** Cut at the end, it hid whole lists that stood late in the alphabet.
+- **A search without a match names the nearest fields and endpoints**, else the hosts. Fields that hold credentials are not named there.
+
+## 576. A screen is given whole once (2027-01-01, amends 86)
+
+Decided by the agent and may be revisited. Agents read `device_ui_tree` after nearly every action with `observe: full`, because the report had no places to tap and stopped at 40 nodes.
+
+- **`observe: full` lists the whole screen with the middle of every place**, in at most 5,000 bytes. `brief` stays the difference.
+- **`device_ui_tree` answers in one line when nothing changed.** It always reads the phone first and compares everything the device said with the screen the work was given last; one that was cut, still scrolled or was followed by another never counts. `full: true` prints it anyway, for agents whose context lost the earlier answer.

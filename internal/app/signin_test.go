@@ -358,7 +358,7 @@ func TestTheValueIsNowhere(t *testing.T) {
 		args   map[string]any
 		hidden bool
 	}{
-		{"device_ui_tree", map[string]any{}, true},
+		{"device_ui_tree", map[string]any{"full": true}, true},
 		{"device_logs", map[string]any{}, true},
 		{"terminal_run", map[string]any{"command": "logcat"}, true},
 		{"traffic_list", map[string]any{}, false},

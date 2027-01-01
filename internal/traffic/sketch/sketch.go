@@ -164,9 +164,21 @@ func shapeOf(values []any, o Options, kind string) Contract {
 	for _, v := range values {
 		b.add(s, v, "", 0)
 	}
+	in := o.internal()
+	if o.Max > 0 && o.Depth == 0 {
+		in.limit = 0
+		return Contract{Kind: kind, Text: s.fit(in, 0, o.Max), Shape: hash(s)}
+	}
 	var sb strings.Builder
-	s.render(&sb, o.internal(), 0)
+	s.render(&sb, in, 0)
 	return Contract{Kind: kind, Text: sb.String(), Shape: hash(s)}
+}
+
+// OfValue sketches a parsed JSON value, such as what Select found.
+func OfValue(v any, o Options) Contract {
+	c := shapeOf([]any{v}, o, "json")
+	c.Text = Fit(c.Text, o.Max)
+	return c
 }
 
 // Merge sketches the bodies of many flows of one endpoint as one contract; with
