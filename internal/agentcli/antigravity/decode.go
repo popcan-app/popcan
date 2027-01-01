@@ -115,9 +115,7 @@ func (d *decoder) step(l line) []agentcli.Event {
 		}
 		s.text.Reset()
 		if u.Usage != nil {
-			in := max(u.Usage.Input, 0)
-			cached := min(max(u.Usage.Cached, 0), in)
-			out = append(out, agentcli.Usage{Model: d.model, Calls: 1, Input: in - cached, Output: max(u.Usage.Output, 0), Cached: cached})
+			out = append(out, agentcli.Usage{Model: d.model, Calls: 1, Input: max(u.Usage.Input, 0), Output: max(u.Usage.Output, 0), Cached: max(u.Usage.Cached, 0)})
 		}
 	case "tool":
 		file, writes := fileOf(u.Tool.Name, u.Tool.Parameters)

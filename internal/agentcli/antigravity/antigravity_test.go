@@ -48,7 +48,7 @@ func TestDecodeRecordedRun(t *testing.T) {
 	if s, ok := got[0].(agentcli.Session); !ok || s.ID == "" {
 		t.Fatalf("%+v", got[0])
 	}
-	u := agentcli.Usage{Calls: 1, Input: 80, Output: 9, Cached: 20}
+	u := agentcli.Usage{Calls: 1, Input: 100, Output: 9, Cached: 20}
 	want := []agentcli.Event{
 		agentcli.Text{Text: "Looking."},
 		u,
@@ -348,4 +348,13 @@ func FuzzDecoder(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestTokensFromTheCacheAreApartFromTheInput(t *testing.T) {
+	d := New().Decoder()
+	line := `{"event":"step_update","step_update":{"conversation_id":"c","step_index":1,"state":"DONE","step_type":"agent_response","text_delta":"Hi","usage":{"input_tokens":4000,"output_tokens":9,"cache_read_tokens":120000}}}`
+	want := agentcli.Usage{Calls: 1, Input: 4000, Output: 9, Cached: 120000}
+	if got := d.Line([]byte(line)); !slices.Contains(got, agentcli.Event(want)) {
+		t.Fatalf("%+v", got)
+	}
 }

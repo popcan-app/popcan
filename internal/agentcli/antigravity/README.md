@@ -18,7 +18,7 @@ The adapter of the Antigravity CLI (`agy`), Google's own CLI, unmodified and sig
 - The CLI goes on without the hook when it fails or takes over 30 s. Then the rules alone hold: a path none of them names is refused too, but by ending the turn, and the CLI may report that call and others of the moment as done, without an output, so the host's tripwire ends the run as failed (DECISIONS 244, 246). This did not happen in any run of the pinned version.
 - Its container reaches any public host on port 443: no list of the hosts it needs is recorded yet.
 - Its web search, plans and subagents have no rule. They use the same Google service as the conversation.
-- It reports usage per step, with what came from the cache counted in the input too, but no model name and no time when a limit resets; on a used-up limit it retries for some minutes first.
+- It reports usage per step, the tokens from the cache apart from the input (real chats: thirty times as many from the cache as in the input; the run in `testdata` is from a scripted model, whose numbers prove nothing here), but no model name and no time when a limit resets; on a used-up limit it retries for some minutes first.
 - The CLI sends Google its own usage data. The owner can turn that off in the Antigravity account.
 - A used-up plan was recorded with an API key's error. The words for a subscription may differ and would then read as a failed run.
 
