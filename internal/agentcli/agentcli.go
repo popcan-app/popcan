@@ -175,7 +175,7 @@ type (
 		Text   string
 		Failed bool
 	}
-	// Usage is what one model call used. Calls is 0 for a correction of earlier events.
+	// Usage is what one model call used. Calls is 0 for a correction of earlier events. Input is without Cached and Written.
 	Usage struct {
 		Model   string
 		Calls   int

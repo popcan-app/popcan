@@ -48,7 +48,7 @@ func TestDecodeRecordedRun(t *testing.T) {
 	if s, ok := got[0].(agentcli.Session); !ok || s.ID == "" {
 		t.Fatalf("%+v", got[0])
 	}
-	u := agentcli.Usage{Calls: 1, Input: 100, Output: 9, Cached: 20}
+	u := agentcli.Usage{Calls: 1, Input: 80, Output: 9, Cached: 20}
 	want := []agentcli.Event{
 		agentcli.Text{Text: "Looking."},
 		u,
