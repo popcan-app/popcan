@@ -1,8 +1,8 @@
 format: 1
-version: 4
+version: 5
 name: Audiobookshelf
 text: Plays your audiobooks and podcasts, and remembers where you stopped.
-news: The shop now says how to begin. The app itself is the same.
+news: It now writes to your Popcan when there is a new episode, or when a backup or a podcast fails.
 authors:
   - github: popcan-app
     name: Popcan
@@ -19,6 +19,7 @@ know:
   - The people you let in need no password for it. If the sign-in with Popcan ever fails, you still get in with yours, and they have to wait.
   - Libraries and accounts you make in the app stay. But an account with the name of somebody you let in later loses its password, so give yours another name.
   - While people sign in with their Popcan, the app cannot be moved to another server.
+  - It writes to your Popcan about new episodes, failed backups and podcasts it cannot read. You can change that in its settings, under Notifications.
 server:
   purpose: audiobooks
   words:

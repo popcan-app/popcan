@@ -23,3 +23,10 @@ settings:
     do:
       - {method: POST, path: /api/trpc/users.updateSettings, body: '{"json":{"timezone":"{tz}"}}', status: 200}
     check: {method: GET, path: /api/trpc/users.settings, status: 200, has: ['"timezone":"{tz}"']}
+mail:
+  set:
+    web:
+      SMTP_HOST: $PopcanMailHost
+      SMTP_PORT: $PopcanMailPort
+      SMTP_SECURE: "false"
+      SMTP_FROM: $PopcanMailFrom

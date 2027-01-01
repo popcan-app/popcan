@@ -1,8 +1,8 @@
 format: 1
-version: 3
+version: 4
 name: Memos
 text: Keeps short notes, as quick as a message to yourself.
-news: Everyone you let in gets an account of their own by itself.
+news: Its mail now comes to your Popcan, such as the one about a comment.
 authors:
   - github: popcan-app
     name: Popcan
@@ -16,6 +16,7 @@ steps:
 know:
   - Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
   - Everyone you let in gets an account when they first open it. Nobody else sees your notes unless you share them.
+  - Its mail stays in your Popcan and reaches nobody else. It writes when somebody comments on a note or names a person in one.
 server:
   purpose: notes
   words:

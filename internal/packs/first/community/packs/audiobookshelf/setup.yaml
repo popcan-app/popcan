@@ -94,3 +94,39 @@ settings:
         keep: {library: '"id":"([^"]+)"'}
       - {method: POST, path: "/api/libraries/{library}/scan", heads: {Authorization: "Bearer {token}"}, status: 200}
     check: {method: GET, path: /api/libraries, heads: {Authorization: "Bearer {token}"}, status: 200, has: ['"name":"Podcasts"']}
+messages:
+  heads: {Authorization: "Bearer {token}"}
+  there: {path: /api/notifications, has: ['"appriseApiUrl":"'], lacks: ['"appriseApiUrl":""', '"appriseApiUrl":"http://{messages}/notify"']}
+  do:
+    - path: /api/notifications
+      method: PATCH
+      body: '{"appriseApiUrl":"http://{messages}/notify"}'
+    - path: /api/notifications
+      body: >-
+        {"eventName":"onBackupFailed","urls":["popcan://important"],"titleTemplate":"Backup failed",
+         "bodyTemplate":"Audiobookshelf says: {{ errorMsg }}","enabled":true,"type":"failure","libraryId":null}
+      unless: {path: /api/notifications, keep: {id: '"eventName":"onBackupFailed","urls":\["(popcan:)'}}
+    - path: /api/notifications
+      body: >-
+        {"eventName":"onRSSFeedFailed","urls":["popcan://message"],"titleTemplate":"A podcast could not be read",
+         "bodyTemplate":"{{ title }}","enabled":true,"type":"failure","libraryId":null}
+      unless: {path: /api/notifications, keep: {id: '"eventName":"onRSSFeedFailed","urls":\["(popcan:)'}}
+    - path: /api/notifications
+      body: >-
+        {"eventName":"onRSSFeedDisabled","urls":["popcan://message"],"titleTemplate":"A podcast is no longer checked",
+         "bodyTemplate":"{{ title }}","enabled":true,"type":"info","libraryId":null}
+      unless: {path: /api/notifications, keep: {id: '"eventName":"onRSSFeedDisabled","urls":\["(popcan:)'}}
+    - path: /api/notifications
+      body: >-
+        {"eventName":"onPodcastEpisodeDownloaded","urls":["popcan://message"],"titleTemplate":"New episode",
+         "bodyTemplate":"{{ podcastTitle }}: {{ episodeTitle }}","enabled":true,"type":"info","libraryId":null}
+      unless: {path: /api/notifications, keep: {id: '"eventName":"onPodcastEpisodeDownloaded","urls":\["(popcan:)'}}
+  check:
+    path: /api/notifications
+    has: ['"appriseApiUrl":"http://{messages}/notify"']
+    keep:
+      id: '"id":"([^"]+)"[^{}]*"eventName":"onPodcastEpisodeDownloaded","urls":\["popcan:'
+      backup: '"eventName":"onBackupFailed","urls":\["(popcan:)'
+      failed: '"eventName":"onRSSFeedFailed","urls":\["(popcan:)'
+      disabled: '"eventName":"onRSSFeedDisabled","urls":\["(popcan:)'
+  try: {path: "/api/notifications/{id}/test"}

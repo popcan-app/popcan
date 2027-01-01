@@ -1,7 +1,8 @@
 format: 1
-version: 1
+version: 2
 name: Films and series
 text: Looks for the films and series you want, fetches them and puts them in order.
+news: Series, Films and Search sources now write to your Popcan.
 authors:
   - github: popcan-app
     name: Popcan
@@ -14,6 +15,7 @@ know:
   - You answer for what you fetch. Fetch only what you may have.
   - A VPN, which would hide the address of your home, is not possible for this app yet.
   - The programs come packed by LinuxServer.io, not by their makers.
+  - It writes to your Popcan when something has arrived, needs you or does not work. You can change that in each program, under Settings, Connect. In Search sources it is under Settings, Notifications.
 goes_with:
   jellyfin: Plays what has arrived, on every screen.
 server:

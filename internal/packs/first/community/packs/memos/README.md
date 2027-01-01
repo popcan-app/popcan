@@ -17,6 +17,7 @@ Keeps short notes, as quick as a message to yourself.
 
 - Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
 - Everyone you let in gets an account when they first open it. Nobody else sees your notes unless you share them.
+- Its mail stays in your Popcan and reaches nobody else. It writes when somebody comments on a note or names a person in one.
 
 ## What it may reach
 
@@ -42,4 +43,4 @@ The name and the logo belong to the maker of the program. This pack only install
 | [setup.yaml](setup.yaml) | What Popcan does in the app after the start |
 | [test.json](test.json) | How a machine tries it |
 
-Version 3.
+Version 4.

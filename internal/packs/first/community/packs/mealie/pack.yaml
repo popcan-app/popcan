@@ -1,8 +1,8 @@
 format: 1
-version: 4
+version: 5
 name: Mealie
 text: Collects your recipes, plans the week and writes the shopping list.
-news: Everyone you let in gets an account by itself, and the usual foods and units are there from the start.
+news: A meal somebody plans and a new shopping list now come as messages to your Popcan. Its mail comes there, too.
 authors:
   - github: popcan-app
     name: Popcan
@@ -18,6 +18,7 @@ know:
   - Everyone you let in gets an account when they first open it. Recipes, plans and lists belong to all of you together.
   - They can add and change recipes. Whoever should also look after foods, units and tags gets that right from you in the app.
   - The foods and units are in English. You can change or delete them in the app.
+  - It writes to your Popcan when somebody plans a meal or makes a shopping list. Its mail comes there, too, and reaches nobody else. So let people in through Popcan, not with an invitation by mail.
 server:
   purpose: recipes
   words:

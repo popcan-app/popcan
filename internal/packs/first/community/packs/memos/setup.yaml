@@ -3,5 +3,26 @@ signin:
   person:
     - path: /api/users
       heads: {Authorization: "Bearer {token}"}
-      body: '{"username":"{login}","displayName":"{name}","password":"{password}","role":"USER"}'
+      body: '{"username":"{login}","displayName":"{name}","email":"{mail}","password":"{password}","role":"USER"}'
       has: ['"role":"USER"']
+mail:
+  heads: {Authorization: "Bearer {token}"}
+  there: {path: /api/instance/settings/NOTIFICATION, has: ['"smtpHost":"'], lacks: ['"smtpHost":""', '"smtpHost":"popcan.internal"']}
+  do:
+    - path: /api/users/{login}?updateMask=email
+      method: PATCH
+      body: '{"name":"users/{login}","email":"{ownermail}"}'
+      unless: {path: "/api/users/{login}", has: ['"email":"'], lacks: ['"email":""']}
+    - path: /api/instance/settings/NOTIFICATION
+      method: PATCH
+      body: >-
+        {"name":"instance/settings/NOTIFICATION","notificationSetting":{"email":
+         {"enabled":true,"smtpHost":"popcan.internal","smtpPort":9003,"smtpUsername":"","smtpPassword":"",
+         "fromEmail":"memos@popcan.internal","fromName":"Memos","replyTo":"","useTls":false,"useSsl":false}}}
+  check: {path: /api/instance/settings/NOTIFICATION, has: ['"smtpHost":"popcan.internal"', '"enabled":true']}
+  try:
+    path: /api/instance/settings/notification:testEmail
+    body: >-
+      {"recipientEmail":"{ownermail}","email":
+       {"enabled":true,"smtpHost":"popcan.internal","smtpPort":9003,"smtpUsername":"","smtpPassword":"",
+       "fromEmail":"memos@popcan.internal","fromName":"Memos","replyTo":"","useTls":false,"useSsl":false}}

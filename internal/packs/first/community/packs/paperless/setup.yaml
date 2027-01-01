@@ -54,3 +54,17 @@ signin:
             names += ["delete_savedview", "delete_note", "view_paperlesstask", "view_user", "view_group"]
             if made:
                 people.permissions.set(Permission.objects.filter(codename__in=names))
+messages:
+  do:
+    # The only page behind the sign-in that has the word a change needs.
+    - {path: /admin/, keep: {csrf: 'name="csrfmiddlewaretoken" value="([^"]+)"'}}
+    - path: /api/workflows/
+      heads: {X-CSRFToken: "{csrf}"}
+      body: >-
+        {"name":"Popcan","order":1,"enabled":true,
+         "triggers":[{"type":2,"sources":["1","2","3","4"]}],
+         "actions":[{"type":4,"webhook":{"url":"http://{messages}/message","use_params":true,"as_json":true,
+           "params":{"title":"New document","message":"{{ doc_title }} {{ doc_url }}","priority":"5"},
+           "body":"","headers":{},"include_document":false}}]}
+      status: 201
+  check: {path: /api/workflows/, heads: {Accept: application/json}, has: ['"name":"Popcan"', '"url":"http://{messages}/message"']}

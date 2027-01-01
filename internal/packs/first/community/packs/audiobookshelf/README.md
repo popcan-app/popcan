@@ -22,6 +22,7 @@ Plays your audiobooks and podcasts, and remembers where you stopped.
 - The people you let in need no password for it. If the sign-in with Popcan ever fails, you still get in with yours, and they have to wait.
 - Libraries and accounts you make in the app stay. But an account with the name of somebody you let in later loses its password, so give yours another name.
 - While people sign in with their Popcan, the app cannot be moved to another server.
+- It writes to your Popcan about new episodes, failed backups and podcasts it cannot read. You can change that in its settings, under Notifications.
 - The Audiobookshelf apps for phones cannot sign in here yet. Use its page in the browser of your phone instead. The phone in Popcan can open it once the app has an address on the internet.
 
 ## What it may reach
@@ -51,4 +52,4 @@ The name and the logo belong to the maker of the program. This pack only install
 | [setup.yaml](setup.yaml) | What Popcan does in the app after the start |
 | [test.json](test.json) | How a machine tries it |
 
-Version 4.
+Version 5.

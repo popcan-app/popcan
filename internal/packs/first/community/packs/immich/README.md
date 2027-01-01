@@ -23,10 +23,10 @@ Keeps your photos and videos, and finds them by place, face or what is in them.
 ## Good to know
 
 - Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
-- The people you let in need no password for it. If the sign-in with Popcan ever fails, you still get in with yours, and they have to wait.
+- The people you let in need no password for it. If the sign-in with Popcan ever fails, you still get in with yours, and they have to wait. With that sign-in the app cannot move to another server.
 - The Immich app on a phone asks for an email and a password. For somebody you let in, set a password under Administration, Users. Their email stands there too.
-- While people sign in with their Popcan, the app cannot be moved to another server.
 - Faces are switched on and off here, not in Immich. Switched on later, it looks at new photos only. For the old ones start Smart Search and Face Detection under Administration, Job Queues.
+- Its mail stays in your Popcan and reaches nobody else. You see there what it writes to the people you let in, too.
 - The Immich app gets in with a key for your device. Before you sign in there, open Settings, Advanced, Custom proxy headers, and enter the header and the key. Then enter the address and sign in.
 
 ## What it may reach
@@ -54,4 +54,4 @@ The name and the logo belong to the maker of the program. This pack only install
 | [setup.yaml](setup.yaml) | What Popcan does in the app after the start |
 | [test.json](test.json) | How a machine tries it |
 
-Version 6.
+Version 7.

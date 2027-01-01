@@ -60,3 +60,25 @@ settings:
       - {method: PUT, path: /api/users/me/onboarding, body: '{"isOnboarded":true}', status: 200}
       - {method: POST, path: /api/system-metadata/admin-onboarding, body: '{"isOnboarded":true}', status: 204}
     check: {method: GET, path: /api/system-metadata/admin-onboarding, status: 200, has: ['"isOnboarded":true']}
+mail:
+  there:
+    path: /api/admin/config
+    lacks: ['"host":"popcan.internal"']
+    keep: {host: '"transport":\{[^{}]*"host":"([^"]+)"'}
+  do:
+    - merge:
+        path: /api/admin/config
+        with: >-
+          {"notifications":{"smtp":{"enabled":true,"from":"immich@popcan.internal","replyTo":"",
+           "transport":{"host":"popcan.internal","port":9003,"secure":false,"ignoreCert":false,"username":"","password":""}}}}
+      method: PUT
+      status: 200
+  check:
+    path: /api/admin/config
+    has: ['"host":"popcan.internal"']
+    keep: {on: '"smtp":\{[^{}]*"enabled":(true)'}
+  try:
+    path: /api/admin/notifications/test-email
+    body: >-
+      {"enabled":true,"from":"immich@popcan.internal","replyTo":"",
+       "transport":{"host":"popcan.internal","port":9003,"secure":false,"ignoreCert":false,"username":"","password":""}}

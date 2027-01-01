@@ -20,6 +20,7 @@ Collects your recipes, plans the week and writes the shopping list.
 - Everyone you let in gets an account when they first open it. Recipes, plans and lists belong to all of you together.
 - They can add and change recipes. Whoever should also look after foods, units and tags gets that right from you in the app.
 - The foods and units are in English. You can change or delete them in the app.
+- It writes to your Popcan when somebody plans a meal or makes a shopping list. Its mail comes there, too, and reaches nobody else. So let people in through Popcan, not with an invitation by mail.
 
 ## What it may reach
 
@@ -46,4 +47,4 @@ The name and the logo belong to the maker of the program. This pack only install
 | [setup.yaml](setup.yaml) | What Popcan does in the app after the start |
 | [test.json](test.json) | How a machine tries it |
 
-Version 4.
+Version 5.

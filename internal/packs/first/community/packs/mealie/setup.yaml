@@ -22,3 +22,38 @@ settings:
       - {path: /api/groups/seeders/units, heads: {Authorization: "Bearer {token}"}, body: '{"locale":"en-US"}'}
       - {path: /api/groups/seeders/foods, heads: {Authorization: "Bearer {token}"}, body: '{"locale":"en-US"}'}
     check: {path: "/api/foods?perPage=1", heads: {Authorization: "Bearer {token}"}, lacks: ['"total":0,']}
+messages:
+  heads: {Authorization: "Bearer {token}"}
+  do:
+    - path: /api/households/events/notifications
+      body: '{"name":"Popcan","appriseUrl":"gotify://{messages}/mealie"}'
+      status: 201
+      unless: {path: "/api/households/events/notifications?perPage=-1", has: ['"name":"Popcan"']}
+    - path: /api/households/events/notifications?perPage=-1
+      keep:
+        id: '"id":"([^"]+)","name":"Popcan"'
+        group: '"name":"Popcan"[^{}]*"groupId":"([^"]+)"'
+        household: '"name":"Popcan"[^{}]*"householdId":"([^"]+)"'
+    - path: /api/households/events/notifications/{id}
+      method: PUT
+      body: >-
+        {"id":"{id}","name":"Popcan","enabled":true,"groupId":"{group}","householdId":"{household}",
+         "options":{"mealplanEntryCreated":true,"shoppingListCreated":true}}
+  check:
+    path: /api/households/events/notifications?perPage=-1
+    keep:
+      id: '"id":"([^"]+)","name":"Popcan"'
+      meals: '"name":"Popcan"[^{}]*"options":\{[^{}]*"mealplanEntryCreated":(true)'
+  try: {method: POST, path: "/api/households/events/notifications/{id}/test", status: 204}
+mail:
+  set:
+    mealie:
+      SMTP_HOST: $PopcanMailHost
+      SMTP_PORT: $PopcanMailPort
+      SMTP_FROM_EMAIL: $PopcanMailFrom
+      SMTP_AUTH_STRATEGY: NONE
+  try:
+    path: /api/admin/email
+    heads: {Authorization: "Bearer {token}"}
+    body: '{"email":"{ownermail}"}'
+    has: ['"success":true']

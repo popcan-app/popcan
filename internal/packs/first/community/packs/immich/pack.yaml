@@ -1,8 +1,8 @@
 format: 1
-version: 6
+version: 7
 name: Immich
 text: Keeps your photos and videos, and finds them by place, face or what is in them.
-news: Everyone you let in signs in with their Popcan, and the questions of the first start are gone.
+news: Its mail now comes to your Popcan, such as the one about a shared album.
 authors:
   - github: popcan-app
     name: Popcan
@@ -15,10 +15,10 @@ steps:
   - Drag photos and videos from your computer onto its page, or press Upload.
 know:
   - Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
-  - The people you let in need no password for it. If the sign-in with Popcan ever fails, you still get in with yours, and they have to wait.
+  - The people you let in need no password for it. If the sign-in with Popcan ever fails, you still get in with yours, and they have to wait. With that sign-in the app cannot move to another server.
   - The Immich app on a phone asks for an email and a password. For somebody you let in, set a password under Administration, Users. Their email stands there too.
-  - While people sign in with their Popcan, the app cannot be moved to another server.
   - Faces are switched on and off here, not in Immich. Switched on later, it looks at new photos only. For the old ones start Smart Search and Face Detection under Administration, Job Queues.
+  - Its mail stays in your Popcan and reaches nobody else. You see there what it writes to the people you let in, too.
 server:
   purpose: photos
   words:

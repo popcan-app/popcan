@@ -34,6 +34,7 @@ Always there: Search sources (Prowlarr).
 - You answer for what you fetch. Fetch only what you may have.
 - A VPN, which would hide the address of your home, is not possible for this app yet.
 - The programs come packed by LinuxServer.io, not by their makers.
+- It writes to your Popcan when something has arrived, needs you or does not work. You can change that in each program, under Settings, Connect. In Search sources it is under Settings, Notifications.
 - It has no accounts of its own. Whoever you let in can change everything in it. At first that is only you.
 
 ## What it may reach
@@ -74,4 +75,4 @@ The names and logos belong to the makers of the programs. This pack only install
 | [files](files) | Files the programs start with |
 | [test.json](test.json) | How a machine tries it |
 
-Version 1.
+Version 2.

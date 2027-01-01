@@ -21,8 +21,8 @@ Reads your scanned papers, so that you find each one by a word in it.
 - Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
 - Whoever you let in joins the group People. It may see, add and change papers, but not delete them. You change that under Users & Groups.
 - A paper you upload belongs to you, and the others do not see it. Open it, then Permissions, and give it to the group People or leave the owner empty.
-- The people you let in have no password for it. If the sign-in with Popcan ever fails, you still get in with yours, and they have to wait.
-- While people sign in with their Popcan, the app cannot be moved to another server.
+- The people you let in have no password for it. If the sign-in with Popcan ever fails, you still get in with yours, and they have to wait. With that sign-in the app cannot move to another server.
+- It writes to your Popcan about each new paper. The workflow named Popcan does that, and you can switch it off in the app.
 
 ## What it may reach
 
@@ -49,4 +49,4 @@ The name and the logo belong to the maker of the program. This pack only install
 | [setup.yaml](setup.yaml) | What Popcan does in the app after the start |
 | [test.json](test.json) | How a machine tries it |
 
-Version 3.
+Version 4.

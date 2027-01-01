@@ -1,8 +1,8 @@
 format: 1
-version: 5
+version: 6
 name: Karakeep
 text: Keeps links, texts and pictures, and finds them again.
-news: Everyone you let in signs in with their Popcan. Your time zone is set.
+news: Its mail now comes to your Popcan, such as an invitation to a list.
 authors:
   - github: popcan-app
     name: Popcan
@@ -17,8 +17,8 @@ know:
   - Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash.
   - Everyone you let in gets an account of their own the first time they come. Nobody sees the links of the others.
   - When the page asks for a sign-in, press Popcan. From Popcan it opens without that.
-  - The people you let in have no password for it. If the sign-in with Popcan ever fails, you still get in with yours, and they have to wait.
-  - While people sign in with their Popcan, the app cannot be moved to another server.
+  - The people you let in have no password for it. If the sign-in with Popcan ever fails, you still get in with yours, and they have to wait. With that sign-in the app cannot move to another server.
+  - Its mail stays in your Popcan and reaches nobody else. So let people in through Popcan, not with an invitation by mail.
 server:
   purpose: bookmarks
   words:

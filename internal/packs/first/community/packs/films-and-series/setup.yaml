@@ -114,3 +114,54 @@ settings:
                      {"name":"apiKey","value":"{radarr_key}"}]}
         status: 201
     check: {path: /api/v1/applications, has: ['"RadarrSettings"']}
+
+messages:
+  - at: sonarr
+    heads: {X-Api-Key: "{sonarr_key}"}
+    do:
+      - path: /api/v3/notification
+        body: >-
+          {"name":"Popcan","implementation":"Gotify","configContract":"GotifySettings",
+           "onDownload":true,"onUpgrade":true,"onManualInteractionRequired":true,"onHealthIssue":true,
+           "fields":[{"name":"server","value":"http://{messages}"},{"name":"appToken","value":"sonarr"},{"name":"priority","value":5}]}
+        status: 201
+    check: {path: /api/v3/notification, keep: {id: '"name":\s*"Popcan"[\s\S]*?"id":\s*([0-9]+)'}}
+    try:
+      path: /api/v3/notification/test
+      body: >-
+        {"id":{id},"name":"Popcan","implementation":"Gotify","configContract":"GotifySettings",
+         "onDownload":true,"onUpgrade":true,"onManualInteractionRequired":true,"onHealthIssue":true,
+         "fields":[{"name":"server","value":"http://{messages}"},{"name":"appToken","value":"sonarr"},{"name":"priority","value":5}]}
+  - at: radarr
+    heads: {X-Api-Key: "{radarr_key}"}
+    do:
+      - path: /api/v3/notification
+        body: >-
+          {"name":"Popcan","implementation":"Gotify","configContract":"GotifySettings",
+           "onDownload":true,"onUpgrade":true,"onManualInteractionRequired":true,"onHealthIssue":true,
+           "fields":[{"name":"server","value":"http://{messages}"},{"name":"appToken","value":"radarr"},{"name":"priority","value":5}]}
+        status: 201
+    check: {path: /api/v3/notification, keep: {id: '"name":\s*"Popcan"[\s\S]*?"id":\s*([0-9]+)'}}
+    try:
+      path: /api/v3/notification/test
+      status: 204
+      body: >-
+        {"id":{id},"name":"Popcan","implementation":"Gotify","configContract":"GotifySettings",
+         "onDownload":true,"onUpgrade":true,"onManualInteractionRequired":true,"onHealthIssue":true,
+         "fields":[{"name":"server","value":"http://{messages}"},{"name":"appToken","value":"radarr"},{"name":"priority","value":5}]}
+  - at: prowlarr
+    heads: {X-Api-Key: "{prowlarr_key}"}
+    do:
+      - path: /api/v1/notification
+        body: >-
+          {"name":"Popcan","implementation":"Gotify","configContract":"GotifySettings",
+           "onHealthIssue":true,
+           "fields":[{"name":"server","value":"http://{messages}"},{"name":"appToken","value":"prowlarr"},{"name":"priority","value":5}]}
+        status: 201
+    check: {path: /api/v1/notification, keep: {id: '"name":\s*"Popcan"[\s\S]*?"id":\s*([0-9]+)'}}
+    try:
+      path: /api/v1/notification/test
+      body: >-
+        {"id":{id},"name":"Popcan","implementation":"Gotify","configContract":"GotifySettings",
+         "onHealthIssue":true,
+         "fields":[{"name":"server","value":"http://{messages}"},{"name":"appToken","value":"prowlarr"},{"name":"priority","value":5}]}

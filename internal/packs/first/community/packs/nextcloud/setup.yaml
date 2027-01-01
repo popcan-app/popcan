@@ -21,7 +21,7 @@ signin:
         service: web
         user: www-data
         args: [php, occ, "user_oidc:provider", popcan, "--clientid={client}", --clientsecret-env=POPCAN_SECRET,
-          "--discoveryuri={issuer}/.well-known/openid-configuration", --mapping-uid=uid, --unique-uid=0, --mapping-email=none]
+          "--discoveryuri={issuer}/.well-known/openid-configuration", --mapping-uid=uid, --unique-uid=0, --mapping-email=email]
     - run: {service: web, user: www-data, args: [php, occ, "config:app:set", user_oidc, allow_multiple_user_backends, --type=string, --value=0, --lazy]}
     # A page goes on for three seconds with what it knew of the settings.
     - run: {service: web, user: www-data, args: [sleep, "4"]}
@@ -60,3 +60,24 @@ settings:
     check:
       run: {service: web, user: www-data, args: [php, occ, "config:system:get", maintenance_window_start]}
       has: ["1"]
+mail:
+  there:
+    run: {service: web, user: www-data, args: [php, occ, "config:system:get", mail_smtphost]}
+    lacks: [popcan.internal]
+  do:
+    - run: {service: web, user: www-data, args: [php, occ, "user:setting", "{login}", settings, email, "{ownermail}"]}
+      unless:
+        run: {service: web, user: www-data, args: [php, occ, "user:setting", "{login}", settings, email]}
+        has: ["@"]
+    - run: {service: web, user: www-data, args: [php, occ, "config:app:set", notifications, setting_batchtime, --type=integer, --value=1]}
+    - run: {service: web, user: www-data, args: [php, occ, "config:system:set", mail_smtpmode, --value=smtp]}
+    - run: {service: web, user: www-data, args: [php, occ, "config:system:set", mail_smtpport, --type=integer, --value=9003]}
+    - run: {service: web, user: www-data, args: [php, occ, "config:system:set", mail_from_address, --value=nextcloud]}
+    - run: {service: web, user: www-data, args: [php, occ, "config:system:set", mail_domain, --value=popcan.internal]}
+    # The last one, as the check asks for it.
+    - run: {service: web, user: www-data, args: [php, occ, "config:system:set", mail_smtphost, --value=popcan.internal]}
+  check:
+    run: {service: web, user: www-data, args: [php, occ, "config:system:get", mail_smtphost]}
+    has: [popcan.internal]
+  try:
+    run: {service: web, user: www-data, args: [php, occ, "user:welcome", "{login}"]}
