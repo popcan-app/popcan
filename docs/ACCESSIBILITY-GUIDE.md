@@ -81,13 +81,13 @@ A phrase no command fits goes to the `fast` model as one request when **Understa
 
 ## Ask for help
 
-Some steps need eyes: a CAPTCHA, a screen that blocks accessibility, an app that refuses it. **Ask for help** in the phone's menu (and on a protected screen in the text view) makes a link for one person you trust:
+Some steps need eyes: a CAPTCHA, a screen that blocks accessibility, an app that refuses it. **Ask for help** in the phone's menu makes a link for one person you trust:
 
 1. Choose **View** (they only see) or **Control** (they can tap and type), and for how long (5 to 60 minutes).
 2. Send them the link. It works once: after they open it, the link itself is worth nothing.
 3. A banner shows while they watch or act. **Revoke** ends it at once; it also ends when its time is up or when you make a new link. A restart of the server does not end it.
 
-The helper sees only that phone's screen, with your saved passwords masked as in the panel; no apps list, files, settings or history. Every visit and every input is in the audit log. A protected screen (banking, some password fields) is black for the helper too: then only your physical phone helps.
+The helper sees only that phone's screen, with your saved passwords masked as in the panel; no apps list, files, settings or history. Every visit and every input is in the audit log. The helper also sees the screens an app protects from screenshots, such as those of a bank. On a phone with older software these are black for everyone.
 
 ## Smart speakers and Home Assistant
 
@@ -107,7 +107,7 @@ Text the tools return comes from apps and people; the assistant's model must not
 ## Limits
 
 - **No emergency calls.** Popcan's phones and lines are not for emergency services. Call them from a real phone.
-- Banks and other apps that refuse accessibility work only while they are not read (**Do not read this app**), and those that block screenshots (FLAG_SECURE) cannot be read, recognised or shown to a helper.
+- Banks and other apps that refuse accessibility work only while they are not read (**Do not read this app**). Those that only block screenshots show in Popcan as any other app.
 - A CAPTCHA needs a person; Popcan will not solve one.
 - Apps that draw their own screens (games, maps, canvas) show little in the text view; recognised screens and the grid help but can miss.
 - Voice commands are English only. Captions and spoken requests depend on the speech model and can be wrong.

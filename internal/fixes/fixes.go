@@ -56,7 +56,6 @@ var (
 	ErrStorage  = errors.New("fixes: storage failure")
 	ErrUnset    = errors.New("fixes: no model is set for this kind of work")
 	ErrCloud    = errors.New("fixes: the model is not on this server or the home network, and screen contents may not leave it")
-	ErrSecure   = errors.New("fixes: the app protects this screen, so nothing can read it")
 	ErrFailed   = errors.New("fixes: the model failed")
 	ErrNothing  = errors.New("fixes: the model found nothing on this screen")
 )

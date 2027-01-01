@@ -259,8 +259,8 @@ func TestScreensLeaveOnlyWithConsent(t *testing.T) {
 	if len(ns) != 1 || ns[0].ID != "s:1" || ns[0].Origin != mirror.OriginSynthetic || ns[0].Bounds[0] != 108 || ns[0].Bounds[3] != 624 {
 		t.Fatalf("nodes: %+v", ns)
 	}
-	if _, err := f.Recognize(ctx, picture(t, color.Black), 1080, 2400); !errors.Is(err, fixes.ErrSecure) {
-		t.Fatalf("secure screen: %v", err)
+	if !fixes.Dark(picture(t, color.Black)) || fixes.Dark(picture(t, color.Gray{Y: 128})) {
+		t.Fatal("dark")
 	}
 	if !fixes.Dark([]byte("not a picture")) {
 		t.Fatal("garbage is not dark")

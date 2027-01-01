@@ -45,8 +45,6 @@ var (
 
 func repairCode(err error) error {
 	switch {
-	case errors.Is(err, fixes.ErrSecure):
-		return errSecure
 	case errors.Is(err, fixes.ErrUnset):
 		return errUnset
 	case errors.Is(err, fixes.ErrCloud):
@@ -191,6 +189,9 @@ func (s *a11ySession) recognize(ctx context.Context) error {
 	shot, err := s.h.secrets.Shot(ctx, s.c, s.display, fixes.ShotSide)
 	if err != nil {
 		return err
+	}
+	if !s.c.Hello().Has(deviceapi.FeatureProtectedWindows) && fixes.Dark(shot.PNG) {
+		return errSecure
 	}
 	nodes, err := r.Recognize(ctx, shot.PNG, w, h)
 	if err != nil {

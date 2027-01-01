@@ -11,6 +11,9 @@ import (
 	"time"
 )
 
+// FeatureProtectedWindows says that windows with FLAG_SECURE show in streams and screenshots; without it they are black.
+const FeatureProtectedWindows = "protectedWindows"
+
 const (
 	maxScreenHeader   = 4 << 10
 	screenChunk       = 32 << 10

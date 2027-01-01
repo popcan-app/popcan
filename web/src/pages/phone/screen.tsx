@@ -376,7 +376,7 @@ export function PhoneScreen({
           </Callout>
         ) : null}
         <HelperBanner />
-        <MirrorNotes mirror={mirror} yours={yours} agent={driver.agent} onHelp={() => setHelping(true)} />
+        <MirrorNotes mirror={mirror} yours={yours} agent={driver.agent} />
         {hearing}
         {assistPanel}
         <PhoneButtons onPress={pressGlobal} disabled={!live || !canAct} />

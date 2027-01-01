@@ -125,7 +125,6 @@ export type MessageKey =
   | "a11y.help.mode.control"
   | "a11y.help.mode.label"
   | "a11y.help.mode.view"
-  | "a11y.help.open"
   | "a11y.help.recent"
   | "a11y.help.revoke"
   | "a11y.help.state.open"

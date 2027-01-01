@@ -30,8 +30,8 @@ var recognizeSchema = json.RawMessage(`{"type":"object","properties":{"elements"
 
 var synthRoles = []string{"button", "link", "textbox", "checkbox", "switch", "tab", "slider", "heading", "text", "image"}
 
-// Dark says whether a picture is (nearly) all black, which is how Android shows a screen the app protects with
-// FLAG_SECURE. A picture that cannot be read counts as dark.
+// Dark says whether a picture is (nearly) all black, which is how a phone without deviceapi.FeatureProtectedWindows shows
+// a screen the app protects with FLAG_SECURE. A picture that cannot be read counts as dark.
 func Dark(pic []byte) bool {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(pic))
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > maxShotPixel {
@@ -62,9 +62,6 @@ func Dark(pic []byte) bool {
 func (s *Service) Recognize(ctx context.Context, pic []byte, width, height int) ([]mirror.Node, error) {
 	if width <= 0 || height <= 0 {
 		return nil, ErrInvalid
-	}
-	if Dark(pic) {
-		return nil, ErrSecure
 	}
 	if s.d.AI == nil {
 		return nil, ErrUnset

@@ -1,8 +1,11 @@
 package devicesapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
 	"net/http"
 	"slices"
 	"strings"
@@ -390,5 +393,34 @@ func TestA11yRepairsScreensTheOwnerFixed(t *testing.T) {
 		if _, err := DecodeA11yIn([]byte(bad)); err == nil {
 			t.Errorf("accepted %s", bad)
 		}
+	}
+}
+
+func TestABlackScreenIsProtectedOnlyOnAnOlderPhone(t *testing.T) {
+	t.Parallel()
+	var black bytes.Buffer
+	if err := png.Encode(&black, image.NewGray(image.Rect(0, 0, 90, 200))); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		features []string
+		want     string
+	}{
+		"older": {[]string{"screenshots"}, "error"},
+		"newer": {[]string{"screenshots", deviceapi.FeatureProtectedWindows}, "done"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e, id := a11yEnv(t, Options{Repair: fakeRepair{}}, c.features...)
+			e.p.Device(id).Handle("display.screenshot", func(*deviceapitest.Call) (any, error) {
+				return map[string]any{"id": 0, "width": 90, "height": 200, "png": black.Bytes()}, nil
+			})
+			s := dialA11y(t, e)
+			s.until("screen")
+			s.send(`{"type":"recognize","seq":1}`)
+			if m := s.until(c.want); m.Seq != 1 || c.want == "error" && m.Code != "secure" {
+				t.Fatalf("%+v", m)
+			}
+		})
 	}
 }
