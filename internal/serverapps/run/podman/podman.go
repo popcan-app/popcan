@@ -1129,10 +1129,36 @@ func (r *Runtime) Logs(ctx context.Context, name, service string, since time.Tim
 	return out[max(0, len(out)-most):], nil
 }
 
+const (
+	tornTries = 4
+	tornWait  = 100 * time.Millisecond
+)
+
+// askLogs asks again when Podman met a line that the app was just writing. Its words then hold a piece of that line.
+func (r *Runtime) askLogs(ctx context.Context, container string, q url.Values) (*http.Response, error) {
+	for try := 1; ; try++ {
+		res, err := r.e.Request(ctx, http.MethodGet, at(container, "logs"), q, nil, "")
+		if err == nil {
+			return res, nil
+		}
+		if e, ok := errors.AsType[*engine.Error](err); !ok || !strings.Contains(e.Message, "is not a valid container log line") {
+			return nil, r.mapErr("logs", err)
+		}
+		if try == tornTries {
+			return nil, run.ErrUnavailable
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(tornWait):
+		}
+	}
+}
+
 func (r *Runtime) logs(ctx context.Context, container string, v spec.Service, q url.Values) ([]run.Line, error) {
-	res, err := r.e.Request(ctx, http.MethodGet, at(container, "logs"), q, nil, "")
+	res, err := r.askLogs(ctx, container, q)
 	if err != nil {
-		return nil, r.mapErr("logs", err)
+		return nil, err
 	}
 	defer res.Body.Close()
 	var out []run.Line

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -32,6 +33,8 @@ type podmans struct {
 	// crash is a container that ends with 14 right after its first start.
 	crash string
 	test  []string
+	// torn is how often a log is read while its last line is being written.
+	torn int
 }
 
 func (p *podmans) ServeHTTP(w http.ResponseWriter, q *http.Request) {
@@ -82,6 +85,12 @@ func (p *podmans) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 	c, ok := p.all[parts[1]]
 	if !ok {
 		http.NotFound(w, q)
+		return
+	}
+	if parts[2] == "logs" && p.torn > 0 {
+		p.torn--
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, `{"message":"unable to read log file: 'oken=piece' is not a valid container log line"}`)
 		return
 	}
 	if why := p.broken[parts[2]]; why != "" {
@@ -223,6 +232,28 @@ func TestOnlyWhatEndedByItselfIsFinished(t *testing.T) {
 	}
 	if s := r.stateOf(t, "site"); e.started() != "web" || s.State != run.Starting {
 		t.Fatalf("the owner starts it: %+v", s)
+	}
+}
+
+func TestALogIsReadAgainWhenALineWasHalfWritten(t *testing.T) {
+	t.Parallel()
+	r, e := watched(t, once("job", nil, spec.RestartNever))
+	var said strings.Builder
+	r.log = slog.New(slog.NewTextHandler(&said, nil))
+	for torn, want := range map[int]error{tornTries - 1: nil, tornTries: run.ErrUnavailable} {
+		e.mu.Lock()
+		e.torn = torn
+		e.mu.Unlock()
+		res, err := r.askLogs(t.Context(), named("job", "m", "web"), nil)
+		if !errors.Is(err, want) {
+			t.Errorf("%d times: %v", torn, err)
+		}
+		if err == nil {
+			_ = res.Body.Close()
+		}
+	}
+	if said.Len() != 0 {
+		t.Errorf("a piece of the app's log is in the log of Popcan: %s", said.String())
 	}
 }
 
