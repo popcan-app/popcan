@@ -148,7 +148,8 @@ func TestACheckedAppNeedsNoModel(t *testing.T) {
 			s.agrees()
 			is := s.comes(serverapps.SetupDone)
 			proves(t, is, serverapps.ListWorks, serverapps.ProvedRuns, serverapps.ProvedSignIn, serverapps.ProvedReplaced, serverapps.ProvedPage, serverapps.ProvedCopy)
-			if len(is.Report.Proved) != 5 || is.Report.By != "" {
+			rest := slices.DeleteFunc(slices.Clone(is.Report.Proved), func(p serverapps.ServerAppProved) bool { return p.Code == serverapps.ProvedOneSignIn })
+			if len(rest) != 5 || is.Report.By != "" {
 				t.Errorf("%+v", is.Report)
 			}
 			if got := s.told(began.Chat); !slices.Equal(got, []string{"plan", "installed", "replaced", "copying", "tried", "reported"}) {

@@ -4,6 +4,7 @@ package shelf_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"flag"
@@ -77,6 +78,8 @@ type machine struct {
 	t     *testing.T
 	at    place
 	panel *http.Client
+	// patient waits where an app counts the sign-ins of this one machine, which plays a whole family.
+	patient bool
 	// began is what the engine had before the app came.
 	began held
 }
@@ -344,6 +347,13 @@ func (v *visit) do(method, to string, heads map[string]string, body string) (*ht
 	if strings.HasPrefix(res.Header.Get("Content-Type"), "text/html") {
 		v.silent = forbids.Match(b) && !bytes.Contains(b, []byte("/.popcan/c.js")) || res.Header.Get("Referrer-Policy") == "no-referrer"
 	}
+	if v.m.patient && res.StatusCode == http.StatusTooManyRequests {
+		v.m.t.Log("the app has had enough sign-ins for now")
+		time.Sleep(time.Minute)
+		v.m.patient = false
+		defer func() { v.m.patient = true }()
+		return v.do(method, to, heads, body)
+	}
 	return res, string(b)
 }
 
@@ -439,10 +449,14 @@ func TestITShelf(t *testing.T) {
 			m.update(a)
 		}
 		if state, arranges := arrangedAs(m.plan(a)); arranges {
-			if made || len(test.SignIn) == 0 {
+			if made || len(test.SignIn) == 0 || m.plan(a).Admin != nil {
 				m.arranged(state)
 			} else {
-				m.giveLogin(words["login"], words["password"], state)
+				login := words["login"]
+				if test.Enter != nil {
+					login = cmp.Or(test.Enter.Login, login)
+				}
+				m.giveLogin(login, words["password"], state)
 			}
 			known = len(test.SignIn) > 0
 		}

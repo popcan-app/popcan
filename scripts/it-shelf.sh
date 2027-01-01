@@ -11,7 +11,8 @@
 # started again and removed; --setup app... for those an agent of a script sets up, which has to know the app; --own app...
 # for those of packs that Popcan sets up without any call of a model; --storage app... for one that can keep its files in a
 # bucket, which is moved, backed up and removed (needs versitygw of mise.toml in PATH); --signin app... for those that sign
-# everybody in with Popcan: a new one with two people, one the owner had before, and one whose sign-in is the owner's own.
+# everybody in with Popcan: a new one with two people, one the owner had before, and one whose sign-in is the owner's own; where
+# Popcan makes the accounts, the first two.
 # Exit 75: a registry gave no more images, so not all was tested, and nothing failed.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -250,10 +251,11 @@ for tag in "${servers[@]}"; do
 done
 scripts/build-again.sh "${root[@]}" docker build -q --build-arg "NAME=$name" -t "$name" -f "$work/Containerfile" "$work" >/dev/null
 
-parts=("$kind")
-[ "$kind" != SignIn ] || parts=(SignIn SignInUpdate SignInOwn)
 runs=()
 for a in "${tested[@]}"; do
+	parts=("$kind")
+	[ "$kind" != SignIn ] || parts=(SignIn SignInUpdate SignInOwn)
+	if [ "$kind" = SignIn ] && grep -qE '^ +way: accounts' "$work/now/packs/$a/setup.yaml"; then parts=(Accounts AccountsUpdate); fi
 	for part in "${parts[@]}"; do runs+=("$a $part"); done
 	if [ -z "$kind" ] && grep -qE '^ +parts:' "$work/now/packs/$a/compose.yaml"; then runs+=("$a ShelfParts"); fi
 done

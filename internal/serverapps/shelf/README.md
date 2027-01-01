@@ -32,18 +32,19 @@ What it guarantees:
 
 A setup of an app of the packs in the binary needs no agent as long as everything works (`TestWhichCheckedAppsNeedNoAgent`):
 
-| App                            | Account                                                         | Sign-in                                   | Copies                        |
-| ------------------------------ | --------------------------------------------------------------- | ----------------------------------------- | ----------------------------- |
-| audiobookshelf                 | made by Popcan at the installation, one more for each person    | with Popcan, else recipe                  | with its database             |
-| jellyfin, memos, navidrome     | made by Popcan at the first sign-in                             | recipe                                    | with its database             |
-| immich, karakeep               | the same, as `owner@example.com`                                | recipe                                    | with its database             |
-| freshrss, nextcloud, paperless | made at the installation with a password of the Stash           | recipe                                    | with its database             |
-| filebrowser                    | the same                                                        | recipe                                    | folders, no database is named |
-| mealie                         | comes with one everybody knows (`enter.old`), which is replaced | recipe                                    | with its database             |
-| vaultwarden                    | the owner makes it                                              | none, the master password is theirs alone | with its database             |
-| films-and-series               | has none                                                        | the door of Popcan alone                  | with its databases            |
+| App                            | Account                                                                                   | Sign-in                                   | Copies                        |
+| ------------------------------ | ----------------------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------- |
+| audiobookshelf                 | made by Popcan at the installation, one more for each person                              | with Popcan, else recipe                  | with its database             |
+| memos, navidrome               | made by Popcan at the first sign-in, one more for each person                             | recipe                                    | with its database             |
+| jellyfin                       | made by Popcan at the first sign-in                                                       | recipe                                    | with its database             |
+| immich, karakeep               | the same, as `owner@example.com`                                                          | recipe                                    | with its database             |
+| freshrss, nextcloud, paperless | made at the installation with a password of the Stash                                     | recipe                                    | with its database             |
+| filebrowser                    | the same, one more for each person                                                        | recipe                                    | folders, no database is named |
+| mealie                         | comes with one everybody knows (`enter.old`), which is replaced, one more for each person | recipe                                    | with its database             |
+| vaultwarden                    | the owner makes it                                                                        | none, the master password is theirs alone | with its database             |
+| films-and-series               | has none                                                                                  | the door of Popcan alone                  | with its databases            |
 
-`vaultwarden` needs a secure address first, and its report leaves the account to the owner. `filebrowser` names no database in `copies`. `audiobookshelf` alone asks Popcan who somebody is. `films-and-series` has nothing that downloads at first, so its setup begins once the owner chose Torrents or Usenet.
+`vaultwarden` needs a secure address first, and its report leaves the account to the owner. `filebrowser` names no database in `copies`. `audiobookshelf` alone asks Popcan who somebody is. For `filebrowser`, `mealie`, `memos` and `navidrome` Popcan makes an account in the app when somebody first opens it, and signs them in with it. `films-and-series` has nothing that downloads at first, so its setup begins once the owner chose Torrents or Usenet.
 
 ## The list
 
@@ -83,11 +84,16 @@ An app with `web.secure` is opened as `<app>.apps.localhost`, and its address ch
 
 `scripts/it-shelf.sh --own <app>...` sets apps up as a press of the owner does and fails when a model is called.
 
-`scripts/it-shelf.sh --packs <folder> --signin <app>...` is for apps that sign everybody in with Popcan (`signin_it_test.go`), on three machines after each other:
+`scripts/it-shelf.sh --packs <folder> --signin <app>...` is for apps that sign everybody in with Popcan (`signin_it_test.go`), on a machine for each part:
 
 - **SignIn**, a new app. It begins without an address for apps, where the first settings are made and the sign-in waits. Then the owner and a second person come by the page of the app and from the panel, one after the other in one browser too, and are the same people after "Try again", a restart of the app and of Popcan, at a name, at home, at another address and after a copy came back. The right is taken away and given back, the way to Popcan is shut and opened, and the owner switches the sign-in off in the app.
 - **SignInUpdate**, an app the owner has with an account Popcan does not know. What is there stays. After a copy of the version before it is updated once more, and Popcan is stopped between two settings. A person with the login of the owner gets another one.
 - **SignInOwn**, the same with a library and another sign-in of the owner's own, which stay as they are.
+
+Where Popcan makes the accounts (`way: accounts`), two others run in their place (`accounts_it_test.go`):
+
+- **Accounts**, a new app and a family. Each gets one ordinary account, which can use the app and cannot run it. Somebody whose name is taken in the app gets nobody's account and no second one, and their own once the name is free. The right is taken away while a connection of the app is open, and given back. All are the same people after a restart of the app and of Popcan, at a name, at home, at another address and after a copy came back, also one of before they came. Then Popcan has a wrong password of the owner: no account is made, and whoever has one still gets in.
+- **AccountsUpdate**, an app the owner has, with an account made by hand. What is there stays, and a person can be given that account. After a copy of the version before it is updated once more, and a person with the login of the owner gets another one.
 
 What an app looks like from the inside stands in `inApps`. No browser runs: the test takes the steps of `round` in the file, and asks the door over HTTP. A second person has a passkey made in the program at `localhost`; at a bare address, where no passkey works, the session is carried over.
 

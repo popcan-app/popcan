@@ -51,6 +51,22 @@ type insides struct {
 	labelIs                     string
 	// live is a connection that stays open.
 	live string
+
+	// The rest is for apps where Popcan makes the accounts. who keeps the word who in place of the step of the file, and token
+	// is the cookie or the key of the storage that has the word token.
+	who   shelf.Request
+	token string
+	// byHand is the name of an account made with admin, as somebody would write Maria, and remove deletes it by who.
+	byHand string
+	remove shelf.Request
+	// stream is an answer that does not end.
+	stream shelf.Request
+	// changes gives the owner the password {new}. renames gives somebody the name of the owner, which an app may allow.
+	changes, renames shelf.Request
+	// may are requests an ordinary person can send, mayNot those they cannot.
+	may, mayNot []shelf.Request
+	// rests is how long an app needs that counts sign-ins until it takes the next ones.
+	rests time.Duration
 }
 
 type inside struct {
@@ -119,6 +135,7 @@ type scene struct {
 	next shelf.Packed
 	in   insides
 	how  spec.OneSignIn
+	who  shelf.Request
 	// password and login are how the owner gets into the app without Popcan.
 	login, password string
 	// owner is the id the app gave the owner, theirs those of the others.
@@ -126,7 +143,7 @@ type scene struct {
 	theirs map[string]string
 }
 
-func newScene(t *testing.T) *scene {
+func newScene(t *testing.T, way spec.SignInWay) *scene {
 	t.Helper()
 	next, ok := packIn(t, *now)
 	if !ok {
@@ -137,10 +154,14 @@ func newScene(t *testing.T) *scene {
 		t.Fatalf("this test does not know %q from the inside", *app)
 	}
 	p := planOf(next.App)
-	if p.OneSignIn == nil || p.OneSignIn.Way != spec.WayOIDC || len(p.Settings) == 0 {
-		t.Fatal("the file has no sign-in with Popcan or no first settings")
+	if p.OneSignIn == nil || p.OneSignIn.Way != way || way == spec.WayOIDC && len(p.Settings) == 0 {
+		t.Fatal("the file has no sign-in with Popcan of this way, or no first settings")
 	}
-	return &scene{machine: &machine{t: t}, next: next, in: in, how: *p.OneSignIn, theirs: map[string]string{}}
+	who := in.who
+	if way == spec.WayOIDC {
+		who = request(*p.OneSignIn.Who)
+	}
+	return &scene{machine: &machine{t: t}, next: next, in: in, how: *p.OneSignIn, who: who, theirs: map[string]string{}}
 }
 
 func planOf(a shelf.App) spec.Plan {
@@ -169,8 +190,17 @@ func (s *scene) installOld(login string) *visit {
 	s.begin(place{"localhost", "8082"})
 	s.install(was, nil)
 	s.login, s.password = login, appWord
-	v := s.enter(map[string]string{"login": login, "password": appWord})
-	v.must("first", s.next.Test.First)
+	known := planOf(was.App).Admin != nil
+	if known {
+		words, _, _ := s.wordsOf(was)
+		s.login, s.password = words["login"], words["password"]
+	} else if e := s.next.Test.Enter; e != nil && e.Login != "" {
+		s.login = e.Login
+	}
+	v := s.enter(map[string]string{"login": s.login, "password": s.password})
+	if !known {
+		v.must("first", s.next.Test.First)
+	}
 	v.must("sign in", s.next.Test.SignIn)
 	return v
 }
@@ -290,7 +320,10 @@ func (s *scene) may(g *guest, apps ...string) {
 
 var gives = regexp.MustCompile(`<script data-give="([^"]*)"`)
 
-type given struct{ Who, To string }
+type given struct {
+	Who, To string
+	Store   map[string]string
+}
 
 func givenBy(body string) (g given, ok bool) {
 	found := gives.FindStringSubmatch(body)
@@ -400,8 +433,8 @@ func (s *scene) round(v *visit, who *http.Client, stop bool) error {
 // is asks the app who is signed in.
 func (s *scene) is(v *visit) string {
 	s.t.Helper()
-	v.must("who is signed in", []shelf.Request{request(*s.how.Who)})
-	return v.words["who"]
+	v.must("who is signed in", []shelf.Request{s.who})
+	return s.whoIn(v)
 }
 
 func (v *visit) body(q shelf.Request) string {
@@ -470,7 +503,38 @@ func (s *scene) opensAs(who *http.Client, c *http.Client) (*visit, given, error)
 	if !ok {
 		return nil, g, fmt.Errorf("the way in answered %d %.300s", res.StatusCode, b)
 	}
+	at, err := url.Parse(v.at)
+	if err != nil {
+		return nil, g, err
+	}
+	if x := g.Store[s.in.token]; x != "" {
+		v.words["token"] = x
+	}
+	for _, c := range v.c.Jar.Cookies(at) {
+		// At a port the door puts a tag in front of the name.
+		if s.in.token != "" && strings.HasSuffix(c.Name, s.in.token) {
+			v.words["token"] = c.Value
+		}
+	}
+	if s.in.again.Path == "" {
+		return v, g, nil
+	}
 	return v, g, v.steps([]shelf.Request{s.in.again})
+}
+
+// opensIn is opensAs where an app that has had enough sign-ins for now is asked again.
+func (s *scene) opensIn(who, c *http.Client) (*visit, given) {
+	s.t.Helper()
+	for left := 4; ; left-- {
+		v, g, err := s.opensAs(who, c)
+		if err == nil {
+			return v, g
+		}
+		if left == 0 || !s.patient {
+			s.t.Fatal(err)
+		}
+		time.Sleep(15 * time.Second)
+	}
 }
 
 const circle = "did not take the sign-in"
@@ -634,19 +698,23 @@ func (s *scene) rightTaken(g *guest) {
 // twoAtOneBrowser has the owner come after somebody else, from the panel and by a link.
 func (s *scene) twoAtOneBrowser(g *guest) {
 	s.t.Helper()
-	theirs, first, err := s.opensAs(g.panel, nil)
-	if err != nil {
-		s.t.Fatal(err)
-	}
-	mine, second, err := s.opensAs(s.panel, theirs.c)
-	if err != nil {
-		s.t.Fatal(err)
-	}
+	theirs, first := s.opensIn(g.panel, nil)
+	mine, second := s.opensIn(s.panel, theirs.c)
 	if first.Who == "" || first.Who == second.Who || s.is(mine) != s.owner {
 		s.t.Errorf("from the panel: %+v after %+v", second, first)
 	}
 
-	v := s.comesBy("two at one browser", g.name, s.renews(g), g.panel)
+	v := (*visit)(nil)
+	if s.how.Way == spec.WayAccounts {
+		v = theirs
+		v.words["popcan who"] = second.Who
+		if _, back := s.opensIn(g.panel, v.c); back.Who != first.Who {
+			s.t.Fatalf("%+v", back)
+		}
+		v.words["popcan who"] = first.Who
+	} else {
+		v = s.comesBy("two at one browser", g.name, s.renews(g), g.panel)
+	}
 	was := v.words["popcan who"]
 	v.forgets("popcan_door")
 	if _, _, err := v.browse(s.panel, v.at+"/"); err != nil {
@@ -656,6 +724,9 @@ func (s *scene) twoAtOneBrowser(g *guest) {
 		s.t.Errorf("by a link the page is not told that somebody else came: %q after %q", is, was)
 	}
 	delete(v.words, "token")
+	if s.in.again.Path == "" {
+		return
+	}
 	if err := v.steps([]shelf.Request{s.in.again}); err == nil && s.is(v) == s.theirs[g.name] {
 		s.t.Error("by a link the owner is in the account of the person before")
 	}
@@ -770,7 +841,7 @@ func (s *scene) ownersOwn(g *guest) {
 }
 
 func TestITSignIn(t *testing.T) {
-	s := newScene(t)
+	s := newScene(t, spec.WayOIDC)
 	s.begin(place{"localhost", ""})
 	s.install(s.next, nil)
 
@@ -858,7 +929,7 @@ func (s *scene) nextServer() {
 }
 
 func TestITSignInUpdate(t *testing.T) {
-	s := newScene(t)
+	s := newScene(t, spec.WayOIDC)
 	v := s.installOld("jo")
 	s.owner = s.is(v)
 	empty := s.copy()
@@ -921,7 +992,7 @@ func (s *scene) cut() {
 }
 
 func TestITSignInOwn(t *testing.T) {
-	s := newScene(t)
+	s := newScene(t, spec.WayOIDC)
 	v := s.installOld("jo")
 	s.owner = s.is(v)
 	v.must("something of the owner's own", []shelf.Request{s.in.mine, s.in.foreign, s.in.off})
