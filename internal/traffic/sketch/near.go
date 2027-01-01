@@ -71,8 +71,8 @@ func alike(a, b string) float64 {
 	return 2 * float64(same) / float64(all)
 }
 
-// Field is a field of a JSON body: its name and a path Select takes, through the first item of every list.
-type Field struct{ Name, Path string }
+// Field is a field of a JSON body: its name, a path Select takes, through the first item of every list, and its value in short when it has one.
+type Field struct{ Name, Path, Value string }
 
 // Fields lists the fields of a JSON value, each path once and without those that hold credentials.
 func Fields(v any) []Field {
@@ -98,13 +98,23 @@ func Fields(v any) []Field {
 				p := path + pathKey(k)
 				if !seen[p] {
 					seen[p] = true
-					out = append(out, Field{k, p})
+					val, secret := leaf(x[k])
+					if secret {
+						val = ""
+					} else if _, text := x[k].(string); text {
+						val = encode(cut(val, sampleRunes))
+					}
+					out = append(out, Field{k, p, val})
 				}
 				walk(x[k], p, depth+1)
 			}
 		case []any:
 			for _, e := range x[:min(len(x), arraySample)] {
 				walk(e, path+"[0]", depth+1)
+			}
+		case string:
+			if in, ok := nested(x); ok {
+				walk(in, path, depth+1)
 			}
 		}
 	}

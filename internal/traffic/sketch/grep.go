@@ -13,17 +13,20 @@ import (
 const (
 	contextBytes = 80
 	maxWalk      = 20000
+	maxGrep      = 500000
 )
 
 // Match is one place a pattern matched inside a body: a JSON path for JSON, a form key,
-// or a byte offset for text.
+// or a byte offset for text. Name says that only the name of the field matched.
 type Match struct {
 	Path    string `json:"jsonPath,omitempty"`
 	Offset  int    `json:"offset,omitempty"`
 	Context string `json:"context"`
+	Name    bool   `json:"-"`
 }
 
-// Grep finds re in a decoded body. Credential fields and values are never searched.
+// Grep finds re in a decoded body: in values, in names of fields and in JSON as it is written, with white space or
+// without. Matches of a name alone come last, once for all items of a list. Credential fields and values are never searched.
 func Grep(re *regexp.Regexp, p Part, limit int) []Match {
 	if p.Err != nil || len(p.Body) == 0 || limit <= 0 {
 		return nil
@@ -32,9 +35,7 @@ func Grep(re *regexp.Regexp, p Part, limit int) []Match {
 	switch {
 	case isJSON(mt, p.Body):
 		if v, ok := parseJSON(p.Body); ok {
-			w := walker{re: re, limit: limit}
-			w.walk(v, "$")
-			return w.out
+			return grepJSON(re, v, limit)
 		}
 	case mt == "application/x-www-form-urlencoded":
 		return grepForm(re, string(p.Body), limit)
@@ -42,8 +43,25 @@ func Grep(re *regexp.Regexp, p Part, limit int) []Match {
 	if !utf8.Valid(p.Body) {
 		return nil
 	}
-	return GrepText(re, string(p.Body), limit)
+	s := string(p.Body)
+	if out := GrepText(re, s, limit); len(out) > 0 {
+		return out
+	}
+	for _, sep := range []string{`":`, `": `} {
+		if out := GrepText(re, colons.ReplaceAllString(unescape.Replace(s), sep), limit); len(out) > 0 {
+			for i := range out {
+				out[i].Offset = 0
+			}
+			return out
+		}
+	}
+	return nil
 }
+
+var (
+	colons   = regexp.MustCompile(`"\s*:\s*`)
+	unescape = strings.NewReplacer(`\"`, `"`, `\/`, `/`)
+)
 
 // GrepText finds re in plain text with context around each match.
 func GrepText(re *regexp.Regexp, s string, limit int) []Match {
@@ -73,14 +91,33 @@ func around(s string, a, b int) string {
 }
 
 type walker struct {
-	re    *regexp.Regexp
-	limit int
-	steps int
-	out   []Match
+	re     *regexp.Regexp
+	spans  bool
+	limit  int
+	steps  int
+	found  int
+	out    []Match
+	names  []Match
+	listed map[string]bool
 }
 
-func (w *walker) walk(v any, path string) {
-	if len(w.out) >= w.limit || w.steps > maxWalk {
+func grepJSON(re *regexp.Regexp, v any, limit int) []Match {
+	w := walker{re: re, spans: strings.ContainsAny(re.String(), "\":.\\[{"), limit: limit, listed: map[string]bool{}}
+	w.walk(v, "$", 0)
+	if len(w.out) == 0 && len(w.names) == 0 && w.spans {
+		s := encode(Masked(v))
+		for _, s := range []string{s, colons.ReplaceAllString(s, `": `)} {
+			if loc := re.FindStringIndex(s); loc != nil {
+				return []Match{{Path: "$", Context: around(s, loc[0], loc[1])}}
+			}
+		}
+	}
+	out := append(w.out, w.names...)
+	return out[:min(len(out), limit)]
+}
+
+func (w *walker) walk(v any, path string, depth int) {
+	if len(w.out) >= w.limit || w.steps > maxGrep || depth > 64 {
 		return
 	}
 	w.steps++
@@ -92,31 +129,133 @@ func (w *walker) walk(v any, path string) {
 		}
 		slices.Sort(keys)
 		for _, k := range keys {
-			if SecretKey(k) {
+			if SecretKey(k) || SecretValue(k) || len(w.out) >= w.limit {
 				continue
 			}
-			w.walk(x[k], path+pathKey(k))
+			at := path + pathKey(k)
+			if !w.field(k, x[k], at) {
+				w.walk(x[k], at, depth+1)
+			}
 		}
 	case []any:
 		for i, e := range x {
-			w.walk(e, path+"["+strconv.Itoa(i)+"]")
+			at := path + "[" + strconv.Itoa(i) + "]"
+			if !w.value(e, at) {
+				w.walk(e, at, depth+1)
+			}
 		}
-	case string:
-		w.leaf(maskText(x), path, SecretValue(x))
-	case json.Number:
-		w.leaf(x.String(), path, false)
-	case bool:
-		w.leaf(strconv.FormatBool(x), path, false)
+	default:
+		if depth == 0 {
+			w.value(x, path)
+		}
 	}
 }
 
-func (w *walker) leaf(s, path string, secret bool) {
-	if secret {
-		return
+// value looks into a value that is no list or object.
+func (w *walker) value(v any, path string) bool {
+	s, secret := leaf(v)
+	if s == "" || secret {
+		return false
 	}
-	if loc := w.re.FindStringIndex(s); loc != nil {
-		w.out = append(w.out, Match{Path: path, Context: around(s, loc[0], loc[1])})
+	if in, ok := nested(s); ok {
+		before := w.found
+		if w.walk(in, path, 1); w.found > before {
+			return true
+		}
 	}
+	loc := w.re.FindStringIndex(s)
+	if loc == nil && w.spans {
+		if _, text := v.(string); text {
+			s = encode(s)
+			loc = w.re.FindStringIndex(s)
+		}
+	}
+	if loc == nil {
+		return false
+	}
+	w.hit(s, loc, path)
+	return true
+}
+
+func (w *walker) hit(s string, loc []int, path string) {
+	w.found++
+	w.out = append(w.out, Match{Path: path, Context: around(s, loc[0], loc[1])})
+}
+
+// field looks into a field as `"name": value`, and into its name alone.
+func (w *walker) field(k string, v any, path string) bool {
+	if w.value(v, path) {
+		return true
+	}
+	val := "null"
+	switch x := v.(type) {
+	case map[string]any:
+		val = "{"
+	case []any:
+		val = "["
+	case nil:
+	default:
+		s, secret := leaf(x)
+		if val = s; secret {
+			val = encode(Redacted)
+		} else if _, text := x.(string); text {
+			val = encode(s)
+		}
+	}
+	key := encode(k)
+	pair := key + ": " + val
+	shown := around(pair, 0, min(len(pair), contextBytes))
+	if w.re.MatchString(k) || w.spans && (w.re.MatchString(key) || w.re.MatchString(key+":")) {
+		w.found++
+		if all := indexes.ReplaceAllString(path, "[]"); !w.listed[all] {
+			w.listed[all] = true
+			w.names = append(w.names, Match{Path: path, Context: shown, Name: true})
+		}
+		return false
+	}
+	if !w.spans {
+		return false
+	}
+	for _, s := range []string{pair, key + ":" + val} {
+		if loc := w.re.FindStringIndex(s); loc != nil {
+			w.hit(s, loc, path)
+			return true
+		}
+	}
+	return false
+}
+
+var indexes = regexp.MustCompile(`\[[0-9]+\]`)
+
+// leaf is a value as text with the credentials in it masked, and whether it is one itself.
+func leaf(v any) (string, bool) {
+	switch x := v.(type) {
+	case string:
+		return maskText(x), SecretValue(x)
+	case json.Number:
+		return x.String(), false
+	case bool:
+		return strconv.FormatBool(x), false
+	}
+	return "", false
+}
+
+// nested is JSON kept as the text of a value.
+func nested(s string) (any, bool) {
+	if !strings.HasPrefix(s, "{") && !strings.HasPrefix(s, "[") {
+		return nil, false
+	}
+	return parseJSON([]byte(s))
+}
+
+func encode(v any) string {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(v) != nil {
+		return ""
+	}
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 func pathKey(k string) string {
@@ -145,7 +284,12 @@ func grepForm(re *regexp.Regexp, s string, limit int) []Match {
 			if SecretKey(k) || SecretValue(v) {
 				continue
 			}
-			if loc := re.FindStringIndex(v); loc != nil {
+			loc := re.FindStringIndex(v)
+			if loc == nil {
+				v = k + "=" + v
+				loc = re.FindStringIndex(v)
+			}
+			if loc != nil {
 				out = append(out, Match{Path: k, Context: around(v, loc[0], loc[1])})
 			}
 		}
@@ -153,10 +297,13 @@ func grepForm(re *regexp.Regexp, s string, limit int) []Match {
 	return out
 }
 
-// Select returns the part of a JSON value at a simple path: $.a.b[2] or $.items[0:3].
+// Select returns the part of a JSON value at a simple path: $.a.b[2] or $.items[0:3]. It goes into JSON kept as text.
 func Select(v any, path string) (any, bool) {
 	path = strings.TrimPrefix(strings.TrimSpace(path), "$")
 	for path != "" {
+		if s, text := v.(string); text {
+			v, _ = nested(s)
+		}
 		switch path[0] {
 		case '.':
 			end := strings.IndexAny(path[1:], ".[")

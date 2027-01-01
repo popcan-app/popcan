@@ -206,6 +206,55 @@ func TestGrepAndSelect(t *testing.T) {
 	}
 }
 
+func TestGrepFindsWhatAPersonReads(t *testing.T) {
+	t.Parallel()
+	js := func(s string) Part { return Part{Body: []byte(s), ContentType: "application/json"} }
+	offers := js(`{"items":[{"relevant":true,"reward-price":"199","store":{"id":12}},{"relevant":false,"reward-price":"250","tags":["tea"]}],"extra":"{\"bonus\":{\"active\":true}}","accessToken":"abc"}`)
+	page := Part{Body: []byte("<script>state = {\"relevant\" : true, \"url\":\"https:\\/\\/greenleaf.example\"}</script>"), ContentType: "text/html"}
+	form := Part{Body: []byte("sale=true&page=2"), ContentType: "application/x-www-form-urlencoded"}
+	for _, c := range []struct {
+		in      Part
+		pattern string
+		want    string
+	}{
+		{offers, `relevant`, "$.items[0].relevant"},
+		{offers, `"relevant"`, "$.items[0].relevant"},
+		{offers, `"relevant":true`, "$.items[0].relevant"},
+		{offers, `"relevant": true`, "$.items[0].relevant"},
+		{offers, `"relevant":\s*false`, "$.items[1].relevant"},
+		{offers, `"reward-price":\s*"[0-9]+"`, `$.items[0]["reward-price"] $.items[1]["reward-price"]`},
+		{offers, `"store":\s*\{`, "$.items[0].store"},
+		{offers, `"id":12\},"tags"|\{"id":12\}`, "$"},
+		{offers, `"tea"`, "$.items[1].tags[0]"},
+		{offers, `^tea$`, "$.items[1].tags[0]"},
+		{offers, `"active": true`, "$.extra.bonus.active"},
+		{offers, `\\"active\\":true`, "$.extra"},
+		{offers, `"bonus"`, "$.extra.bonus"},
+		{offers, `accessToken|abc`, ""},
+		{offers, `"accessToken":`, "$"},
+		{offers, `"relevant":\s*null`, ""},
+		{page, `"relevant": true`, "text"},
+		{page, `"relevant":true`, "text"},
+		{page, `https://greenleaf`, "text"},
+		{form, `sale=true`, "sale"},
+	} {
+		var got []string
+		for _, m := range Grep(regexp.MustCompile(c.pattern), c.in, 10) {
+			if m.Path == "" {
+				m.Path = "text"
+			}
+			got = append(got, m.Path)
+		}
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("%s: %q, want %q", c.pattern, got, c.want)
+		}
+	}
+	v, _ := JSON(offers)
+	if at, ok := Select(v, "$.extra.bonus.active"); !ok || at != true {
+		t.Error("the path of a match inside a text leads nowhere", at)
+	}
+}
+
 func randomValue(r *rand.Rand, depth int, budget *int) any {
 	*budget--
 	switch k := r.IntN(7); {

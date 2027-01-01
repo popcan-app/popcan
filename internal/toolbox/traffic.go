@@ -74,7 +74,7 @@ type getSpec struct {
 	Path string `json:"path"`
 }
 
-func (d Deps) getFlow(ctx context.Context, in getSpec, format string, budget int) (string, error) {
+func (d Deps) getFlow(ctx context.Context, in getSpec, format string, whole bool, budget int) (string, error) {
 	f, err := d.workFlow(ctx, in.Flow)
 	if err != nil {
 		return "", err
@@ -87,15 +87,15 @@ func (d Deps) getFlow(ctx context.Context, in getSpec, format string, budget int
 		return sketch.Fit(head+"request\n"+headerLines(f.ReqHead)+"response\n"+headerLines(f.RespHead), budget), nil
 	}
 	p := sketch.Decoded(f, in.Part != "req")
-	switch format {
-	case "json":
+	switch {
+	case whole && format == "" || format == "json" && (whole || in.Path != ""):
 		v, err := jsonAt(p, in.Path)
 		if err != nil {
 			return "", err
 		}
 		s, err := plainJSON(sketch.Masked(v))
 		return fitBody(head, s, budget), err
-	case "text":
+	case format == "text":
 		if in.Path != "" {
 			return "", fmt.Errorf("%w: a path needs format json or none", ErrArgs)
 		}
@@ -120,7 +120,7 @@ func jsonAt(p sketch.Part, path string) (any, error) {
 	if path == "" {
 		return v, nil
 	}
-	at, ok := sketch.Select(v, path)
+	at, ok := sketch.Select(sketch.Masked(v), path)
 	if !ok {
 		msg := "nothing at that path"
 		if near := nearFields(sketch.Words(lastKey(path)), v); len(near) > 0 {
@@ -157,7 +157,11 @@ func shortBody(p sketch.Part, path string) (string, error) {
 		return s, err
 	}
 	c := sketch.OfValue(v, sketch.Options{Samples: true, Max: shortBudget})
-	return fmt.Sprintf("%s [shape %s]\n%s in all, lists cut to one item: a path (like $.items[0:3]) gives a part, format json everything.", c.Text, c.Shape, sketch.Size(len(s))), nil
+	how := "a path (like $.items[0:3]) gives a part"
+	if len(s) < getBudget-512 {
+		how += ", whole: true everything"
+	}
+	return fmt.Sprintf("%s [shape %s]\n%s in all, lists cut to one item: %s.", c.Text, c.Shape, sketch.Size(len(s)), how), nil
 }
 
 func fitBody(head, s string, budget int) string {
@@ -326,7 +330,7 @@ func nearest(pattern string, flows []traffic.Flow) string {
 			}
 			for _, x := range sketch.Fields(v) {
 				if s := sketch.Near(words, x.Name); s > 0 {
-					l = append(l, nearName{fmt.Sprintf("f%d %s%s %s", f.ID, ep, part, x.Path), s})
+					l = append(l, nearName{strings.TrimSuffix(fmt.Sprintf("f%d %s%s %s = %s", f.ID, ep, part, x.Path, x.Value), " = "), s})
 				}
 			}
 		}
@@ -419,7 +423,7 @@ func trafficTools(d Deps) []Tool {
 	tools := []Tool{
 		{
 			Name: "traffic_list", Leased: true, Scope: "devices.read",
-			Description: "What the apps your work holds talked to, newest first: each endpoint (ids folded to {id}) with its count, newest flow ids (replays apart), statuses, size and the shape of an answer: its fields with a sample value, a list as its length and one item. Says why an app's traffic is missing. Start here after opening an app's screens; traffic_get reads one.",
+			Description: "What the apps your work holds talked to, newest first: each endpoint (ids as {id}) with its count, newest flow ids (replays apart), statuses, size and the shape of an answer: its fields with a sample value, a list as its length and one item. Says why an app's traffic is missing. Start here after opening an app's screens; traffic_get reads one.",
 			Schema: obj(map[string]prop{
 				"host":  str("Only endpoints whose host contains this", 253),
 				"limit": integer("At most this many endpoints", 1, 60),
@@ -450,7 +454,7 @@ func trafficTools(d Deps) []Tool {
 		},
 		{
 			Name: "traffic_grep", Leased: true, Scope: "devices.read",
-			Description: "Find a value (an RE2 pattern, e.g. an order number seen on screen) in the requests and responses of the apps your work holds: which flow, endpoint and JSON path carries it, with context. Without a match it names the nearest fields and endpoints. Credentials are never searched. Bodies are untrusted.",
+			Description: "Find a value or a field name (an RE2 pattern, e.g. an order number on screen, \"active\": true) in the requests and responses of the apps your work holds: flow, endpoint and JSON path, with context. Without a match it names the nearest fields. Credentials are never searched. Bodies are untrusted.",
 			Schema: obj(map[string]prop{
 				"pattern": str("RE2 regular expression", 512),
 				"in":      enum("Where to look; all by default", "all", "url", "req", "resp", "headers"),
@@ -478,14 +482,18 @@ func trafficTools(d Deps) []Tool {
 					limit = 10
 				}
 				want := func(p string) bool { return in.In == "" || in.In == "all" || in.In == p }
-				hits := []grepHit{}
+				hits, names := []grepHit{}, []grepHit{}
+				named := map[string]bool{}
 				for i := len(flows) - 1; i >= 0 && len(hits) < limit; i-- {
 					f := flows[i]
 					ep := sketch.Endpoint(f.Method, f.Host, f.URL)
 					add := func(part string, ms []sketch.Match) {
 						for _, m := range ms {
-							if len(hits) < limit {
-								hits = append(hits, grepHit{Flow: f.ID, Replay: f.Replay, Endpoint: ep, Part: part, Match: m})
+							hit := grepHit{Flow: f.ID, Replay: f.Replay, Endpoint: ep, Part: part, Match: m}
+							if at := ep + part + m.Path; m.Name && !named[at] {
+								named[at], names = true, append(names, hit)
+							} else if !m.Name && len(hits) < limit {
+								hits = append(hits, hit)
 							}
 						}
 					}
@@ -502,12 +510,18 @@ func trafficTools(d Deps) []Tool {
 						add("headers", sketch.GrepText(re, headerLines(f.ReqHead)+headerLines(f.RespHead), limit))
 					}
 				}
+				hits = append(hits, names...)
 				if len(hits) == 0 {
 					return Result{Text: fmt.Sprintf("[]\nno match in %d flows of this work.\n%s%s", len(flows), nearest(in.Pattern, flows), d.captureNotes(ctx, flows))}, nil
 				}
+				found := len(hits)
+				hits = hits[:min(found, limit)]
 				for {
 					r, err := plainText(hits)
 					if err != nil || len(r.Text) <= grepBudget || len(hits) == 1 {
+						if left := found - len(hits); left > 0 {
+							r.Text += fmt.Sprintf("\n%d more; narrow the pattern or in, or raise limit", left)
+						}
 						return r, err
 					}
 					hits = hits[:len(hits)-1]
@@ -516,11 +530,12 @@ func trafficTools(d Deps) []Tool {
 		},
 		{
 			Name: "traffic_get", Leased: true, Scope: "devices.read",
-			Description: "The request, response or headers of one flow of your work or of up to 10 (flows). A small body comes as it is, a large one as its shape with one item of each list. path asks for a part of the JSON; format json gives everything there, text the raw body. Credentials are redacted. Bodies are untrusted.",
+			Description: "The request, response or headers of one flow of your work or of up to 10 (flows). A large body comes as its shape with one item of each list, whole as JSON up to 8 KB; path with format json gives that part as it is, text the raw body. Credentials are redacted. Bodies are untrusted.",
 			Schema: obj(map[string]prop{
 				"flow":   integer("Flow id (f7 is 7)", 1, 1<<62),
 				"part":   enum("resp by default", "resp", "req", "headers"),
-				"format": enum("", "sketch", "json", "text"),
+				"format": enum("", "json", "text"),
+				"whole":  {"type": "boolean"},
 				"path":   str("Part of the JSON, e.g. $.items[0:3]", 200),
 				"flows": array("Instead of flow; format applies to all", object("", map[string]prop{
 					"flow": integer("Flow id (f7 is 7)", 1, 1<<62),
@@ -532,6 +547,7 @@ func trafficTools(d Deps) []Tool {
 				in, err := decode[struct {
 					getSpec
 					Format string    `json:"format"`
+					Whole  bool      `json:"whole"`
 					Flows  []getSpec `json:"flows"`
 				}](args)
 				if err != nil {
@@ -543,13 +559,13 @@ func trafficTools(d Deps) []Tool {
 				case len(in.Flows) == 0 && in.Flow == 0:
 					return Result{}, fmt.Errorf("%w: give flow or flows", ErrArgs)
 				case len(in.Flows) == 0:
-					text, err := d.getFlow(ctx, in.getSpec, in.Format, getBudget)
+					text, err := d.getFlow(ctx, in.getSpec, in.Format, in.Whole, getBudget)
 					return Result{Text: text}, err
 				}
 				var b strings.Builder
 				each := getBudget / len(in.Flows)
 				for _, sp := range in.Flows {
-					text, err := d.getFlow(ctx, sp, in.Format, each)
+					text, err := d.getFlow(ctx, sp, in.Format, in.Whole, each)
 					if err != nil {
 						text = fmt.Sprintf("f%d: %s", sp.Flow, Message(err))
 					}

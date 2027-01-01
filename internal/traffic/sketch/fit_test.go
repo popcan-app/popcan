@@ -46,7 +46,7 @@ func TestNearNames(t *testing.T) {
 		}
 	}
 	v, _ := parseJSON([]byte(`{"items":[{"id":1},{"price":2,"accessToken":"x"}],"a b":null}`))
-	if got := fmt.Sprint(Fields(v)); got != `[{a b $["a b"]} {items $.items} {id $.items[0].id} {price $.items[0].price}]` {
+	if got := fmt.Sprint(Fields(v)); got != `[{a b $["a b"] } {items $.items } {id $.items[0].id 1} {price $.items[0].price 2}]` {
 		t.Error(got)
 	}
 }

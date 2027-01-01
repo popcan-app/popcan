@@ -141,7 +141,7 @@ func TestAFlowIsReadAsItsShapeFirst(t *testing.T) {
 	shopTraffic(s.add)
 	orders := itoa(s.id["/v2/orders?page=5"])
 	out := s.say("traffic_get", `{"flow":`+orders+`}`)
-	s.has(out, "orders: [53×{", "items: [6×{", `number: "GL-48000"`, "pages: 6", "$.items[0:3]", "format json")
+	s.has(out, "orders: [53×{", "items: [6×{", `number: "GL-48000"`, "pages: 6", "$.items[0:3]")
 	if len(out) > 2000 || strings.Contains(out, "GL-48001") {
 		t.Fatalf("%d bytes:\n%s", len(out), out)
 	}
@@ -150,10 +150,21 @@ func TestAFlowIsReadAsItsShapeFirst(t *testing.T) {
 		t.Fatal(out)
 	}
 	s.has(s.say("traffic_get", `{"flow":`+orders+`,"format":"json","path":"$.orders[3:5]"}`), `"GL-48003"`, `"GL-48004"`)
-	s.has(s.say("traffic_get", `{"flow":`+orders+`,"format":"json"}`), "GL-48001", "in all: ask for a part")
+	if asJSON := s.say("traffic_get", `{"flow":`+orders+`,"format":"json"}`); asJSON != out {
+		t.Fatalf("format json without a path is not the shape: %d bytes\n%s", len(asJSON), asJSON)
+	}
+	s.has(s.say("traffic_get", `{"flow":`+orders+`,"format":"json","whole":true}`), "GL-48001", "in all: ask for a part")
+	order := itoa(s.id["/v2/orders/90000"])
+	s.has(s.say("traffic_get", `{"flow":`+order+`,"format":"json"}`), "items: [12×{", "whole: true everything")
+	if all := s.say("traffic_get", `{"flow":`+order+`,"whole":true}`); strings.Count(all, `"sku"`) != 12 || strings.Contains(all, "cut") {
+		t.Fatal(all)
+	}
 	card := s.say("traffic_get", `{"flow":`+itoa(s.id["/v2/me/card"])+`}`)
 	s.has(card, `"number":"9440001234567"`)
 	if strings.Contains(card, "GL-card-secret") {
+		t.Fatal(card)
+	}
+	if card := s.say("traffic_get", `{"flow":`+itoa(s.id["/v2/me/card"])+`,"format":"json","path":"$.card.accessToken"}`); strings.Contains(card, "GL-card-secret") {
 		t.Fatal(card)
 	}
 	_, err := text(t, s.box, work.With(t.Context(), s.work), owner, "traffic_get", `{"flow":`+orders+`,"path":"$.orders[0].price"}`)
@@ -174,11 +185,12 @@ func TestASearchWithoutAMatchNamesWhatThereIs(t *testing.T) {
 	s := newShop(t)
 	shopTraffic(s.add)
 	for pattern, want := range map[string]string{
-		`(?i)discount_?percent`: "$.data.coupons[0].discountPercent",
-		`loyaltyBalance`:        "$.balance",
-		`cupons\\d+`:            "api.greenleaf.example/v2/coupons",
-		`zebra`:                 "Hosts: api.greenleaf.example. traffic_list",
-		`GL-card-secret`:        "no match in",
+		`discountPercents`:          "$.data.coupons[0].discountPercent = 10",
+		`\"points\":\\s*\"[0-9]+\"`: "$.balance.points = 1240",
+		`loyaltyBalance`:            "$.balance",
+		`cupons\\d+`:                "api.greenleaf.example/v2/coupons",
+		`zebra`:                     "Hosts: api.greenleaf.example. traffic_list",
+		`GL-card-secret`:            "no match in",
 	} {
 		out := s.say("traffic_grep", `{"pattern":"`+pattern+`"}`)
 		s.has(out, "no match in", want)
@@ -186,6 +198,26 @@ func TestASearchWithoutAMatchNamesWhatThereIs(t *testing.T) {
 			t.Errorf("%s: %d bytes\n%s", pattern, len(out), out)
 		}
 	}
+}
+
+func TestASearchFindsTheNamesOfFields(t *testing.T) {
+	t.Parallel()
+	s := newShop(t)
+	shopTraffic(s.add)
+	for pattern, want := range map[string][]string{
+		`\"active\"`:             {`$.data.coupons[0].active`},
+		`discountPercent`:        {`$.data.coupons[0].discountPercent`},
+		`\"active\": true`:       {`$.data.coupons[0].active`, `$.data.coupons[3].active`},
+		`\"pricePoints\":\\s*50`: {`$.offers[1].pricePoints`, `$.offers[5].pricePoints`},
+		`GL-4800[12]|number`:     {`$.orders[1].number`, `$.card.number`},
+	} {
+		out := s.say("traffic_grep", `{"pattern":"`+pattern+`","limit":20}`)
+		s.has(out, want...)
+		if strings.Contains(out, "no match") || strings.Count(out, "discountPercent") > 2 {
+			t.Errorf("%s:\n%s", pattern, out)
+		}
+	}
+	s.has(s.say("traffic_grep", `{"pattern":"\"active\": true","limit":2}`), "$.data.coupons[3].active")
 }
 
 func TestAnUnchangedScreenIsNotPrintedAgain(t *testing.T) {
@@ -254,7 +286,7 @@ func TestTheAnswersOfALongSearchStayShort(t *testing.T) {
 	for _, p := range []string{"couponActivate", "loyalty", "purchaseHistory"} {
 		misses += len(s.say("traffic_grep", `{"pattern":"`+p+`"}`))
 	}
-	asked := func(format string) int {
+	asked := func(how string) int {
 		n := 0
 		for _, g := range []struct{ path, at string }{
 			{"/v2/me/card", ""},
@@ -275,11 +307,11 @@ func TestTheAnswersOfALongSearchStayShort(t *testing.T) {
 			{"/v2/orders/90002", ""},
 			{"/v2/orders?page=0", "$.orders[0:10]"},
 		} {
-			n += len(s.say("traffic_get", fmt.Sprintf(`{"flow":%d,"path":%q,"format":%q}`, s.id[g.path], g.at, format)))
+			n += len(s.say("traffic_get", fmt.Sprintf(`{"flow":%d,"path":%q%s}`, s.id[g.path], g.at, how)))
 		}
 		return n
 	}
-	whole, short := asked("json"), asked("sketch")
+	whole, short := asked(`,"format":"json","whole":true`), asked("")
 	t.Logf("traffic_list %d, 3 misses %d, 17 reads as json %d, 17 reads by default %d, 12 taps with observe full %d, 5 trees after them %d", list, misses, whole, short, taps, trees)
 	if short > whole/3 || trees > 1000 || taps > 60000 {
 		t.Error("the answers grew")
