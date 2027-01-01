@@ -167,7 +167,7 @@ func inJellyfin() insides {
 	heads := map[string]string{"Authorization": `MediaBrowser Client="Test", Device="Test", DeviceId="test", Version="1", Token="{token}"`}
 	who := shelf.Request{Method: http.MethodGet, Path: "/Users/Me", Heads: heads, Status: 200, Keep: map[string]string{"who": `"Id":"([^"]+)"`}}
 	return insides{
-		who: who, token: "jellyfin_credentials", tokenIs: `"AccessToken":"([^"]+)"`,
+		who: who, again: []shelf.Request{who}, token: "jellyfin_credentials", tokenIs: `"AccessToken":"([^"]+)"`,
 		users: shelf.Request{Method: http.MethodGet, Path: "/Users", Heads: heads, Status: 200},
 		people: func(body string) ([]inside, error) {
 			var in []struct {
@@ -223,8 +223,9 @@ func inFreshRSS() insides {
 		s.insideWith(input, "web", "www-data", args...)
 		time.Sleep(3 * time.Second)
 	}
+	who := shelf.Request{Method: http.MethodGet, Path: "/i/?c=user&a=profile", Status: 200, Keep: map[string]string{"who": `id="current_user"[^>]* value="([^"]+)"`}}
 	return insides{
-		who:   shelf.Request{Method: http.MethodGet, Path: "/i/?c=user&a=profile", Status: 200, Keep: map[string]string{"who": `id="current_user"[^>]* value="([^"]+)"`}},
+		who: who, again: []shelf.Request{who},
 		pages: true,
 		roll: func(s *scene) string {
 			s.t.Helper()
@@ -253,10 +254,10 @@ func inFreshRSS() insides {
 		},
 		changes: func(s *scene, v *visit) {
 			s.t.Helper()
-			program(s, v.words["new"], "./cli/update-user.php", "--user", v.words["who"], "--password-file", "-")
+			program(s, v.words["new"], "./cli/update-user.php", "--user", v.words["who"], "--password-file", "-", "--api-password", v.words["new"])
 		},
 		private:   shelf.Request{Method: http.MethodGet, Path: "/i/?c=subscription", Status: 200},
-		privateIs: "popcan-shelf.xml",
+		privateIs: "Popcan shelf",
 	}
 }
 
