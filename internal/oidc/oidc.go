@@ -49,6 +49,8 @@ type Place struct {
 	Address, Form string
 	Back          []string
 	On            bool
+	// Fixed says that the app knows one way back alone, so a visit at another address of it goes to Address first.
+	Fixed bool
 }
 
 type Apps interface {

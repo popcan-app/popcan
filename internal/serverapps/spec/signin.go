@@ -22,6 +22,8 @@ type OneSignIn struct {
 	// Back are the paths of the app a sign-in may come back to. Form is where somebody signs in with a password.
 	Back []string `json:"back,omitempty"`
 	Form string   `json:"form,omitempty"`
+	// Fixed says that the app knows one way back alone, that of its known address.
+	Fixed bool `json:"fixed,omitempty"`
 	// Set is what each service gets once Use says so. The names of the services are the keys.
 	Set map[string][]Var `json:"set,omitempty"`
 	// Own answers as described while another sign-in is on, Filled when one is filled in, on or off, and Still while the one of
@@ -31,6 +33,10 @@ type OneSignIn struct {
 	Enable []Step `json:"enable,omitempty"`
 	Still  *Step  `json:"still,omitempty"`
 	Renew  []Step `json:"renew,omitempty"`
+	// Link joins the account login with the person sub, for apps that do not do it at the first sign-in. Person makes the
+	// account of somebody new where the way is WayAccounts.
+	Link   []Step `json:"link,omitempty"`
+	Person []Step `json:"person,omitempty"`
 	// Round is one sign-in as a new browser, Who keeps the word who: the app's own id of whoever is signed in.
 	Round   []Step            `json:"round,omitempty"`
 	Who     *Step             `json:"who,omitempty"`
@@ -54,7 +60,8 @@ type Setting struct {
 	Check *Step    `json:"check"`
 }
 
-// Step is a request to the app, a word taken out of another (From), or a question of the app that Popcan answers (Popcan).
+// Step is a request to the app, a word taken out of another (From), a question of the app that Popcan answers (Popcan), a
+// change of a document of the app (Merge), or a program in one of its containers (Run).
 type Step struct {
 	Method string            `json:"method,omitempty"`
 	Path   string            `json:"path,omitempty"`
@@ -70,11 +77,46 @@ type Step struct {
 	// Leads is the word the head Location is kept as.
 	Leads  string `json:"leads,omitempty"`
 	Popcan string `json:"popcan,omitempty"`
+	// Merge is sent with Method and Heads, and the rest of the step reads the last answer.
+	Merge *Merge `json:"merge,omitempty"`
+	// Run is read by Has, Lacks and Keep, which look at what the program printed.
+	Run *Run `json:"run,omitempty"`
 }
 
-// WithDefaults fills in what a request may leave out: GET, or POST for one that sends something, and the answer 200.
+// Merge reads a JSON document, lays With over it as RFC 7396 says and sends all of it back.
+type Merge struct {
+	Path string `json:"path"`
+	// Put is where it is sent, Path when it is empty.
+	Put  string `json:"put,omitempty"`
+	With string `json:"with"`
+	// When are texts of which the document has to have one, or it stays as it is.
+	When []string `json:"when,omitempty"`
+}
+
+// Run is a program of the image of a service, without a shell.
+type Run struct {
+	Service string `json:"service"`
+	// User is that of the service when it is empty.
+	User string   `json:"user,omitempty"`
+	Args []string `json:"args"`
+	// Input alone may have secrets: the engine keeps Args.
+	Input string `json:"input,omitempty"`
+	// Exit are the codes of a program that did its work.
+	Exit []int `json:"exit,omitempty"`
+}
+
+// WithDefaults fills in what a step may leave out: GET, or POST for a request that sends something and PUT for a document, the
+// answer 200, and the code 0 of a program.
 func (q Step) WithDefaults() Step {
-	if q.Path == "" {
+	switch {
+	case q.Merge != nil && q.Method == "":
+		q.Method = http.MethodPut
+	case q.Run != nil && len(q.Run.Exit) == 0:
+		r := *q.Run
+		r.Exit = []int{0}
+		q.Run = &r
+	}
+	if q.Path == "" && q.Merge == nil {
 		return q
 	}
 	if q.Method == "" {

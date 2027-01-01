@@ -1,6 +1,8 @@
 package spec_test
 
 import (
+	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
@@ -71,5 +73,22 @@ func TestWhatFollowsTheAddress(t *testing.T) {
 	p.OneSignIn = nil
 	if p.FollowsAddress() || p.SignInTaken() || p.WithSignIn(true).OneSignIn != nil {
 		t.Error("it has no sign-in")
+	}
+}
+
+func TestAStepMayLeaveOutWhatIsUsual(t *testing.T) {
+	shared := spec.Run{Service: "web", Args: []string{"occ"}}
+	q := spec.Step{Run: &shared}.WithDefaults()
+	if !slices.Equal(q.Run.Exit, []int{0}) || q.Method != "" || q.Status != 0 || shared.Exit != nil {
+		t.Errorf("a program: %+v %+v", q, shared)
+	}
+	if q := (spec.Step{Run: &spec.Run{Exit: []int{0, 1}}}).WithDefaults(); !slices.Equal(q.Run.Exit, []int{0, 1}) {
+		t.Errorf("a program with codes: %+v", q.Run)
+	}
+	if q := (spec.Step{Merge: &spec.Merge{Path: "/config", With: "{}"}}).WithDefaults(); q.Method != http.MethodPut || q.Status != 200 {
+		t.Errorf("a document: %+v", q)
+	}
+	if q := (spec.Step{Method: http.MethodPatch, Merge: &spec.Merge{Path: "/config", With: "{}"}}).WithDefaults(); q.Method != http.MethodPatch {
+		t.Errorf("a document sent in another way: %+v", q)
 	}
 }
