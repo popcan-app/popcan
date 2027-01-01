@@ -1,0 +1,150 @@
+{
+  "boot": "0123456789abcdef",
+  "at": 1798790400,
+  "kind": "pc",
+  "did": "guest",
+  "number": 1798790300000,
+  "ended": "ok",
+  "endedAt": 1798790305,
+  "drives": [
+    {
+      "print": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "size": 250059350016,
+      "bus": "nvme",
+      "turning": false,
+      "contents": "system",
+      "maker": "",
+      "model": "Example SSD 250",
+      "serial": "S4EVNF0M000001",
+      "parts": [
+        {
+          "number": 1,
+          "size": 536870912,
+          "type": "vfat",
+          "label": "",
+          "id": "1A2B-3C4D"
+        },
+        {
+          "number": 2,
+          "size": 249520193536,
+          "type": "ext4",
+          "label": "",
+          "id": "11111111-2222-4333-8444-555555555555"
+        }
+      ]
+    },
+    {
+      "print": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "size": 4000787030016,
+      "bus": "sata",
+      "turning": true,
+      "contents": "popcan",
+      "maker": "Seagate",
+      "model": "Example 4000",
+      "serial": "ZTT01234",
+      "parts": [
+        {
+          "number": 1,
+          "size": 4000576266240,
+          "type": "btrfs",
+          "label": "popcan",
+          "id": "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
+        }
+      ]
+    },
+    {
+      "print": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "size": 4000787030016,
+      "bus": "usb",
+      "turning": true,
+      "contents": "files",
+      "maker": "Seagate",
+      "model": "Expansion",
+      "serial": "NA8X5678",
+      "parts": [
+        {
+          "number": 1,
+          "size": 16777216,
+          "type": "",
+          "label": "",
+          "id": ""
+        },
+        {
+          "number": 2,
+          "size": 4000768327680,
+          "type": "ntfs",
+          "label": "FAMILY Ü",
+          "id": "01D2C3B4A5968778"
+        }
+      ]
+    },
+    {
+      "print": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "size": 2000398934016,
+      "bus": "sata",
+      "turning": true,
+      "contents": "empty",
+      "maker": "",
+      "model": "Example 2000",
+      "serial": "",
+      "parts": []
+    },
+    {
+      "print": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "size": 8589934592,
+      "bus": "virtio",
+      "turning": false,
+      "contents": "member",
+      "maker": "0x1af4",
+      "model": "",
+      "serial": "",
+      "parts": [
+        {
+          "number": 0,
+          "size": 8589934592,
+          "type": "linux_raid_member",
+          "label": "box:0",
+          "id": "22222222-3333-4444-8555-666666666666"
+        }
+      ]
+    }
+  ],
+  "disks": [
+    {
+      "id": "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+      "state": "here",
+      "size": 4000576266240,
+      "free": 3100000000000,
+      "errors": 2,
+      "damage": 1,
+      "checked": 1797000000,
+      "changed": 1798790380
+    },
+    {
+      "id": "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918",
+      "state": "away",
+      "size": 2000197033984,
+      "free": -1,
+      "errors": 0,
+      "damage": 0,
+      "changed": 1798300000
+    }
+  ],
+  "works": [
+    {
+      "disk": "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+      "do": "check",
+      "percent": 42,
+      "since": 1798780000
+    }
+  ],
+  "damaged": [],
+  "guest": {
+    "print": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "type": "ntfs",
+    "size": 4000768327680,
+    "used": 1200000000000,
+    "count": 15,
+    "folders": ["Photos", "Documents", "Tax"]
+  }
+}

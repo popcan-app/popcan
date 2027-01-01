@@ -101,6 +101,55 @@ What this does not cover:
 - Files of settings: `apk` puts a new version of one that was changed beside it as `.apk-new`.
 - A new release of Alpine, which comes with `setup.sh`.
 
+## Disks
+
+`popcan-disks` is the part of root that looks at disks and changes them (DECISIONS 570, 571). It and the server talk through two files. Examples of both are in `testdata/disks`; the tests of `host` and of `internal/disks` read the same ones.
+
+**This guards against mistakes, not against somebody who took over the server:** the server holds the socket of root's engine and could do anything here. Root's checks are there for a page that is old, a disk that was exchanged and our own faults.
+
+### The wish
+
+`$DATA/host/disks`, written by the server beside and renamed: one line, one blank between two words, 4 KiB at most, no link. A number is up to 16 digits and is done once. Root passes over everything in another form.
+
+| Line                                      | What root does                                                                                                    |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `look <number>`                           | lists all disks anew and asks them for their health                                                               |
+| `use <number> <id> [older]`               | puts a disk of a Popcan on its list and opens it; `older` takes one with older files than it had last time        |
+| `guest <number> [<print>]`                | opens a drive to look at, without changing it; without a print it closes it                                       |
+| `close <number> <id>`                     | closes a disk, so that it can be unplugged                                                                        |
+| `forget <number> <id>`                    | takes a closed or missing disk off the list                                                                       |
+| `check <number> <id>`                     | starts to read all of a disk                                                                                      |
+| `erase <number> <print> empty` or `files` | erases one drive, makes a disk of it, puts it on the list and opens it; the last word is what the owner saw there |
+
+`<id>` is the id of a file system in lower case, `<print>` 64 hex digits that name a drive as it is now. There is no name of a device, path, option or size in a wish. The server writes the next one once the report has the number of the last with its end, or after two minutes.
+
+### The report
+
+`/run/popcan-host/disks`, written beside and renamed, 256 KiB at most: lines of words with exactly one blank between two. `-` is a word that is not known or empty. Times are Unix seconds, sizes bytes, both whole numbers. The first line is `format 1`, and `boot` and `at` are always there. The server passes over a line with another number of words.
+
+| Line                                                                           |                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format 1`                                                                     |                                                                                                                                                                                                                                                      |
+| `boot <word>`                                                                  | another one after each start of the machine, up to 64 characters                                                                                                                                                                                     |
+| `at <time>`                                                                    | when this was written                                                                                                                                                                                                                                |
+| `machine <pc, server or mac>`                                                  | `MACHINE` of `popcan.conf`                                                                                                                                                                                                                           |
+| `wish <order> <number>`                                                        | the last wish root took up                                                                                                                                                                                                                           |
+| `ended <code> <time> <id>`                                                     | how it ended; missing while it goes on. `<id>` is the disk an erase made, else `-`                                                                                                                                                                   |
+| `drive <n> <print> <size> <bus> <turning> <contents> <maker> <model> <serial>` | `<n>` counts from 1 and joins it with its parts; bus `sata nvme usb virtio other`; turning `1` or `0`; 32 drives                                                                                                                                     |
+| `part <n> <k> <size> <type> <label> <id>`                                      | after its drive; `<k>` is the number of the part, 0 for a drive that is not divided; type and id as `blkid` says; 8 for each drive                                                                                                                   |
+| `disk <id> <state> <size> <free> <errors> <damage> <checked> <changed>`        | each one on the list, 32; `<free>` is `-` while it is not open; `<errors>` failed reads and writes and `<damage>` wrong blocks since it is on the list, `<checked>` when it was read through to the end, `<changed>` when something was written last |
+| `work <id> check <percent> <since>`                                            | goes on beside the orders                                                                                                                                                                                                                            |
+| `damaged <id> <path>`                                                          | a file below `apps` or `backups` with wrong contents, each once; 20 in all, paths up to 512 bytes                                                                                                                                                    |
+| `guest <print> <type> <size> <used> <count>`                                   | the drive that is open to look at; `<count>` is how many names lie at its top                                                                                                                                                                        |
+| `folder <name>`                                                                | after `guest`: the names at its top, folders first; 50                                                                                                                                                                                               |
+
+- Contents: `system` the machine needs it, `other` something else uses it, `empty`, `files`, `unknown` nothing readable, `locked` encrypted, `member` part of a group of another system, `popcan` a disk of a Popcan, `unfinished` an erase was cut off.
+- States: `here`, `read-only`, `away`, `broken`, `older`, `double`, `closed`, `held`.
+- Codes: `ok changed used double busy working away broken older foreign unreadable old cut-off failed`.
+- Maker, model, serial number, type, label, the id of a part, paths and names are words of strangers: blanks at the ends are cut, then at most 64 bytes (a path 512), then every byte but `A-Z a-z 0-9 . _ ~ -` as `%` and two capital hex digits. A word that is `-` itself is `%2D`.
+
+What a drive said of its health stands in `/run/popcan-host/disk-health/<print>.json`, as `smartctl` wrote it. Root does not read it. The time of the file is when the drive answered.
+
 ## The engine for server apps
 
 Server apps run in a second Podman without root, as the user `popcan-apps` (2100) with the numbers from 1000000 on. It runs only while the wish `apps` is `on`; until then there are the user, empty folders and an empty cgroup.

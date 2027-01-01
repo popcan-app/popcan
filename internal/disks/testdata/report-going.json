@@ -1,0 +1,23 @@
+{
+  "boot": "0123456789abcdef",
+  "at": 1798790410,
+  "kind": "pc",
+  "did": "erase",
+  "number": 1798790400000,
+  "drives": [
+    {
+      "print": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "size": 250059350016,
+      "bus": "nvme",
+      "turning": false,
+      "contents": "system",
+      "maker": "",
+      "model": "Example SSD 250",
+      "serial": "S4EVNF0M000001",
+      "parts": []
+    }
+  ],
+  "disks": [],
+  "works": [],
+  "damaged": []
+}

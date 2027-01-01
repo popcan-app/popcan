@@ -1,0 +1,6 @@
+format 1
+boot fedcba9876543210
+at 1798790400
+machine server
+drive 1 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 53687091200 virtio 0 system 0x1af4 - -
+part 1 1 53686042624 ext4 - 33333333-4444-4555-8666-777777777777

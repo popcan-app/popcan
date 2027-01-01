@@ -1,0 +1,29 @@
+{
+  "boot": "fedcba9876543210",
+  "at": 1798790400,
+  "kind": "server",
+  "drives": [
+    {
+      "print": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "size": 53687091200,
+      "bus": "virtio",
+      "turning": false,
+      "contents": "system",
+      "maker": "0x1af4",
+      "model": "",
+      "serial": "",
+      "parts": [
+        {
+          "number": 1,
+          "size": 53686042624,
+          "type": "ext4",
+          "label": "",
+          "id": "33333333-4444-4555-8666-777777777777"
+        }
+      ]
+    }
+  ],
+  "disks": [],
+  "works": [],
+  "damaged": []
+}

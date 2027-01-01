@@ -19,6 +19,7 @@ const (
 	wishImage     = "image"
 	wishRole      = "role"
 	wishSystem    = "system"
+	wishDisks     = "disks"
 )
 
 type settingsKey struct{}
@@ -61,6 +62,8 @@ func (h *Helper) do(ctx context.Context, e *entry, args any) (v any, err error) 
 		return nil, files(h.o.Wishes).put(wishImage, []byte(a.Digest+"\n"))
 	case wire.SystemWish:
 		return nil, WishSystem(h.o.Wishes, a)
+	case wire.DiskWish:
+		return nil, WishDisks(h.o.Wishes, a)
 	case wire.Leave:
 		return nil, h.leave(ctx, e, a.Data)
 	}
@@ -283,6 +286,14 @@ func WishSystem(dir string, w wire.SystemWish) error {
 		return err
 	}
 	return files(dir).put(wishSystem, []byte(string(w.Do)+" "+strconv.FormatInt(w.Number, 10)+"\n"))
+}
+
+// WishDisks gives root an order about a disk.
+func WishDisks(dir string, w wire.DiskWish) error {
+	if err := w.Check(); err != nil {
+		return err
+	}
+	return files(dir).put(wishDisks, []byte(w.Line()+"\n"))
 }
 
 // leave stops what runs here for the main machine and with data removes it. The bond ends later, in Serve.

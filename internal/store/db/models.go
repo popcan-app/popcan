@@ -700,6 +700,43 @@ type DevicePref struct {
 	GrantPermissions string
 }
 
+type Disk struct {
+	ID      string
+	Machine string
+	Name    string
+	UsedFor string
+	Comes   int64
+	Drives  string
+	State   string
+	StateAt int64
+	SeenAt  int64
+	Told    string
+	AddedAt int64
+}
+
+type DiskHealth struct {
+	Drive  string
+	First  string
+	Week   string
+	WeekAt int64
+	Last   string
+	LastAt int64
+}
+
+type DiskOrder struct {
+	Number  int64
+	Machine string
+	Word    string
+	Disk    string
+	Drive   string
+	Name    string
+	UsedFor string
+	Actor   string
+	At      int64
+	Code    string
+	EndedAt int64
+}
+
 type DnsDaily struct {
 	Day     string
 	Device  string

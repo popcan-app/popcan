@@ -1,0 +1,25 @@
+format 1
+boot 0123456789abcdef
+at 1798790400
+machine pc
+wish guest 1798790300000
+ended ok 1798790305 -
+drive 1 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 250059350016 nvme 0 system - Example%20SSD%20250 S4EVNF0M000001
+part 1 1 536870912 vfat - 1A2B-3C4D
+part 1 2 249520193536 ext4 - 11111111-2222-4333-8444-555555555555
+drive 2 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 4000787030016 sata 1 popcan Seagate Example%204000 ZTT01234
+part 2 1 4000576266240 btrfs popcan 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b
+drive 3 cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc 4000787030016 usb 1 files Seagate Expansion NA8X5678
+part 3 1 16777216 - - -
+part 3 2 4000768327680 ntfs FAMILY%20%C3%9C 01D2C3B4A5968778
+drive 4 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd 2000398934016 sata 1 empty - Example%202000 -
+drive 5 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee 8589934592 virtio 0 member 0x1af4 - -
+part 5 0 8589934592 linux_raid_member box%3A0 22222222-3333-4444-8555-666666666666
+disk 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b here 4000576266240 3100000000000 2 1 1797000000 1798790380
+disk 7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918 away 2000197033984 - 0 0 - 1798300000
+work 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b check 42 1798780000
+damaged 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b apps/data/photos/2019/summer%20party.jpg
+guest cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc ntfs 4000768327680 1200000000000 15
+folder Photos
+folder Documents
+folder Tax

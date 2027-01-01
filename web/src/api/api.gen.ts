@@ -3405,6 +3405,55 @@ export type DevicesUiFindRequest = {
   selector: DeviceSelector
 }
 
+export type Disk = {
+  /** Of when its files are, in Unix seconds */
+  changed?: number
+  /** When all of it was read through last, in Unix seconds */
+  checked?: number
+  /** The owner plugs it in now and then, so being away is nothing to tell */
+  comes: boolean
+  /** Files whose contents are wrong, at most 20. Only the owner's own session gets them */
+  damaged: string[]
+  /** What it consists of; while it is away what it had last */
+  drives: DiskDrive[]
+  /** What can still be written; -1 while the disk is not open */
+  free: number
+  /** fine: no signs of trouble, which is no promise; cable: check the cable; soon: replace it soon; silent: it does not tell */
+  health: "fine" | "cable" | "soon" | "silent"
+  /** Empty for the main disk */
+  id: string
+  /** almost: a word to the owner; stops: no downloads, copies or backups go there any more; full: what grows most there is stopped */
+  low?: "almost" | "stops" | "full"
+  /** The server starts from it */
+  main: boolean
+  /** Empty for the main disk */
+  name: string
+  /** When it was connected last, in Unix seconds */
+  seenAt: number
+  /** Since when it is in this state, in Unix seconds */
+  since: number
+  size: number
+  /** read-only: it takes no more changes; broken: it is connected and cannot be opened; older: it has older files than it had last time and was not opened; double: two connected disks are copies of each other; closed: it was taken out and can be unplugged; held: it was unplugged while in use, and the server has to be restarted to use it again */
+  state: "here" | "read-only" | "away" | "broken" | "older" | "double" | "closed" | "held" | "unknown"
+  /** What lies there, the largest first */
+  things: DiskThing[]
+  /** Not everything that lies there could be read, so the list may be short and the disk is not taken out */
+  unclear: boolean
+  /** What the owner wants it for. It decides only what is suggested */
+  usedFor?: "large" | "backups"
+  /** What the health rests on, the gravest first */
+  why: DiskReason[]
+  /** What goes on beside the orders */
+  work?: DiskWork
+}
+
+export type DiskAdvice = {
+  /** With replace, the id of that disk */
+  disk?: string
+  /** replace: use it instead of a disk that fails or is gone */
+  do: "replace" | "backups" | "large"
+}
+
 export type DiskBreakdown = {
   /** False when the devices provider cannot tell what takes the disk or the disk's size is unknown; the panel then hides the breakdown */
   available: boolean
@@ -3421,14 +3470,196 @@ export type DiskBreakdown = {
   used: number
 }
 
+export type DiskChange = {
+  comes?: boolean
+  name: string
+  usedFor?: "large" | "backups"
+}
+
+export type DiskCloseInput = {
+  /** Stop what lies there and take it out */
+  anyway?: boolean
+}
+
+export type DiskDrive = {
+  /** What a new drive is best used for */
+  advice?: DiskAdvice
+  /** How it is connected; virtio is a virtual one */
+  bus: "sata" | "nvme" | "usb" | "virtio" | "other"
+  /** other: something on the server uses it; unknown: nothing that can be read, which does not mean empty; locked: encrypted; member: it belongs to a group of disks of another system, whose other disks may need it; popcan: a disk of a Popcan; unfinished: erasing it was cut off */
+  contents: "system" | "other" | "empty" | "files" | "unknown" | "locked" | "member" | "popcan" | "unfinished"
+  erase: DiskEraseAnswer
+  health: "fine" | "cable" | "soon" | "silent"
+  /** When the drive was asked for its health and answered last, in Unix seconds */
+  lookedAt?: number
+  /** The words of the drive itself. Only the owner's own session gets them */
+  maker: string
+  /** As maker */
+  model: string
+  parts: DiskDrivePart[]
+  /** Names this drive as it is now, for the orders. It changes when the drive is unplugged or written to, and when the server restarts. Only the owner's own session gets it */
+  print?: string
+  /** Only the owner's own session gets it */
+  serial: string
+  /** In bytes */
+  size: number
+  /** A hard disk and no SSD */
+  turning: boolean
+  why: DiskReason[]
+}
+
+export type DiskDrivePart = {
+  /** The id of the disk of a Popcan it is */
+  disk?: string
+  /** The name somebody gave it. Only the owner's own session gets it */
+  label: string
+  /** 0 for a drive that is not divided */
+  number: number
+  size: number
+  /** As ntfs or ext4 */
+  type: string
+}
+
+export type DiskEraseAnswer = {
+  /** What is typed: the last four characters of the serial number, or the size. Absent for an empty drive, which needs no typing, and when it is refused */
+  by?: "serial" | "size"
+  /** used: the server needs it; double: another drive looks the same; listed: it is one of the disks the owner uses and has to be taken out and forgotten first */
+  refused?: "used" | "double" | "listed"
+  /** The size to type, as 4 TB */
+  size?: string
+}
+
+export type DiskEraseInput = {
+  comes?: boolean
+  /** empty only when the drive was shown as empty */
+  expect: "empty" | "files"
+  /** The id of the server; empty for the one Popcan runs on */
+  machine?: string
+  name: string
+  /** Of the drive the owner saw */
+  print: string
+  /** What the owner typed to confirm; an empty drive needs none */
+  typed?: string
+  usedFor?: "large" | "backups"
+}
+
+export type DiskGuest = {
+  /** How many there are */
+  count: number
+  /** The names at the top, folders first, at most 50 */
+  folders: string[]
+  print: string
+  size: number
+  /** As ntfs or ext4 */
+  type: string
+  used: number
+}
+
+export type DiskGuestInput = {
+  /** The id of the server; empty for the one Popcan runs on */
+  machine?: string
+  print: string
+}
+
 export type DiskImage = {
   bytes: number
   role: "device" | "server" | "agents"
 }
 
+export type DiskList = {
+  servers: DiskServer[]
+}
+
+export type DiskOrder = {
+  /** In Unix seconds */
+  at: number
+  /** Absent while it goes on. changed: it is another drive than the one shown; used: something uses it; double: two drives cannot be told apart; busy: something still holds the disk, so it must not be unplugged; working: a check goes on; broken: it cannot be opened; older: it has older files than last time; foreign: it is no disk of a Popcan; unreadable: nothing on it can be opened; old: the order came too late; cut-off: the server was restarted in the middle; lost: nobody on the server took it up */
+  code?: "ok" | "changed" | "used" | "double" | "busy" | "working" | "away" | "broken" | "older" | "foreign" | "unreadable" | "old" | "cut-off" | "failed" | "lost"
+  /** Its id, for an erase the one that was made */
+  disk?: string
+  do: "look" | "use" | "guest" | "close" | "forget" | "check" | "erase"
+  /** What the owner saw of the drive */
+  drive?: DiskDrive
+  /** In Unix seconds */
+  endedAt?: number
+  machine: string
+  /** The name of the disk at that time */
+  name?: string
+  number: number
+}
+
 export type DiskPart = {
   bytes: number
   id: "phone" | "snapshots" | "phones" | "images" | "popcan" | "system"
+}
+
+export type DiskReason = {
+  count?: number
+  /** How many more than a week ago */
+  more?: number
+  /** fails: the drive says that it is about to fail; places: damaged places; worn: an SSD near its end; errors: reading or writing failed; damage: files whose contents are wrong; cable: errors on the way to the drive; drops: it lost its connection today */
+  what: "fails" | "places" | "worn" | "errors" | "damage" | "cable" | "drops"
+}
+
+export type DiskServer = {
+  /** When the disks were looked at last, in Unix seconds; 0 for never */
+  at: number
+  /** The main disk first, then those the owner uses, also while they are not connected */
+  disks: Disk[]
+  /** The drive that is open to look at. Only the owner's own session gets it */
+  guest?: DiskGuest
+  /** server: a rented or virtual one, where disks are added at the provider; mac: a virtual machine that has one disk */
+  kind: "pc" | "server" | "mac" | "unknown"
+  /** Its id among the servers; empty for the one Popcan runs on */
+  machine: string
+  /** Popcan runs on this one */
+  main: boolean
+  /** The owner's word for it; empty for the only one */
+  name: string
+  /** Connected drives that are none of these */
+  new: DiskDrive[]
+  /** The last order about a disk here. While its code is absent it goes on and no other is taken */
+  order?: DiskOrder
+  /** away: the disks are those it had last; unknown: nothing on the machine tells about its disks */
+  state: "works" | "away" | "unknown"
+}
+
+export type DiskThing = {
+  /** Where its best backup lies: outside of this server, on another disk here, or only on the same disk. Backups themselves have none */
+  backup: "outside" | "disk" | "same" | "none"
+  /** Of when that backup is, in Unix seconds */
+  backupAt?: number
+  /** The name of its place */
+  backupOn?: string
+  /** -1 while nobody counted */
+  bytes: number
+  /** Of the app or the storage, or the name of the shared folder */
+  id?: string
+  kind: "popcan" | "phone" | "app" | "shared" | "storage" | "backups"
+  title: string
+}
+
+export type DiskUseInput = {
+  /** older: use it although it has older files than last time */
+  accept?: "older"
+  /** The id of the server; empty for the one Popcan runs on */
+  machine?: string
+  /** Empty keeps the name of a disk that is in the list already */
+  name?: string
+  usedFor?: "large" | "backups"
+}
+
+export type DiskWhich = {
+  /** The id of the server; empty for the one Popcan runs on */
+  machine?: string
+}
+
+export type DiskWork = {
+  do: "check"
+  /** -1 while nobody knows */
+  percent: number
+  /** In Unix seconds */
+  since: number
 }
 
 export type Display = {
@@ -13356,6 +13587,61 @@ export function devicesUiFind(body: DevicesUiFindRequest, options?: RequestOptio
 /** Read the accessibility tree */
 export function devicesUiTree(params: { display?: number; compact?: boolean } = {}, options?: RequestOptions): Promise<DeviceTree> {
   return request<DeviceTree>("GET", `/api/v1/device/ui`, { "display": params.display, "compact": params.compact }, undefined, options)
+}
+
+/** Read a disk through and find damaged files; takes hours (owner session only) */
+export function disksCheck(params: { id: string }, options?: RequestOptions): Promise<DiskOrder> {
+  return request<DiskOrder>("POST", `/api/v1/disks/${encodeURIComponent(String(params.id))}/check`, undefined, undefined, options)
+}
+
+/** Take a disk out, so that it can be unplugged once the order ended with ok (owner session signed in recently) */
+export function disksClose(params: { id: string }, body: DiskCloseInput, options?: RequestOptions): Promise<DiskOrder> {
+  return request<DiskOrder>("POST", `/api/v1/disks/${encodeURIComponent(String(params.id))}/close`, undefined, body, options)
+}
+
+/** Erase one drive and use it from then on; everything on it is gone (owner session signed in recently) */
+export function disksErase(body: DiskEraseInput, options?: RequestOptions): Promise<DiskOrder> {
+  return request<DiskOrder>("POST", `/api/v1/disks/erase`, undefined, body, options)
+}
+
+/** Wait for a disk no longer; erases nothing (owner session signed in recently) */
+export function disksForget(params: { id: string }, options?: RequestOptions): Promise<DiskOrder> {
+  return request<DiskOrder>("POST", `/api/v1/disks/${encodeURIComponent(String(params.id))}/forget`, undefined, undefined, options)
+}
+
+/** Open a drive to look at it; nothing on it is changed (owner session only) */
+export function disksGuest(body: DiskGuestInput, options?: RequestOptions): Promise<DiskOrder> {
+  return request<DiskOrder>("POST", `/api/v1/disks/guest`, undefined, body, options)
+}
+
+/** Close the drive that is open to look at (owner session only) */
+export function disksGuestClose(body: DiskWhich, options?: RequestOptions): Promise<DiskOrder> {
+  return request<DiskOrder>("POST", `/api/v1/disks/guest/close`, undefined, body, options)
+}
+
+/** The disks of each server: how they are, what lies on them, and drives that are not used yet */
+export function disksList(options?: RequestOptions): Promise<DiskList> {
+  return request<DiskList>("GET", `/api/v1/disks`, undefined, undefined, options)
+}
+
+/** Look for disks anew and ask them for their health (owner session only) */
+export function disksLook(body: DiskWhich, options?: RequestOptions): Promise<DiskOrder> {
+  return request<DiskOrder>("POST", `/api/v1/disks/look`, undefined, body, options)
+}
+
+/** What was ordered for the disks and how it ended, the newest first, with every erase (owner session only) */
+export function disksOrders(params: { disk?: string } = {}, options?: RequestOptions): Promise<DiskOrder[]> {
+  return request<DiskOrder[]>("GET", `/api/v1/disks/orders`, { "disk": params.disk }, undefined, options)
+}
+
+/** Name a disk, and say what it is for and whether it comes and goes (owner session only) */
+export function disksSet(params: { id: string }, body: DiskChange, options?: RequestOptions): Promise<void> {
+  return request<void>("PUT", `/api/v1/disks/${encodeURIComponent(String(params.id))}`, undefined, body, options)
+}
+
+/** Use a disk of a Popcan with what is on it, or one that was taken out again; erases nothing (owner session signed in recently) */
+export function disksUse(params: { id: string }, body: DiskUseInput, options?: RequestOptions): Promise<DiskOrder> {
+  return request<DiskOrder>("POST", `/api/v1/disks/${encodeURIComponent(String(params.id))}/use`, undefined, body, options)
 }
 
 /** Let this browser into an app (the owner's session or a member who may open it) */

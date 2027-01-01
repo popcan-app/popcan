@@ -1,0 +1,24 @@
+look
+look 0
+look -1
+look 12345678901234567
+look 1798790400000 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b
+use 1798790400000
+use 1798790400000 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b files
+use 1798790400000 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b older older
+use 1798790400000 ../../etc
+use 1798790400000 0B1E7A52-3C4D-4E5F-8A9B-0C1D2E3F4A5B
+guest 1798790400000 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b
+guest 1798790400000 cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc files
+close 1798790400000
+close 1798790400000 *
+forget 1798790400000 /dev/sdb
+check 1798790400000 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b now
+erase 1798790400000
+erase 1798790400000 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+erase 1798790400000 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd older
+erase 1798790400000 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd anything
+erase 1798790400000 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b empty
+erase 1798790400000 sdb empty
+erase 1798790400000 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd empty; reboot
+format 1798790400000 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd empty

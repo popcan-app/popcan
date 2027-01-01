@@ -6517,6 +6517,26 @@ Decided by the agent and may be revisited.
 - **The moment is kept with the job**, so it survives a restart of the server.
 - **The agent of a setup gets the sentence of the panel when the fault lies with the server**, and that it cannot mend it. With the code alone it went on changing a file that was right. `server_app_look` has the same in `trouble`.
 
+## 570. Every further disk stands alone (2027-01-01)
+
+Decided by the owner.
+
+- **One disk, one name, one file system, btrfs.** A disk that dies takes nothing with it but what lies on it, sizes may differ, and any Linux computer reads it. Rejected: one space over all disks, where two dead disks lose everything.
+- **The id of a disk is the id of its file system.** Names like `sdb` change with the socket and appear nowhere.
+- **btrfs, because it notices damaged files.** With disks that say "written" and have not, it lost as much as ext4 did in trials, and there only a backup helps.
+- **Agents see disks and order nothing.** There is no tool that erases, opens or takes one out, and a token gets no words of a disk: a label can be written by anybody.
+
+## 571. Root and the server talk about disks through two files (2027-01-01)
+
+Decided by the agent and may be revisited. The server writes one line with an order, a number, an id or a print; root writes a report of lines. Both forms stand in the README of `host`, with examples that the tests of both sides read.
+
+- **A yes to an erase is bound to a print of the drive**, which changes when the drive is unplugged or written to. A page that is old erases nothing. Rejected: the serial number, which some boxes give to all their disks.
+- **No order has a name of a device, a path or an option.** Root finds the disk by itself.
+- **Root names the disk an erase made**, since the server cannot know its id before.
+- **Root lists the names at the top of a drive that is open to look at.** The server may not read such a drive, and a container only for some names is too much.
+- **A word one side does not know is never taken for a harmless one.** Unknown contents are not `empty`, and an unknown end is `failed`.
+- **The owner types the last four characters of the serial number before an erase, or the size when there is none.** The server says which and compares it. An empty drive needs no typing.
+
 ## 575. Agents read traffic as shapes first (2027-01-01, amends 86, 117)
 
 Decided by the agent and may be revisited. Every round of a chat repeats the whole context, so a large answer of a tool is paid for again and again. In one real task most of the tokens went to raw JSON and to searches for guessed words.

@@ -6,6 +6,7 @@ import (
 	"runtime"
 
 	"github.com/popcan-app/popcan/internal/binder"
+	"github.com/popcan-app/popcan/internal/disks"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/home/host"
 	"github.com/popcan-app/popcan/internal/machines/wire"
@@ -49,6 +50,7 @@ func (m Machine) Facts(ctx context.Context) wire.Facts {
 	if f.Check() != nil {
 		f = bare
 	}
+	f.Disks = disks.Read(m.Probe.ReadFile).Fit()
 	if m.Checks == nil {
 		return f
 	}

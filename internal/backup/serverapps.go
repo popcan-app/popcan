@@ -28,6 +28,7 @@ var appTables = []string{
 	"door_cookies", "door_paths", "door_key",
 	"oidc_keys", "people", "people_names", "people_passkeys", "people_invites", "people_apps", "people_logins", "people_sessions", "device_keys",
 	"storage_places", "storage_buckets", "storage_keys", "storage_moves",
+	"disks", "disk_orders", "disk_health",
 }
 
 // KeepApps settles the server apps and people after a restore, before anything reads them. A backup holds neither the

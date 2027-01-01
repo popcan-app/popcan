@@ -42,6 +42,7 @@ import (
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
+	"github.com/popcan-app/popcan/internal/disks"
 	"github.com/popcan-app/popcan/internal/fixes"
 	"github.com/popcan-app/popcan/internal/fleet"
 	"github.com/popcan-app/popcan/internal/gitssh"
@@ -140,6 +141,7 @@ type App struct {
 	// System is the updates of Alpine on the machines, systemFile what root says of this one in tests.
 	System     *osupdates.Service
 	systemFile string
+	Disks      *disks.Service
 	// Capacity is how many jobs run at once.
 	Capacity *capacity.Service
 
@@ -287,6 +289,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		a.background(ctx, a.tellRestored)
 	}
 	a.wireSystem(ctx)
+	a.wireDisks()
 	a.startUpkeep(ctx)
 	if err := a.Surfaces.Admin.FinishReset(ctx); err != nil {
 		log.Error("a reset that was cut off is tried again at the next start", "err", err)

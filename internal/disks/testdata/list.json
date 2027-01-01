@@ -1,0 +1,285 @@
+{
+  "servers": [
+    {
+      "machine": "",
+      "name": "",
+      "main": true,
+      "state": "works",
+      "kind": "pc",
+      "at": 1798790400,
+      "disks": [
+        {
+          "id": "",
+          "name": "",
+          "main": true,
+          "state": "here",
+          "since": 1797000000,
+          "seenAt": 1798790400,
+          "size": 249520193536,
+          "free": 61000000000,
+          "comes": false,
+          "drives": [
+            {
+              "print": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "maker": "",
+              "model": "Example SSD 250",
+              "serial": "S4EVNF0M000001",
+              "size": 250059350016,
+              "bus": "nvme",
+              "turning": false,
+              "contents": "system",
+              "parts": [
+                {
+                  "number": 1,
+                  "size": 536870912,
+                  "type": "vfat",
+                  "label": ""
+                },
+                {
+                  "number": 2,
+                  "size": 249520193536,
+                  "type": "ext4",
+                  "label": ""
+                }
+              ],
+              "health": "fine",
+              "why": [],
+              "lookedAt": 1798786800,
+              "erase": {
+                "refused": "used"
+              }
+            }
+          ],
+          "health": "fine",
+          "why": [],
+          "damaged": [],
+          "things": [
+            {
+              "kind": "phone",
+              "title": "Phone",
+              "bytes": 42000000000,
+              "backup": "disk",
+              "backupAt": 1798754400,
+              "backupOn": "Copies"
+            },
+            {
+              "kind": "app",
+              "id": "notes",
+              "title": "Notes",
+              "bytes": 1200000000,
+              "backup": "disk",
+              "backupAt": 1798754400,
+              "backupOn": "Copies"
+            },
+            {
+              "kind": "popcan",
+              "title": "Popcan",
+              "bytes": 900000000,
+              "backup": "disk",
+              "backupAt": 1798754400,
+              "backupOn": "Copies"
+            }
+          ],
+          "unclear": false
+        },
+        {
+          "id": "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+          "name": "Big",
+          "main": false,
+          "state": "here",
+          "since": 1797000000,
+          "seenAt": 1798790400,
+          "size": 4000576266240,
+          "free": 3100000000000,
+          "usedFor": "large",
+          "comes": false,
+          "drives": [
+            {
+              "print": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "maker": "Seagate",
+              "model": "Example 4000",
+              "serial": "ZTT01234",
+              "size": 4000787030016,
+              "bus": "sata",
+              "turning": true,
+              "contents": "popcan",
+              "parts": [
+                {
+                  "number": 1,
+                  "size": 4000576266240,
+                  "type": "btrfs",
+                  "label": "popcan",
+                  "disk": "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
+                }
+              ],
+              "health": "fine",
+              "why": [],
+              "lookedAt": 1798786800,
+              "erase": {
+                "refused": "listed"
+              }
+            }
+          ],
+          "health": "soon",
+          "why": [
+            {
+              "what": "damage",
+              "count": 1
+            },
+            {
+              "what": "errors",
+              "count": 2
+            }
+          ],
+          "damaged": ["apps/data/photos/2019/summer party.jpg"],
+          "checked": 1797000000,
+          "changed": 1798790380,
+          "things": [
+            {
+              "kind": "storage",
+              "id": "st_photos",
+              "title": "Photos",
+              "bytes": 412000000000,
+              "backup": "none"
+            }
+          ],
+          "unclear": false,
+          "work": {
+            "do": "check",
+            "percent": 42,
+            "since": 1798780000
+          }
+        },
+        {
+          "id": "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918",
+          "name": "Copies",
+          "main": false,
+          "state": "away",
+          "since": 1798300000,
+          "seenAt": 1798300000,
+          "size": 2000197033984,
+          "free": -1,
+          "usedFor": "backups",
+          "comes": true,
+          "drives": [
+            {
+              "maker": "",
+              "model": "Example 2000",
+              "serial": "WD000001",
+              "size": 2000398934016,
+              "bus": "usb",
+              "turning": true,
+              "contents": "popcan",
+              "parts": [
+                {
+                  "number": 1,
+                  "size": 2000188170240,
+                  "type": "btrfs",
+                  "label": "popcan",
+                  "disk": "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918"
+                }
+              ],
+              "health": "silent",
+              "why": [],
+              "erase": {
+                "refused": "listed"
+              }
+            }
+          ],
+          "health": "silent",
+          "why": [],
+          "damaged": [],
+          "changed": 1798300000,
+          "things": [
+            {
+              "kind": "backups",
+              "title": "Copies",
+              "bytes": 180000000000,
+              "backup": "none"
+            }
+          ],
+          "unclear": false
+        }
+      ],
+      "new": [
+        {
+          "print": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "maker": "Seagate",
+          "model": "Expansion",
+          "serial": "NA8X5678",
+          "size": 4000787030016,
+          "bus": "usb",
+          "turning": true,
+          "contents": "files",
+          "parts": [
+            {
+              "number": 1,
+              "size": 16777216,
+              "type": "",
+              "label": ""
+            },
+            {
+              "number": 2,
+              "size": 4000768327680,
+              "type": "ntfs",
+              "label": "FAMILY"
+            }
+          ],
+          "health": "silent",
+          "why": [],
+          "erase": {
+            "by": "serial"
+          },
+          "advice": {
+            "do": "backups"
+          }
+        },
+        {
+          "print": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "maker": "",
+          "model": "Example 2000",
+          "serial": "",
+          "size": 2000398934016,
+          "bus": "sata",
+          "turning": true,
+          "contents": "empty",
+          "parts": [],
+          "health": "fine",
+          "why": [],
+          "lookedAt": 1798786800,
+          "erase": {},
+          "advice": {
+            "do": "replace",
+            "disk": "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
+          }
+        }
+      ],
+      "guest": {
+        "print": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "type": "ntfs",
+        "size": 4000768327680,
+        "used": 1200000000000,
+        "folders": ["Photos", "Documents", "Tax"],
+        "count": 15
+      },
+      "order": {
+        "number": 1798790300000,
+        "machine": "",
+        "do": "guest",
+        "at": 1798790300,
+        "code": "ok",
+        "endedAt": 1798790305
+      }
+    },
+    {
+      "machine": "m_attic",
+      "name": "Attic",
+      "main": false,
+      "state": "unknown",
+      "kind": "unknown",
+      "at": 0,
+      "disks": [],
+      "new": []
+    }
+  ]
+}

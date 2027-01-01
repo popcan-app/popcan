@@ -43,6 +43,8 @@ type Facts struct {
 	Main *MainSide `json:"main"`
 	// System is nil on a machine whose root says nothing of its Alpine.
 	System *System `json:"system,omitempty"`
+	// Disks is nil on a machine whose root says nothing of its disks.
+	Disks *Disks `json:"disks,omitempty"`
 }
 
 // Networks are those a phone on this machine must be kept from, or be let into by the owner's rule alone.
@@ -60,7 +62,7 @@ type Found struct {
 
 func (f Facts) Check() error {
 	if f.Protocol <= 0 || !word(f.Version, 64) || !word(f.Arch, 16) || !word(f.Binder, 64) || f.CPUs < 0 || f.Placed < 0 || f.CPUs > 1<<16 || f.Port < 0 || f.Port > 1<<16-1 ||
-		!room(f.Memory, f.MemoryFree) || !room(f.Disk, f.DiskFree) || f.Apps.Memory < 0 || f.Apps.Disk < 0 || !f.Held.ok() || !f.Main.ok() || !f.System.ok() || len(f.Networks.Guard) > maxPrefixes || len(f.Networks.Home) > maxPrefixes || len(f.Checks) > maxChecks {
+		!room(f.Memory, f.MemoryFree) || !room(f.Disk, f.DiskFree) || f.Apps.Memory < 0 || f.Apps.Disk < 0 || !f.Held.ok() || !f.Main.ok() || !f.System.ok() || !f.Disks.ok() || len(f.Networks.Guard) > maxPrefixes || len(f.Networks.Home) > maxPrefixes || len(f.Checks) > maxChecks {
 		return ErrMessage
 	}
 	if len(f.Mains) > MaxAddresses || slices.ContainsFunc(f.Mains, func(a string) bool { return !word(a, 512) }) {

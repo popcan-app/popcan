@@ -1,0 +1,10 @@
+look 1798790400000
+use 1798790400001 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b
+use 1798790400002 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b older
+guest 1798790400003 cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+guest 1798790400004
+close 1798790400005 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b
+forget 1798790400006 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b
+check 1798790400007 0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b
+erase 1798790400008 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd empty
+erase 1798790400009 cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc files

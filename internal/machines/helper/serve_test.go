@@ -18,9 +18,11 @@ import (
 
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/devices/fake"
+	"github.com/popcan-app/popcan/internal/disks"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/machines/machinetest"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/osupdates"
 	"github.com/popcan-app/popcan/internal/wgnet"
 )
 
@@ -506,6 +508,23 @@ func TestFacts(t *testing.T) {
 	m = Machine{Probe: machineFiles{free: 2000}, Networks: func(context.Context) wire.Networks { return wire.Networks{Guard: make([]netip.Prefix, 1)} }}
 	if f := m.Facts(t.Context()); f.Check() != nil || f.Binder != "" || f.Disk != 0 || f.Networks.Guard != nil {
 		t.Errorf("a machine that tells nothing: %+v", f)
+	}
+}
+
+func TestWhatIsWrongWithTheDisksHidesNothingElse(t *testing.T) {
+	t.Parallel()
+	report, err := os.ReadFile("../../../host/testdata/disks/report.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{osupdates.File: "alpine 3.25.1\nkernel 7.3.11-0-lts\n", disks.File: string(report)}
+	m := Machine{Probe: machineFiles{files, 1}}
+	if f := m.Facts(t.Context()); f.Check() != nil || f.System == nil || f.Disks == nil || len(f.Disks.Disks) == 0 {
+		t.Errorf("%+v", f)
+	}
+	files[disks.File] = "format 1\nboot \u202e\nat 1\n"
+	if f := m.Facts(t.Context()); f.Check() != nil || f.System == nil || f.Disks != nil {
+		t.Errorf("%+v", f)
 	}
 }
 

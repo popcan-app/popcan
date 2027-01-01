@@ -198,6 +198,7 @@ func TestOrdersCarryWhatTheirKindNeeds(t *testing.T) {
 	for kind, args := range map[Kind]any{
 		MachineAddresses: Addresses{UDP: []string{"192.0.2.1:20001", "main.example.com:20001"}}, MachineWants: Wants{Apps: true, Public: []netip.Addr{netip.MustParseAddr("192.0.2.1")}},
 		MachineUpdate: Update{Digest: digest}, MachineLeave: Leave{Data: true}, MachineSystem: SystemWish{Do: SystemRestart, Number: 1},
+		MachineDisks: DiskWish{Do: DiskErase, Number: 1, Print: strings.Repeat("0a", 32), Expect: ExpectFiles},
 	} {
 		if err := order(kind, 0, args).Check(); err != nil {
 			t.Errorf("%s: %v", kind, err)
@@ -294,6 +295,7 @@ func TestOrdersThatAreRefused(t *testing.T) {
 		"too many":          order(MachineAddresses, 0, Addresses{UDP: strings.Split(strings.Repeat("192.0.2.1:1,", 9)+"192.0.2.1:1", ",")}),
 		"another command":   order(MachineSystem, 0, SystemWish{Do: "restart; reboot", Number: 1}),
 		"no number":         order(MachineSystem, 0, SystemWish{Do: SystemLook}),
+		"an erase unseen":   order(MachineDisks, 0, DiskWish{Do: DiskErase, Number: 1, Print: strings.Repeat("0a", 32)}),
 		"no arguments":      {Protocol: Protocol, ID: "o_aaaaaaaaaaaaaaaa", Term: Term{Number: 1}, Kind: MachineLeave},
 		"a direction mark":  order(MachineAddresses, 0, Addresses{Panel: "https://\u202eexample.com"}),
 		"two sets of words": {Protocol: Protocol, ID: "o_aaaaaaaaaaaaaaaa", Term: Term{Number: 1}, Kind: MachineLeave, Args: []byte(`{"data":true}{"data":true}`)},

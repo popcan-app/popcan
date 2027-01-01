@@ -121,6 +121,8 @@ func Turn(ctx context.Context, st *store.Store, t Turned) error {
 			q.PhoneTurn(ctx, db.PhoneTurnParams{Was: t.Was, Now: t.To}),
 			q.ServerAppsTurn(ctx, db.ServerAppsTurnParams{Was: t.Was, Now: t.To}),
 			q.ServerAppsAwayTurn(ctx, db.ServerAppsAwayTurnParams{Was: t.Was, Now: t.To}),
+			q.DisksTurnAway(ctx), q.DisksTurnHere(ctx, t.To), q.DisksTurnThere(ctx, t.Was),
+			q.DiskOrdersTurn(ctx, db.DiskOrdersTurnParams{Was: t.Was, Now: t.To}),
 			q.WaysBackTurn(ctx, db.WaysBackTurnParams{Was: t.Was, Now: t.To}),
 			sharedTurn(ctx, q, "", t.Was), sharedTurn(ctx, q, t.To, ""),
 			q.PhoneFillsDrop(ctx, t.To), q.MachineCodesClear(ctx),

@@ -12469,6 +12469,174 @@
         ],
         "type": "object"
       },
+      "Disk": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "description": "Of when its files are, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "checked": {
+            "description": "When all of it was read through last, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "comes": {
+            "description": "The owner plugs it in now and then, so being away is nothing to tell",
+            "type": "boolean"
+          },
+          "damaged": {
+            "description": "Files whose contents are wrong, at most 20. Only the owner's own session gets them",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "drives": {
+            "description": "What it consists of; while it is away what it had last",
+            "items": {
+              "$ref": "#/components/schemas/DiskDrive"
+            },
+            "type": "array"
+          },
+          "free": {
+            "description": "What can still be written; -1 while the disk is not open",
+            "format": "int64",
+            "type": "integer"
+          },
+          "health": {
+            "description": "fine: no signs of trouble, which is no promise; cable: check the cable; soon: replace it soon; silent: it does not tell",
+            "enum": [
+              "fine",
+              "cable",
+              "soon",
+              "silent"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "description": "Empty for the main disk",
+            "type": "string"
+          },
+          "low": {
+            "description": "almost: a word to the owner; stops: no downloads, copies or backups go there any more; full: what grows most there is stopped",
+            "enum": [
+              "almost",
+              "stops",
+              "full"
+            ],
+            "type": "string"
+          },
+          "main": {
+            "description": "The server starts from it",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Empty for the main disk",
+            "type": "string"
+          },
+          "seenAt": {
+            "description": "When it was connected last, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "since": {
+            "description": "Since when it is in this state, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "description": "read-only: it takes no more changes; broken: it is connected and cannot be opened; older: it has older files than it had last time and was not opened; double: two connected disks are copies of each other; closed: it was taken out and can be unplugged; held: it was unplugged while in use, and the server has to be restarted to use it again",
+            "enum": [
+              "here",
+              "read-only",
+              "away",
+              "broken",
+              "older",
+              "double",
+              "closed",
+              "held",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "things": {
+            "description": "What lies there, the largest first",
+            "items": {
+              "$ref": "#/components/schemas/DiskThing"
+            },
+            "type": "array"
+          },
+          "unclear": {
+            "description": "Not everything that lies there could be read, so the list may be short and the disk is not taken out",
+            "type": "boolean"
+          },
+          "usedFor": {
+            "description": "What the owner wants it for. It decides only what is suggested",
+            "enum": [
+              "large",
+              "backups"
+            ],
+            "type": "string"
+          },
+          "why": {
+            "description": "What the health rests on, the gravest first",
+            "items": {
+              "$ref": "#/components/schemas/DiskReason"
+            },
+            "type": "array"
+          },
+          "work": {
+            "$ref": "#/components/schemas/DiskWork",
+            "description": "What goes on beside the orders"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "main",
+          "state",
+          "since",
+          "seenAt",
+          "size",
+          "free",
+          "comes",
+          "drives",
+          "health",
+          "why",
+          "damaged",
+          "things",
+          "unclear"
+        ],
+        "type": "object"
+      },
+      "DiskAdvice": {
+        "additionalProperties": false,
+        "properties": {
+          "disk": {
+            "description": "With replace, the id of that disk",
+            "type": "string"
+          },
+          "do": {
+            "description": "replace: use it instead of a disk that fails or is gone",
+            "enum": [
+              "replace",
+              "backups",
+              "large"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "do"
+        ],
+        "type": "object"
+      },
       "DiskBreakdown": {
         "additionalProperties": false,
         "properties": {
@@ -12529,6 +12697,311 @@
         ],
         "type": "object"
       },
+      "DiskChange": {
+        "additionalProperties": false,
+        "properties": {
+          "comes": {
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "usedFor": {
+            "enum": [
+              "large",
+              "backups"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "DiskCloseInput": {
+        "additionalProperties": false,
+        "properties": {
+          "anyway": {
+            "description": "Stop what lies there and take it out",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "DiskDrive": {
+        "additionalProperties": false,
+        "properties": {
+          "advice": {
+            "$ref": "#/components/schemas/DiskAdvice",
+            "description": "What a new drive is best used for"
+          },
+          "bus": {
+            "description": "How it is connected; virtio is a virtual one",
+            "enum": [
+              "sata",
+              "nvme",
+              "usb",
+              "virtio",
+              "other"
+            ],
+            "type": "string"
+          },
+          "contents": {
+            "description": "other: something on the server uses it; unknown: nothing that can be read, which does not mean empty; locked: encrypted; member: it belongs to a group of disks of another system, whose other disks may need it; popcan: a disk of a Popcan; unfinished: erasing it was cut off",
+            "enum": [
+              "system",
+              "other",
+              "empty",
+              "files",
+              "unknown",
+              "locked",
+              "member",
+              "popcan",
+              "unfinished"
+            ],
+            "type": "string"
+          },
+          "erase": {
+            "$ref": "#/components/schemas/DiskEraseAnswer"
+          },
+          "health": {
+            "enum": [
+              "fine",
+              "cable",
+              "soon",
+              "silent"
+            ],
+            "type": "string"
+          },
+          "lookedAt": {
+            "description": "When the drive was asked for its health and answered last, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "maker": {
+            "description": "The words of the drive itself. Only the owner's own session gets them",
+            "type": "string"
+          },
+          "model": {
+            "description": "As maker",
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/DiskDrivePart"
+            },
+            "type": "array"
+          },
+          "print": {
+            "description": "Names this drive as it is now, for the orders. It changes when the drive is unplugged or written to, and when the server restarts. Only the owner's own session gets it",
+            "type": "string"
+          },
+          "serial": {
+            "description": "Only the owner's own session gets it",
+            "type": "string"
+          },
+          "size": {
+            "description": "In bytes",
+            "format": "int64",
+            "type": "integer"
+          },
+          "turning": {
+            "description": "A hard disk and no SSD",
+            "type": "boolean"
+          },
+          "why": {
+            "items": {
+              "$ref": "#/components/schemas/DiskReason"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "maker",
+          "model",
+          "serial",
+          "size",
+          "bus",
+          "turning",
+          "contents",
+          "parts",
+          "health",
+          "why",
+          "erase"
+        ],
+        "type": "object"
+      },
+      "DiskDrivePart": {
+        "additionalProperties": false,
+        "properties": {
+          "disk": {
+            "description": "The id of the disk of a Popcan it is",
+            "type": "string"
+          },
+          "label": {
+            "description": "The name somebody gave it. Only the owner's own session gets it",
+            "type": "string"
+          },
+          "number": {
+            "description": "0 for a drive that is not divided",
+            "format": "int64",
+            "type": "integer"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "description": "As ntfs or ext4",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "size",
+          "type",
+          "label"
+        ],
+        "type": "object"
+      },
+      "DiskEraseAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "by": {
+            "description": "What is typed: the last four characters of the serial number, or the size. Absent for an empty drive, which needs no typing, and when it is refused",
+            "enum": [
+              "serial",
+              "size"
+            ],
+            "type": "string"
+          },
+          "refused": {
+            "description": "used: the server needs it; double: another drive looks the same; listed: it is one of the disks the owner uses and has to be taken out and forgotten first",
+            "enum": [
+              "used",
+              "double",
+              "listed"
+            ],
+            "type": "string"
+          },
+          "size": {
+            "description": "The size to type, as 4 TB",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DiskEraseInput": {
+        "additionalProperties": false,
+        "properties": {
+          "comes": {
+            "type": "boolean"
+          },
+          "expect": {
+            "description": "empty only when the drive was shown as empty",
+            "enum": [
+              "empty",
+              "files"
+            ],
+            "type": "string"
+          },
+          "machine": {
+            "description": "The id of the server; empty for the one Popcan runs on",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "type": "string"
+          },
+          "print": {
+            "description": "Of the drive the owner saw",
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "typed": {
+            "description": "What the owner typed to confirm; an empty drive needs none",
+            "maxLength": 32,
+            "type": "string"
+          },
+          "usedFor": {
+            "enum": [
+              "large",
+              "backups"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "print",
+          "expect",
+          "name"
+        ],
+        "type": "object"
+      },
+      "DiskGuest": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "description": "How many there are",
+            "format": "int64",
+            "type": "integer"
+          },
+          "folders": {
+            "description": "The names at the top, folders first, at most 50",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "print": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": {
+            "description": "As ntfs or ext4",
+            "type": "string"
+          },
+          "used": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "print",
+          "type",
+          "size",
+          "used",
+          "folders",
+          "count"
+        ],
+        "type": "object"
+      },
+      "DiskGuestInput": {
+        "additionalProperties": false,
+        "properties": {
+          "machine": {
+            "description": "The id of the server; empty for the one Popcan runs on",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "print": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "print"
+        ],
+        "type": "object"
+      },
       "DiskImage": {
         "additionalProperties": false,
         "properties": {
@@ -12548,6 +13021,95 @@
         "required": [
           "role",
           "bytes"
+        ],
+        "type": "object"
+      },
+      "DiskList": {
+        "additionalProperties": false,
+        "properties": {
+          "servers": {
+            "items": {
+              "$ref": "#/components/schemas/DiskServer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "servers"
+        ],
+        "type": "object"
+      },
+      "DiskOrder": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "In Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "code": {
+            "description": "Absent while it goes on. changed: it is another drive than the one shown; used: something uses it; double: two drives cannot be told apart; busy: something still holds the disk, so it must not be unplugged; working: a check goes on; broken: it cannot be opened; older: it has older files than last time; foreign: it is no disk of a Popcan; unreadable: nothing on it can be opened; old: the order came too late; cut-off: the server was restarted in the middle; lost: nobody on the server took it up",
+            "enum": [
+              "ok",
+              "changed",
+              "used",
+              "double",
+              "busy",
+              "working",
+              "away",
+              "broken",
+              "older",
+              "foreign",
+              "unreadable",
+              "old",
+              "cut-off",
+              "failed",
+              "lost"
+            ],
+            "type": "string"
+          },
+          "disk": {
+            "description": "Its id, for an erase the one that was made",
+            "type": "string"
+          },
+          "do": {
+            "enum": [
+              "look",
+              "use",
+              "guest",
+              "close",
+              "forget",
+              "check",
+              "erase"
+            ],
+            "type": "string"
+          },
+          "drive": {
+            "$ref": "#/components/schemas/DiskDrive",
+            "description": "What the owner saw of the drive"
+          },
+          "endedAt": {
+            "description": "In Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "machine": {
+            "type": "string"
+          },
+          "name": {
+            "description": "The name of the disk at that time",
+            "type": "string"
+          },
+          "number": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "machine",
+          "do",
+          "at"
         ],
         "type": "object"
       },
@@ -12573,6 +13135,233 @@
         "required": [
           "id",
           "bytes"
+        ],
+        "type": "object"
+      },
+      "DiskReason": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "more": {
+            "description": "How many more than a week ago",
+            "format": "int64",
+            "type": "integer"
+          },
+          "what": {
+            "description": "fails: the drive says that it is about to fail; places: damaged places; worn: an SSD near its end; errors: reading or writing failed; damage: files whose contents are wrong; cable: errors on the way to the drive; drops: it lost its connection today",
+            "enum": [
+              "fails",
+              "places",
+              "worn",
+              "errors",
+              "damage",
+              "cable",
+              "drops"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "what"
+        ],
+        "type": "object"
+      },
+      "DiskServer": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When the disks were looked at last, in Unix seconds; 0 for never",
+            "format": "int64",
+            "type": "integer"
+          },
+          "disks": {
+            "description": "The main disk first, then those the owner uses, also while they are not connected",
+            "items": {
+              "$ref": "#/components/schemas/Disk"
+            },
+            "type": "array"
+          },
+          "guest": {
+            "$ref": "#/components/schemas/DiskGuest",
+            "description": "The drive that is open to look at. Only the owner's own session gets it"
+          },
+          "kind": {
+            "description": "server: a rented or virtual one, where disks are added at the provider; mac: a virtual machine that has one disk",
+            "enum": [
+              "pc",
+              "server",
+              "mac",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "machine": {
+            "description": "Its id among the servers; empty for the one Popcan runs on",
+            "type": "string"
+          },
+          "main": {
+            "description": "Popcan runs on this one",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The owner's word for it; empty for the only one",
+            "type": "string"
+          },
+          "new": {
+            "description": "Connected drives that are none of these",
+            "items": {
+              "$ref": "#/components/schemas/DiskDrive"
+            },
+            "type": "array"
+          },
+          "order": {
+            "$ref": "#/components/schemas/DiskOrder",
+            "description": "The last order about a disk here. While its code is absent it goes on and no other is taken"
+          },
+          "state": {
+            "description": "away: the disks are those it had last; unknown: nothing on the machine tells about its disks",
+            "enum": [
+              "works",
+              "away",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine",
+          "name",
+          "main",
+          "state",
+          "kind",
+          "at",
+          "disks",
+          "new"
+        ],
+        "type": "object"
+      },
+      "DiskThing": {
+        "additionalProperties": false,
+        "properties": {
+          "backup": {
+            "description": "Where its best backup lies: outside of this server, on another disk here, or only on the same disk. Backups themselves have none",
+            "enum": [
+              "outside",
+              "disk",
+              "same",
+              "none"
+            ],
+            "type": "string"
+          },
+          "backupAt": {
+            "description": "Of when that backup is, in Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          },
+          "backupOn": {
+            "description": "The name of its place",
+            "type": "string"
+          },
+          "bytes": {
+            "description": "-1 while nobody counted",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "Of the app or the storage, or the name of the shared folder",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "popcan",
+              "phone",
+              "app",
+              "shared",
+              "storage",
+              "backups"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "bytes",
+          "backup"
+        ],
+        "type": "object"
+      },
+      "DiskUseInput": {
+        "additionalProperties": false,
+        "properties": {
+          "accept": {
+            "description": "older: use it although it has older files than last time",
+            "enum": [
+              "older"
+            ],
+            "type": "string"
+          },
+          "machine": {
+            "description": "The id of the server; empty for the one Popcan runs on",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "name": {
+            "description": "Empty keeps the name of a disk that is in the list already",
+            "maxLength": 60,
+            "type": "string"
+          },
+          "usedFor": {
+            "enum": [
+              "large",
+              "backups"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DiskWhich": {
+        "additionalProperties": false,
+        "properties": {
+          "machine": {
+            "description": "The id of the server; empty for the one Popcan runs on",
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DiskWork": {
+        "additionalProperties": false,
+        "properties": {
+          "do": {
+            "enum": [
+              "check"
+            ],
+            "type": "string"
+          },
+          "percent": {
+            "description": "-1 while nobody knows",
+            "format": "int64",
+            "type": "integer"
+          },
+          "since": {
+            "description": "In Unix seconds",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "do",
+          "percent",
+          "since"
         ],
         "type": "object"
       },
@@ -59121,6 +59910,491 @@
         "summary": "Find elements by selector",
         "tags": [
           "Devices"
+        ]
+      }
+    },
+    "/api/v1/disks": {
+      "get": {
+        "operationId": "disks-list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "settings.read"
+            ]
+          }
+        ],
+        "summary": "The disks of each server: how they are, what lies on them, and drives that are not used yet",
+        "tags": [
+          "Disks"
+        ]
+      }
+    },
+    "/api/v1/disks/erase": {
+      "post": {
+        "operationId": "disks-erase",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiskEraseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskOrder"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Erase one drive and use it from then on; everything on it is gone (owner session signed in recently)",
+        "tags": [
+          "Disks"
+        ]
+      }
+    },
+    "/api/v1/disks/guest": {
+      "post": {
+        "operationId": "disks-guest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiskGuestInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskOrder"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Open a drive to look at it; nothing on it is changed (owner session only)",
+        "tags": [
+          "Disks"
+        ]
+      }
+    },
+    "/api/v1/disks/guest/close": {
+      "post": {
+        "operationId": "disks-guest-close",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiskWhich"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskOrder"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Close the drive that is open to look at (owner session only)",
+        "tags": [
+          "Disks"
+        ]
+      }
+    },
+    "/api/v1/disks/look": {
+      "post": {
+        "operationId": "disks-look",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiskWhich"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskOrder"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Look for disks anew and ask them for their health (owner session only)",
+        "tags": [
+          "Disks"
+        ]
+      }
+    },
+    "/api/v1/disks/orders": {
+      "get": {
+        "operationId": "disks-orders",
+        "parameters": [
+          {
+            "description": "Only those of this disk",
+            "explode": false,
+            "in": "query",
+            "name": "disk",
+            "schema": {
+              "description": "Only those of this disk",
+              "maxLength": 36,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DiskOrder"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "What was ordered for the disks and how it ended, the newest first, with every erase (owner session only)",
+        "tags": [
+          "Disks"
+        ]
+      }
+    },
+    "/api/v1/disks/{id}": {
+      "put": {
+        "operationId": "disks-set",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f-]{36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiskChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Name a disk, and say what it is for and whether it comes and goes (owner session only)",
+        "tags": [
+          "Disks"
+        ]
+      }
+    },
+    "/api/v1/disks/{id}/check": {
+      "post": {
+        "operationId": "disks-check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f-]{36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskOrder"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Read a disk through and find damaged files; takes hours (owner session only)",
+        "tags": [
+          "Disks"
+        ]
+      }
+    },
+    "/api/v1/disks/{id}/close": {
+      "post": {
+        "operationId": "disks-close",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f-]{36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiskCloseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskOrder"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Take a disk out, so that it can be unplugged once the order ended with ok (owner session signed in recently)",
+        "tags": [
+          "Disks"
+        ]
+      }
+    },
+    "/api/v1/disks/{id}/forget": {
+      "post": {
+        "operationId": "disks-forget",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f-]{36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskOrder"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Wait for a disk no longer; erases nothing (owner session signed in recently)",
+        "tags": [
+          "Disks"
+        ]
+      }
+    },
+    "/api/v1/disks/{id}/use": {
+      "post": {
+        "operationId": "disks-use",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f-]{36}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiskUseInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiskOrder"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Use a disk of a Popcan with what is on it, or one that was taken out again; erases nothing (owner session signed in recently)",
+        "tags": [
+          "Disks"
         ]
       }
     },

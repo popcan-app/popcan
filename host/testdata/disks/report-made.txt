@@ -1,0 +1,11 @@
+format 1
+boot 0123456789abcdef
+at 1798790500
+machine pc
+wish erase 1798790400000
+ended ok 1798790460 7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918
+drive 1 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 250059350016 nvme 0 system - Example%20SSD%20250 S4EVNF0M000001
+part 1 1 249520193536 ext4 - 11111111-2222-4333-8444-555555555555
+drive 2 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 2000398934016 sata 1 popcan - Example%202000 WD000001
+part 2 1 2000188170240 btrfs popcan 7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918
+disk 7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918 here 2000188170240 1990000000000 0 0 - 1798790460

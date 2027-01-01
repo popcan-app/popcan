@@ -1,0 +1,6 @@
+format 1
+boot 0123456789abcdef
+at 1798790410
+machine pc
+wish erase 1798790400000
+drive 1 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 250059350016 nvme 0 system - Example%20SSD%20250 S4EVNF0M000001

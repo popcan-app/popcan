@@ -1,0 +1,63 @@
+{
+  "boot": "0123456789abcdef",
+  "at": 1798790500,
+  "kind": "pc",
+  "did": "erase",
+  "number": 1798790400000,
+  "ended": "ok",
+  "endedAt": 1798790460,
+  "made": "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918",
+  "drives": [
+    {
+      "print": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "size": 250059350016,
+      "bus": "nvme",
+      "turning": false,
+      "contents": "system",
+      "maker": "",
+      "model": "Example SSD 250",
+      "serial": "S4EVNF0M000001",
+      "parts": [
+        {
+          "number": 1,
+          "size": 249520193536,
+          "type": "ext4",
+          "label": "",
+          "id": "11111111-2222-4333-8444-555555555555"
+        }
+      ]
+    },
+    {
+      "print": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "size": 2000398934016,
+      "bus": "sata",
+      "turning": true,
+      "contents": "popcan",
+      "maker": "",
+      "model": "Example 2000",
+      "serial": "WD000001",
+      "parts": [
+        {
+          "number": 1,
+          "size": 2000188170240,
+          "type": "btrfs",
+          "label": "popcan",
+          "id": "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918"
+        }
+      ]
+    }
+  ],
+  "disks": [
+    {
+      "id": "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918",
+      "state": "here",
+      "size": 2000188170240,
+      "free": 1990000000000,
+      "errors": 0,
+      "damage": 0,
+      "changed": 1798790460
+    }
+  ],
+  "works": [],
+  "damaged": []
+}

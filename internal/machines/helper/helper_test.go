@@ -294,6 +294,11 @@ func acts() []act {
 		{wire.MachineSystem, func(*testing.T, place) any { return wire.SystemWish{Do: wire.SystemUpdate, Number: 7} }, create, func(_ *testing.T, p place) bool {
 			return wish(p, wishSystem) == "update 7\n"
 		}},
+		{wire.MachineDisks, func(*testing.T, place) any {
+			return wire.DiskWish{Do: wire.DiskErase, Number: 8, Print: strings.Repeat("0a", 32), Expect: wire.ExpectEmpty}
+		}, create, func(_ *testing.T, p place) bool {
+			return wish(p, wishDisks) == "erase 8 "+strings.Repeat("0a", 32)+" empty\n"
+		}},
 		{wire.MachineLeave, func(*testing.T, place) any { return wire.Leave{Data: true} }, func(t *testing.T, p place) {
 			copied(t, p)
 			if err := p.phone.Start(t.Context(), "phone"); err != nil {
