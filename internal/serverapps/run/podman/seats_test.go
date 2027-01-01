@@ -93,6 +93,7 @@ func TestAnAppEndsWithItsDiskAndComesBackWithIt(t *testing.T) {
 	until("both run", func() bool { return runs("films") && runs("notes") })
 	d.plug(false)
 	until("ended", func() bool { return !runs("films") })
+	until("forgotten", func() bool { return !r.stirred("films") })
 	if s := stateOf(t, r, "films"); s.State != run.Stopped || s.Why != run.WhyAway || s.Seat != big || s.Services[0].State != run.Stopped || !r.record("films").Wanted {
 		t.Fatalf("%+v", s)
 	}
@@ -282,6 +283,17 @@ func TestEachDiskHasItsOwnRoom(t *testing.T) {
 	}
 	if r.keepLevels([]ground{r.main()}); r.full(big) {
 		t.Error("a disk that went holds something back")
+	}
+	g.disk.Free = -1
+	free, _, ok := r.free(t.Context(), g)
+	if !ok || free < seatFloor+1<<30 {
+		t.Skip("the disk of the tests is too full itself")
+	}
+	if err := r.fits(t.Context(), g, 0); err != nil {
+		t.Error(err)
+	}
+	if err := r.fits(t.Context(), g, free-seatFloor/2); !errors.Is(err, run.ErrDisk) {
+		t.Error(err)
 	}
 }
 
