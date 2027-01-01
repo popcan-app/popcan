@@ -167,3 +167,16 @@ func TestALoyaltyCardComesWithItsShop(t *testing.T) {
 		t.Fatal(res.Text)
 	}
 }
+
+func TestAnAgentHearsWhichSkillKeepsACard(t *testing.T) {
+	t.Parallel()
+	box, svc := walletSetup(t)
+	app := "com.greenleaf.example"
+	if _, err := svc.Upsert(t.Context(), "skill:shop", wallet.Keyed{Key: "card", Kind: wallet.KindCard, Title: "Greenleaf", Package: &app}, wallet.WalletActor{Kind: "skill", Name: "shop"}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := box.Call(t.Context(), walletAgent("wallet.write"), "wallet_upsert", json.RawMessage(`{"key":"mine","kind":"card","title":"Mine","package":"`+app+`"}`))
+	if err != nil || !strings.Contains(res.Text, "the skill shop keeps the card") || !strings.Contains(res.Text, `"title":"Greenleaf"`) || shopCardOf(t, res).Saved != "" {
+		t.Fatalf("%s %v", res.Text, err)
+	}
+}

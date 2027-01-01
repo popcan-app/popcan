@@ -314,6 +314,10 @@ func TestTheLoyaltyCardFillsTheWalletFromAShop(t *testing.T) {
 			t.Fatal(out, err)
 		}
 	}
+	hand, err := wal.Upsert(ctx, "agent:builtin", wallet.Keyed{Key: "greenleaf", Kind: wallet.KindCard, Title: "Greenleaf by hand", Number: "2900001234566", Package: new(shopApp)}, wallet.WalletActor{Kind: "agent", Name: "Agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	result(`{"offers":9,"byType":{"coupon":3,"points":1,"product":3,"challenge":1,"ticket":1},"withoutCategory":3,"purchases":3,"ask":"` + ask + `"}`)
 	if !slices.Equal(s.taps, []string{"c1", "c4"}) || !slices.Equal(s.asked, []string{"/v1/profile", "/v1/categories", "/v1/offers", "/v1/purchases?page=1", "/v1/purchases?page=2"}) {
 		t.Fatalf("tapped %v, asked %v", s.taps, s.asked)
@@ -330,6 +334,13 @@ func TestTheLoyaltyCardFillsTheWalletFromAShop(t *testing.T) {
 		return l.Items[0]
 	}
 	c := card()
+	if c.ID != hand.Item.ID || c.Title != "Greenleaf" || c.By.Kind != "skill" {
+		t.Fatalf("the card put in by hand did not become the skill's: %+v", c)
+	}
+	late, err := wal.Upsert(ctx, "agent:builtin", wallet.Keyed{Key: "again", Kind: wallet.KindCard, Title: "Again", Package: new(shopApp)}, wallet.WalletActor{Kind: "agent", Name: "Agent"})
+	if err != nil || late.KeptBy != shopSlug || card().Title != "Greenleaf" {
+		t.Fatalf("%+v %v", late, err)
+	}
 	if c.Number != "2900001234566" || c.CodeFormat != "ean13" || c.Balance != "1240" || c.BalanceValue != "€12.40" || c.Data.Tier != "Gold" || c.Data.Note != ask {
 		t.Fatalf("%+v", c)
 	}
