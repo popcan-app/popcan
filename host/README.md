@@ -2,16 +2,16 @@
 
 The machine Popcan runs on: Alpine 3.25 on a server or virtual machine of its own, and nothing else. No other system and no older Alpine is supported (DECISIONS 292, 349). The steps for owners are in [docs/INSTALL.md](../docs/INSTALL.md); this file says what is on the machine and why.
 
-| File              | What it is                                                                                                                    |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| File              | What it is                                                                                                                          |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `setup.sh`        | makes a fresh Alpine 3.25 that machine; run again, it brings packages, files and settings up to date and keeps `/etc/conf.d/popcan` |
-| `helper.conf`     | becomes `/etc/conf.d/popcan` with `setup.sh --helper`: a machine that works for a Popcan elsewhere                            |
-| `packages`        | what it installs                                                                                                              |
-| `root/`           | files copied to `/` as they are                                                                                               |
-| `popcan.conf`     | becomes `/etc/conf.d/popcan`: address, ports, data directory and image of the server                                          |
-| `first.start`     | starts the server after the one restart, and removes itself                                                                   |
-| `cloud-init.yaml` | user data for a rented server or a virtual machine; the panel then listens on the machine itself only, reached through SSH    |
-| `lima.yaml`       | the same machine on a Mac with Apple silicon                                                                                  |
+| `helper.conf`     | becomes `/etc/conf.d/popcan` with `setup.sh --helper`: a machine that works for a Popcan elsewhere                                  |
+| `packages`        | what it installs                                                                                                                    |
+| `root/`           | files copied to `/` as they are                                                                                                     |
+| `popcan.conf`     | becomes `/etc/conf.d/popcan`: address, ports, data directory and image of the server                                                |
+| `first.start`     | starts the server after the one restart, and removes itself                                                                         |
+| `cloud-init.yaml` | user data for a rented server or a virtual machine; the panel then listens on the machine itself only, reached through SSH          |
+| `lima.yaml`       | the same machine on a Mac with Apple silicon                                                                                        |
 
 ## What one run does
 
