@@ -353,7 +353,13 @@ in_vm "[ -z \"\$(ls -A $top 2>/dev/null)\" ] && [ ! -e /var/lib/popcan ] && [ ! 
 was="$(sum a) $(sum b)"
 
 step "a new server comes back from the disk of the old one"
+boot_id="$(in_vm cat /proc/sys/kernel/random/boot_id)"
 in_vm 'sh /root/host/setup.sh' >"$dir/again.log" 2>&1 || true
+# The kernel of before is still here, and setup.sh takes the newer one with a restart.
+if grep -q 'restarting now' "$dir/again.log"; then
+	for _ in $(seq 120); do [ "$(in_vm cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo "$boot_id")" = "$boot_id" ] || break; sleep 1; done
+	until_report '^drive ' 120
+fi
 server_starts
 [ "$was" = "$(sum a) $(sum b)" ] || fail "a new server changed a disk nobody gave it"
 token="\"token\":\"$link\""
