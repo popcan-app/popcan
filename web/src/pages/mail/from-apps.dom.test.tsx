@@ -71,7 +71,10 @@ test("opening one's own mail marks it as read, and its link and how long it stay
 })
 
 test("a mail for somebody else opens only after a question, and the words go with the page", async () => {
-  await open({ "POST /app-posts/apo_ben/show": posts.personShown })
+  await open({
+    "/app-posts/apo_ben": { ...posts.person, unread: true },
+    "POST /app-posts/apo_ben/show": posts.personShown,
+  })
   await click(await tab())
   await click(await until(() => holding("For Ben"), "the mail"))
   await has("The text is hidden from you")
