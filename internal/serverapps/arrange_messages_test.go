@@ -229,7 +229,7 @@ func TestAnAppIsToldToWriteToPopcanAndProvesIt(t *testing.T) {
 	if n := w.s.did("POST /senders/0/test"); n != 1 || len(w.s.senders) != 1 {
 		t.Errorf("%d tests, %v", n, w.s.senders)
 	}
-	if r := did[appposts.App](t)(w.m.Posts().App(t.Context(), "demo")); !r.Here || !r.Pack || !r.Messages.Sets || !r.Mail.Tests || !slices.Equal(r.Own, []string{demoAt}) {
+	if r := did[appposts.App](t)(w.m.Posts().App(t.Context(), "demo")); !r.Here || !r.Pack || !r.Messages.Sets || !r.Mail.Tests || r.Login == "" || !slices.Equal(r.Own, []string{demoAt}) {
 		t.Errorf("%+v", r)
 	}
 }

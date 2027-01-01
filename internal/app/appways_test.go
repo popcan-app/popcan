@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/appposts"
 	"github.com/popcan-app/popcan/internal/appposts/apppoststest"
 	"github.com/popcan-app/popcan/internal/serverapps/pipe"
@@ -78,6 +79,78 @@ func TestAppsWriteThroughTheirWays(t *testing.T) {
 	got := to.Posts()
 	if len(got) != 2 || got[0].Kind != appposts.Message || got[1].Kind != appposts.Mail || got[0].App != "shelf" || got[1].App != "shelf" {
 		t.Errorf("%+v", got)
+	}
+}
+
+func TestEveryRecordedMailReachesItsPersonAlone(t *testing.T) {
+	t.Parallel()
+	e, h, _ := postsEnv(t)
+	ben, his, _ := h.join("Ben", `["notes"]`)
+	_, anna, _ := h.join("Anna", `["notes"]`)
+	h.want(h.asOwner(http.MethodPatch, "/people/"+ben, `{"name":"Ben","email":"ben@example.com"}`), http.StatusOK, nil)
+	mails, err := filepath.Glob("../appmail/testdata/*.eml")
+	if err != nil || len(mails) < 20 {
+		t.Fatal(mails, err)
+	}
+	for _, name := range mails {
+		mail, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ours, theirs := net.Pipe()
+		go e.a.inwards().Take(t.Context(), "notes", spec.WayMail, theirs)
+		c := textproto.NewConn(ours)
+		hear := func(code int) {
+			t.Helper()
+			if got, words, err := c.ReadResponse(0); got != code {
+				t.Fatal(name, got, words, err)
+			}
+		}
+		hear(220)
+		for _, l := range []string{"EHLO a", "MAIL FROM:<notes@popcan.internal>", "RCPT TO:<Ben@example.com>"} {
+			_ = c.PrintfLine("%s", l)
+			hear(250)
+		}
+		_ = c.PrintfLine("DATA")
+		hear(354)
+		w := c.DotWriter()
+		_, _ = w.Write(mail)
+		_ = w.Close()
+		hear(250)
+		_ = c.Close()
+	}
+	var mine, owners, annas appposts.AppPostList
+	h.want(h.ask(http.MethodGet, "/me/messages?limit=200", "", api.MemberCookie, his), http.StatusOK, &mine)
+	h.want(h.ask(http.MethodGet, "/me/messages?limit=200", "", api.MemberCookie, anna), http.StatusOK, &annas)
+	all := h.asOwner(http.MethodGet, "/app-posts?limit=200", "")
+	h.want(all, http.StatusOK, &owners)
+	if len(mine.Items) != len(mails) || len(owners.Items) != len(mails) || len(annas.Items) != 0 {
+		t.Fatalf("%d mails: Ben has %d, the owner %d, Anna %d", len(mails), len(mine.Items), len(owners.Items), len(annas.Items))
+	}
+	said := all.Body.String() + h.asOwner(http.MethodGet, "/inbox?filter=all", "").Body.String() + e.log.String()
+	links, codes := 0, 0
+	for _, p := range mine.Items {
+		said += h.asOwner(http.MethodGet, "/app-posts/"+p.ID, "").Body.String()
+		secrets := []string{p.Title}
+		if p.Code != "" {
+			codes++
+			secrets = append(secrets, p.Code)
+		}
+		if p.Link != nil {
+			links++
+			secrets = append(secrets, p.Link.URL)
+			if end := p.Link.URL[strings.LastIndexAny(p.Link.URL, "/=")+1:]; len(end) > 8 {
+				secrets = append(secrets, end)
+			}
+		}
+		for _, s := range secrets {
+			if s != "" && strings.Contains(said, s) {
+				t.Errorf("the owner can read %q of a mail for Ben", s)
+			}
+		}
+	}
+	if links < 5 || codes == 0 {
+		t.Errorf("only %d links and %d codes", links, codes)
 	}
 }
 

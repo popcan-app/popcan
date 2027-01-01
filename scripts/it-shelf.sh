@@ -12,7 +12,8 @@
 # for those of packs that Popcan sets up without any call of a model; --storage app... for one that can keep its files in a
 # bucket, which is moved, backed up and removed (needs versitygw of mise.toml in PATH); --signin app... for those that sign
 # everybody in with Popcan: a new one with two people, one the owner had before, and one whose sign-in is the owner's own; where
-# Popcan makes the accounts, the first two.
+# Popcan makes the accounts, the first two; --posts app... for those that write messages or mail to Popcan, which have to arrive
+# and to be read by nobody else.
 # Exit 75: a registry gave no more images, so not all was tested, and nothing failed.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -28,14 +29,15 @@ while [ $# -gt 0 ]; do
 	--packs) packs="${2:?}"; shift 2 ;;
 	--before) before="${2:?}"; shift 2 ;;
 	--newer) newer=1; shift ;;
-	--more | --setup | --own | --storage | --signin)
+	--more | --setup | --own | --storage | --signin | --posts)
 		more=1 kind=More
 		[ "$1" != --setup ] || kind=Setup
 		[ "$1" != --own ] || kind=Own
 		[ "$1" != --storage ] || kind=Storage
 		[ "$1" != --signin ] || kind=SignIn
+		[ "$1" != --posts ] || kind=Posts
 		shift
-		[ $# -gt 0 ] || { echo "it-shelf: --more, --setup, --own, --storage and --signin need the names of apps" >&2; exit 2; }
+		[ $# -gt 0 ] || { echo "it-shelf: --more, --setup, --own, --storage, --signin and --posts need the names of apps" >&2; exit 2; }
 		;;
 	-*) echo "it-shelf: $1 is not known" >&2; exit 2 ;;
 	*) break ;;
