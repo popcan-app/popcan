@@ -54,6 +54,7 @@ import {
   askText,
   canOpen,
   doable,
+  isDiskAway,
   isLost,
   lacksData,
   noAccounts,
@@ -74,6 +75,7 @@ import { OpenApp, openTab } from "./open"
 import { SecureAct } from "./opens"
 import { OwnAccount } from "./own-account"
 import { AREA_PATH, includePath, SERVER_PATH, serverAppPath, type Part } from "./paths"
+import { SeatAway } from "./seats"
 import { useServerNames } from "./servers"
 import { SettingsForm } from "./settings"
 import { RemoveDialog } from "./remove"
@@ -396,6 +398,14 @@ function HowToOpen({ detail, reload }: { detail: ServerAppDetail; reload: () => 
   )
 }
 
+function whereText({ server, seat, seatName }: ServerAppDetail): string {
+  if (seat && seatName)
+    return server
+      ? t("serverapps.place.onDisk", { name: server, disk: seatName })
+      : t("serverapps.app.dataDisk", { disk: seatName })
+  return server ? t("serverapps.place.on", { name: server }) : t("serverapps.app.dataHere")
+}
+
 function YourData({ detail }: { detail: ServerAppDetail }) {
   const now = useNow(MINUTE)
   const q = useQuery(`server-app-last-copy:${detail.id}`, () => serverAppsCopies({ app: detail.id }), MINUTE)
@@ -403,10 +413,7 @@ function YourData({ detail }: { detail: ServerAppDetail }) {
   return (
     <Group title={t("serverapps.app.data")}>
       <StorageLines buckets={detail.buckets} />
-      <Row
-        label={t("serverapps.app.dataWhere")}
-        value={detail.server ? t("serverapps.place.on", { name: detail.server }) : t("serverapps.app.dataHere")}
-      />
+      <Row label={t("serverapps.app.dataWhere")} value={whereText(detail)} />
       {detail.disk > 0 && <Row label={t("serverapps.app.disk")} value={bytes(detail.disk)} />}
       {detail.shared.length > 0 && <SharedRow detail={detail} />}
       {detail.plan !== "" && (
@@ -636,7 +643,11 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
         />
       )}
       {(lacksData(detail) || isLost(detail)) && !busy && <MissingData detail={detail} reload={reload} />}
-      <Trouble detail={detail} nameOf={nameOf} reload={reload} />
+      {isDiskAway(detail) && !removed && !draft ? (
+        !busy && <SeatAway detail={detail} />
+      ) : (
+        <Trouble detail={detail} nameOf={nameOf} reload={reload} />
+      )}
       {detail.card?.refused && detail.state === "running" && !busy && (
         <Notice
           title={t("serverapps.card.refused")}

@@ -3,6 +3,7 @@ import { useState } from "react"
 import {
   storagesAdd,
   storagesChange,
+  storagesMove,
   storagesRemove,
   storagesTry,
   storagesTryStop,
@@ -14,6 +15,7 @@ import { bytes } from "../../lib/format"
 import { Loaded } from "../../lib/loaded"
 import { navigate } from "../../lib/router"
 import { useNow } from "../../lib/use-now"
+import { diskPath } from "../settings/disks-model"
 import { Ask, Dlg, DlgActions } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import {
@@ -36,9 +38,10 @@ import {
   tried,
   useIcons,
 } from "./bits"
-import { appOf, canOf, isAway, listed, makingFailed, stateOf, warningText } from "./model"
+import { appOf, canOf, isAway, listed, makingFailed, isShifting, nextOf, stateOf, warningText } from "./model"
 import { BucketRow, useAll, type All } from "./page"
 import { storagePath, STORAGES } from "./paths"
+import { Shifting, ShiftDialog } from "./shift"
 import { Failed, Passed, Results, stepsOf, Test } from "./test"
 
 const MINUTE = 60_000
@@ -57,7 +60,10 @@ function Making({ s, reload }: { s: StorageCard; reload: () => void }) {
   const again = () =>
     run(async () => {
       await stop().catch(() => undefined)
-      const next = await storagesAdd({ try: "", name, usual: s.usual })
+      const disk = s.disk ?? ""
+      const next = s.follows
+        ? await storagesMove({ storage: s.follows.storage }, { disk })
+        : await storagesAdd({ try: "", name, usual: s.usual, ...(disk && { disk }) })
       navigate(storagePath(next.id), true)
     })
   const code = making?.code
@@ -68,9 +74,11 @@ function Making({ s, reload }: { s: StorageCard; reload: () => void }) {
         ? "storage.own.why.noStart"
         : code === "disk"
           ? "storage.own.why.disk"
-          : code === "stopped"
-            ? "storage.own.why.stopped"
-            : "storage.own.why.other"
+          : code === "disk-away"
+            ? "storage.own.why.diskAway"
+            : code === "stopped"
+              ? "storage.own.why.stopped"
+              : "storage.own.why.other"
   const label = t("storage.own.making", { name })
   return (
     <>
@@ -237,7 +245,15 @@ function Trouble({ s, now }: { s: StorageCard; now: number }) {
     if (apps.length === 0) return null
     return (
       <Heads tone="danger" title={t("storage.at.cannotReach", { apps: listed(apps), count: apps.length })}>
-        <p>{t(s.kind === "own" ? "storage.at.cannotReachHere" : "storage.at.cannotReachText")}</p>
+        <p>
+          {t(
+            s.state === "disk-away"
+              ? "storage.at.cannotReachDisk"
+              : s.kind === "own"
+                ? "storage.at.cannotReachHere"
+                : "storage.at.cannotReachText",
+          )}
+        </p>
       </Heads>
     )
   }
@@ -261,10 +277,15 @@ function Trouble({ s, now }: { s: StorageCard; now: number }) {
 function At({ s, all, reload }: { s: StorageCard; all: All; reload: () => void }) {
   const now = useNow(MINUTE)
   const iconOf = useIcons()
-  const [asked, setAsked] = useState<"name" | "key" | "remove">()
+  const [asked, setAsked] = useState<"name" | "key" | "disk" | "remove">()
   const retest = useRetest(s)
   const close = () => setAsked(undefined)
   const own = s.kind === "own"
+  const diskAway = s.state === "disk-away"
+  const next = nextOf(s, all.page.storages)
+  // It is moved and removed by itself now.
+  const shifts = next !== undefined || isShifting(s)
+  const disks = own && !s.server ? (all.page.disks ?? []) : []
   const away = isAway(s)
   const { name } = s
   const when = saidWhen(s.since, now)
@@ -277,7 +298,14 @@ function At({ s, all, reload }: { s: StorageCard; all: All; reload: () => void }
   const change = (to: StorageChange) => void tried(() => storagesChange({ storage: s.id }, to).finally(reload))
   const size = { size: bytes(s.used), count: inside.length }
   const about = own
-    ? [s.server ? t("storage.at.onServer", { name: s.server }) : t("storage.at.here"), s.usual && t("storage.at.usual")]
+    ? [
+        s.server
+          ? t("storage.at.onServer", { name: s.server })
+          : s.disk && s.diskName
+            ? t("storage.at.diskHere", { disk: s.diskName })
+            : t(disks.length > 0 ? "storage.at.mainDisk" : "storage.at.here"),
+        s.usual && t("storage.at.usual"),
+      ]
     : [t("storage.at.provider", size), s.usual && t("storage.at.usual"), tested]
   return (
     <>
@@ -287,14 +315,18 @@ function At({ s, all, reload }: { s: StorageCard; all: All; reload: () => void }
             ? t("storage.at.away", { name })
             : s.state === "refused"
               ? t("storage.at.refused", { name })
-              : name
+              : diskAway
+                ? t("storage.at.diskAway", { name })
+                : name
         }
         status={away ? "error" : s.state === "no-writes" ? "error" : s.state === "nearly-full" ? "warn" : "ok"}
       >
         <p>
-          {away
-            ? t(s.state === "away" ? "storage.at.awayText" : "storage.at.refusedText", { when })
-            : about.filter(Boolean).join(" ")}
+          {diskAway
+            ? t("storage.at.diskAwayText", { name })
+            : away
+              ? t(s.state === "away" ? "storage.at.awayText" : "storage.at.refusedText", { when })
+              : about.filter(Boolean).join(" ")}
         </p>
       </Top>
       {own && !away && s.total > 0 && (
@@ -314,7 +346,15 @@ function At({ s, all, reload }: { s: StorageCard; all: All; reload: () => void }
         </div>
       )}
       <Trouble s={s} now={now} />
-      {(!own || away) && (
+      <Shifting s={s} next={next} buckets={all.buckets} now={now} />
+      {diskAway && s.disk && (
+        <Acts>
+          <Btn main to={diskPath(s.disk)}>
+            {t("storage.at.showDisk")}
+          </Btn>
+        </Acts>
+      )}
+      {(!own || away) && !diskAway && (
         <Acts>
           <Btn main={away} loading={retest.busy} onClick={retest.run}>
             {t(away ? "storage.at.tryNow" : "storage.test.again")}
@@ -349,7 +389,7 @@ function At({ s, all, reload }: { s: StorageCard; all: All; reload: () => void }
             </Btn>
           }
         />
-        {!away && (
+        {!away && !next && (
           <FlipRow
             title={t("storage.add.usual")}
             text={
@@ -369,30 +409,40 @@ function At({ s, all, reload }: { s: StorageCard; all: All; reload: () => void }
             text={t(s.warning === "same-disk" ? "storage.at.backupDisk" : "storage.at.backupOn")}
           />
         )}
+        {disks.length > 1 && !away && !shifts && (
+          <Row
+            title={t("storage.at.diskRow")}
+            state={<bdi>{s.disk ? s.diskName : t("disks.main.name")}</bdi>}
+            onOpen={() => setAsked("disk")}
+          />
+        )}
         {own && !away && (
           <Row title={t("storage.at.testRow")} text={tested || t("storage.at.neverTested")} onOpen={retest.run} />
         )}
-        <Row
-          title={t("storage.at.remove")}
-          text={
-            inside.length > 0
-              ? t("storage.at.removeFull", { count: inside.length })
-              : t(old ? "storage.at.removeOld" : "storage.at.removeFree")
-          }
-          onOpen={() => setAsked("remove")}
-        />
+        {!shifts && (
+          <Row
+            title={t("storage.at.remove")}
+            text={
+              inside.length > 0
+                ? t("storage.at.removeFull", { count: inside.length })
+                : t(old ? "storage.at.removeOld" : "storage.at.removeFree")
+            }
+            onOpen={() => setAsked("remove")}
+          />
+        )}
       </Rows>
       {own && <Note>{t("storage.at.note")}</Note>}
       {asked === "name" && (
         <NameDialog
           s={s}
           onClose={close}
-          onSave={(next) => {
+          onSave={(to) => {
             close()
-            change({ name: next })
+            change({ name: to })
           }}
         />
       )}
+      {asked === "disk" && <ShiftDialog s={s} disks={disks} onClose={close} />}
       {asked === "key" && <KeyDialog s={s} onClose={close} />}
       {asked === "remove" && <Removal s={s} all={all} onClose={close} />}
     </>

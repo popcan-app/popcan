@@ -33,6 +33,7 @@ import { Opens, SecureAct } from "./opens"
 import { serverAppPath } from "./paths"
 import { Insides, Places } from "./review"
 import { useServerNames } from "./servers"
+import { SeatChoice, seatOf } from "./seats"
 import { Cannot, useAgentWay, useSetup } from "./setup"
 import { agentFirst, isGoing, pressText, setupWords } from "./setup-model"
 import { asksNothing, lackOf, type Lack } from "./shop-model"
@@ -92,6 +93,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
   if (q.data && q.data !== last) setLast(q.data)
   const [secrets, setSecrets] = useState<Record<string, string>>({})
   const [chosen, setMachine] = useState<string>()
+  const [onDisk, setDisk] = useState<string>()
   const [stored, setStored] = useState<StorageChoice>()
   const [busy, setBusy] = useState(false)
   const [stepwise, setStepwise] = useState(false)
@@ -129,11 +131,12 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
   const machine = chosen ?? firstPlace(check?.places ?? [])
   const place = check?.places.find((p) => p.machine === machine)
   const free = place?.room ?? check?.room
+  const { rooms, seat } = seatOf(check?.seats, place, onDisk)
   const room = roomFor(plan?.memory ?? 0, free?.memory ?? 0)
   const full = room === "full" || room === "none" || (place !== undefined && hard(place.problems) !== undefined)
   const asked = askedOf(check?.secrets ?? [])
   const storage = stored ?? firstStorage(check?.storage)
-  const homeless = !storageFits(check?.storage, storage)
+  const homeless = !storageFits(check?.storage, storage) || seat === undefined
   // Words of a stranger's file are read step by step, with a tick for all it wants.
   const steps = !offer.checked && check !== undefined && !asksNothing(check)
   const unread = !check && !q.loading && codeOf(q.error) === "notice"
@@ -165,7 +168,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
     if (!check || !plan) return
     setBusy(true)
     void tried(async () => {
-      const next = await install({ check, files, detail, secrets, yes: plan.wishes.length > 0, machine, storage })
+      const next = await install({ check, files, detail, secrets, yes: plan.wishes.length > 0, machine, storage, seat })
       if (next) {
         setOther(next)
         setAlone(true)
@@ -270,6 +273,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
         {!agent && check && !steps && check.places.length > 0 && (
           <Places places={check.places} value={machine} onValue={setMachine} />
         )}
+        {!agent && check && !steps && <SeatChoice rooms={rooms} seat={seat} onSeat={setDisk} />}
         {!agent && plan && !steps && full && !place && (
           <Notice title={t("serverapps.offer.titleMissing")}>
             {t("serverapps.offer.missingText.memory", { need: bytes(plan.memory) })}
@@ -322,7 +326,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
             {t("serverapps.offer.details")}
           </summary>
           <div className="grid min-w-0 gap-6 pt-4">
-            <Insides check={check} plan={plan} files={files} free={free} />
+            <Insides check={check} plan={plan} files={files} free={rooms.length > 0 ? { ...free, disk: 0 } : free} />
           </div>
         </details>
       )}

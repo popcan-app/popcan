@@ -3681,6 +3681,19 @@ export type MessageKey =
   | "disks.reason.more"
   | "disks.reason.places"
   | "disks.reason.worn"
+  | "disks.room.backups"
+  | "disks.room.failing"
+  | "disks.room.free"
+  | "disks.room.freeUnknown"
+  | "disks.room.large"
+  | "disks.room.low"
+  | "disks.room.none"
+  | "disks.room.small"
+  | "disks.room.why.away"
+  | "disks.room.why.full"
+  | "disks.room.why.readOnly"
+  | "disks.room.why.server"
+  | "disks.room.why.trouble"
   | "disks.said.almost.text"
   | "disks.said.almost.title"
   | "disks.said.away.text"
@@ -7038,6 +7051,7 @@ export type MessageKey =
   | "serverapps.answers.title"
   | "serverapps.app.care"
   | "serverapps.app.data"
+  | "serverapps.app.dataDisk"
   | "serverapps.app.dataHere"
   | "serverapps.app.dataWhere"
   | "serverapps.app.details"
@@ -7305,6 +7319,12 @@ export type MessageKey =
   | "serverapps.data.thereTitle"
   | "serverapps.data.title"
   | "serverapps.data.up"
+  | "serverapps.disk.away"
+  | "serverapps.disk.awayNameless"
+  | "serverapps.disk.awayOff"
+  | "serverapps.disk.awayOn"
+  | "serverapps.disk.text"
+  | "serverapps.disk.title"
   | "serverapps.editor.drop"
   | "serverapps.editor.dropText"
   | "serverapps.editor.dropTitle"
@@ -7327,6 +7347,7 @@ export type MessageKey =
   | "serverapps.error.busy"
   | "serverapps.error.changed"
   | "serverapps.error.copy"
+  | "serverapps.error.diskAway"
   | "serverapps.error.elsewhere"
   | "serverapps.error.filesFull"
   | "serverapps.error.fit"
@@ -7971,6 +7992,7 @@ export type MessageKey =
   | "serverapps.place.memoryNone"
   | "serverapps.place.none"
   | "serverapps.place.on"
+  | "serverapps.place.onDisk"
   | "serverapps.place.room"
   | "serverapps.place.roomMemory"
   | "serverapps.place.text"
@@ -7990,6 +8012,7 @@ export type MessageKey =
   | "serverapps.remove.choice"
   | "serverapps.remove.confirm"
   | "serverapps.remove.dataHint"
+  | "serverapps.remove.diskAway"
   | "serverapps.remove.draft"
   | "serverapps.remove.draftText"
   | "serverapps.remove.further"
@@ -8261,6 +8284,7 @@ export type MessageKey =
   | "serverapps.shop.update"
   | "serverapps.signin.always"
   | "serverapps.signin.as"
+  | "serverapps.state.diskAway"
   | "serverapps.state.draft"
   | "serverapps.state.failing"
   | "serverapps.state.installing"
@@ -11663,6 +11687,7 @@ export type MessageKey =
   | "storage.add.outsideFoot"
   | "storage.add.outsideText"
   | "storage.add.own"
+  | "storage.add.ownDisks"
   | "storage.add.ownFree"
   | "storage.add.ownText"
   | "storage.add.text"
@@ -11679,9 +11704,14 @@ export type MessageKey =
   | "storage.at.buckets"
   | "storage.at.can"
   | "storage.at.cannotReach"
+  | "storage.at.cannotReachDisk"
   | "storage.at.cannotReachHere"
   | "storage.at.cannotReachText"
   | "storage.at.change"
+  | "storage.at.diskAway"
+  | "storage.at.diskAwayText"
+  | "storage.at.diskHere"
+  | "storage.at.diskRow"
   | "storage.at.gone"
   | "storage.at.goneText"
   | "storage.at.here"
@@ -11694,6 +11724,7 @@ export type MessageKey =
   | "storage.at.keyTest"
   | "storage.at.keyText"
   | "storage.at.keyTitle"
+  | "storage.at.mainDisk"
   | "storage.at.meter"
   | "storage.at.nameTitle"
   | "storage.at.neverTested"
@@ -11712,6 +11743,7 @@ export type MessageKey =
   | "storage.at.removeOwn"
   | "storage.at.removeTitle"
   | "storage.at.settings"
+  | "storage.at.showDisk"
   | "storage.at.testRow"
   | "storage.at.tested"
   | "storage.at.tryNow"
@@ -11779,12 +11811,18 @@ export type MessageKey =
   | "storage.card.at"
   | "storage.card.away"
   | "storage.card.backup"
+  | "storage.card.coming"
   | "storage.card.disk"
+  | "storage.card.diskAway"
+  | "storage.card.diskHere"
   | "storage.card.empty"
   | "storage.card.failed"
   | "storage.card.free"
   | "storage.card.full"
   | "storage.card.here"
+  | "storage.card.leaving"
+  | "storage.card.left"
+  | "storage.card.mainDisk"
   | "storage.card.making"
   | "storage.card.noWrites"
   | "storage.card.pay"
@@ -11840,6 +11878,7 @@ export type MessageKey =
   | "storage.error.changed"
   | "storage.error.clock"
   | "storage.error.closed"
+  | "storage.error.diskAway"
   | "storage.error.exists"
   | "storage.error.full"
   | "storage.error.inUse"
@@ -11932,6 +11971,9 @@ export type MessageKey =
   | "storage.head.away"
   | "storage.head.awayNone"
   | "storage.head.awayText"
+  | "storage.head.diskAway"
+  | "storage.head.diskAwayNone"
+  | "storage.head.diskAwayText"
   | "storage.head.failed"
   | "storage.head.failedText"
   | "storage.head.fine"
@@ -11954,6 +11996,7 @@ export type MessageKey =
   | "storage.head.ready"
   | "storage.head.readyText"
   | "storage.head.refused"
+  | "storage.head.toDisk"
   | "storage.head.waits"
   | "storage.head.waitsText"
   | "storage.line.files"
@@ -12043,6 +12086,7 @@ export type MessageKey =
   | "storage.out.test"
   | "storage.own.backup"
   | "storage.own.backupValue"
+  | "storage.own.disk"
   | "storage.own.failed"
   | "storage.own.failedText"
   | "storage.own.first"
@@ -12057,8 +12101,10 @@ export type MessageKey =
   | "storage.own.step.start"
   | "storage.own.step.write"
   | "storage.own.text"
+  | "storage.own.textDisks"
   | "storage.own.title"
   | "storage.own.why.disk"
+  | "storage.own.why.diskAway"
   | "storage.own.why.download"
   | "storage.own.why.noStart"
   | "storage.own.why.other"
@@ -12169,6 +12215,21 @@ export type MessageKey =
   | "storage.set.removeText"
   | "storage.set.removeTitle"
   | "storage.set.removeUsed"
+  | "storage.shift.apps"
+  | "storage.shift.comes"
+  | "storage.shift.do"
+  | "storage.shift.done"
+  | "storage.shift.goes"
+  | "storage.shift.label"
+  | "storage.shift.left"
+  | "storage.shift.leftText"
+  | "storage.shift.look"
+  | "storage.shift.new"
+  | "storage.shift.old"
+  | "storage.shift.stands"
+  | "storage.shift.text"
+  | "storage.shift.textMain"
+  | "storage.shift.title"
   | "storage.some.app"
   | "storage.still.away"
   | "storage.still.file"
@@ -12191,6 +12252,8 @@ export type MessageKey =
   | "storage.test.bad.clockAhead"
   | "storage.test.bad.clockBehind"
   | "storage.test.bad.clockText"
+  | "storage.test.bad.diskAway"
+  | "storage.test.bad.diskAwayText"
   | "storage.test.bad.key"
   | "storage.test.bad.late"
   | "storage.test.bad.lateText"
@@ -14835,6 +14898,8 @@ export interface MessageArgs {
   "disks.reason.errors": { count: number }
   "disks.reason.more": { more: string | number; what: string | number }
   "disks.reason.places": { count: number }
+  "disks.room.free": { free: string | number; total: string | number }
+  "disks.room.small": { size: string | number }
   "disks.said.almost.text": { free: string | number; total: string | number }
   "disks.said.almost.title": { name: string | number }
   "disks.said.away.title": { name: string | number }
@@ -15478,6 +15543,7 @@ export interface MessageArgs {
   "serverapps.about.versionChecked": { version: string | number }
   "serverapps.account.kept": { login: string | number }
   "serverapps.account.title": { title: string | number }
+  "serverapps.app.dataDisk": { disk: string | number }
   "serverapps.app.partMemory": { memory: string | number }
   "serverapps.app.password": { name: string | number }
   "serverapps.app.qrOf": { title: string | number }
@@ -15540,6 +15606,9 @@ export interface MessageArgs {
   "serverapps.data.free": { size: string | number }
   "serverapps.data.sending": { count: number; name: string | number }
   "serverapps.data.thereTitle": { name: string | number }
+  "serverapps.disk.away": { disk: string | number }
+  "serverapps.disk.awayOff": { title: string | number }
+  "serverapps.disk.awayOn": { title: string | number }
   "serverapps.file.lineOf": { line: string | number }
   "serverapps.files.better": { name: string | number }
   "serverapps.files.binary": { size: string | number }
@@ -15684,6 +15753,7 @@ export interface MessageArgs {
   "serverapps.place.memory": { have: string | number; need: string | number }
   "serverapps.place.memoryNone": { need: string | number }
   "serverapps.place.on": { name: string | number }
+  "serverapps.place.onDisk": { disk: string | number; name: string | number }
   "serverapps.place.room": { disk: string | number; memory: string | number }
   "serverapps.place.roomMemory": { memory: string | number }
   "serverapps.reach.app": { name: string | number }
@@ -16305,6 +16375,9 @@ export interface MessageArgs {
   "storage.at.away": { name: string | number }
   "storage.at.awayText": { when: string | number }
   "storage.at.cannotReach": { apps: string | number; count: number }
+  "storage.at.diskAway": { name: string | number }
+  "storage.at.diskAwayText": { name: string | number }
+  "storage.at.diskHere": { disk: string | number }
   "storage.at.inUse": { name: string | number }
   "storage.at.inUseApp": { app: string | number; bucket: string | number }
   "storage.at.inUseGone": { bucket: string | number }
@@ -16351,8 +16424,12 @@ export interface MessageArgs {
   "storage.card.at": { name: string | number }
   "storage.card.away": { when: string | number }
   "storage.card.backup": { when: string | number }
+  "storage.card.coming": { all: string | number; done: string | number }
   "storage.card.disk": { disk: string | number; name: string | number }
+  "storage.card.diskHere": { disk: string | number }
   "storage.card.free": { size: string | number }
+  "storage.card.leaving": { all: string | number; done: string | number }
+  "storage.card.left": { date: string | number }
   "storage.card.refused": { when: string | number }
   "storage.card.server": { name: string | number }
   "storage.card.used": { size: string | number }
@@ -16420,6 +16497,8 @@ export interface MessageArgs {
   "storage.going.works": { app: string | number }
   "storage.head.away": { name: string | number }
   "storage.head.awayText": { apps: string | number; count: number }
+  "storage.head.diskAway": { name: string | number }
+  "storage.head.diskAwayText": { apps: string | number; count: number }
   "storage.head.failed": { name: string | number }
   "storage.head.fine": { count: number }
   "storage.head.fineText": { count: number }
@@ -16436,6 +16515,7 @@ export interface MessageArgs {
   "storage.head.old": { size: string | number }
   "storage.head.ready": { name: string | number }
   "storage.head.refused": { name: string | number }
+  "storage.head.toDisk": { all: string | number; done: string | number; name: string | number }
   "storage.head.waits": { bucket: string | number }
   "storage.line.lookAt": { bucket: string | number }
   "storage.line.moveOf": { bucket: string | number }
@@ -16505,6 +16585,10 @@ export interface MessageArgs {
   "storage.set.removeText": { files: string | number; size: string | number }
   "storage.set.removeTitle": { bucket: string | number }
   "storage.set.removeUsed": { app: string | number }
+  "storage.shift.done": { all: string | number; done: string | number }
+  "storage.shift.leftText": { date: string | number }
+  "storage.shift.text": { disk: string | number }
+  "storage.shift.title": { name: string | number }
   "storage.still.away": { name: string | number; when: string | number }
   "storage.still.file": { file: string | number; name: string | number }
   "storage.still.full": { name: string | number; when: string | number }

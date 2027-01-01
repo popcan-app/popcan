@@ -4,6 +4,7 @@ import type {
   BucketMove,
   StorageCan,
   StorageCard,
+  StorageFollow,
   StorageProvider,
   StoragesPage,
   StorageTried,
@@ -11,7 +12,7 @@ import type {
 } from "../../api/api.gen"
 import { codeOf } from "../../api/problem"
 import { has, locale, t, type MessageKey } from "../../i18n"
-import { bytes } from "../../lib/format"
+import { bytes, shortDate } from "../../lib/format"
 import { saidWhen } from "../settings/said"
 
 export const LARGE_FOLDER = 10_000
@@ -64,24 +65,34 @@ export function warningText(w: Warned, name: string, kind: StorageCard["kind"]):
   return { title: t(TITLES[w]), text }
 }
 
-export const isAway = (s: Pick<StorageCard, "state">) => s.state === "away" || s.state === "refused"
+export const isAway = (s: Pick<StorageCard, "state">) =>
+  s.state === "away" || s.state === "refused" || s.state === "disk-away"
+
+/** The storage that takes over from this one on another disk. */
+export const nextOf = (s: Pick<StorageCard, "id">, all: readonly StorageCard[]) =>
+  all.find((x) => x.follows?.storage === s.id)
+
+export const isShifting = (s: Pick<StorageCard, "follows">) => s.follows !== undefined && s.follows.until === undefined
 export const makingFailed = (s: Pick<StorageCard, "making">) =>
   s.making?.status === "failed" || s.making?.status === "stopped"
 
-export function whereText(s: StorageCard, providers: readonly StorageProvider[]): string {
+/** Where a storage is. disks: the server has more than one. */
+export function whereText(s: StorageCard, providers: readonly StorageProvider[], disks = false): string {
   if (s.kind === "outside") {
     const name = providers.find((p) => p.id === s.provider)?.name
     return name && name !== s.name ? t("storage.card.at", { name }) : t("storage.card.provider")
   }
+  const disk = s.disk && s.diskName
   if (s.server)
-    return s.disk
-      ? t("storage.card.disk", { name: s.server, disk: s.disk })
-      : t("storage.card.server", { name: s.server })
-  return t("storage.card.here")
+    return disk ? t("storage.card.disk", { name: s.server, disk }) : t("storage.card.server", { name: s.server })
+  if (disk) return t("storage.card.diskHere", { disk })
+  return t(disks && !s.disk ? "storage.card.mainDisk" : "storage.card.here")
 }
 
+const countOf = ({ done, all }: StorageFollow) => ({ done, all })
+
 /** The state of a storage in one line: what is wrong, else its warning, else that it works. */
-export function stateOf(s: StorageCard, now: number): { status: Status; text: string } {
+export function stateOf(s: StorageCard, now: number, next?: StorageCard): { status: Status; text: string } {
   const when = saidWhen(s.since, now)
   switch (s.state) {
     case "making":
@@ -92,11 +103,18 @@ export function stateOf(s: StorageCard, now: number): { status: Status; text: st
       return { status: "error", text: t("storage.card.away", { when }) }
     case "refused":
       return { status: "error", text: t("storage.card.refused", { when }) }
+    case "disk-away":
+      return { status: "error", text: t("storage.card.diskAway") }
     case "no-writes":
       return { status: "error", text: t("storage.card.noWrites") }
     case "nearly-full":
       return { status: "warn", text: t("storage.card.full") }
     default:
+      if (isShifting(s) && s.follows) return { status: "busy", text: t("storage.card.coming", countOf(s.follows)) }
+      if (next?.follows)
+        return next.follows.until === undefined
+          ? { status: "busy", text: t("storage.card.leaving", countOf(next.follows)) }
+          : { status: "off", text: t("storage.card.left", { date: shortDate(next.follows.until) }) }
       return s.warning
         ? { status: "warn", text: t(WARNINGS[s.warning]) }
         : { status: "ok", text: t("storage.card.works") }
@@ -104,7 +122,7 @@ export function stateOf(s: StorageCard, now: number): { status: Status; text: st
 }
 
 export function figuresOf(s: StorageCard, now: number): { figure: string; under: string } {
-  if (s.kind === "own")
+  if (s.kind === "own" && s.state !== "disk-away")
     return {
       figure: t("storage.card.free", { size: bytes(s.free) }),
       under:
@@ -149,6 +167,15 @@ function troubleOf(s: StorageCard): Said | undefined {
           apps.length > 0
             ? t("storage.head.awayText", { apps: listed(apps), count: apps.length })
             : t("storage.head.awayNone"),
+      }
+    case "disk-away":
+      return {
+        status: "error",
+        title: t("storage.head.diskAway", { name }),
+        text:
+          apps.length > 0
+            ? t("storage.head.diskAwayText", { apps: listed(apps), count: apps.length })
+            : t("storage.head.diskAwayNone"),
       }
     case "no-writes":
       return {
@@ -211,13 +238,15 @@ export function headOf(
     return { status: "ok", title: t("storage.head.ready", { name: only.name }), text: t("storage.head.readyText") }
   const moving = buckets.filter((b) => runs(b.move))
   const [one] = moving
+  const shifting = storages.find(isShifting)
   const left = old.filter((o) => o.until === 0 && !o.kept)
   const apps = new Set(buckets.filter((b) => b.app && !b.gone).map((b) => b.app))
   return {
     status: "ok",
     title: t("storage.head.fine", { count: storages.length }),
-    text:
-      one?.move && moving.length === 1
+    text: shifting?.follows
+      ? t("storage.head.toDisk", { name: shifting.name, ...countOf(shifting.follows) })
+      : one?.move && moving.length === 1
         ? t("storage.head.moving", { bucket: one.name, name: one.move.to.name, app: appOf(one) })
         : one
           ? t("storage.head.movingMany", { count: moving.length })
@@ -319,6 +348,8 @@ export function badText(test: StorageTry, name: string): { title: string; text: 
       return say("storage.test.bad.mayNotWrite", "storage.test.bad.mayNotWriteText")
     case "may-not-delete":
       return say("storage.test.bad.mayNotDelete", "storage.test.bad.mayNotDeleteText")
+    case "disk-away":
+      return say("storage.test.bad.diskAway", "storage.test.bad.diskAwayText")
     case "late":
       return say("storage.test.bad.late", "storage.test.bad.lateText")
     case "clock":

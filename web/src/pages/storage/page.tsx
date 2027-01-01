@@ -7,7 +7,6 @@ import {
   type BucketCard,
   type StorageCard,
   type StorageOldFiles,
-  type StorageProvider,
   type StoragesPage,
 } from "../../api/api.gen"
 import { t } from "../../i18n"
@@ -18,7 +17,19 @@ import { useNow } from "../../lib/use-now"
 import { useQuery, type Query } from "../../lib/use-query"
 import { saidWhen } from "../settings/said"
 import { Btn, Heads, Note, Part, Row, Rows, Sheet, Tile, Top, useIcons } from "./bits"
-import { appOf, bucketState, bucketText, figuresOf, headOf, listed, runs, stateOf, whereText } from "./model"
+import {
+  appOf,
+  bucketState,
+  bucketText,
+  figuresOf,
+  headOf,
+  isShifting,
+  listed,
+  nextOf,
+  runs,
+  stateOf,
+  whereText,
+} from "./model"
 import { ADD, addPath, bucketPath, storagePath, STORAGES } from "./paths"
 
 const SLOW = 30_000
@@ -31,7 +42,8 @@ export interface All {
 }
 
 const working = (all: All | undefined) =>
-  all !== undefined && (all.page.storages.some((s) => s.state === "making") || all.buckets.some((b) => runs(b.move)))
+  all !== undefined &&
+  (all.page.storages.some((s) => s.state === "making" || isShifting(s)) || all.buckets.some((b) => runs(b.move)))
 
 /** The storages and their buckets, asked again sooner while something is at work. */
 export function useAll(): Query<All> {
@@ -48,9 +60,9 @@ export function useAll(): Query<All> {
   return q
 }
 
-function Card({ s, providers, now }: { s: StorageCard; providers: readonly StorageProvider[]; now: number }) {
+function Card({ s, page, now }: { s: StorageCard; page: StoragesPage; now: number }) {
   const { figure, under } = figuresOf(s, now)
-  const state = stateOf(s, now)
+  const state = stateOf(s, now, nextOf(s, page.storages))
   const tone = s.state === "no-writes" ? "danger" : s.state === "nearly-full" ? "warn" : undefined
   return (
     <li className="min-w-0">
@@ -69,12 +81,14 @@ function Card({ s, providers, now }: { s: StorageCard; providers: readonly Stora
             className="ms-auto size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none rtl:-scale-x-100"
           />
         </span>
-        <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{whereText(s, providers)}</span>
+        <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+          {whereText(s, page.providers, page.disks !== undefined)}
+        </span>
         {s.state !== "making" && (
           <>
             <span className="mt-7 text-2xl font-medium tracking-tight tabular-nums max-md:mt-4">{figure}</span>
             <span className="mt-1 text-sm text-pretty text-muted-foreground tabular-nums">{under}</span>
-            {s.total > 0 && (
+            {s.total > 0 && s.state !== "disk-away" && (
               <Meter
                 value={s.used}
                 max={s.total}
@@ -162,14 +176,14 @@ function Way({
 }
 
 /** The two kinds of storage to choose from. */
-export const Ways = ({ free }: { free: number }) => (
+export const Ways = ({ page }: { page: StoragesPage }) => (
   <div role="group" aria-label={t("storage.add.ways")} className="grid min-w-0 grid-cols-2 gap-3 max-md:grid-cols-1">
     <Way
       href={addPath("own")}
       icon={<HardDrive />}
       name={t("storage.add.own")}
       text={t("storage.add.ownText")}
-      foot={t("storage.add.ownFree", { size: bytes(free) })}
+      foot={page.disks ? t("storage.add.ownDisks") : t("storage.add.ownFree", { size: bytes(page.freeHere) })}
     />
     <Way
       href={addPath("outside")}
@@ -181,13 +195,13 @@ export const Ways = ({ free }: { free: number }) => (
   </div>
 )
 
-function First({ free }: { free: number }) {
+function First({ page }: { page: StoragesPage }) {
   return (
     <>
       <Top title={t("storage.head.none")}>
         <p>{t("storage.head.noneText")}</p>
       </Top>
-      <Ways free={free} />
+      <Ways page={page} />
       <Note>
         {t("storage.page.noNeed")} {t("storage.page.s3")}
       </Note>
@@ -241,7 +255,7 @@ function Storages({ all: { page, buckets } }: { all: All }) {
           className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(15.5rem,1fr))] gap-3 max-md:grid-cols-1"
         >
           {page.storages.map((s) => (
-            <Card key={s.id} s={s} providers={page.providers} now={now} />
+            <Card key={s.id} s={s} page={page} now={now} />
           ))}
         </ul>
       </Part>
@@ -270,7 +284,7 @@ export function MainPage() {
   const none = q.data?.page.storages.length === 0 && q.data.buckets.length === 0
   return (
     <Sheet pageKey="storage" wide={!none}>
-      <Loaded q={q}>{(all) => (none ? <First free={all.page.freeHere} /> : <Storages all={all} />)}</Loaded>
+      <Loaded q={q}>{(all) => (none ? <First page={all.page} /> : <Storages all={all} />)}</Loaded>
     </Sheet>
   )
 }
@@ -282,7 +296,7 @@ export function AddPage() {
       <Top title={t("storage.add.title")}>
         <p>{t("storage.add.text")}</p>
       </Top>
-      <Loaded q={q}>{(page) => <Ways free={page.freeHere} />}</Loaded>
+      <Loaded q={q}>{(page) => <Ways page={page} />}</Loaded>
     </Sheet>
   )
 }

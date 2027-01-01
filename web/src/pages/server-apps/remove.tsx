@@ -18,6 +18,7 @@ import { Act, Ask, Choose, Dlg, DlgActions, Group, Quiet, Row } from "../setting
 import { saidWhen } from "../settings/said"
 import { awayHint, daysOptions, firstWay, type WayOut } from "./away-model"
 import { tried } from "./bits"
+import { isDiskAway } from "./model"
 import { MINE_PATH } from "./paths"
 import { StorageRemoval, StorageStays } from "./storage-line"
 
@@ -105,8 +106,9 @@ function RemoveApp({ detail, then = MINE_PATH, reload, onClose }: Props) {
   const [sure, setSure] = useState(false)
   const [buckets, setBuckets] = useState(false)
   const title = detail.title || detail.id
-  const blocked = !look || look.problem !== undefined
-  const way = picked ?? firstWay(look)
+  const apart = isDiskAway(detail)
+  const blocked = apart || !look || look.problem !== undefined
+  const way = apart ? "keep" : (picked ?? firstWay(look))
   const off = detail.include.filter((x) => !x.use && x.data)
   const missed = detail.job?.kind === "putaway" && detail.job.status !== "done"
   const remove = (data: boolean) => {
@@ -151,7 +153,11 @@ function RemoveApp({ detail, then = MINE_PATH, reload, onClose }: Props) {
       value="away"
       disabled={blocked}
       label={t("serverapps.away.option")}
-      description={awayHint(look, q.error !== undefined, look && look.last > 0 ? saidWhen(look.last, now) : "")}
+      description={
+        apart
+          ? t("serverapps.remove.diskAway")
+          : awayHint(look, q.error !== undefined, look && look.last > 0 ? saidWhen(look.last, now) : "")
+      }
     />
   )
   const keep = (
@@ -173,7 +179,7 @@ function RemoveApp({ detail, then = MINE_PATH, reload, onClose }: Props) {
           onCancel={onClose}
           onDo={act}
           label={label}
-          disabled={(!look && !q.error) || (way === "away" && (blocked || (look.broken && !asIs)))}
+          disabled={(!look && !q.error && !apart) || (way === "away" && (blocked || (look.broken && !asIs)))}
         />
       }
     >
@@ -183,11 +189,12 @@ function RemoveApp({ detail, then = MINE_PATH, reload, onClose }: Props) {
         value={way}
         onValueChange={(v) => setPicked(v === "away" || v === "gone" ? v : "keep")}
       >
-        {firstWay(look) === "away" ? [away, keep] : [keep, away]}
+        {!apart && firstWay(look) === "away" ? [away, keep] : [keep, away]}
         <RadioGroupItem
           value="gone"
+          disabled={apart}
           label={t("serverapps.remove.gone")}
-          description={t("serverapps.remove.goneHint")}
+          description={t(apart ? "serverapps.remove.diskAway" : "serverapps.remove.goneHint")}
         />
       </RadioGroup>
       {way === "away" && look && !blocked && (

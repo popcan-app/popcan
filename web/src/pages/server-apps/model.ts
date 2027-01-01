@@ -147,14 +147,22 @@ const KINDS = {
 export const pageOf = (job: Pick<ServerJob, "kind">): AppPart | undefined =>
   Object.hasOwn(KINDS, job.kind) ? KINDS[job.kind as keyof typeof KINDS] : undefined
 
+/** The disk of an app is not connected, so nothing of it can be started, read or deleted. */
+export const isDiskAway = (a: { code?: string }) => a.code === "disk-away"
+
 export function stateText(a: Seen): string {
   if (works(a.job)) return t(`serverapps.working.${a.job.kind}`)
   if (a.asks && a.state === "draft") return t("serverapps.asks.row")
+  if (isDiskAway(a) && a.state !== "removed") return t("serverapps.state.diskAway")
   return t(`serverapps.state.${a.code === "away" ? "failing" : a.state}`)
 }
 
 export const stateDot = (a: Seen): Status =>
-  works(a.job) ? "busy" : a.code === "away" || (a.asks && a.state === "draft") ? "warn" : DOTS[a.state]
+  works(a.job)
+    ? "busy"
+    : a.code === "away" || (isDiskAway(a) && a.state !== "removed") || (a.asks && a.state === "draft")
+      ? "warn"
+      : DOTS[a.state]
 
 export const partMemory = (p: Pick<ServerAppPart, "memory" | "memoryFrom">): string =>
   t(p.memoryFrom === "default" ? "serverapps.review.partMemoryGuess" : "serverapps.review.partMemory", {
@@ -271,12 +279,13 @@ export const isLost = (a: { code?: string; state: string; back?: unknown }) =>
 /** What can be done with the app itself now. Without a plan there is nothing to start: its file is looked at again. */
 export function doable(a: Pick<ServerApp, "state" | "job"> & { plan: string; code?: string }) {
   const free = !works(a.job) && !lacksData(a)
+  const here = free && !isDiskAway(a)
   const installed = a.plan !== ""
   return {
-    start: free && installed && (a.state === "stopped" || a.state === "failing"),
-    again: free && !installed && (a.state === "stopped" || a.state === "failing"),
+    start: here && installed && (a.state === "stopped" || a.state === "failing"),
+    again: here && !installed && (a.state === "stopped" || a.state === "failing"),
     stop: free && ON.has(a.state),
-    restart: free && installed && ON.has(a.state),
+    restart: here && installed && ON.has(a.state),
   }
 }
 

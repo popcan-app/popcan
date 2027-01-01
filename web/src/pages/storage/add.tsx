@@ -14,7 +14,8 @@ import { bytes } from "../../lib/format"
 import { Loaded } from "../../lib/loaded"
 import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
-import { Acts, Box, Btn, FlipRow, Heads, Note, Out, Pairs, Rows, Sheet, Top, tried } from "./bits"
+import { chosenRoom, DiskChoice } from "../settings/disk-rooms"
+import { Acts, Box, Btn, FlipRow, Heads, Note, Out, Pairs, Part, Rows, Sheet, Top, tried } from "./bits"
 import { FIELD_OF, OF_BUCKET } from "./model"
 import { ADD, addPath, storagePath, STORAGES } from "./paths"
 import { Failed, Passed, Test } from "./test"
@@ -49,7 +50,10 @@ function useAdd() {
 export function OwnPage() {
   const q = useQuery("storages", () => storagesList())
   const [name, setName] = useState(() => t("storage.own.first"))
+  const [picked, setPicked] = useState<string>()
   const { busy, wrong, add } = useAdd()
+  const disks = q.data?.disks ?? []
+  const disk = disks.length > 0 ? chosenRoom(disks, picked) : ""
   return (
     <Sheet pageKey="storage-own" title={t("storage.page.add")} back={ADD}>
       <Loaded q={q}>
@@ -58,11 +62,14 @@ export function OwnPage() {
             className="grid min-w-0 gap-10 max-md:gap-8"
             onSubmit={(e) => {
               e.preventDefault()
-              add({ try: "", name, usual: page.storages.length === 0 }, (id) => navigate(storagePath(id), true))
+              if (disk === undefined) return
+              add({ try: "", name, usual: page.storages.length === 0, ...(disk && { disk }) }, (id) =>
+                navigate(storagePath(id), true),
+              )
             }}
           >
             <Top title={t("storage.own.title")}>
-              <p>{t("storage.own.text")}</p>
+              <p>{t(disks.length > 0 ? "storage.own.textDisks" : "storage.own.text")}</p>
             </Top>
             <Box
               label={t("storage.add.name")}
@@ -73,15 +80,20 @@ export function OwnPage() {
               value={name}
               onValue={setName}
             />
+            {disks.length > 0 && (
+              <Part title={t("storage.own.disk")}>
+                <DiskChoice label={t("storage.own.disk")} rooms={disks} value={disk} onValue={setPicked} />
+              </Part>
+            )}
             <Pairs
               rows={[
-                [t("storage.own.free"), bytes(page.freeHere)],
+                ...(disks.length > 0 ? [] : [[t("storage.own.free"), bytes(page.freeHere)] as const]),
                 [t("storage.own.memory"), t("storage.own.memoryValue")],
                 [t("storage.own.backup"), t("storage.own.backupValue")],
               ]}
             />
             <Acts>
-              <Btn main type="submit" loading={busy}>
+              <Btn main type="submit" loading={busy} disabled={disk === undefined}>
                 {t("storage.own.make")}
               </Btn>
               <Btn plain to={ADD}>

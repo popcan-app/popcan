@@ -86,8 +86,9 @@ export const percentOf = (job: Pick<ServerJob, "step" | "bytes" | "total">): num
   job.step === "pull" && job.total > 0 ? Math.min(100, Math.floor((100 * job.bytes) / job.total)) : null
 
 /** Whether nothing has to be asked or said before an app is installed. */
-export function asksNothing({ plan, unanswered, secrets, places, room, storage }: ServerAppCheck): boolean {
+export function asksNothing({ plan, unanswered, secrets, places, seats, room, storage }: ServerAppCheck): boolean {
   if (storage && storage.asks.length > 0) return false
+  if (seats && seats.length > 1) return false
   if (!plan || plan.wishes.length > 0 || unanswered.length > 0 || places.length > 0) return false
   const fits = roomFor(plan.memory, room.memory)
   return askedOf(secrets).length === 0 && fits !== "full" && fits !== "none"

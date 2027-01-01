@@ -36,6 +36,7 @@ const kept = (d: ServerAppDetail): ServerAppCheck => ({
   places: d.places,
   plan: d.draft,
   room: { disk: 0, memory: 0 },
+  ...(d.seats && { seats: d.seats }),
   secrets: d.secrets,
   unanswered: [],
   web: d.web,
@@ -246,7 +247,13 @@ export function Flow({
     heading.focus()
   }, [stage])
 
-  const start = (secrets: Record<string, string>, yes: boolean, machine: string, storage: Record<string, string>) => {
+  const start = (
+    secrets: Record<string, string>,
+    yes: boolean,
+    machine: string,
+    storage: Record<string, string>,
+    seat: string,
+  ) => {
     if (!check?.plan) return
     void run(async () => {
       const edit = await desk.edit(check.app, files)
@@ -259,6 +266,7 @@ export function Flow({
         yes,
         machine,
         storage,
+        seat,
         edit,
         onKept,
       }

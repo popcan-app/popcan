@@ -38,6 +38,7 @@ import { askedOf, askText, firstPlace, linesOf, needsTick, partMemory, placeText
 import { Opens } from "./opens"
 import { OwnDiff } from "./own-diff"
 import { Says } from "./card"
+import { SeatChoice, seatOf } from "./seats"
 import { firstStorage, StorageChoiceForm, storageFits, type StorageChoice } from "./storage-choice"
 
 export const APPS_ORIGIN = "server.appsOrigin"
@@ -188,7 +189,13 @@ export function Review({
   busy: boolean
   /** Without it the parts are only shown */
   onUse?: (uses: Uses) => void
-  onStart: (secrets: Record<string, string>, yes: boolean, machine: string, storage: StorageChoice) => void
+  onStart: (
+    secrets: Record<string, string>,
+    yes: boolean,
+    machine: string,
+    storage: StorageChoice,
+    seat: string,
+  ) => void
   onSettings?: () => void
   onFile?: () => void
   onDiscard?: () => void
@@ -200,10 +207,12 @@ export function Review({
   const [secrets, setSecrets] = useState<Record<string, string>>({})
   const [picked, setMachine] = useState<string>()
   const machine = check.places.find((p) => p.machine === picked)?.machine ?? firstPlace(check.places)
+  const [onDisk, setDisk] = useState<string>()
   const [stored, setStorage] = useState<StorageChoice>()
   const storage = { ...firstStorage(check.storage), ...stored }
   const place = check.places.find((p) => p.machine === machine)
   const free = place?.room ?? check.room
+  const { rooms, seat } = seatOf(check.seats, place, onDisk)
   const title = check.title || check.app
   const again = detail?.state === "removed"
   const installed = !again && Boolean(detail?.plan)
@@ -225,6 +234,7 @@ export function Review({
     !storageFits(check.storage, storage) ||
     room === "full" ||
     room === "none" ||
+    seat === undefined ||
     (place !== undefined && hard(place.problems) !== undefined)
   const waits = detail?.draft
   const theirs = waits?.hash === plan.hash || Object.keys(uses).length > 0
@@ -235,7 +245,7 @@ export function Review({
       document.getElementById(tick)?.focus()
       return
     }
-    onStart(secrets, needsWord ? agreed : all.some(needsTick), machine, storage)
+    onStart(secrets, needsWord ? agreed : all.some(needsTick), machine, storage, seat ?? "")
   }
   return (
     <form
@@ -308,7 +318,14 @@ export function Review({
       )}
       <StorageChoiceForm storage={check.storage} title={title} value={storage} onValue={setStorage} />
       {check.places.length > 0 && <Places places={check.places} value={machine} onValue={setMachine} />}
-      <Insides check={check} plan={plan} files={files} free={free} onLess={onSettings} />
+      <SeatChoice rooms={rooms} seat={seat} onSeat={setDisk} />
+      <Insides
+        check={check}
+        plan={plan}
+        files={files}
+        free={rooms.length > 0 ? { ...free, disk: 0 } : free}
+        onLess={onSettings}
+      />
       <div className="flex flex-wrap items-center gap-2">
         {lacking && (
           <Act variant="neutral" onClick={() => toNeeds(lacking)}>

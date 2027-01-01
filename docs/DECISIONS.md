@@ -6748,3 +6748,13 @@ Decided by the agent and may be revisited.
 - **The new storage takes what is new as soon as it works**, and the old one is not offered any more.
 - **The old storage goes by itself when no bucket can go back to it**, 7 days after the last one, with the files that were moved. Whatever the owner decided otherwise holds it: files they keep, a bucket they took back.
 - **A bucket the owner took back stays where it is** until they move it, and so does the old storage.
+
+## 601. The question for a disk comes only with several, and after the server (2027-01-01, amends 591)
+
+Decided by the agent and may be revisited.
+
+- **Nobody with one disk reads the word.** The question is there only while the list of the server has more than one disk for the chosen server, and then an app is never installed straight from the shop.
+- **First the server, then its disk.** What speaks against a server and what speaks against a disk stay apart, and a server with one disk needs no second answer.
+- **A disk that cannot be taken stays in the list with its reason**, and a choice that stops being possible falls back to the suggested disk.
+- **While the disk of an app is away the panel offers neither its start nor the deletion of its data**, only the page of the disk, a stop and a removal that leaves the data.
+- **A storage that changes its disk is shown as two**, each with how far the move is. Both lose their buttons for a move and a removal until it is over.

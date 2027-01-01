@@ -31,6 +31,7 @@ export async function install({
   yes,
   machine,
   storage = {},
+  seat = "",
   edit,
   onKept,
 }: {
@@ -41,6 +42,8 @@ export async function install({
   yes: boolean
   machine: string
   storage?: Record<string, string>
+  /** The disk a new app goes to, empty for the one its server starts from */
+  seat?: string
   /** Own files that changed with the file, all kept as one version */
   edit?: ServerAppEdit
   onKept?: () => void
@@ -72,6 +75,7 @@ export async function install({
       ...(yes && { yes }),
       ...(again && { again }),
       ...(machine && { machine }),
+      ...(seat && { seat }),
       ...(Object.keys(typed).length > 0 && { secrets: typed }),
       ...(Object.keys(chosen).length > 0 && { storage: chosen }),
     },
