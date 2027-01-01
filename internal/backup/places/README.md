@@ -5,7 +5,7 @@ Where backups go, for the engine of [internal/backup/engine](../engine/README.md
 | Kind                            | Where an area lies                                                   | Secret                                                        |
 | ------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------- |
 | `here`                          | `Options.Areas/<thing>`                                              | none; always in the list, in no file                          |
-| `disk`                          | `<disk>/backups/popcan-<server>/<thing>`                              | none                                                          |
+| `disk`                          | `<disk>/backups/popcan-<server>/<thing>`                             | none                                                          |
 | `sftp`                          | `<folder>/popcan-<server>/<thing>`, from the user's home or from `/` | the server's own key pair (one for all), or a password        |
 | `s3`                            | `<bucket>/<folder>/popcan-<server>/<thing>`, the bucket in the path  | access key and secret                                         |
 | `google`, `dropbox`, `onedrive` | Popcan's folder in the cloud, `popcan-<server>/<thing>`              | refresh token, and the secret of the owner's own registration |
