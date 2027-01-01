@@ -1,5 +1,5 @@
 -- name: WayBackPut :exec
-INSERT INTO ways_back (job, thing, kind, machine, placement, plan, copy, left_at, delete_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO ways_back (job, thing, kind, machine, placement, plan, copy, left_at, delete_at, seat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (job) DO NOTHING;
 
 -- name: WayBackNewest :one
@@ -27,7 +27,7 @@ UPDATE ways_back SET delete_at = ? WHERE job = ? AND delete_at > 0;
 DELETE FROM ways_back WHERE machine = ?;
 
 -- name: ServerAppMove :execrows
-UPDATE server_apps SET machine = sqlc.arg(machine), placement = sqlc.arg(placement)
+UPDATE server_apps SET machine = sqlc.arg(machine), seat = sqlc.arg(seat), placement = sqlc.arg(placement)
 WHERE id = sqlc.arg(id) AND placement = sqlc.arg(was) AND sqlc.arg(placement) > placement;
 
 -- name: PhonePlacementNext :one

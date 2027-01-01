@@ -50,6 +50,8 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "clock", "the clocks of the server and the storage differ too much")
 	case errors.Is(err, objects.ErrUnclear):
 		return api.Coded(http.StatusServiceUnavailable, "unclear", "the storage gave no answer, so it may have happened or not")
+	case errors.Is(err, objects.ErrDiskAway):
+		return api.Coded(http.StatusConflict, string(objects.DiskAway), "the disk is not connected")
 	case errors.Is(err, objects.ErrAway):
 		return api.Coded(http.StatusServiceUnavailable, "away", "the storage does not answer")
 	case errors.Is(err, objects.ErrSlow):
@@ -153,6 +155,14 @@ func (r routes) storages(svc objects.StorageService) {
 				}
 			}
 			return answer(svc.Change(ctx, in.Storage, in.Body))
+		})
+	api.Register(r.s, r.op("storages-move", http.MethodPost, "/storages/{storage}/move", "Move a storage of the owner's with all its buckets to another disk of its server. The apps go on meanwhile (owner only)"),
+		func(ctx context.Context, in *struct {
+			StoragePath
+			Body objects.StorageTo
+		},
+		) (*body[objects.StorageCard], error) {
+			return answer(svc.MoveStorage(ctx, in.Storage, in.Body))
 		})
 	api.Register(r.s, r.op("storages-remove", http.MethodDelete, "/storages/{storage}", "Forget an outside storage, or delete one on a server. 409 in-use while buckets or old files are in it (owner only, recent sign-in)"),
 		func(ctx context.Context, in *StoragePath) (*none, error) {

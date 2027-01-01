@@ -226,7 +226,7 @@ func (a *App) appsOnDisks(ctx context.Context, machine string, k *keptPlaces) ([
 		if title == "" {
 			title = r.ID
 		}
-		out = append(out, lies("", "app", r.ID, title, sizeOr(sizes[r.ID]), k.of(ctx, "", copies)))
+		out = append(out, lies(r.Seat, "app", r.ID, title, sizeOr(sizes[r.ID]), k.of(ctx, r.Seat, copies)))
 	}
 	return out, nil
 }

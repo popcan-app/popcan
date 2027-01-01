@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 )
 
 const (
@@ -18,13 +20,10 @@ const (
 	MaxDiskPath = 512
 )
 
-var (
-	diskID    = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
-	diskPrint = regexp.MustCompile(`^[0-9a-f]{64}$`)
-)
+var diskPrint = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // ValidDisk says whether id can be that of a disk, ValidPrint whether p can be that of a drive.
-func ValidDisk(id string) bool { return diskID.MatchString(id) }
+func ValidDisk(id string) bool { return id != "" && run.ValidSeat(id) }
 
 func ValidPrint(p string) bool { return diskPrint.MatchString(p) }
 

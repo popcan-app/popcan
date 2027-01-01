@@ -1,0 +1,239 @@
+{
+  "seats": [
+    {
+      "machine": "",
+      "disk": "",
+      "size": 250000000000,
+      "free": 61000000000,
+      "suggested": true
+    },
+    {
+      "machine": "",
+      "disk": "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+      "name": "Big",
+      "size": 4000000000000,
+      "free": 3100000000000,
+      "usedFor": "large"
+    },
+    {
+      "machine": "",
+      "disk": "2c9d8e7f-6a5b-4c3d-9e2f-1a0b9c8d7e6f",
+      "name": "Films",
+      "size": 8000000000000,
+      "free": -1,
+      "why": "away"
+    },
+    {
+      "machine": "",
+      "disk": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+      "name": "Old",
+      "size": 1000000000000,
+      "free": 40000000000,
+      "low": true,
+      "failing": true
+    },
+    {
+      "machine": "",
+      "disk": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+      "name": "Full",
+      "size": 2000000000000,
+      "free": 6000000000,
+      "low": true,
+      "why": "full"
+    }
+  ],
+  "seatsOfTwo": [
+    {
+      "machine": "",
+      "server": "Home",
+      "disk": "",
+      "size": 250000000000,
+      "free": 61000000000,
+      "suggested": true
+    },
+    {
+      "machine": "",
+      "server": "Home",
+      "disk": "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+      "name": "Big",
+      "size": 4000000000000,
+      "free": 3100000000000,
+      "usedFor": "large"
+    },
+    {
+      "machine": "m_attic",
+      "server": "Attic",
+      "disk": "",
+      "size": 500000000000,
+      "free": 210000000000
+    },
+    {
+      "machine": "m_attic",
+      "server": "Attic",
+      "disk": "3e2d1c0b-9a8f-4e7d-a6c5-b4a392817065",
+      "name": "Attic disk",
+      "size": 2000000000000,
+      "free": 1400000000000
+    }
+  ],
+  "app": {
+    "id": "jellyfin",
+    "title": "Jellyfin",
+    "icon": "",
+    "machine": "",
+    "seat": "2c9d8e7f-6a5b-4c3d-9e2f-1a0b9c8d7e6f",
+    "seatName": "Films",
+    "state": "failing",
+    "code": "disk-away",
+    "since": 1798790400,
+    "page": true,
+    "address": "https://jellyfin.apps.example.org",
+    "asks": false,
+    "newer": false,
+    "disk": 41000000000,
+    "pages": []
+  },
+  "storages": {
+    "storages": [
+      {
+        "id": "sto_home",
+        "name": "Home storage",
+        "kind": "own",
+        "usual": true,
+        "state": "works",
+        "since": 1798700000,
+        "used": 38000000000,
+        "free": 61000000000,
+        "total": 250000000000,
+        "measured": 1798790000,
+        "buckets": 2,
+        "affected": [],
+        "can": {
+          "listBuckets": "yes",
+          "makeBuckets": "yes",
+          "ifNoneMatch": "yes",
+          "ifMatch": "yes",
+          "parts": "yes",
+          "copyParts": "yes",
+          "tags": "yes",
+          "refusesHalf": "yes",
+          "tried": 1798790000
+        },
+        "plain": false
+      },
+      {
+        "id": "sto_new",
+        "name": "Home storage",
+        "kind": "own",
+        "disk": "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+        "diskName": "Big",
+        "usual": false,
+        "state": "works",
+        "since": 1798700000,
+        "used": 12000000000,
+        "free": 3100000000000,
+        "total": 4000000000000,
+        "measured": 1798790000,
+        "buckets": 1,
+        "affected": [],
+        "can": {
+          "listBuckets": "yes",
+          "makeBuckets": "yes",
+          "ifNoneMatch": "yes",
+          "ifMatch": "yes",
+          "parts": "yes",
+          "copyParts": "yes",
+          "tags": "yes",
+          "refusesHalf": "yes",
+          "tried": 1798790000
+        },
+        "plain": false,
+        "follows": {
+          "storage": "sto_home",
+          "done": 1,
+          "all": 3,
+          "bucket": "karakeep-files"
+        }
+      },
+      {
+        "id": "sto_films",
+        "name": "Films storage",
+        "kind": "own",
+        "disk": "2c9d8e7f-6a5b-4c3d-9e2f-1a0b9c8d7e6f",
+        "diskName": "Films",
+        "usual": false,
+        "state": "disk-away",
+        "since": 1798700000,
+        "used": 90000000000,
+        "free": 0,
+        "total": 8000000000000,
+        "measured": 1798790000,
+        "buckets": 1,
+        "affected": [
+          {
+            "app": "karakeep",
+            "title": "Karakeep"
+          }
+        ],
+        "can": {
+          "listBuckets": "yes",
+          "makeBuckets": "yes",
+          "ifNoneMatch": "yes",
+          "ifMatch": "yes",
+          "parts": "yes",
+          "copyParts": "yes",
+          "tags": "yes",
+          "refusesHalf": "yes",
+          "tried": 1798790000
+        },
+        "plain": false
+      }
+    ],
+    "old": [],
+    "freeHere": 61000000000,
+    "providers": [],
+    "disks": [
+      {
+        "machine": "",
+        "disk": "",
+        "size": 250000000000,
+        "free": 61000000000
+      },
+      {
+        "machine": "",
+        "disk": "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b",
+        "name": "Big",
+        "size": 4000000000000,
+        "free": 3100000000000,
+        "usedFor": "large",
+        "suggested": true
+      },
+      {
+        "machine": "",
+        "disk": "2c9d8e7f-6a5b-4c3d-9e2f-1a0b9c8d7e6f",
+        "name": "Films",
+        "size": 8000000000000,
+        "free": -1,
+        "why": "away"
+      },
+      {
+        "machine": "",
+        "disk": "5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a",
+        "name": "Old",
+        "size": 1000000000000,
+        "free": 40000000000,
+        "low": true,
+        "failing": true
+      },
+      {
+        "machine": "",
+        "disk": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+        "name": "Full",
+        "size": 2000000000000,
+        "free": 6000000000,
+        "low": true,
+        "why": "full"
+      }
+    ]
+  }
+}

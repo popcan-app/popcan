@@ -48,6 +48,8 @@ var (
 	ErrClock = errors.New("objects: the clocks of the server and the storage differ too much")
 	// ErrAway: the storage was not reached, so nothing happened there.
 	ErrAway = errors.New("objects: the storage does not answer")
+	// ErrDiskAway: the disk of an own storage, or the one chosen for it, is not connected.
+	ErrDiskAway = errors.New("objects: the disk is not connected")
 	// ErrUnclear: the storage did not answer after it was asked. What was asked for may still happen.
 	ErrUnclear = errors.New("objects: the storage gave no answer, so it may have happened or not")
 	// ErrSlow: a write waited too long, or a hold was not granted in time.
@@ -82,8 +84,8 @@ type Storage struct {
 	ID   string
 	Name string
 	Kind Kind
-	// Machine is the one of an own storage, empty for the main one. Disk is a folder below the disks, empty for the disk of
-	// the apps.
+	// Machine is the one of an own storage, empty for the main one. Disk is the seat of its
+	// hidden app, empty for the disk the server starts from.
 	Machine string
 	Disk    string
 	// Provider, Address, Region and AccessKey are those of an outside storage.

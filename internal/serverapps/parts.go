@@ -20,6 +20,8 @@ const (
 	CodeBefore = "before"
 	// CodeTaken is a shared folder that has something in it on the other machine.
 	CodeTaken = "shared-taken"
+	// CodeDiskAway is an app whose disk is not connected. One that should run starts by itself when the disk is back.
+	CodeDiskAway = "disk-away"
 )
 
 // ErrNotBuilt: this version of Popcan cannot do it yet. Nothing was changed.
@@ -126,4 +128,5 @@ var partCodes = []struct {
 	{carry.ErrDiffers, CodeDiffers},
 	{run.ErrBefore, CodeBefore},
 	{errTaken, CodeTaken},
+	{run.ErrAway, CodeDiskAway},
 }

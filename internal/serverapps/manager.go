@@ -14,6 +14,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/bell"
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/disks/rooms"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/objects"
@@ -65,6 +66,8 @@ type Options struct {
 	Memory func(ctx context.Context) int64
 	// Machines are all an app can be on, that of the server too. None is a Popcan of one machine.
 	Machines func(ctx context.Context) ([]machines.AppMachine, error)
+	// Seats are the disks of all servers, see rooms.Offer. Without it there is only the one each server starts from.
+	Seats func(ctx context.Context) ([]rooms.DiskRoom, error)
 	// Ready waits for a machine that still makes its engine ready.
 	Ready   func(ctx context.Context, machine string) error
 	Address func(ctx context.Context, app string) string
@@ -561,7 +564,7 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 	p := r.shown()
 	state, disk := m.now(r)
 	out := ServerApp{
-		ID: r.ID, Title: r.Title, Icon: p.Icon, IconPath: m.iconPath(ctx, r.ID), Machine: r.Machine, State: state, Code: r.Code, Since: r.Since,
+		ID: r.ID, Title: r.Title, Icon: p.Icon, IconPath: m.iconPath(ctx, r.ID), Machine: r.Machine, Seat: r.Seat, State: state, Code: r.Code, Since: r.Since,
 		Page: p.Web != nil, Asks: r.asks(), Disk: disk, Pages: []ServerAppPage{},
 		NoAccounts: p.First == spec.FirstNone, AllShared: slices.Contains(sharedOf(p), "."),
 	}

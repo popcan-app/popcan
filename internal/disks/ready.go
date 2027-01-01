@@ -4,11 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
 const (
@@ -18,42 +15,44 @@ const (
 	maxMark  = 4 << 10
 )
 
-// writable says whether the lines of mountinfo have a btrfs at this folder that takes changes.
-func writable(info []byte, folder string) bool {
-	found := false
+type mount struct {
+	device, at, fs string
+	writable       bool
+}
+
+func mountsIn(info []byte) []mount {
+	out := []mount{}
 	for line := range strings.Lines(string(info)) {
-		mount, fs, ok := strings.Cut(strings.TrimSuffix(line, "\n"), " - ")
-		m, f := strings.Fields(mount), strings.Fields(fs)
-		if !ok || len(m) < 6 || len(f) < 3 || m[4] != folder {
+		left, right, ok := strings.Cut(strings.TrimSuffix(line, "\n"), " - ")
+		m, f := strings.Fields(left), strings.Fields(right)
+		if !ok || len(m) < 6 || len(f) < 3 {
 			continue
 		}
-		// The last one covers those before it.
-		found = f[0] == "btrfs" && slices.Contains(strings.Split(m[5], ","), "rw") && slices.Contains(strings.Split(f[2], ","), "rw")
+		out = append(out, mount{m[2], m[4], f[0], slices.Contains(strings.Split(m[5], ","), "rw") && slices.Contains(strings.Split(f[2], ","), "rw")})
 	}
-	return found
+	return out
+}
+
+// writable answers the device of the btrfs at this folder when it takes changes.
+func writable(info []byte, folder string) (device string, ok bool) {
+	for _, m := range mountsIn(info) {
+		// The last one covers those before it.
+		if m.at == folder {
+			device, ok = m.device, m.fs == "btrfs" && m.writable
+		}
+	}
+	return device, ok
 }
 
 // Ready answers the folder of a disk of this machine, or ErrNotReady. It is asked before anything is read or written there.
 // That the folder exists proves nothing, and an old report forbids nothing.
 func (s *Service) Ready(_ context.Context, id string) (string, error) {
-	if !wire.ValidDisk(id) {
-		return "", ErrNotReady
-	}
-	folder := filepath.Join(s.o.Dir, id)
-	info, err := s.o.ReadFile(mountsFile)
-	if err != nil || !writable(info, folder) {
-		return "", ErrNotReady
-	}
-	mark, err := s.o.ReadFile(filepath.Join(folder, markFile))
-	if err != nil || len(mark) > maxMark || !slices.Contains(strings.Split(string(mark), "\n"), "id "+id) {
-		return "", ErrNotReady
-	}
-	if r := s.o.Here(); r != nil {
-		if e := entryOf(r, id); e != nil && e.State != wire.DiskHere {
-			return "", ErrNotReady
+	for _, d := range (Eyes{Here: s.o.Here, Dir: s.o.Dir, ReadFile: s.o.ReadFile}).See() {
+		if d.ID == id && d.Ready {
+			return d.Folder, nil
 		}
 	}
-	return folder, nil
+	return "", ErrNotReady
 }
 
 // SharesDrive says whether two disks of a machine are lost together. The main disk is empty. With an error the answer is yes.

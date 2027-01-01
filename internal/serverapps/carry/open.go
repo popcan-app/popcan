@@ -9,6 +9,8 @@ import (
 type Slot struct {
 	Machine   string `json:"machine"`
 	Placement int64  `json:"placement"`
+	// Seat is the disk of the app there, empty for the main one.
+	Seat string `json:"seat,omitempty"`
 }
 
 // Job is one copy between two machines. App is empty for the phone.

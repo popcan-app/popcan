@@ -60,12 +60,13 @@ func (q *Queries) PhonePlacementRaise(ctx context.Context, arg PhonePlacementRai
 }
 
 const serverAppMove = `-- name: ServerAppMove :execrows
-UPDATE server_apps SET machine = ?1, placement = ?2
-WHERE id = ?3 AND placement = ?4 AND ?2 > placement
+UPDATE server_apps SET machine = ?1, seat = ?2, placement = ?3
+WHERE id = ?4 AND placement = ?5 AND ?3 > placement
 `
 
 type ServerAppMoveParams struct {
 	Machine   string
+	Seat      string
 	Placement int64
 	ID        string
 	Was       int64
@@ -74,6 +75,7 @@ type ServerAppMoveParams struct {
 func (q *Queries) ServerAppMove(ctx context.Context, arg ServerAppMoveParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, serverAppMove,
 		arg.Machine,
+		arg.Seat,
 		arg.Placement,
 		arg.ID,
 		arg.Was,
@@ -224,7 +226,7 @@ func (q *Queries) WayBackKeep(ctx context.Context, arg WayBackKeepParams) (int64
 }
 
 const wayBackNewest = `-- name: WayBackNewest :one
-SELECT job, thing, kind, machine, placement, "plan", copy, left_at, delete_at FROM ways_back WHERE thing = ? AND delete_at > ?2 ORDER BY left_at DESC, rowid DESC LIMIT 1
+SELECT job, thing, kind, machine, placement, "plan", copy, left_at, delete_at, seat FROM ways_back WHERE thing = ? AND delete_at > ?2 ORDER BY left_at DESC, rowid DESC LIMIT 1
 `
 
 type WayBackNewestParams struct {
@@ -245,12 +247,13 @@ func (q *Queries) WayBackNewest(ctx context.Context, arg WayBackNewestParams) (W
 		&i.Copy,
 		&i.LeftAt,
 		&i.DeleteAt,
+		&i.Seat,
 	)
 	return i, err
 }
 
 const wayBackPut = `-- name: WayBackPut :exec
-INSERT INTO ways_back (job, thing, kind, machine, placement, plan, copy, left_at, delete_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO ways_back (job, thing, kind, machine, placement, plan, copy, left_at, delete_at, seat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (job) DO NOTHING
 `
 
@@ -264,6 +267,7 @@ type WayBackPutParams struct {
 	Copy      string
 	LeftAt    int64
 	DeleteAt  int64
+	Seat      string
 }
 
 func (q *Queries) WayBackPut(ctx context.Context, arg WayBackPutParams) error {
@@ -277,12 +281,13 @@ func (q *Queries) WayBackPut(ctx context.Context, arg WayBackPutParams) error {
 		arg.Copy,
 		arg.LeftAt,
 		arg.DeleteAt,
+		arg.Seat,
 	)
 	return err
 }
 
 const waysBackAt = `-- name: WaysBackAt :many
-SELECT job, thing, kind, machine, placement, "plan", copy, left_at, delete_at FROM ways_back WHERE machine = ? AND kind = 'move' ORDER BY thing, placement
+SELECT job, thing, kind, machine, placement, "plan", copy, left_at, delete_at, seat FROM ways_back WHERE machine = ? AND kind = 'move' ORDER BY thing, placement
 `
 
 func (q *Queries) WaysBackAt(ctx context.Context, machine string) ([]WaysBack, error) {
@@ -304,6 +309,7 @@ func (q *Queries) WaysBackAt(ctx context.Context, machine string) ([]WaysBack, e
 			&i.Copy,
 			&i.LeftAt,
 			&i.DeleteAt,
+			&i.Seat,
 		); err != nil {
 			return nil, err
 		}
@@ -319,7 +325,7 @@ func (q *Queries) WaysBackAt(ctx context.Context, machine string) ([]WaysBack, e
 }
 
 const waysBackDue = `-- name: WaysBackDue :many
-SELECT job, thing, kind, machine, placement, "plan", copy, left_at, delete_at FROM ways_back WHERE delete_at <= ?1 ORDER BY delete_at, job
+SELECT job, thing, kind, machine, placement, "plan", copy, left_at, delete_at, seat FROM ways_back WHERE delete_at <= ?1 ORDER BY delete_at, job
 `
 
 func (q *Queries) WaysBackDue(ctx context.Context, now int64) ([]WaysBack, error) {
@@ -341,6 +347,7 @@ func (q *Queries) WaysBackDue(ctx context.Context, now int64) ([]WaysBack, error
 			&i.Copy,
 			&i.LeftAt,
 			&i.DeleteAt,
+			&i.Seat,
 		); err != nil {
 			return nil, err
 		}
@@ -380,7 +387,7 @@ func (q *Queries) WaysBackLost(ctx context.Context, machine string) (int64, erro
 }
 
 const waysBackOf = `-- name: WaysBackOf :many
-SELECT job, thing, kind, machine, placement, "plan", copy, left_at, delete_at FROM ways_back WHERE thing = ? ORDER BY left_at DESC, rowid DESC
+SELECT job, thing, kind, machine, placement, "plan", copy, left_at, delete_at, seat FROM ways_back WHERE thing = ? ORDER BY left_at DESC, rowid DESC
 `
 
 func (q *Queries) WaysBackOf(ctx context.Context, thing string) ([]WaysBack, error) {
@@ -402,6 +409,7 @@ func (q *Queries) WaysBackOf(ctx context.Context, thing string) ([]WaysBack, err
 			&i.Copy,
 			&i.LeftAt,
 			&i.DeleteAt,
+			&i.Seat,
 		); err != nil {
 			return nil, err
 		}

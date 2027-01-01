@@ -33,9 +33,15 @@ type Fake struct {
 	did      map[string][]run.Command
 
 	folders *folders
+
+	// disks are those beside the main one, seats where the folders of each app lie.
+	disks map[string]*run.Room
+	seats map[string]string
 }
 
 type fakeApp struct {
+	// resumes is an app that ran when its disk went.
+	resumes bool
 	// adds are the places its image has now, made those of the next containers, added those of the ones that run.
 	adds, made, added int
 	came              bool
@@ -54,7 +60,7 @@ type fakeApp struct {
 var _ run.Runtime = (*Fake)(nil)
 
 func NewFake(now func() time.Time) *Fake {
-	return &Fake{now: now, images: map[string]bool{}, last: map[string]int64{}, apps: map[string]*fakeApp{}, data: map[string]bool{}, files: map[string]map[string][]byte{}, own: map[string]*ownData{}, programs: map[string]func(run.Command) (run.Result, error){}, did: map[string][]run.Command{}, folders: newFolders()}
+	return &Fake{now: now, images: map[string]bool{}, last: map[string]int64{}, apps: map[string]*fakeApp{}, data: map[string]bool{}, files: map[string]map[string][]byte{}, own: map[string]*ownData{}, programs: map[string]func(run.Command) (run.Result, error){}, did: map[string][]run.Command{}, folders: newFolders(), disks: map[string]*run.Room{}, seats: map[string]string{}}
 }
 
 // Away makes every call answer ErrUnavailable. Apps go on.
@@ -240,6 +246,12 @@ func (f *Fake) Prepare(ctx context.Context, s run.Slot) error {
 	if a != nil && a.before {
 		return run.ErrBefore
 	}
+	if f.data[app] && s.Placement == f.last[app] && s.Seat != f.seats[app] {
+		return run.ErrState
+	}
+	if err := f.ready(s.Seat); err != nil {
+		return err
+	}
 	if a == nil {
 		a = &fakeApp{state: run.Prepared, since: f.now(), broken: map[string]bool{}}
 		f.apps[app] = a
@@ -255,7 +267,7 @@ func (f *Fake) Prepare(ctx context.Context, s run.Slot) error {
 		}
 		return !has(&a.next) && !has(a.runs)
 	})
-	f.last[app], f.data[app] = s.Placement, true
+	f.last[app], f.data[app], f.seats[app] = s.Placement, true, s.Seat
 	return nil
 }
 
@@ -270,6 +282,9 @@ func (f *Fake) Start(ctx context.Context, app string, placement int64, trial tim
 	}
 	a, err := f.find(app, placement)
 	if err != nil {
+		return err
+	}
+	if err := f.ready(f.seats[app]); err != nil {
 		return err
 	}
 	if a.state == run.Healthy {
@@ -314,6 +329,7 @@ func (f *Fake) Stop(ctx context.Context, app string, placement int64) error {
 	if err != nil {
 		return err
 	}
+	a.resumes = false
 	if a.state == run.Healthy {
 		a.state, a.since, a.until = run.Stopped, f.now(), time.Time{}
 	}
@@ -337,6 +353,10 @@ func (f *Fake) Remove(ctx context.Context, app string, placement int64, data boo
 		if a != nil && a.state == run.Healthy {
 			return run.ErrState
 		}
+		if err := f.ready(f.seats[app]); err != nil {
+			return err
+		}
+		delete(f.seats, app)
 		delete(f.data, app)
 		f.folders.mu.Lock()
 		delete(f.folders.text, app)
@@ -360,12 +380,15 @@ func (f *Fake) State(ctx context.Context) ([]run.AppState, error) {
 		if a.runs != nil {
 			plan = *a.runs
 		}
-		s := run.AppState{App: name, Placement: a.placement, Plan: hash(plan), State: a.state, AllShared: int64(len(f.Text(SharedText(".")))), Trial: !a.until.IsZero(), Before: a.before, Services: []run.ServiceState{}}
+		s := run.AppState{App: name, Placement: a.placement, Plan: hash(plan), State: a.state, AllShared: int64(len(f.Text(SharedText(".")))), Trial: !a.until.IsZero(), Before: a.before, Seat: f.seats[name], Services: []run.ServiceState{}}
 		if next := hash(a.next); next != s.Plan || a.runs != nil && a.added != a.made {
 			s.Next = next
 		}
 		if a.state == run.Healthy {
 			s.Memory = plan.Memory()
+		}
+		if f.ready(s.Seat) != nil {
+			s.Why = run.WhyAway
 		}
 		for _, x := range plan.Services {
 			st := a.state
@@ -426,6 +449,9 @@ func (f *Fake) Dump(ctx context.Context, app string, placement int64, d spec.Dat
 	}
 	if err := f.service(app, d.Service); err != nil || d.Service == "" {
 		return run.ErrNotFound
+	}
+	if err := f.ready(f.seats[app]); err != nil {
+		return err
 	}
 	if a.state != run.Healthy {
 		return run.ErrState
@@ -496,6 +522,7 @@ func (f *Fake) Erase(ctx context.Context) error {
 	clear(f.last)
 	clear(f.apps)
 	clear(f.data)
+	clear(f.seats)
 	clear(f.files)
 	return nil
 }

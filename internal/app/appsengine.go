@@ -370,7 +370,7 @@ func (e *appsEngine) engine(ctx context.Context) (*podman.Runtime, error) {
 			default:
 			}
 		},
-		Inward: e.inward,
+		Inward: e.inward, Disks: disksForApps(e.a.diskFiles),
 	})
 	if err != nil {
 		return nil, err

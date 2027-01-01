@@ -390,6 +390,9 @@ func (m *Manager) unfold(ctx context.Context, q *db.Queries, a db.ServerAppsAway
 		return firstOf(err, ErrThere)
 	}
 	r := k.App
+	if r.Machine != machine {
+		r.Seat = ""
+	}
 	r.Machine, r.Wanted, r.State, r.Code, r.Since, r.InnerHost, r.Address = machine, 0, string(Removed), "", m.o.Now().Unix(), "", ""
 	r.Port = 0
 	if err := q.ServerAppPutBack(ctx, db.ServerAppPutBackParams(r)); err != nil {

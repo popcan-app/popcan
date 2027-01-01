@@ -53,7 +53,9 @@ func reclaimPart() part {
 }
 
 // on makes every call of the work one to this side.
-func (w *work) on(s carry.Slot) { w.d.Machine, w.d.Placement = s.Machine, s.Placement }
+func (w *work) on(s carry.Slot) {
+	w.d.Machine, w.d.Placement, w.d.Seat = s.Machine, s.Placement, s.Seat
+}
 
 func moves(ctx context.Context, w *work) error {
 	v := w.d.Move
@@ -406,7 +408,7 @@ func (w *work) settles(ctx context.Context) error {
 		}
 		return errors.Join(
 			q.WayBackPut(ctx, db.WayBackPutParams{
-				Job: w.id, Thing: thingPrefix + w.app, Kind: WayMove, Machine: v.From.Machine, Placement: v.From.Placement, Plan: w.d.Plan,
+				Job: w.id, Thing: thingPrefix + w.app, Kind: WayMove, Machine: v.From.Machine, Seat: v.From.Seat, Placement: v.From.Placement, Plan: w.d.Plan,
 				Copy: oldSide{Drop: drops}.encode(), LeftAt: now.Unix(), DeleteAt: now.Add(KeepsBack).Unix(),
 			}),
 			w.next(ctx, q, StepConfirm),
@@ -424,7 +426,7 @@ func (w *work) onward(ctx context.Context, q *db.Queries) error {
 	if j.Stopping == 1 {
 		return errStopped
 	}
-	n, err := q.ServerAppMove(ctx, db.ServerAppMoveParams{Machine: v.To.Machine, Placement: v.To.Placement, ID: w.app, Was: v.From.Placement})
+	n, err := q.ServerAppMove(ctx, db.ServerAppMoveParams{Machine: v.To.Machine, Seat: v.To.Seat, Placement: v.To.Placement, ID: w.app, Was: v.From.Placement})
 	if err != nil || n == 0 {
 		return firstOf(err, run.ErrPlacement)
 	}
@@ -497,7 +499,7 @@ func stays(ctx context.Context, w *work) (*outcome, error) {
 			if err != nil {
 				return err
 			}
-			moved, err := q.ServerAppMove(ctx, db.ServerAppMoveParams{Machine: v.From.Machine, Placement: n, ID: w.app, Was: v.From.Placement})
+			moved, err := q.ServerAppMove(ctx, db.ServerAppMoveParams{Machine: v.From.Machine, Seat: v.From.Seat, Placement: n, ID: w.app, Was: v.From.Placement})
 			if err != nil || moved == 0 {
 				return firstOf(err, run.ErrPlacement)
 			}
@@ -510,7 +512,7 @@ func stays(ctx context.Context, w *work) (*outcome, error) {
 			return nil, err
 		}
 	}
-	w.on(carry.Slot{Machine: v.From.Machine, Placement: v.Back})
+	w.on(carry.Slot{Machine: v.From.Machine, Placement: v.Back, Seat: v.From.Seat})
 	if !w.d.Wanted {
 		return &outcome{state: w.d.Was}, w.old(ctx)
 	}
@@ -582,7 +584,7 @@ func (w *work) abandon(ctx context.Context) error {
 		left.Drop = drops
 	}
 	return w.m.o.Store.Q.WayBackPut(ctx, db.WayBackPutParams{
-		Job: w.id, Thing: thingPrefix + w.app, Kind: WayMove, Machine: v.To.Machine, Placement: v.To.Placement, Plan: w.d.Plan, Copy: left.encode(), LeftAt: now, DeleteAt: now,
+		Job: w.id, Thing: thingPrefix + w.app, Kind: WayMove, Machine: v.To.Machine, Seat: v.To.Seat, Placement: v.To.Placement, Plan: w.d.Plan, Copy: left.encode(), LeftAt: now, DeleteAt: now,
 	})
 }
 

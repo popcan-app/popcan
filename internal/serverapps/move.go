@@ -178,7 +178,7 @@ func (m *Manager) Move(ctx context.Context, app string, in ServerAppMove, by By)
 			return err
 		}
 		n, err := q.ServerAppPlacementNext(ctx, app)
-		d.Move = &moveData{From: carry.Slot{Machine: now.Machine, Placement: now.Placement}, To: carry.Slot{Machine: to, Placement: n}, Based: based}
+		d.Move = &moveData{From: carry.Slot{Machine: now.Machine, Placement: now.Placement, Seat: now.Seat}, To: carry.Slot{Machine: to, Placement: n}, Based: based}
 		return err
 	}, Running, Starting, Failing, Stopped)
 }
@@ -290,7 +290,7 @@ func (m *Manager) moveBack(ctx context.Context, app string, r db.WaysBack, by By
 		}
 		n, err := q.ServerAppPlacementNext(ctx, app)
 		d.Way = r.Job
-		d.Move = &moveData{From: carry.Slot{Machine: now.Machine, Placement: now.Placement}, To: carry.Slot{Machine: r.Machine, Placement: n}, Based: true, Left: r.LeftAt}
+		d.Move = &moveData{From: carry.Slot{Machine: now.Machine, Placement: now.Placement, Seat: now.Seat}, To: carry.Slot{Machine: r.Machine, Placement: n, Seat: r.Seat}, Based: true, Left: r.LeftAt}
 		if gone && r.Plan != "" {
 			d.Plan = r.Plan
 		}

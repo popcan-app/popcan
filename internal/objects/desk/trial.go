@@ -386,7 +386,8 @@ func (d *Desk) Add(ctx context.Context, in objects.StorageAdd) (objects.StorageC
 	s := objects.Storage{Kind: objects.Own, Name: name, AccessKey: own.AccessKey, Secret: objects.NewSecret(secretText())}
 	can, state, image := "{}", "making", own.Image
 	var t *trial
-	if in.Try != "" {
+	switch {
+	case in.Try != "":
 		d.mu.Lock()
 		if t = d.trials[in.Try]; t == nil || t.used || t.Status != passed || t.storage.ID != "" || t.storage.Kind != objects.Outside || d.o.Now().Sub(t.at).Abs() > trialKeeps {
 			d.mu.Unlock()
@@ -402,8 +403,10 @@ func (d *Desk) Add(ctx context.Context, in objects.StorageAdd) (objects.StorageC
 		if err := d.unused(ctx, s); err != nil {
 			return objects.StorageCard{}, err
 		}
-	} else if in.Machine != "" || in.Disk != "" {
+	case in.Machine != "":
 		return objects.StorageCard{}, objects.ErrUnsupported
+	case in.Disk != "":
+		return objects.StorageCard{}, objects.ErrNotBuilt
 	}
 	s.ID = ids.New(objects.StoragePrefix)
 	if err := d.fits(s); err != nil {
@@ -439,6 +442,10 @@ func (d *Desk) Add(ctx context.Context, in objects.StorageAdd) (objects.StorageC
 	d.mu.Unlock()
 	d.nudge()
 	return d.Card(ctx, s.ID)
+}
+
+func (d *Desk) MoveStorage(context.Context, string, objects.StorageTo) (objects.StorageCard, error) {
+	return objects.StorageCard{}, objects.ErrNotBuilt
 }
 
 // unused refuses the one bucket of a storage that an app has through another one, or the backups.

@@ -8349,6 +8349,7 @@ export type MessageKey =
   | "serverapps.why.copy"
   | "serverapps.why.differs"
   | "serverapps.why.disk"
+  | "serverapps.why.diskAway"
   | "serverapps.why.elsewhere"
   | "serverapps.why.ended"
   | "serverapps.why.engine"

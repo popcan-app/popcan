@@ -13216,6 +13216,75 @@
         ],
         "type": "object"
       },
+      "DiskRoom": {
+        "additionalProperties": false,
+        "properties": {
+          "disk": {
+            "description": "Its id; empty for the disk the server starts from",
+            "type": "string"
+          },
+          "failing": {
+            "description": "It should be replaced soon. It can be chosen all the same while why is absent",
+            "type": "boolean"
+          },
+          "free": {
+            "description": "In bytes; -1 while nobody knows",
+            "format": "int64",
+            "type": "integer"
+          },
+          "low": {
+            "description": "It is almost full. It can be chosen all the same while why is absent",
+            "type": "boolean"
+          },
+          "machine": {
+            "description": "The server the disk is in, as the list of disks names it: empty for the one Popcan runs on",
+            "type": "string"
+          },
+          "name": {
+            "description": "The owner's word for the disk; absent for the one the server starts from",
+            "type": "string"
+          },
+          "server": {
+            "description": "The owner's word for that server; absent while there is only one",
+            "type": "string"
+          },
+          "size": {
+            "description": "In bytes; 0 while nobody knows",
+            "format": "int64",
+            "type": "integer"
+          },
+          "suggested": {
+            "description": "The one that is chosen until the owner says otherwise; at most one of the list",
+            "type": "boolean"
+          },
+          "usedFor": {
+            "description": "What the owner wants the disk for",
+            "enum": [
+              "large",
+              "backups"
+            ],
+            "type": "string"
+          },
+          "why": {
+            "description": "Why it cannot be chosen now. server: its server does not answer; away: the disk is not connected; read-only: it takes no more changes; trouble: it is connected and cannot be used; full: it takes nothing new",
+            "enum": [
+              "server",
+              "away",
+              "read-only",
+              "trouble",
+              "full"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine",
+          "disk",
+          "size",
+          "free"
+        ],
+        "type": "object"
+      },
       "DiskServer": {
         "additionalProperties": false,
         "properties": {
@@ -28149,6 +28218,14 @@
             },
             "type": "array"
           },
+          "seat": {
+            "description": "The id of the disk its data is on; absent for the one its server starts from",
+            "type": "string"
+          },
+          "seatName": {
+            "description": "The owner's word for that disk. The code disk-away says that it is not connected",
+            "type": "string"
+          },
           "server": {
             "description": "The owner's word for the machine; absent while all apps are on the one of the server",
             "type": "string"
@@ -28290,6 +28367,11 @@
             "description": "The hash of the plan that was looked at",
             "maxLength": 64,
             "minLength": 64,
+            "type": "string"
+          },
+          "seat": {
+            "description": "The disk a new app goes to on that machine, one of the seats of the check; only from the owner. Without it an app stays on its disk, and a new one goes to the disk the server starts from",
+            "maxLength": 36,
             "type": "string"
           },
           "secrets": {
@@ -28930,6 +29012,13 @@
             "description": "What the file says to whoever installs it, plain text of a stranger; only for the owner",
             "type": "string"
           },
+          "seats": {
+            "description": "The disks of all servers a new app can go to. Absent while no server has more than the disk it starts from, for an app that has data on one, and for everybody but the owner. What speaks against a server is in places alone",
+            "items": {
+              "$ref": "#/components/schemas/DiskRoom"
+            },
+            "type": "array"
+          },
           "secrets": {
             "items": {
               "$ref": "#/components/schemas/ServerAppSecret"
@@ -29396,6 +29485,21 @@
             "description": "Opens as a QR code, a row of 0 and 1 for each line; absent when another device cannot open it",
             "items": {
               "type": "string"
+            },
+            "type": "array"
+          },
+          "seat": {
+            "description": "The id of the disk its data is on; absent for the one its server starts from",
+            "type": "string"
+          },
+          "seatName": {
+            "description": "The owner's word for that disk. The code disk-away says that it is not connected",
+            "type": "string"
+          },
+          "seats": {
+            "description": "The disks the draft can go to, as in a check",
+            "items": {
+              "$ref": "#/components/schemas/DiskRoom"
             },
             "type": "array"
           },
@@ -37679,10 +37783,12 @@
         "additionalProperties": false,
         "properties": {
           "disk": {
-            "maxLength": 200,
+            "description": "One of the disks of the list; empty for the one the server starts from",
+            "maxLength": 36,
             "type": "string"
           },
           "machine": {
+            "description": "The server; empty for the one Popcan runs on, and no other can have one yet",
             "maxLength": 40,
             "type": "string"
           },
@@ -37880,8 +37986,16 @@
             "$ref": "#/components/schemas/StorageCan"
           },
           "disk": {
-            "description": "The disk of an own storage; absent on that of the apps",
+            "description": "The id of the disk of an own storage; absent on the one its server starts from",
             "type": "string"
+          },
+          "diskName": {
+            "description": "The owner's word for that disk",
+            "type": "string"
+          },
+          "follows": {
+            "$ref": "#/components/schemas/StorageFollow",
+            "description": "It takes over everything from another storage, which the owner moves to this disk"
           },
           "free": {
             "description": "0 for an outside storage",
@@ -37935,14 +38049,15 @@
             "type": "integer"
           },
           "state": {
-            "description": "no-writes: reading and deleting go on. refused: it answers and does not take the key",
+            "description": "no-writes: reading and deleting go on. refused: it answers and does not take the key. disk-away: its disk is not connected",
             "enum": [
               "works",
               "making",
               "nearly-full",
               "no-writes",
               "away",
-              "refused"
+              "refused",
+              "disk-away"
             ],
             "type": "string"
           },
@@ -38004,6 +38119,39 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "StorageFollow": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bucket": {
+            "description": "The one that goes over now. Its own move says why it stands still",
+            "type": "string"
+          },
+          "done": {
+            "description": "How many buckets went over",
+            "format": "int64",
+            "type": "integer"
+          },
+          "storage": {
+            "description": "The one that is left. It has the same buckets until each went over",
+            "type": "string"
+          },
+          "until": {
+            "description": "When the storage that was left is removed, in Unix seconds; absent while buckets are in it",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "storage",
+          "done",
+          "all"
+        ],
         "type": "object"
       },
       "StorageOffer": {
@@ -38201,6 +38349,25 @@
         ],
         "type": "object"
       },
+      "StorageTo": {
+        "additionalProperties": false,
+        "properties": {
+          "disk": {
+            "description": "One of the disks of the list; empty for the one the server starts from",
+            "maxLength": 36,
+            "type": "string"
+          },
+          "machine": {
+            "description": "As when one is made",
+            "maxLength": 40,
+            "type": "string"
+          }
+        },
+        "required": [
+          "disk"
+        ],
+        "type": "object"
+      },
       "StorageTried": {
         "additionalProperties": false,
         "properties": {
@@ -38268,6 +38435,7 @@
               "download",
               "no-start",
               "disk",
+              "disk-away",
               "stopped",
               "other"
             ],
@@ -38374,6 +38542,13 @@
       "StoragesPage": {
         "additionalProperties": false,
         "properties": {
+          "disks": {
+            "description": "The disks of this server a storage can be made on or moved to. Absent while there is only the one it starts from, and for everybody but the owner",
+            "items": {
+              "$ref": "#/components/schemas/DiskRoom"
+            },
+            "type": "array"
+          },
           "freeHere": {
             "description": "What is free for a storage on this server, in bytes",
             "format": "int64",
@@ -83335,6 +83510,58 @@
           }
         },
         "summary": "Rename a storage, make it the usual one or give it new keys from a test that passed, which needs a recent sign-in (owner only)",
+        "tags": [
+          "Storage"
+        ]
+      }
+    },
+    "/api/v1/storages/{storage}/move": {
+      "post": {
+        "operationId": "storages-move",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "storage",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StorageTo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageCard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Move a storage of the owner's with all its buckets to another disk of its server. The apps go on meanwhile (owner only)",
         "tags": [
           "Storage"
         ]

@@ -3,6 +3,8 @@ package objects
 import (
 	"context"
 	"io"
+
+	"github.com/popcan-app/popcan/internal/disks/rooms"
 )
 
 // Warning is the first that is true: no backup, a backup on the same disk, one in the same account.
@@ -24,36 +26,50 @@ const (
 	NoWrites StorageState = "no-writes"
 	Away     StorageState = "away"
 	Refused  StorageState = "refused"
+	// DiskAway is an own storage whose disk is not connected.
+	DiskAway StorageState = "disk-away"
 )
 
 // StorageCan is Can by a name that says enough in the client of the panel.
 type StorageCan Can
 
 type StorageCard struct {
-	ID        string       `json:"id"`
-	Name      string       `json:"name"`
-	Kind      Kind         `json:"kind" enum:"own,outside"`
-	Server    string       `json:"server,omitempty" doc:"The owner's word for the server of an own storage; absent on the main one"`
-	Disk      string       `json:"disk,omitempty" doc:"The disk of an own storage; absent on that of the apps"`
-	Provider  string       `json:"provider,omitempty" doc:"One of the providers, or other"`
-	Address   string       `json:"address,omitempty" doc:"Only for the owner"`
-	Region    string       `json:"region,omitempty" doc:"Only for the owner"`
-	AccessKey string       `json:"accessKey,omitempty" doc:"The public half of the key; only for the owner"`
-	Only      string       `json:"only,omitempty" doc:"The one bucket the key opens; only for the owner"`
-	Usual     bool         `json:"usual" doc:"New apps are offered this one first"`
-	State     StorageState `json:"state" enum:"works,making,nearly-full,no-writes,away,refused" doc:"no-writes: reading and deleting go on. refused: it answers and does not take the key"`
-	Since     int64        `json:"since"`
-	Making    *StorageTry  `json:"making,omitempty" doc:"How far an own storage is while it is made, or why that failed"`
-	Warning   Warning      `json:"warning,omitempty" enum:"no-backup,same-disk,same-account" doc:"The first that is true"`
-	Backup    int64        `json:"backup,omitempty" doc:"When the last backup of its buckets was made, that of the bucket whose last one is the oldest; absent when there is none"`
-	Used      int64        `json:"used" doc:"What its buckets and old files take, in bytes, as last measured"`
-	Free      int64        `json:"free" doc:"0 for an outside storage"`
-	Total     int64        `json:"total" doc:"0 for an outside storage"`
-	Measured  int64        `json:"measured" doc:"When, 0 when never"`
-	Buckets   int          `json:"buckets"`
-	Affected  []BucketUser `json:"affected" doc:"The apps that cannot save or read their files now"`
-	Can       StorageCan   `json:"can"`
-	Plain     bool         `json:"plain" doc:"Its address begins with http, so everyone in between can read the files"`
+	ID        string         `json:"id"`
+	Name      string         `json:"name"`
+	Kind      Kind           `json:"kind" enum:"own,outside"`
+	Server    string         `json:"server,omitempty" doc:"The owner's word for the server of an own storage; absent on the main one"`
+	Disk      string         `json:"disk,omitempty" doc:"The id of the disk of an own storage; absent on the one its server starts from"`
+	DiskName  string         `json:"diskName,omitempty" doc:"The owner's word for that disk"`
+	Provider  string         `json:"provider,omitempty" doc:"One of the providers, or other"`
+	Address   string         `json:"address,omitempty" doc:"Only for the owner"`
+	Region    string         `json:"region,omitempty" doc:"Only for the owner"`
+	AccessKey string         `json:"accessKey,omitempty" doc:"The public half of the key; only for the owner"`
+	Only      string         `json:"only,omitempty" doc:"The one bucket the key opens; only for the owner"`
+	Usual     bool           `json:"usual" doc:"New apps are offered this one first"`
+	State     StorageState   `json:"state" enum:"works,making,nearly-full,no-writes,away,refused,disk-away" doc:"no-writes: reading and deleting go on. refused: it answers and does not take the key. disk-away: its disk is not connected"`
+	Since     int64          `json:"since"`
+	Making    *StorageTry    `json:"making,omitempty" doc:"How far an own storage is while it is made, or why that failed"`
+	Warning   Warning        `json:"warning,omitempty" enum:"no-backup,same-disk,same-account" doc:"The first that is true"`
+	Backup    int64          `json:"backup,omitempty" doc:"When the last backup of its buckets was made, that of the bucket whose last one is the oldest; absent when there is none"`
+	Used      int64          `json:"used" doc:"What its buckets and old files take, in bytes, as last measured"`
+	Free      int64          `json:"free" doc:"0 for an outside storage"`
+	Total     int64          `json:"total" doc:"0 for an outside storage"`
+	Measured  int64          `json:"measured" doc:"When, 0 when never"`
+	Buckets   int            `json:"buckets"`
+	Affected  []BucketUser   `json:"affected" doc:"The apps that cannot save or read their files now"`
+	Can       StorageCan     `json:"can"`
+	Plain     bool           `json:"plain" doc:"Its address begins with http, so everyone in between can read the files"`
+	Follows   *StorageFollow `json:"follows,omitempty" doc:"It takes over everything from another storage, which the owner moves to this disk"`
+}
+
+// StorageFollow is how far a storage is that takes the place of another one. Its buckets go over one after the other, each
+// with a move of its own.
+type StorageFollow struct {
+	Storage string `json:"storage" doc:"The one that is left. It has the same buckets until each went over"`
+	Done    int    `json:"done" doc:"How many buckets went over"`
+	All     int    `json:"all"`
+	Bucket  string `json:"bucket,omitempty" doc:"The one that goes over now. Its own move says why it stands still"`
+	Until   int64  `json:"until,omitempty" doc:"When the storage that was left is removed, in Unix seconds; absent while buckets are in it"`
 }
 
 type BucketUser struct {
@@ -100,6 +116,7 @@ type StoragesPage struct {
 	Room      *StorageRoom      `json:"room,omitempty" doc:"What to move when a storage is nearly full"`
 	FreeHere  int64             `json:"freeHere" doc:"What is free for a storage on this server, in bytes"`
 	Providers []StorageProvider `json:"providers"`
+	Disks     []rooms.DiskRoom  `json:"disks,omitempty" doc:"The disks of this server a storage can be made on or moved to. Absent while there is only the one it starts from, and for everybody but the owner"`
 }
 
 // ForOthers leaves out addresses and keys.
@@ -108,7 +125,7 @@ func (p StoragesPage) ForOthers() any {
 	for _, s := range p.Storages {
 		list = append(list, s.bare())
 	}
-	p.Storages = list
+	p.Storages, p.Disks = list, nil
 	return p
 }
 
@@ -144,7 +161,7 @@ type StorageTry struct {
 	Steps   []string       `json:"steps" doc:"All steps in their order: reach, write, change and large for an outside storage; pull, start and write for an own one"`
 	Step    string         `json:"step" enum:"reach,write,change,large,pull,start"`
 	Status  string         `json:"status" enum:"running,done,failed,stopped"`
-	Code    string         `json:"code,omitempty" enum:"unreachable,address,unknown-key,may-not-list,may-not-write,may-not-delete,late,clock,not-empty,backups,download,no-start,disk,stopped,other" doc:"Why it failed. backups: a backup place uses this bucket"`
+	Code    string         `json:"code,omitempty" enum:"unreachable,address,unknown-key,may-not-list,may-not-write,may-not-delete,late,clock,not-empty,backups,download,no-start,disk,disk-away,stopped,other" doc:"Why it failed. backups: a backup place uses this bucket"`
 	Results []StorageTried `json:"results"`
 	Can     StorageCan     `json:"can"`
 	Minutes int            `json:"minutes,omitempty" doc:"With the code clock: how far the clock of this server is ahead, below 0 behind"`
@@ -157,8 +174,14 @@ type StorageAdd struct {
 	Name  string `json:"name" minLength:"1" maxLength:"60"`
 	Usual bool   `json:"usual,omitempty"`
 	// Own goes with an empty Try.
-	Machine string `json:"machine,omitempty" maxLength:"40"`
-	Disk    string `json:"disk,omitempty" maxLength:"200"`
+	Machine string `json:"machine,omitempty" maxLength:"40" doc:"The server; empty for the one Popcan runs on, and no other can have one yet"`
+	Disk    string `json:"disk,omitempty" maxLength:"36" doc:"One of the disks of the list; empty for the one the server starts from"`
+}
+
+// StorageTo is where an own storage goes with all it has.
+type StorageTo struct {
+	Machine string `json:"machine,omitempty" maxLength:"40" doc:"As when one is made"`
+	Disk    string `json:"disk" maxLength:"36" doc:"One of the disks of the list; empty for the one the server starts from"`
 }
 
 // StorageChange changes what is there. Try is a test with new keys that passed.
@@ -415,6 +438,8 @@ type StorageService interface {
 	Add(ctx context.Context, in StorageAdd) (StorageCard, error)
 	Change(ctx context.Context, id string, in StorageChange) (StorageCard, error)
 	RemoveStorage(ctx context.Context, id string) error
+	// MoveStorage makes a storage of the same name on another disk and has every bucket go over. It answers the new one.
+	MoveStorage(ctx context.Context, id string, to StorageTo) (StorageCard, error)
 }
 
 type BucketService interface {

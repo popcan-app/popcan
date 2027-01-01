@@ -287,6 +287,11 @@ func (w *work) end(ctx context.Context, status JobStatus, code string, o *outcom
 					return err
 				}
 			}
+			if o.state == Draft {
+				if _, err := q.ServerAppSeatSet(ctx, db.ServerAppSeatSetParams{ID: w.app}); err != nil {
+					return err
+				}
+			}
 			if o.state == Draft && w.d.Machine != "" {
 				if _, err := q.ServerAppMachineSet(ctx, db.ServerAppMachineSetParams{ID: w.app}); err != nil {
 					return err

@@ -116,7 +116,7 @@ func (q *Queries) ServerAppEnterAlwaysSet(ctx context.Context, arg ServerAppEnte
 }
 
 const serverAppGet = `-- name: ServerAppGet :one
-SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login, known_changed_at, steps_seen_at FROM server_apps WHERE id = ?
+SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login, known_changed_at, steps_seen_at, seat FROM server_apps WHERE id = ?
 `
 
 func (q *Queries) ServerAppGet(ctx context.Context, id string) (ServerApp, error) {
@@ -144,6 +144,7 @@ func (q *Queries) ServerAppGet(ctx context.Context, id string) (ServerApp, error
 		&i.OwnerLogin,
 		&i.KnownChangedAt,
 		&i.StepsSeenAt,
+		&i.Seat,
 	)
 	return i, err
 }
@@ -200,7 +201,7 @@ func (q *Queries) ServerAppKnownChangedSet(ctx context.Context, arg ServerAppKno
 }
 
 const serverAppList = `-- name: ServerAppList :many
-SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login, known_changed_at, steps_seen_at FROM server_apps ORDER BY title COLLATE NOCASE, id
+SELECT id, title, machine, placement, "plan", wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login, known_changed_at, steps_seen_at, seat FROM server_apps ORDER BY title COLLATE NOCASE, id
 `
 
 func (q *Queries) ServerAppList(ctx context.Context) ([]ServerApp, error) {
@@ -234,6 +235,7 @@ func (q *Queries) ServerAppList(ctx context.Context) ([]ServerApp, error) {
 			&i.OwnerLogin,
 			&i.KnownChangedAt,
 			&i.StepsSeenAt,
+			&i.Seat,
 		); err != nil {
 			return nil, err
 		}
@@ -675,6 +677,23 @@ func (q *Queries) ServerAppRecipePut(ctx context.Context, arg ServerAppRecipePut
 		arg.WorkedAt,
 	)
 	return err
+}
+
+const serverAppSeatSet = `-- name: ServerAppSeatSet :execrows
+UPDATE server_apps SET seat = ? WHERE id = ?
+`
+
+type ServerAppSeatSetParams struct {
+	Seat string
+	ID   string
+}
+
+func (q *Queries) ServerAppSeatSet(ctx context.Context, arg ServerAppSeatSetParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, serverAppSeatSet, arg.Seat, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const serverAppSecretDelete = `-- name: ServerAppSecretDelete :execrows

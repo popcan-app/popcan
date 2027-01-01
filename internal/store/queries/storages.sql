@@ -1,12 +1,15 @@
 -- name: StoragePlaceAdd :exec
-INSERT INTO storage_places (id, name, kind, state, machine, disk, image, provider, address, region, access_key, secret, only_bucket, can, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO storage_places (id, name, kind, state, machine, disk, image, provider, address, region, access_key, secret, only_bucket, can, created_at, follows)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: StoragePlaces :many
 SELECT * FROM storage_places ORDER BY created_at, id;
 
 -- name: StoragePlaceGet :one
 SELECT * FROM storage_places WHERE id = ?;
+
+-- name: StoragePlaceFollowed :execrows
+UPDATE storage_places SET follows = '' WHERE id = ?;
 
 -- name: StoragePlaceReady :execrows
 UPDATE storage_places SET state = 'ready', can = ? WHERE id = ?;

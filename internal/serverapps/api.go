@@ -58,6 +58,8 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "state", "this is not possible in the state the app is in")
 	case errors.Is(err, ErrNoData):
 		return api.Coded(http.StatusConflict, CodeNoData, "the data of the app is not on this server; bring it back from a copy first")
+	case errors.Is(err, run.ErrAway):
+		return api.Coded(http.StatusConflict, CodeDiskAway, "the disk is not connected")
 	case errors.Is(err, ErrThere):
 		return api.Coded(http.StatusConflict, "there", "another app has this name now; put it away or delete it first")
 	case errors.Is(err, ErrNoPlace):
@@ -131,7 +133,7 @@ func byOf(ctx context.Context) By {
 func checked(ctx context.Context) func(ServerAppCheck, error) (*body[ServerAppCheck], error) {
 	return func(c ServerAppCheck, err error) (*body[ServerAppCheck], error) {
 		if !byOf(ctx).Owner {
-			c.Places, c.Says, c.Storage = []ServerAppPlace{}, "", nil
+			c.Places, c.Seats, c.Says, c.Storage = []ServerAppPlace{}, nil, "", nil
 		}
 		return answer(c, err)
 	}
@@ -174,7 +176,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 		func(ctx context.Context, in *AppPath) (*body[ServerAppDetail], error) {
 			d, err := svc.Get(ctx, in.App)
 			if !byOf(ctx).Owner {
-				d.Places, d.Back, d.Card, d.Known, d.First, d.Buckets, d.OneSignIn = []ServerAppPlace{}, nil, nil, nil, false, nil, nil
+				d.Places, d.Seats, d.Back, d.Card, d.Known, d.First, d.Buckets, d.OneSignIn = []ServerAppPlace{}, nil, nil, nil, nil, false, nil, nil
 			}
 			return answer(d, err)
 		})
@@ -222,7 +224,7 @@ func Register(s *api.Server, svc Service, on func(context.Context) bool, recent 
 		},
 		) (*body[ServerAppApplied], error) {
 			by := byOf(ctx)
-			if !by.Owner && (in.Body.Yes || in.Body.Again || in.Body.Machine != "" || len(in.Body.Secrets) > 0 || len(in.Body.Storage) > 0) {
+			if !by.Owner && (in.Body.Yes || in.Body.Again || in.Body.Machine != "" || in.Body.Seat != "" || len(in.Body.Secrets) > 0 || len(in.Body.Storage) > 0) {
 				return nil, api.OwnerOnly(ctx)
 			}
 			return answer(svc.Apply(ctx, in.App, in.Body, by))

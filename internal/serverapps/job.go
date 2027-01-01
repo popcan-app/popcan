@@ -64,7 +64,9 @@ type jobData struct {
 	Old       string `json:"old,omitempty"`
 	Machine   string `json:"machine,omitempty"`
 	Placement int64  `json:"placement,omitempty"`
-	Data      bool   `json:"data,omitempty"`
+	// Seat is the disk the folders of the app lie on at Machine, empty for the main one.
+	Seat string `json:"seat,omitempty"`
+	Data bool   `json:"data,omitempty"`
 	// Buckets goes with Data: the files the app has in buckets go too. Storage are the storages the owner chose, by slot.
 	Buckets bool              `json:"buckets,omitempty"`
 	Storage map[string]string `json:"storage,omitempty"`
@@ -626,7 +628,7 @@ func (w *work) slot(ctx context.Context, p spec.Plan) (run.Slot, error) {
 	if err != nil {
 		return run.Slot{}, err
 	}
-	s := run.Slot{Plan: p, Placement: w.d.Placement, Secrets: map[string]string{}, Came: w.kind == Move || w.kind == Restore}
+	s := run.Slot{Plan: p, Placement: w.d.Placement, Seat: w.d.Seat, Secrets: map[string]string{}, Came: w.kind == Move || w.kind == Restore}
 	for _, x := range p.Secrets {
 		v, ok := have[x.Name]
 		if !ok {

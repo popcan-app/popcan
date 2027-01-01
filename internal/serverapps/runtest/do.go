@@ -45,6 +45,9 @@ func (f *Fake) begins(ctx context.Context, app string, placement int64, c run.Co
 	if err := f.service(app, c.Service); err != nil {
 		return nil, err
 	}
+	if err := f.ready(f.seats[app]); err != nil {
+		return nil, err
+	}
 	if a.state != run.Healthy {
 		return nil, run.ErrState
 	}

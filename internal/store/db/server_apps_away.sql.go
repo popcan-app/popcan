@@ -365,8 +365,8 @@ func (q *Queries) ServerAppPlansAll(ctx context.Context, app string) ([]ServerAp
 }
 
 const serverAppPutBack = `-- name: ServerAppPutBack :exec
-INSERT INTO server_apps (id, title, machine, placement, plan, wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login, known_changed_at, steps_seen_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO server_apps (id, title, machine, placement, plan, wanted, state, code, since, created_at, updates_alone, port, card_seen_at, inner_host, address, card_refused_at, enter_always, owned_at, owner_login, known_changed_at, steps_seen_at, seat)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type ServerAppPutBackParams struct {
@@ -391,6 +391,7 @@ type ServerAppPutBackParams struct {
 	OwnerLogin     string
 	KnownChangedAt int64
 	StepsSeenAt    int64
+	Seat           string
 }
 
 func (q *Queries) ServerAppPutBack(ctx context.Context, arg ServerAppPutBackParams) error {
@@ -416,6 +417,7 @@ func (q *Queries) ServerAppPutBack(ctx context.Context, arg ServerAppPutBackPara
 		arg.OwnerLogin,
 		arg.KnownChangedAt,
 		arg.StepsSeenAt,
+		arg.Seat,
 	)
 	return err
 }

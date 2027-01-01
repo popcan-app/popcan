@@ -13,6 +13,7 @@ import (
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/machines/helper"
 	"github.com/popcan-app/popcan/internal/machines/wire"
+	"github.com/popcan-app/popcan/internal/serverapps/run/podman"
 )
 
 // maxDiskFile is more than any file about the disks may have.
@@ -25,6 +26,21 @@ func readDiskFile(path string) ([]byte, error) {
 	}
 	defer func() { _ = f.Close() }()
 	return io.ReadAll(io.LimitReader(f, maxDiskFile))
+}
+
+// disksForApps are the further disks of this machine for what runs server apps here. read is readDiskFile unless a test has its own.
+func disksForApps(read func(path string) ([]byte, error)) func() []podman.Disk {
+	if read == nil {
+		read = readDiskFile
+	}
+	eyes := disks.Eyes{Here: func() *wire.Disks { return disks.Read(read).Fit() }, ReadFile: read}
+	return func() []podman.Disk {
+		out := []podman.Disk{}
+		for _, d := range eyes.See() {
+			out = append(out, podman.Disk(d))
+		}
+		return out
+	}
 }
 
 // makeDisks comes before everything that keeps something on a disk.

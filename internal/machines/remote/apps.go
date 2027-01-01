@@ -64,7 +64,7 @@ func runs(ctx context.Context, err error) error {
 	case errors.Is(err, devices.ErrDownload), errors.Is(err, errors.ErrUnsupported):
 		return err
 	}
-	for _, known := range []error{run.ErrInvalid, run.ErrNotFound, run.ErrState, run.ErrPlacement, run.ErrMissing, run.ErrFiles, run.ErrThere, run.ErrPart, run.ErrMemory, run.ErrDisk, run.ErrFolder, run.ErrNeeds, run.ErrDatabase, run.ErrBefore, run.ErrEngine, run.ErrHost, run.ErrRefused, run.ErrRegistry, run.ErrRegistryLimit, run.ErrLate} {
+	for _, known := range []error{run.ErrInvalid, run.ErrNotFound, run.ErrState, run.ErrPlacement, run.ErrMissing, run.ErrFiles, run.ErrThere, run.ErrPart, run.ErrMemory, run.ErrDisk, run.ErrFolder, run.ErrNeeds, run.ErrDatabase, run.ErrBefore, run.ErrEngine, run.ErrHost, run.ErrRefused, run.ErrRegistry, run.ErrRegistryLimit, run.ErrLate, run.ErrAway} {
 		if errors.Is(err, known) {
 			return err
 		}
@@ -224,7 +224,7 @@ var innerHost = regexp.MustCompile(`^(localhost(:[0-9]{1,5})?)?$`)
 
 func validApp(a run.AppState) bool {
 	if !spec.ValidApp(a.App) || a.Placement < 0 || a.Disk < 0 || a.Shared < 0 || a.Images < 0 || a.AllShared < 0 || a.Memory < 0 || !validHash(a.Plan) || !validHash(a.Next) || !validState(a.State) || len(a.Services) > maxServices ||
-		!slices.Contains(run.Whys, a.Why) || !innerHost.MatchString(a.Host) {
+		!slices.Contains(run.Whys, a.Why) || !run.ValidSeat(a.Seat) || !innerHost.MatchString(a.Host) {
 		return false
 	}
 	seen := map[string]bool{}

@@ -36,7 +36,11 @@ func (unbuilt) Add(context.Context, objects.StorageAdd) (objects.StorageCard, er
 func (unbuilt) Change(context.Context, string, objects.StorageChange) (objects.StorageCard, error) {
 	return objects.StorageCard{}, objects.ErrNotBuilt
 }
-func (unbuilt) RemoveStorage(context.Context, string) error         { return objects.ErrNotBuilt }
+func (unbuilt) RemoveStorage(context.Context, string) error { return objects.ErrNotBuilt }
+func (unbuilt) MoveStorage(context.Context, string, objects.StorageTo) (objects.StorageCard, error) {
+	return objects.StorageCard{}, objects.ErrNotBuilt
+}
+
 func (unbuilt) Cards(context.Context) ([]objects.BucketCard, error) { return nil, objects.ErrNotBuilt }
 
 func (unbuilt) Detail(context.Context, string) (objects.BucketDetail, error) {

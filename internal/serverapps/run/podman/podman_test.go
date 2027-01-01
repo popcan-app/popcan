@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -28,6 +29,19 @@ func offline(t *testing.T, dir string) *Runtime {
 		t.Fatal(err)
 	}
 	return r
+}
+
+func TestAnotherDiskIsRefusedAndNotTakenForTheMainOne(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	r := offline(t, dir)
+	s := run.Slot{Plan: runtest.Bench{Image: spec.Image{Source: "docker.io/library/alpine", Digest: "sha256:" + strings.Repeat("a", 64)}}.Plan("notes", "1"), Placement: 1, Seat: "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b"}
+	if err := r.Prepare(t.Context(), s); !errors.Is(err, errors.ErrUnsupported) {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "notes")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal("something was made on the main disk:", err)
+	}
 }
 
 func TestWithoutTheNumberOfRootNothingIsAsked(t *testing.T) {

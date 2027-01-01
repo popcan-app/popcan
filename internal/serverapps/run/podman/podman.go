@@ -93,6 +93,19 @@ type Config struct {
 	Backups func(ctx context.Context, address string) (net.Conn, error)
 	// Inward takes what apps open to spec.Host. Without it no app reaches Popcan.
 	Inward objects.Inward
+	// Disks are the further disks of this machine as they are now, also those that are away. Without it there is only the
+	// main one.
+	Disks func() []Disk
+}
+
+// Disk is a further disk. Only one that is Ready has a Folder and a Device, the number of its file system as mountinfo has
+// it. Free is -1 while nobody knows.
+type Disk struct {
+	ID         string
+	Ready      bool
+	Folder     string
+	Device     string
+	Free, Size int64
 }
 
 type Runtime struct {
@@ -467,6 +480,9 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 	}
 	if spec.Check(s.Plan) != nil {
 		return run.ErrInvalid
+	}
+	if s.Seat != "" {
+		return errors.ErrUnsupported
 	}
 	hash, err := spec.Hash(s.Plan)
 	if err != nil {

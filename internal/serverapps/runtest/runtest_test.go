@@ -15,7 +15,16 @@ var image = spec.Image{Source: "docker.io/example/web", Tag: "1", Digest: "sha25
 func bench(*testing.T) (Bench, *Fake) {
 	var off atomic.Int64
 	f := NewFake(func() time.Time { return time.Unix(1_800_000_000, off.Load()) })
-	return Bench{Runtime: f, Image: image, Advance: func(d time.Duration) { off.Add(int64(d)) }}, f
+	const big = "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b"
+	f.Disk(big, 3<<40, 4<<40)
+	plug := func(in bool) {
+		if in {
+			f.Plug(big)
+		} else {
+			f.Unplug(big)
+		}
+	}
+	return Bench{Runtime: f, Image: image, Advance: func(d time.Duration) { off.Add(int64(d)) }, Seat: big, Plug: plug}, f
 }
 
 func TestTheFake(t *testing.T) {

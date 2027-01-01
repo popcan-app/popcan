@@ -889,8 +889,8 @@ func (q *Queries) StorageMovesLeft(ctx context.Context) ([]StorageMove, error) {
 }
 
 const storagePlaceAdd = `-- name: StoragePlaceAdd :exec
-INSERT INTO storage_places (id, name, kind, state, machine, disk, image, provider, address, region, access_key, secret, only_bucket, can, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO storage_places (id, name, kind, state, machine, disk, image, provider, address, region, access_key, secret, only_bucket, can, created_at, follows)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type StoragePlaceAddParams struct {
@@ -909,6 +909,7 @@ type StoragePlaceAddParams struct {
 	OnlyBucket string
 	Can        string
 	CreatedAt  int64
+	Follows    string
 }
 
 func (q *Queries) StoragePlaceAdd(ctx context.Context, arg StoragePlaceAddParams) error {
@@ -928,6 +929,7 @@ func (q *Queries) StoragePlaceAdd(ctx context.Context, arg StoragePlaceAddParams
 		arg.OnlyBucket,
 		arg.Can,
 		arg.CreatedAt,
+		arg.Follows,
 	)
 	return err
 }
@@ -963,8 +965,20 @@ func (q *Queries) StoragePlaceDelete(ctx context.Context, id string) (int64, err
 	return result.RowsAffected()
 }
 
+const storagePlaceFollowed = `-- name: StoragePlaceFollowed :execrows
+UPDATE storage_places SET follows = '' WHERE id = ?
+`
+
+func (q *Queries) StoragePlaceFollowed(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, storagePlaceFollowed, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const storagePlaceGet = `-- name: StoragePlaceGet :one
-SELECT id, name, kind, state, usual, machine, disk, image, placement, provider, address, region, access_key, secret, only_bucket, can, created_at FROM storage_places WHERE id = ?
+SELECT id, name, kind, state, usual, machine, disk, image, placement, provider, address, region, access_key, secret, only_bucket, can, created_at, follows FROM storage_places WHERE id = ?
 `
 
 func (q *Queries) StoragePlaceGet(ctx context.Context, id string) (StoragePlace, error) {
@@ -988,6 +1002,7 @@ func (q *Queries) StoragePlaceGet(ctx context.Context, id string) (StoragePlace,
 		&i.OnlyBucket,
 		&i.Can,
 		&i.CreatedAt,
+		&i.Follows,
 	)
 	return i, err
 }
@@ -1110,7 +1125,7 @@ func (q *Queries) StoragePlaceUsual(ctx context.Context, id string) (int64, erro
 }
 
 const storagePlaces = `-- name: StoragePlaces :many
-SELECT id, name, kind, state, usual, machine, disk, image, placement, provider, address, region, access_key, secret, only_bucket, can, created_at FROM storage_places ORDER BY created_at, id
+SELECT id, name, kind, state, usual, machine, disk, image, placement, provider, address, region, access_key, secret, only_bucket, can, created_at, follows FROM storage_places ORDER BY created_at, id
 `
 
 func (q *Queries) StoragePlaces(ctx context.Context) ([]StoragePlace, error) {
@@ -1140,6 +1155,7 @@ func (q *Queries) StoragePlaces(ctx context.Context) ([]StoragePlace, error) {
 			&i.OnlyBucket,
 			&i.Can,
 			&i.CreatedAt,
+			&i.Follows,
 		); err != nil {
 			return nil, err
 		}

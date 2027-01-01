@@ -68,6 +68,9 @@ UPDATE server_apps SET placement = ? WHERE id = ?;
 -- name: ServerAppMachineSet :execrows
 UPDATE server_apps SET machine = ? WHERE id = ?;
 
+-- name: ServerAppSeatSet :execrows
+UPDATE server_apps SET seat = ? WHERE id = ?;
+
 -- name: ServerAppPlanPut :exec
 INSERT INTO server_app_plans (app, hash, plan, tree, pack_version, created_at) VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT (app, hash) DO UPDATE SET plan = excluded.plan, tree = excluded.tree, pack_version = excluded.pack_version, created_at = excluded.created_at;

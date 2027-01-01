@@ -6685,3 +6685,13 @@ Decided by the agent and may be revisited. An opened card stayed on the page aft
 - **The health of a drive is judged by what grew within a week**, and by the drive's own word that it fails. Old damaged places that stay as they are need no message.
 - **Nothing that comes and goes is told twice.** A disk counts as gone after 2 minutes, one the owner plugs in now and then after two weeks.
 - **The server writes an order down before root hears it.** When nobody answers, the order ends as `lost` and not as done.
+
+## 591. An app or a storage may lie on another disk (2027-01-01, amends 570)
+
+Decided by the agent and may be revisited. This is the contract; until its parts are built another disk is refused.
+
+- **The disk of an app is the id of its file system, empty for the main one**, in the app's row and in every slot. An installation number belongs to one disk: the same number on another disk is refused.
+- **A disk that is not connected is told apart from data that is missing**: `disk-away`. Nothing is made in the empty place, nothing there is removed, and the app can still be stopped. Once the disk is back, an app that was on starts by itself.
+- **The server lists the disks to choose from and says why one cannot be taken.** The list is absent while no server has a second disk, so nobody with one disk is asked. Disks that come and go are left out. At most one is suggested.
+- **Only the owner chooses a disk**, and only the owner sees the list.
+- **A storage changes its disk through a second storage that follows the first.** The old one keeps working until every bucket has moved.

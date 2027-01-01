@@ -25,7 +25,7 @@ func helperApps(cfg config.Config, log *slog.Logger) (helper.Apps, error) {
 	if inContainer(os.Stat) {
 		self, _ = os.Hostname()
 	}
-	rt, err := podman.New(podman.Config{Dir: machineDir(cfg), Image: podman.Own(engine.New(engine.DefaultSocket), self), Log: log, Restic: resticBy})
+	rt, err := podman.New(podman.Config{Dir: machineDir(cfg), Image: podman.Own(engine.New(engine.DefaultSocket), self), Log: log, Restic: resticBy, Disks: disksForApps(nil)})
 	if err != nil {
 		log.Error("this machine runs no server apps", "err", err)
 		return nil, err

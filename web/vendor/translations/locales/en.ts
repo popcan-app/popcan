@@ -8334,6 +8334,7 @@ const messages: Messages = {
   "serverapps.why.copy": "A copy of its data could not be made or read. Try again. If the app stays off, bring back another copy.",
   "serverapps.why.differs": "What arrived on the other server is not the same as here, so the app stayed where it was. Try again.",
   "serverapps.why.disk": "The server's disk is nearly full. Make room, then try again.",
+  "serverapps.why.diskAway": "The disk with this app is not connected. Nothing was erased. Check the cable and the power of the disk. When it is back, an app that was on starts by itself.",
   "serverapps.why.elsewhere": "The app wants something of an app on another server. Shared folders and connections work only between apps on one server. Move one of the two first.",
   "serverapps.why.ended": "A program of the app ended by itself and is left off. Most likely the fault is in the app, not in anything you did. Try again. If it happens again, remove the app and take another one.",
   "serverapps.why.engine": "The part of the server that runs apps refuses to start anything. Turn apps off and on, and restart the server if that does not help.",

@@ -22,15 +22,16 @@ func TestASlotHasWhatItsPlanNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*Slot){
-		"no app":          func(s *Slot) { s.Plan.App = "" },
-		"no placement":    func(s *Slot) { s.Placement = 0 },
-		"no service":      func(s *Slot) { s.Plan.Services = nil },
-		"no digest":       func(s *Slot) { s.Plan.Services[0].Image.Digest = "" },
-		"no secret":       func(s *Slot) { s.Secrets = nil },
-		"empty secret":    func(s *Slot) { s.Secrets["stash:demo/KEY"] = "" },
-		"another secret":  func(s *Slot) { s.Secrets = map[string]string{"stash:other/KEY": "value"} },
-		"one too many":    func(s *Slot) { s.Secrets["stash:other/KEY"] = "value" },
-		"named elsewhere": func(s *Slot) { s.Plan.Secrets[0].Ref = "stash:other/KEY" },
+		"no app":           func(s *Slot) { s.Plan.App = "" },
+		"no placement":     func(s *Slot) { s.Placement = 0 },
+		"no service":       func(s *Slot) { s.Plan.Services = nil },
+		"no digest":        func(s *Slot) { s.Plan.Services[0].Image.Digest = "" },
+		"no secret":        func(s *Slot) { s.Secrets = nil },
+		"empty secret":     func(s *Slot) { s.Secrets["stash:demo/KEY"] = "" },
+		"another secret":   func(s *Slot) { s.Secrets = map[string]string{"stash:other/KEY": "value"} },
+		"one too many":     func(s *Slot) { s.Secrets["stash:other/KEY"] = "value" },
+		"a path as a disk": func(s *Slot) { s.Seat = "../etc" },
+		"named elsewhere":  func(s *Slot) { s.Plan.Secrets[0].Ref = "stash:other/KEY" },
 	} {
 		s := good()
 		change(&s)

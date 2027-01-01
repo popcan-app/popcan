@@ -3616,6 +3616,31 @@ export type DiskReason = {
   what: "fails" | "places" | "worn" | "errors" | "damage" | "cable" | "drops"
 }
 
+export type DiskRoom = {
+  /** Its id; empty for the disk the server starts from */
+  disk: string
+  /** It should be replaced soon. It can be chosen all the same while why is absent */
+  failing?: boolean
+  /** In bytes; -1 while nobody knows */
+  free: number
+  /** It is almost full. It can be chosen all the same while why is absent */
+  low?: boolean
+  /** The server the disk is in, as the list of disks names it: empty for the one Popcan runs on */
+  machine: string
+  /** The owner's word for the disk; absent for the one the server starts from */
+  name?: string
+  /** The owner's word for that server; absent while there is only one */
+  server?: string
+  /** In bytes; 0 while nobody knows */
+  size: number
+  /** The one that is chosen until the owner says otherwise; at most one of the list */
+  suggested?: boolean
+  /** What the owner wants the disk for */
+  usedFor?: "large" | "backups"
+  /** Why it cannot be chosen now. server: its server does not answer; away: the disk is not connected; read-only: it takes no more changes; trouble: it is connected and cannot be used; full: it takes nothing new */
+  why?: "server" | "away" | "read-only" | "trouble" | "full"
+}
+
 export type DiskServer = {
   /** When the disks were looked at last, in Unix seconds; 0 for never */
   at: number
@@ -7743,6 +7768,10 @@ export type ServerApp = {
   page: boolean
   /** The pages of the parts that are on, the main one last; empty for an app with one page */
   pages: ServerAppPage[]
+  /** The id of the disk its data is on; absent for the one its server starts from */
+  seat?: string
+  /** The owner's word for that disk. The code disk-away says that it is not connected */
+  seatName?: string
   /** The owner's word for the machine; absent while all apps are on the one of the server */
   server?: string
   since: number
@@ -7786,6 +7815,8 @@ export type ServerAppApply = {
   machine?: string
   /** The hash of the plan that was looked at */
   plan: string
+  /** The disk a new app goes to on that machine, one of the seats of the check; only from the owner. Without it an app stays on its disk, and a new one goes to the disk the server starts from */
+  seat?: string
   /** Passwords the file asks for, or that are gone; only from the owner. With them the plan that runs can be sent again: the app is then started with them */
   secrets?: Record<string, string>
   /** For each slot of the check the id of a storage, or empty for a folder of the app; only from the owner */
@@ -7987,6 +8018,8 @@ export type ServerAppCheck = {
   room: ServerAppRoom
   /** What the file says to whoever installs it, plain text of a stranger; only for the owner */
   says?: string
+  /** The disks of all servers a new app can go to. Absent while no server has more than the disk it starts from, for an app that has data on one, and for everybody but the owner. What speaks against a server is in places alone */
+  seats?: DiskRoom[]
   secrets: ServerAppSecret[]
   /** The files the app can keep in buckets; only for the owner, absent when there are none */
   storage?: ServerAppStorage
@@ -8135,6 +8168,12 @@ export type ServerAppDetail = {
   plan: string
   /** Opens as a QR code, a row of 0 and 1 for each line; absent when another device cannot open it */
   qr?: string[]
+  /** The id of the disk its data is on; absent for the one its server starts from */
+  seat?: string
+  /** The owner's word for that disk. The code disk-away says that it is not connected */
+  seatName?: string
+  /** The disks the draft can go to, as in a check */
+  seats?: DiskRoom[]
   secrets: ServerAppSecret[]
   /** The owner's word for the machine; absent while all apps are on the one of the server */
   server?: string
@@ -10503,7 +10542,9 @@ export type Step = {
 }
 
 export type StorageAdd = {
+  /** One of the disks of the list; empty for the one the server starts from */
   disk?: string
+  /** The server; empty for the one Popcan runs on, and no other can have one yet */
   machine?: string
   name: string
   /** The test that passed; empty for an own storage, which is made now */
@@ -10550,8 +10591,12 @@ export type StorageCard = {
   backup?: number
   buckets: number
   can: StorageCan
-  /** The disk of an own storage; absent on that of the apps */
+  /** The id of the disk of an own storage; absent on the one its server starts from */
   disk?: string
+  /** The owner's word for that disk */
+  diskName?: string
+  /** It takes over everything from another storage, which the owner moves to this disk */
+  follows?: StorageFollow
   /** 0 for an outside storage */
   free: number
   id: string
@@ -10572,8 +10617,8 @@ export type StorageCard = {
   /** The owner's word for the server of an own storage; absent on the main one */
   server?: string
   since: number
-  /** no-writes: reading and deleting go on. refused: it answers and does not take the key */
-  state: "works" | "making" | "nearly-full" | "no-writes" | "away" | "refused"
+  /** no-writes: reading and deleting go on. refused: it answers and does not take the key. disk-away: its disk is not connected */
+  state: "works" | "making" | "nearly-full" | "no-writes" | "away" | "refused" | "disk-away"
   /** 0 for an outside storage */
   total: number
   /** What its buckets and old files take, in bytes, as last measured */
@@ -10588,6 +10633,18 @@ export type StorageChange = {
   name?: string
   try?: string
   usual?: boolean
+}
+
+export type StorageFollow = {
+  all: number
+  /** The one that goes over now. Its own move says why it stands still */
+  bucket?: string
+  /** How many buckets went over */
+  done: number
+  /** The one that is left. It has the same buckets until each went over */
+  storage: string
+  /** When the storage that was left is removed, in Unix seconds; absent while buckets are in it */
+  until?: number
 }
 
 export type StorageOffer = {
@@ -10642,6 +10699,13 @@ export type StorageRoom = {
   toName: string
 }
 
+export type StorageTo = {
+  /** One of the disks of the list; empty for the one the server starts from */
+  disk: string
+  /** As when one is made */
+  machine?: string
+}
+
 export type StorageTried = {
   /** no is a limit one can live with, failed stops the test, open was not tried */
   answer: "yes" | "no" | "failed" | "open"
@@ -10653,7 +10717,7 @@ export type StorageTry = {
   buckets: string[]
   can: StorageCan
   /** Why it failed. backups: a backup place uses this bucket */
-  code?: "unreachable" | "address" | "unknown-key" | "may-not-list" | "may-not-write" | "may-not-delete" | "late" | "clock" | "not-empty" | "backups" | "download" | "no-start" | "disk" | "stopped" | "other"
+  code?: "unreachable" | "address" | "unknown-key" | "may-not-list" | "may-not-write" | "may-not-delete" | "late" | "clock" | "not-empty" | "backups" | "download" | "no-start" | "disk" | "disk-away" | "stopped" | "other"
   id: string
   /** What the test wrote and could not delete, by name */
   left: string[]
@@ -10677,6 +10741,8 @@ export type StorageUsage = {
 }
 
 export type StoragesPage = {
+  /** The disks of this server a storage can be made on or moved to. Absent while there is only the one it starts from, and for everybody but the owner */
+  disks?: DiskRoom[]
   /** What is free for a storage on this server, in bytes */
   freeHere: number
   old: StorageOldFiles[]
@@ -16092,6 +16158,11 @@ export function storagesGet(params: { storage: string }, options?: RequestOption
 /** The storages apps keep their files in, how full they are and what old files moves left */
 export function storagesList(options?: RequestOptions): Promise<StoragesPage> {
   return request<StoragesPage>("GET", `/api/v1/storages`, undefined, undefined, options)
+}
+
+/** Move a storage of the owner's with all its buckets to another disk of its server. The apps go on meanwhile (owner only) */
+export function storagesMove(params: { storage: string }, body: StorageTo, options?: RequestOptions): Promise<StorageCard> {
+  return request<StorageCard>("POST", `/api/v1/storages/${encodeURIComponent(String(params.storage))}/move`, undefined, body, options)
 }
 
 /** Forget an outside storage, or delete one on a server. 409 in-use while buckets or old files are in it (owner only, recent sign-in) */

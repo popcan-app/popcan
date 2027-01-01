@@ -1659,6 +1659,7 @@ type ServerApp struct {
 	OwnerLogin     string
 	KnownChangedAt int64
 	StepsSeenAt    int64
+	Seat           string
 }
 
 type ServerAppAwaySecret struct {
@@ -2186,6 +2187,7 @@ type StoragePlace struct {
 	OnlyBucket string
 	Can        string
 	CreatedAt  int64
+	Follows    string
 }
 
 type StorageTold struct {
@@ -2630,6 +2632,7 @@ type WaysBack struct {
 	Copy      string
 	LeftAt    int64
 	DeleteAt  int64
+	Seat      string
 }
 
 type WeatherCache struct {

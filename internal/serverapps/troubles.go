@@ -14,6 +14,7 @@ var Troubles = map[string]string{
 	CodeMemory:        "There is not enough memory for it beside your other apps. Stop another app or give this one less.",
 	CodeUnreadable:    "Popcan cannot read what it kept of the app. Send its file again, or remove the app.",
 	CodeDisk:          "The server's disk is nearly full. Make room, then try again.",
+	CodeDiskAway:      "The disk with this app is not connected. Nothing was erased. Check the cable and the power of the disk. When it is back, an app that was on starts by itself.",
 	CodeValue:         "A password of this app is no longer in Stash, and the app does not start without it. Enter it if you still have it. If not, remove the app with its data and install it again.",
 	CodeLost:          "The server this app was on is gone from Popcan, and its data with it. Bring the app back from a copy, on a server you have.",
 	CodeElsewhere:     "The app wants something of an app on another server. Shared folders and connections work only between apps on one server. Move one of the two first.",
@@ -45,7 +46,7 @@ func Trouble(code string) string {
 	switch code {
 	case CodeHost:
 		return Troubles[code] + SetupHint
-	case CodeEngine, CodeRefuses, CodeAway, CodeDisk, CodeMemory:
+	case CodeEngine, CodeRefuses, CodeAway, CodeDisk, CodeDiskAway, CodeMemory:
 		return Troubles[code]
 	}
 	return ""

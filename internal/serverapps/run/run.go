@@ -54,6 +54,8 @@ var (
 	ErrRegistryLimit = errors.New("run: the registry gives no more images for a while")
 	// ErrLate is a program in a container that did not end in time. It may still run.
 	ErrLate = errors.New("run: a program of the app did not end in time")
+	// ErrAway is an app whose disk is not connected. Nothing was written anywhere else instead.
+	ErrAway = errors.New("run: the disk of the app is not connected")
 )
 
 // Short is ErrMemory with the bytes that are missing.
@@ -75,6 +77,9 @@ type Slot struct {
 	Given map[string]string `json:"given,omitempty"`
 	// Came says that the folders came from another machine or a copy, so they can have places that no image here names.
 	Came bool `json:"came,omitempty"`
+	// Seat is the disk its folders lie on, empty for the main one. It belongs to the placement: another one needs a higher
+	// placement.
+	Seat string `json:"seat,omitempty"`
 }
 
 // Fill writes the secrets and the address into a text.
@@ -103,7 +108,7 @@ func validAddress(at string) bool {
 
 // Check says whether the slot has what its plan names. A runtime checks more before it runs anything.
 func (s Slot) Check() error {
-	if s.Plan.App == "" || s.Placement <= 0 || len(s.Plan.Services) == 0 || len(s.Secrets) != len(s.Plan.Secrets) {
+	if s.Plan.App == "" || s.Placement <= 0 || len(s.Plan.Services) == 0 || len(s.Secrets) != len(s.Plan.Secrets) || !ValidSeat(s.Seat) {
 		return ErrInvalid
 	}
 	if s.Address != "" && !validAddress(s.Address) || s.Address == "" && s.Plan.HoldsAddress() {
@@ -154,10 +159,12 @@ const (
 	WhyEngine Why = "engine"
 	// WhyHost: the machine lacks what its setup brings.
 	WhyHost Why = "host"
+	// WhyAway: the disk of the app is not connected. An app that should run starts by itself when it is back.
+	WhyAway Why = "disk-away"
 )
 
 // Whys are all reasons there are.
-var Whys = []Why{"", WhyDisk, WhyRoom, WhyEnded, WhyPlan, WhyEngine, WhyHost}
+var Whys = []Why{"", WhyDisk, WhyRoom, WhyEnded, WhyPlan, WhyEngine, WhyHost, WhyAway}
 
 type AppState struct {
 	App       string `json:"app"`
@@ -175,6 +182,8 @@ type AppState struct {
 	Trial bool `json:"trial"`
 	// Before says that it is from before the machine joined: it does not run, and its placement means nothing.
 	Before bool `json:"before"`
+	// Seat is the disk its folders lie on, empty for the main one.
+	Seat string `json:"seat,omitempty"`
 	// Disk is what its data and containers took when they were last measured, 0 when they were not.
 	Disk int64 `json:"disk"`
 	// Shared is what the shared folders it uses took then, Images its images. A move needs room for both too.

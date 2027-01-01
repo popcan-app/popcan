@@ -101,8 +101,10 @@ func (f *Fake) known(ctx context.Context, app string, placement int64) error {
 	if _, ok := spec.SharedIn(app); ok {
 		return nil
 	}
-	_, err = f.find(app, placement)
-	return err
+	if _, err = f.find(app, placement); err != nil {
+		return err
+	}
+	return f.ready(f.seats[app])
 }
 
 func (f *Fake) Save(ctx context.Context, app string, placement int64, _ run.Vault, said func(devices.Fetched)) (run.Saved, error) {
@@ -168,6 +170,9 @@ func (f *Fake) Swap(ctx context.Context, app string, placement int64, job string
 	}
 	if a.state == run.Healthy {
 		return run.ErrState
+	}
+	if err := f.ready(f.seats[app]); err != nil {
+		return err
 	}
 	return f.folders.swap(app, job, back)
 }
@@ -237,6 +242,9 @@ func (f *Fake) StartCarry(ctx context.Context, app string, placement int64, c ru
 	defer leave()
 	if placement < f.last[app] {
 		return nil, run.ErrPlacement
+	}
+	if err := f.ready(f.seats[app]); err != nil {
+		return nil, err
 	}
 	f.folders.mu.Lock()
 	defer f.folders.mu.Unlock()
@@ -310,8 +318,10 @@ func (f *Fake) holds(ctx context.Context, b run.BucketAt) error {
 		return err
 	}
 	defer leave()
-	_, err = f.find(b.App, b.Placement)
-	return err
+	if _, err = f.find(b.App, b.Placement); err != nil {
+		return err
+	}
+	return f.ready(f.seats[b.App])
 }
 
 func (f *Fake) SaveBucket(ctx context.Context, b run.BucketAt, _ run.Vault, said func(devices.Fetched)) (run.Saved, error) {

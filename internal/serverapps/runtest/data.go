@@ -34,6 +34,9 @@ func (f *Fake) Data(ctx context.Context, app string, placement int64, o run.Data
 	if _, err := f.find(app, placement); err != nil {
 		return run.DataAnswer{}, err
 	}
+	if err := f.ready(f.seats[app]); err != nil {
+		return run.DataAnswer{}, err
+	}
 	d := f.own[app]
 	if d == nil {
 		d = &ownData{files: map[string][]byte{}, uploads: map[string]*sending{}}

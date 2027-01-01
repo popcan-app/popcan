@@ -22,6 +22,10 @@ type Bench struct {
 	Advance func(time.Duration)
 	// Wait is how long an app may need to become healthy; 0 is at once.
 	Wait time.Duration
+	// Seat is a further disk of the machine, and Plug connects it or takes it away. Without them the cases about disks are
+	// left out.
+	Seat string
+	Plug func(in bool)
 }
 
 // Plan is an app of one service, version by version different.
@@ -317,6 +321,78 @@ func Run(t *testing.T, factory func(t *testing.T) Bench) {
 		for _, bad := range []string{"../x", "/x", "a/../../x", "", ".popcan/x", "a//b", "a\nb"} {
 			_, err := do(run.DataOrder{Do: run.DataBegin, ID: one, Path: bad, Size: 1})
 			want(t, err, run.ErrInvalid)
+		}
+	})
+
+	t.Run("an app waits for its disk", func(t *testing.T) {
+		b := factory(t)
+		if b.Seat == "" {
+			t.Skip("this machine has one disk")
+		}
+		s := run.Slot{Plan: b.Plan(app, "1"), Placement: 1, Seat: b.Seat}
+		twice(t, func() error { return b.Runtime.Pull(t.Context(), []spec.Image{b.Image}, nil) })
+		b.Plug(false)
+		want(t, b.Runtime.Prepare(t.Context(), s), run.ErrAway)
+		if got, ok := state(t, b); ok {
+			t.Fatalf("an app without its disk left something: %+v", got)
+		}
+		b.Plug(true)
+		twice(t, func() error { return b.Runtime.Prepare(t.Context(), s) })
+		main := s
+		main.Seat = ""
+		want(t, b.Runtime.Prepare(t.Context(), main), run.ErrState)
+		twice(t, func() error { return b.Runtime.Start(t.Context(), app, 1, 0) })
+		if got := until(t, b, run.Healthy); got.Seat != b.Seat || got.Why != "" {
+			t.Fatalf("%+v", got)
+		}
+		b.Plug(false)
+		if got := until(t, b, run.Stopped); got.Why != run.WhyAway || got.Seat != b.Seat {
+			t.Fatalf("%+v", got)
+		}
+		want(t, b.Runtime.Start(t.Context(), app, 1, 0), run.ErrAway)
+		want(t, b.Runtime.Prepare(t.Context(), s), run.ErrAway)
+		b.Plug(true)
+		if got := until(t, b, run.Healthy); got.Why != "" {
+			t.Fatalf("%+v", got)
+		}
+		b.Plug(false)
+		until(t, b, run.Stopped)
+		twice(t, func() error { return b.Runtime.Stop(t.Context(), app, 1) })
+		want(t, b.Runtime.Remove(t.Context(), app, 1, true), run.ErrAway)
+		b.Plug(true)
+		if got := until(t, b, run.Stopped); got.Why != "" {
+			t.Fatalf("an app the owner stopped started with its disk: %+v", got)
+		}
+		b.Plug(false)
+		twice(t, func() error { return b.Runtime.Remove(t.Context(), app, 1, false) })
+		b.Plug(true)
+		twice(t, func() error { return b.Runtime.Remove(t.Context(), app, 1, true) })
+	})
+
+	t.Run("the rooms of the disks", func(t *testing.T) {
+		b := factory(t)
+		if b.Seat == "" {
+			t.Skip("this machine has one disk")
+		}
+		seats, err := run.SeatsOf(b.Runtime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		look := func(ready bool) {
+			t.Helper()
+			all, err := seats.Rooms(t.Context())
+			if err != nil || len(all) != 2 || all[0].Seat != "" || !all[0].Ready || all[1].Seat != b.Seat || all[1].Ready != ready || (all[1].Free < 0) == ready {
+				t.Fatalf("%+v %v", all, err)
+			}
+		}
+		look(true)
+		b.Plug(false)
+		look(false)
+		_, err = run.RoomOf(t.Context(), b.Runtime, b.Seat)
+		want(t, err, run.ErrAway)
+		b.Plug(true)
+		if r, err := run.RoomOf(t.Context(), b.Runtime, b.Seat); err != nil || r.Seat != b.Seat {
+			t.Fatalf("%+v %v", r, err)
 		}
 	})
 

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/disks/rooms"
 	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
@@ -193,6 +194,8 @@ type ServerApp struct {
 	IconPath   string          `json:"iconPath,omitempty" doc:"Its icon as WebP, a path of this server; absent when the shop has none for this name"`
 	Machine    string          `json:"machine" doc:"Empty is the machine of the server"`
 	Server     string          `json:"server,omitempty" doc:"The owner's word for the machine; absent while all apps are on the one of the server"`
+	Seat       string          `json:"seat,omitempty" doc:"The id of the disk its data is on; absent for the one its server starts from"`
+	SeatName   string          `json:"seatName,omitempty" doc:"The owner's word for that disk. The code disk-away says that it is not connected"`
 	State      State           `json:"state" enum:"draft,installing,starting,running,stopped,failing,updating,removed" doc:"updating stands still while a job changes, updates, moves or restores it"`
 	Code       string          `json:"code" doc:"Why it is in this state, when there is more to say"`
 	Since      int64           `json:"since"`
@@ -295,6 +298,7 @@ type ServerAppDetail struct {
 	// Draft is there when the newest plan is not the one that runs.
 	Draft     *ServerAppPlan      `json:"draft,omitempty"`
 	Places    []ServerAppPlace    `json:"places" doc:"The machines the draft can go to; empty while there is only one, for an app that has data on one, and for everybody but the owner"`
+	Seats     []rooms.DiskRoom    `json:"seats,omitempty" doc:"The disks the draft can go to, as in a check"`
 	Back      *ServerAppBack      `json:"back,omitempty" doc:"The way back that is open now; only for the owner"`
 	OneSignIn *ServerAppOneSignIn `json:"oneSignIn,omitempty" doc:"The sign-in with Popcan and the first settings; only for the owner, absent when the file has neither"`
 	Buckets   []ServerAppBucket   `json:"buckets,omitempty" doc:"Where files of the app lie that are not in its folders; only for the owner"`
@@ -322,6 +326,7 @@ type ServerAppCheck struct {
 	Storage    *ServerAppStorage  `json:"storage,omitempty" doc:"The files the app can keep in buckets; only for the owner, absent when there are none"`
 	Room       ServerAppRoom      `json:"room"`
 	Places     []ServerAppPlace   `json:"places" doc:"The machines a new app can go to; empty while there is only one, and for everybody but the owner"`
+	Seats      []rooms.DiskRoom   `json:"seats,omitempty" doc:"The disks of all servers a new app can go to. Absent while no server has more than the disk it starts from, for an app that has data on one, and for everybody but the owner. What speaks against a server is in places alone"`
 }
 
 // ServerAppStorage asks where files of an app go: a folder of the app, or a bucket in one of the storages.
@@ -370,6 +375,7 @@ type ServerAppApply struct {
 	Secrets map[string]string `json:"secrets,omitempty" doc:"Passwords the file asks for, or that are gone; only from the owner. With them the plan that runs can be sent again: the app is then started with them"`
 	Again   bool              `json:"again,omitempty" doc:"Bring back a removed app with its data; only from the owner"`
 	Machine string            `json:"machine,omitempty" maxLength:"40" doc:"Where a new app goes, one of the places of the check; only from the owner. Without it an app stays where it is, and a new one goes to the machine of the server"`
+	Seat    string            `json:"seat,omitempty" maxLength:"36" doc:"The disk a new app goes to on that machine, one of the seats of the check; only from the owner. Without it an app stays on its disk, and a new one goes to the disk the server starts from"`
 	Storage map[string]string `json:"storage,omitempty" doc:"For each slot of the check the id of a storage, or empty for a folder of the app; only from the owner"`
 }
 

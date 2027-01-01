@@ -15,8 +15,11 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 }
 
 func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by By, empty bool) (ServerAppApplied, error) {
-	if !by.Owner && (in.Yes || in.Again || in.Machine != "" || len(in.Secrets) > 0 || len(in.Storage) > 0) {
+	if !by.Owner && (in.Yes || in.Again || in.Machine != "" || in.Seat != "" || len(in.Secrets) > 0 || len(in.Storage) > 0) {
 		return ServerAppApplied{}, ErrYes
+	}
+	if in.Seat != "" {
+		return ServerAppApplied{}, ErrNotBuilt
 	}
 	r, err := m.find(ctx, app)
 	if err != nil {
@@ -268,9 +271,9 @@ func (m *Manager) writeIn(ctx context.Context, q *db.Queries, app string, kind J
 	if last != nil {
 		d.Beside = m.beside(*last)
 	}
-	d.Machine = now.Machine
+	d.Machine, d.Seat = now.Machine, now.Seat
 	if d.Copy != nil && d.Copy.Again {
-		d.Machine = d.Copy.At
+		d.Machine, d.Seat = d.Copy.At, ""
 	}
 	if !by.Owner {
 		d.By = by.Label

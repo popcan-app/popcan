@@ -70,7 +70,7 @@ func (a *App) newServerApps(ctx context.Context, g serverAppGround) *serverapps.
 		Dial:   g.dial(),
 		Memory: func(context.Context) int64 { return int64(hostProbe.Host().MemMiB) << 20 },
 		Opens:  a.appOpens, Secure: a.appsSecure, Packs: packApps{a}, Shelf: a.appShelf(), Chats: a.setupChats(),
-		Machines: a.appMachines, Ready: a.farReady,
+		Machines: a.appMachines, Ready: a.farReady, Seats: a.Disks.Rooms,
 		Secrets: stash.New(a.Surfaces.Stash), Shown: stash.NewShown(a.Surfaces.Stash),
 		On:   a.serverAppsOn,
 		Zone: func(ctx context.Context) string { return a.Settings.Get(ctx, "server.timeZone") },
