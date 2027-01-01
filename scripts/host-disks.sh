@@ -346,6 +346,10 @@ expect foreign use "$C"
 text="$(report)"
 ! grep -q "^disk $C " <<<"$text" || fail "a disk of a stranger is on the list"
 
+step "a pipe in the place of the mark holds nobody up"
+in_vm 'for x in /sys/block/sd*; do [ -e $x/${x##*/}1 ] && [ "$(blkid -p -s UUID -o value /dev/${x##*/}1)" = '"$C"' ] && d=${x##*/}1; done; mount /dev/$d /mnt/f; rm /mnt/f/apps /mnt/f/.popcan-disk; mkfifo /mnt/f/.popcan-disk; umount /mnt/f; btrfs device scan --forget'
+expect foreign use "$C"
+
 step "a disk of a Popcan is erased again, and the yes of before counts no more"
 printed="$(of SERIALC 3)"
 got="$(order erase "$printed" files)"
