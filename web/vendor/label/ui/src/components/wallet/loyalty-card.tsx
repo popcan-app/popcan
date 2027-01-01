@@ -44,6 +44,10 @@ export const loyaltyCardFaceLabels: LoyaltyCardFaceLabels = {
   stampsLabel: (have, of) => `${have} of ${of} stamps`,
 }
 
+function inFours(number?: string) {
+  return number && /^\d{9,}$/.test(number) ? number.replace(/\d{4}(?=\d)/g, "$& ") : number
+}
+
 function LoyaltyCardFace({
   card,
   bars,
@@ -56,9 +60,11 @@ function LoyaltyCardFace({
   const code = useMemo(() => {
     if (compact) return undefined
     if (bars && bars.length > 0)
-      return <WidgetCode kind="barcode" bars={bars} label={codeLabel} caption={card.number} />
+      return <WidgetCode kind="barcode" bars={bars} label={codeLabel} caption={inFours(card.number)} />
     if (modules && modules.length > 0)
-      return <WidgetCode kind="qr" modules={modules} label={codeLabel} caption={card.number} className="max-w-32" />
+      return (
+        <WidgetCode kind="qr" modules={modules} label={codeLabel} caption={inFours(card.number)} className="max-w-32" />
+      )
     return undefined
   }, [bars, modules, card.number, codeLabel, compact])
   return (

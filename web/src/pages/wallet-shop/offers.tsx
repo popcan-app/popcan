@@ -48,6 +48,7 @@ const FIRST = 12
 const FIRST_NARROW = 6
 
 export const couponGrid = "grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-3.5"
+const readyGrid = "grid min-w-0 gap-3.5 @xl:grid-cols-2 @5xl:grid-cols-4"
 const tileGrid = "grid min-w-0 grid-cols-2 gap-3 @xl:grid-cols-3 @xl:gap-3.5 @3xl:grid-cols-4"
 
 type Ask = Parameters<typeof walletOffers>[0]
@@ -456,7 +457,9 @@ export function ReadyOffers({ card, draw }: { card: string; draw: Draw }) {
         className={
           narrow && !all
             ? "-mx-4 grid min-w-0 auto-cols-[17.25rem] grid-flow-col gap-3 overflow-x-auto px-4 py-1 [scrollbar-width:none]"
-            : couponGrid
+            : all
+              ? couponGrid
+              : readyGrid
         }
       >
         <Tiles items={answer.items} type="coupon" draw={draw} />
