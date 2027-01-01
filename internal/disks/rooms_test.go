@@ -9,6 +9,32 @@ import (
 	"github.com/popcan-app/popcan/internal/machines/wire"
 )
 
+func TestADiskThatWasFilledSinceTheLastReport(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.disk(big, "b", wire.DiskHere)
+	r.here.Disks[0].Free = 3000 * gb
+	r.look()
+	left, asked := int64(8*gb), ""
+	r.o.Left = func(folder string) int64 { asked = folder; return left }
+	for _, c := range []struct {
+		left, free int64
+		why        string
+	}{{8 * gb, 8 * gb, rooms.WhyFull}, {3500 * gb, 3000 * gb, ""}, {-1, 3000 * gb, ""}} {
+		left = c.left
+		all, err := r.Rooms(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := rooms.Find(all, "", big); got.Free != c.free || got.Why != c.why {
+			t.Errorf("%d are free: %+v", c.left, got)
+		}
+	}
+	if filepath.Base(asked) != big || r.here.Disks[0].Free != 3000*gb {
+		t.Error(asked, r.here.Disks[0].Free)
+	}
+}
+
 func TestWhereSomethingNewCanGo(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

@@ -259,6 +259,8 @@ is_ready() {
 	state=here
 	is_writable "$1" || state=read-only
 	measure "$1" "$2"
+	# Whoever makes room waits for the word that there is some.
+	case "$free" in - | "") ;; *) [ "$free" -ge $((size / 10)) ] || [ "$free" -ge 50000000000 ] || again 30 ;; esac
 	[ "$check" = 0 ] || follow "$1" "$2"
 }
 

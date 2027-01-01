@@ -1,11 +1,13 @@
 package disks
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -114,13 +116,33 @@ func (s *Service) machines(ctx context.Context) ([]Machine, error) {
 	}
 	for i := range all {
 		if all[i].Main {
-			all[i].Away, all[i].Disks = false, s.o.Here()
+			all[i].Away, all[i].Disks = false, s.hereNow()
 			if s.o.Room != nil {
 				all[i].Free, all[i].Size = s.o.Room()
 			}
 		}
 	}
 	return all, nil
+}
+
+// hereNow is the report of this machine with what was filled since. Root may know of less room than the file system does.
+func (s *Service) hereNow() *wire.Disks {
+	r := s.o.Here()
+	if r == nil || s.o.Left == nil {
+		return r
+	}
+	now := *r
+	now.Disks = slices.Clone(r.Disks)
+	for i := range now.Disks {
+		d := &now.Disks[i]
+		if d.State != wire.DiskHere || d.Free < 0 {
+			continue
+		}
+		if left := s.o.Left(filepath.Join(cmp.Or(s.o.Dir, Dir), d.ID)); left >= 0 {
+			d.Free = min(d.Free, left)
+		}
+	}
+	return &now
 }
 
 // drivesOf are the drives a disk consists of; an empty id is the main one.

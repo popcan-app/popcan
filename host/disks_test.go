@@ -672,6 +672,20 @@ func TestHowADiskOfTheListIs(t *testing.T) {
 	}
 }
 
+func TestAFullDiskIsLookedAtSoon(t *testing.T) {
+	t.Parallel()
+	m := disksMachine(t)
+	m.popcan("sdb", diskA, "S1", 50)
+	m.listed(diskA)
+	for usage, want := range map[string]bool{"100000000": true, "40000000000": false} {
+		m.write("world/usage", "    Device unallocated:\t\t  "+usage+"\nData,single: Size:200000000, Used:100000000 (50.00%)\n")
+		m.see()
+		if got := m.has("run/popcan-disks/again"); got != want {
+			t.Errorf("with %s free somebody looks again soon: %v", usage, got)
+		}
+	}
+}
+
 func TestADiskThatIsPulledAndComesBack(t *testing.T) {
 	t.Parallel()
 	m := disksMachine(t)

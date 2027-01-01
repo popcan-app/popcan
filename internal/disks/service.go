@@ -25,6 +25,8 @@ type Options struct {
 	Machines func(ctx context.Context) ([]Machine, error)
 	// Room is the main disk of this machine.
 	Room func() (free, size int64)
+	// Left is what the file system of a further disk of this machine has free now, below 0 when that is not known.
+	Left func(folder string) int64
 	// TellHere and Tell give root a wish.
 	TellHere func(w wire.DiskWish) error
 	Tell     func(ctx context.Context, machine string, w wire.DiskWish) error

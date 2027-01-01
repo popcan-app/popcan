@@ -60,6 +60,12 @@ func (a *App) makeDisks() {
 			}
 			return int64(min(left, math.MaxInt64)), int64(min(all, math.MaxInt64))
 		},
+		Left: func(folder string) int64 {
+			if free, err := freeAt(folder); err == nil {
+				return free
+			}
+			return -1
+		},
 		TellHere: func(w wire.DiskWish) error { return helper.WishDisks(wishesDir(a.Config), w) },
 		Tell: func(ctx context.Context, id string, w wire.DiskWish) error {
 			return a.machines.service.TellDisks(ctx, id, w)
