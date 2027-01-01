@@ -164,6 +164,8 @@ type copyData struct {
 	Again bool   `json:"again,omitempty"`
 	Fresh bool   `json:"fresh,omitempty"`
 	At    string `json:"at,omitempty"`
+	// Seat is the disk at At it comes to.
+	Seat string `json:"seat,omitempty"`
 	// Halted says that the app stands still for this copy and has to start again.
 	Halted bool `json:"halted,omitempty"`
 	// Files brings what the app has in buckets back too. Buckets are the copies chosen for them, once they are.
@@ -259,7 +261,11 @@ func (m *Manager) Restore(ctx context.Context, app string, in ServerAppRestore, 
 	if err != nil {
 		return ServerJob{}, err
 	}
-	missing := errors.Is(m.present(ctx, r), ErrNoData)
+	is := m.present(ctx, r)
+	if errors.Is(is, run.ErrAway) {
+		return ServerJob{}, is
+	}
+	missing := errors.Is(is, ErrNoData)
 	in.Keep = in.Keep && !missing
 	if in.Files {
 		if err := m.mayFiles(ctx, app); err != nil {
@@ -450,6 +456,9 @@ func again(ctx context.Context, q *db.Queries, now db.ServerApp, to *machines.Ap
 	fresh := gone && !slices.ContainsFunc(old, func(r db.WaysBack) bool { return r.Kind == WayMove && r.Machine == at })
 	d.Copy.Again, d.Copy.Fresh, d.Copy.At, d.Wanted = true, fresh, at, true
 	d.Copy.Keep = d.Copy.Keep && !fresh
+	if d.Copy.Seat, err = comesTo(ctx, q, now, old, at, came || gone); err != nil {
+		return err
+	}
 	d.Placement, err = q.ServerAppPlacementNext(ctx, now.ID)
 	return err
 }

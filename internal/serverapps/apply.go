@@ -15,11 +15,8 @@ func (m *Manager) Apply(ctx context.Context, app string, in ServerAppApply, by B
 }
 
 func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by By, empty bool) (ServerAppApplied, error) {
-	if !by.Owner && (in.Yes || in.Again || in.Machine != "" || in.Seat != "" || len(in.Secrets) > 0 || len(in.Storage) > 0) {
+	if !by.Owner && (in.Yes || in.Again || in.Machine != "" || len(in.Secrets) > 0 || len(in.Storage) > 0) {
 		return ServerAppApplied{}, ErrYes
-	}
-	if in.Seat != "" {
-		return ServerAppApplied{}, ErrNotBuilt
 	}
 	r, err := m.find(ctx, app)
 	if err != nil {
@@ -69,11 +66,14 @@ func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by B
 		return ServerAppApplied{}, err
 	}
 	kept := len(rows)
-	if in.Machine != "" && !r.isNew() {
+	if (in.Machine != "" || in.Seat != "") && !r.isNew() {
 		return ServerAppApplied{}, ErrState
 	}
 	at, err := m.chosen(ctx, r, p, in.Machine)
 	if err != nil {
+		return ServerAppApplied{}, err
+	}
+	if err := m.takesSeat(ctx, machineOf(at), in.Seat); err != nil {
 		return ServerAppApplied{}, err
 	}
 	lacks, err := m.lacks(ctx, app, p, in.Secrets)
@@ -102,7 +102,7 @@ func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by B
 	yes := needsYes(r, p)
 	switch {
 	case !by.Owner && (kind == Update || by.Setup && kind == Install || by.Key == popcanBy.Key || !r.isNew() && spec.Switches(r.runs.plan, p) || yes || lacks || len(held(r, given)) > 0):
-		return m.ask(ctx, r, by)
+		return m.ask(ctx, r, in.Seat, by)
 	case yes && !in.Yes:
 		return ServerAppApplied{}, ErrYes
 	case lacks:
@@ -131,8 +131,14 @@ func (m *Manager) apply(ctx context.Context, app string, in ServerAppApply, by B
 		}
 		to := now.Machine
 		if kind == Install {
-			var err error
+			free, err := m.free(ctx, q, now)
+			if err != nil {
+				return jobData{}, err
+			}
 			if to, err = m.settleAt(ctx, q, now, at); err != nil {
+				return jobData{}, err
+			}
+			if err := seatAt(ctx, q, now, in.Seat, free, empty); err != nil {
 				return jobData{}, err
 			}
 		}
@@ -209,7 +215,13 @@ func (m *Manager) mended(ctx context.Context, r record, p spec.Plan, given map[s
 	return ServerAppApplied{Job: &j}, err
 }
 
-func (m *Manager) ask(ctx context.Context, r record, by By) (ServerAppApplied, error) {
+// ask keeps the disk an agent named for the owner, who sees it as the suggestion.
+func (m *Manager) ask(ctx context.Context, r record, seat string, by By) (ServerAppApplied, error) {
+	if seat != "" && State(r.State) == Draft {
+		if _, err := m.o.Store.Q.ServerAppSeatSet(ctx, db.ServerAppSeatSetParams{Seat: seat, ID: r.ID}); err != nil {
+			return ServerAppApplied{}, err
+		}
+	}
 	n, err := m.o.Store.Q.ServerAppPlanAsk(ctx, db.ServerAppPlanAskParams{AskedAt: m.o.Now().Unix(), AskedBy: by.Key, App: r.ID, Hash: r.newest.Hash})
 	if err != nil || n == 0 {
 		return ServerAppApplied{}, firstOf(err, ErrChanged)
@@ -273,7 +285,7 @@ func (m *Manager) writeIn(ctx context.Context, q *db.Queries, app string, kind J
 	}
 	d.Machine, d.Seat = now.Machine, now.Seat
 	if d.Copy != nil && d.Copy.Again {
-		d.Machine, d.Seat = d.Copy.At, ""
+		d.Machine, d.Seat = d.Copy.At, d.Copy.Seat
 	}
 	if !by.Owner {
 		d.By = by.Label
@@ -309,6 +321,18 @@ func (m *Manager) order(ctx context.Context, app string, kind JobKind, by By, pl
 		if kind == Start || kind == Restart {
 			wanted = 1
 		}
+		if empty && now.Seat != "" {
+			var err error
+			if d.Placement, err = q.ServerAppPlacementNext(ctx, app); err != nil {
+				return d, err
+			}
+			if _, err := q.ServerAppPlacementSet(ctx, db.ServerAppPlacementSetParams{Placement: d.Placement, ID: app}); err != nil {
+				return d, err
+			}
+			if err := seatAt(ctx, q, now, "", false, true); err != nil {
+				return d, err
+			}
+		}
 		_, err := q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{Wanted: wanted, ID: app})
 		return d, err
 	})
@@ -342,6 +366,11 @@ func (m *Manager) takeAway(ctx context.Context, app string, data, buckets bool, 
 	}
 	j, err := m.write(ctx, app, Remove, by, func(q *db.Queries, now db.ServerApp) (jobData, error) {
 		was := State(now.State)
+		if data && was != Draft {
+			if err := seatAway(ctx, q, now.Seat); err != nil {
+				return jobData{}, err
+			}
+		}
 		if was == Removed && !data {
 			return jobData{}, ErrState
 		}

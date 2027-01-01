@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -264,7 +265,7 @@ func (m *Manager) copiesItself(ctx context.Context, x setupOf, row db.ServerAppS
 	}
 	look, err := m.SetupCopy(ctx, row.App, true, popcanBy)
 	switch {
-	case errors.Is(err, ErrState), errors.Is(err, ErrNoData):
+	case errors.Is(err, ErrState), errors.Is(err, ErrNoData), errors.Is(err, run.ErrAway):
 		return skip()
 	case err != nil:
 		return false, err

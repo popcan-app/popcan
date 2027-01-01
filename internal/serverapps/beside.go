@@ -62,7 +62,7 @@ func (m *Manager) clearBeside(ctx context.Context, now time.Time) {
 				continue
 			}
 			m.left.tried[job] = now
-			if err := m.dropBeside(ctx, r.Machine, r.ID, r.Placement, job); err != nil && !isAway(err) {
+			if err := m.dropBeside(ctx, r.Machine, r.ID, r.Placement, job); err != nil && !outOfReach(err) {
 				m.warn(ctx, "folders of a copy are left beside those of a server app", r.ID, err)
 			}
 		}
@@ -135,7 +135,7 @@ func (m *Manager) try(ctx context.Context, w *work) {
 		}
 		done()
 	}
-	if cut || isAway(err) {
+	if cut || outOfReach(err) {
 		return
 	}
 	if err := t.Tried(ctx, w.app, w.d.Copy.Try, err); err != nil {

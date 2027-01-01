@@ -95,7 +95,7 @@ func (m *Manager) AskUpdate(ctx context.Context, app, plan string, by By) (Serve
 	if len(spec.PartsLacking(r.newest.plan)) > 0 {
 		return ServerAppVersions{}, ErrParts
 	}
-	if _, err := m.ask(ctx, r, by); err != nil {
+	if _, err := m.ask(ctx, r, "", by); err != nil {
 		return ServerAppVersions{}, err
 	}
 	return m.Versions(ctx, app)
@@ -407,7 +407,7 @@ func (w *work) saveOld(ctx context.Context, mode CopyMode) error {
 		return err
 	}
 	// Going back puts the copy beside the data first.
-	if free := w.m.room(ctx, w.app, w.d.Machine).Disk; mode == CopyCold && free > 0 && size > free {
+	if free := w.m.roomAt(ctx, w.d.Machine, w.d.Seat); mode == CopyCold && free > 0 && size > free {
 		return run.ErrDisk
 	}
 	return w.m.at(ctx, w.step, "during")

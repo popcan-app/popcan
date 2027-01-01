@@ -18,12 +18,12 @@ var ErrNoData = errors.New("serverapps: the data of the app is not here; it come
 // mayHaveData is true for whatever ran: an image can keep data at places its file does not name.
 func (r record) mayHaveData() bool { return r.runs != nil }
 
-// goneWithData says that the machine that kept the data of a removed app is no longer one of Popcan's.
+// goneWithData says that the machine or the disk that kept the data of a removed app is no longer one of Popcan's.
 func (m *Manager) goneWithData(ctx context.Context, r record) (bool, error) {
 	if !r.mayHaveData() || r.Placement == 0 {
 		return false, nil
 	}
-	return lost(ctx, m.o.Store.Q, r.Machine)
+	return m.free(ctx, m.o.Store.Q, r.ServerApp)
 }
 
 func (m *Manager) presentNow(ctx context.Context, app string) error {
@@ -34,7 +34,8 @@ func (m *Manager) presentNow(ctx context.Context, app string) error {
 	return m.present(ctx, r)
 }
 
-// present is ErrNoData for an app that would begin empty. A machine that does not answer is asked again by the job.
+// present is ErrNoData for an app that would begin empty, and run.ErrAway for one whose disk is not connected. A machine
+// that does not answer is asked again by the job.
 func (m *Manager) present(ctx context.Context, r record) error {
 	if last, err := some(m.o.Store.Q.ServerJobLast(ctx, thingPrefix+r.ID)); err != nil || last != nil && last.Status == string(JobRunning) {
 		return err
@@ -53,12 +54,22 @@ func (m *Manager) present(ctx context.Context, r record) error {
 		if never, err := m.neverHere(ctx, r.ID, r.Machine); err == nil && never {
 			return ErrNoData
 		}
-		return nil
+		return seatAway(ctx, m.o.Store.Q, r.Seat)
 	case !r.mayHaveData() || r.Placement == 0:
 		return nil
 	}
-	if st, err := m.stateOf(ctx, r.Machine, r.ID); err == nil && st == nil {
+	if st, err := m.stateOf(ctx, r.Machine, r.ID); err == nil {
+		return hasData(st)
+	}
+	return nil
+}
+
+func hasData(st *run.AppState) error {
+	switch {
+	case st == nil:
 		return ErrNoData
+	case st.Why == run.WhyAway:
+		return run.ErrAway
 	}
 	return nil
 }
@@ -105,8 +116,8 @@ func (w *work) present(ctx context.Context) error {
 		return err
 	}
 	st, err := w.look(ctx)
-	if err == nil && st == nil {
-		err = ErrNoData
+	if err == nil {
+		err = hasData(st)
 	}
 	return err
 }

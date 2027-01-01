@@ -33,12 +33,20 @@ func sideOf(r db.WaysBack) oldSide {
 	return s
 }
 
-// oldSideAt says that a machine still has the app as it was when it left there.
-func oldSideAt(ctx context.Context, q *db.Queries, app, machine string, now int64) (bool, error) {
+// oldSideAt is the app as a machine still has it from when it left there, nil when it has not. One on a disk the owner forgot
+// is none.
+func oldSideAt(ctx context.Context, q *db.Queries, app, machine string, now int64) (*db.WaysBack, error) {
 	rows, err := q.WaysBackOf(ctx, thingPrefix+app)
-	return slices.ContainsFunc(rows, func(r db.WaysBack) bool {
+	i := slices.IndexFunc(rows, func(r db.WaysBack) bool {
 		return r.Kind == WayMove && r.Machine == machine && r.DeleteAt > now && !sideOf(r).Abandoned
-	}), err
+	})
+	if err != nil || i < 0 {
+		return nil, err
+	}
+	if left, err := forgotten(ctx, q, rows[i].Seat); err != nil || left {
+		return nil, err
+	}
+	return &rows[i], nil
 }
 
 const (
@@ -97,7 +105,7 @@ func (m *Manager) cleanUp(ctx context.Context) {
 			continue
 		}
 		done, err := m.leave(ctx, app, r)
-		if err != nil && !isAway(err) {
+		if err != nil && !outOfReach(err) {
 			m.warn(ctx, "an old side of a server app was not removed", app, err)
 		}
 		if done {
@@ -187,7 +195,7 @@ func (m *Manager) dropAt(ctx context.Context, rt run.Runtime, app string, r db.W
 	if err := rt.Stop(ctx, app, placement); err != nil && !gone(err) {
 		return err
 	}
-	if err := rt.Remove(ctx, app, placement, true); err != nil && !gone(err) {
+	if err := m.removeData(ctx, rt, app, placement, r.Seat); err != nil && !gone(err) {
 		return err
 	}
 	drop := sideOf(r).Drop
@@ -211,7 +219,9 @@ func (w *work) clear(ctx context.Context) error {
 			continue
 		}
 		if !sideOf(r).Abandoned && r.DeleteAt > w.m.o.Now().Unix() {
-			return run.ErrBefore
+			if left, err := forgotten(ctx, w.m.o.Store.Q, r.Seat); err != nil || !left {
+				return firstOf(err, run.ErrBefore)
+			}
 		}
 		if err := w.call(ctx, func(rt run.Runtime) error { return w.m.dropAt(ctx, rt, w.app, r) }); err != nil {
 			return err

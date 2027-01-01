@@ -124,14 +124,21 @@ func isAway(err error) bool {
 	return errors.Is(err, run.ErrUnavailable) || errors.Is(err, ErrUnavailable) || errors.Is(err, devices.ErrUnavailable)
 }
 
-// ofMachine is an error that says nothing about the app or its data: the machine is away, refuses or lacks its setup.
+// outOfReach is an error that the next try may not have: the machine or the disk is away.
+func outOfReach(err error) bool { return isAway(err) || errors.Is(err, run.ErrAway) }
+
+// ofMachine is an error that says nothing about the app or its data: the machine or the disk is away, or it refuses or
+// lacks its setup.
 func ofMachine(err error) bool {
-	return errors.Is(err, errOff) || errors.Is(err, errAway) || errors.Is(err, run.ErrRefused) || errors.Is(err, run.ErrHost) || errors.Is(err, run.ErrPlacement)
+	return errors.Is(err, errOff) || errors.Is(err, errAway) || errors.Is(err, run.ErrRefused) || errors.Is(err, run.ErrHost) || errors.Is(err, run.ErrPlacement) || errors.Is(err, run.ErrAway)
 }
 
 // awayCode is what a job says that waits for a machine because of err.
 func awayCode(err error) string {
-	if errors.Is(err, run.ErrRefused) {
+	switch {
+	case errors.Is(err, run.ErrAway):
+		return CodeDiskAway
+	case errors.Is(err, run.ErrRefused):
 		return CodeRefuses
 	}
 	return CodeAway

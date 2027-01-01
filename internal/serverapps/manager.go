@@ -21,6 +21,7 @@ import (
 	"github.com/popcan-app/popcan/internal/oidc"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/serverapps/carry"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store"
@@ -564,9 +565,12 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 	p := r.shown()
 	state, disk := m.now(r)
 	out := ServerApp{
-		ID: r.ID, Title: r.Title, Icon: p.Icon, IconPath: m.iconPath(ctx, r.ID), Machine: r.Machine, Seat: r.Seat, State: state, Code: r.Code, Since: r.Since,
+		ID: r.ID, Title: r.Title, Icon: p.Icon, IconPath: m.iconPath(ctx, r.ID), Machine: r.Machine, State: state, Code: r.Code, Since: r.Since,
 		Page: p.Web != nil, Asks: r.asks(), Disk: disk, Pages: []ServerAppPage{},
 		NoAccounts: p.First == spec.FirstNone, AllShared: slices.Contains(sharedOf(p), "."),
+	}
+	if state != Draft {
+		out.Seat = r.Seat
 	}
 	accounts, err := m.accountsOf(ctx, r)
 	if err != nil {
@@ -583,8 +587,13 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 		if err != nil {
 			return out, err
 		}
-		if gone || m.o.Waits(ctx, r.ID) {
+		switch err := seatAway(ctx, m.o.Store.Q, r.Seat); {
+		case gone || m.o.Waits(ctx, r.ID):
 			out.Code = CodeNoData
+		case errors.Is(err, run.ErrAway):
+			out.Code = CodeDiskAway
+		case err != nil:
+			return out, err
 		}
 	}
 	if out.State != Draft && out.State != Removed && m.isAway(r.Machine) {
@@ -644,7 +653,7 @@ func (m *Manager) List(ctx context.Context) ([]ServerApp, error) {
 	if err != nil {
 		return nil, err
 	}
-	names := m.names(ctx, rows...)
+	names, seats := m.names(ctx, rows...), m.seatNames(ctx, rows...)
 	out := []ServerApp{}
 	for _, row := range rows {
 		r, err := m.record(ctx, row)
@@ -655,7 +664,7 @@ func (m *Manager) List(ctx context.Context) ([]ServerApp, error) {
 		if err != nil {
 			return nil, err
 		}
-		a.Server = names[row.Machine]
+		a.Server, a.SeatName = names[row.Machine], seats[a.Seat]
 		if a.State == Running && a.Opens != "" && row.CardSeenAt == 0 {
 			card, err := m.cardOfRunning(ctx, r)
 			if err != nil {
@@ -689,7 +698,7 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 	if err != nil {
 		return ServerAppDetail{}, err
 	}
-	a.Server = m.names(ctx, r.ServerApp)[r.Machine]
+	a.Server, a.SeatName = m.names(ctx, r.ServerApp)[r.Machine], m.seatNames(ctx, r.ServerApp)[a.Seat]
 	p := r.shown()
 	out := ServerAppDetail{ServerApp: a, Created: r.CreatedAt, Plan: r.Plan, Services: m.services(ctx, r), Web: p.Web, Places: []ServerAppPlace{}, Shared: sharedOf(p), Include: []ServerAppInclude{}, Steps: []string{}, StepsSeen: r.StepsSeenAt > 0, Know: []string{}, GoesWith: []ServerAppGoesWith{}}
 	if err := m.packSays(ctx, r, &out); err != nil {
@@ -737,6 +746,9 @@ func (m *Manager) Get(ctx context.Context, app string) (ServerAppDetail, error) 
 		d := describe(r, r.newest.plan, r.newest.ServerAppPlan, out.Secrets)
 		out.Draft = &d
 		if out.Places, err = m.places(ctx, r, r.newest.plan); err != nil {
+			return ServerAppDetail{}, err
+		}
+		if out.Seats, err = m.seats(ctx, r); err != nil {
 			return ServerAppDetail{}, err
 		}
 	}

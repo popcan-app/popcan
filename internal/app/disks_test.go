@@ -50,6 +50,17 @@ func TestAnAppKeepsItsDiskIn(t *testing.T) {
 	if _, err := e.a.Disks.Close(t.Context(), big, false); !errors.Is(err, disks.ErrUsedBy) {
 		t.Errorf("a disk with an app on it is taken out: %v", err)
 	}
+	do(t, e.a, "UPDATE server_apps SET seat = '', machine = 'm_2'")
+	if got := on(); got != "" {
+		t.Errorf("%q", got)
+	}
+	do(t, e.a, "INSERT INTO ways_back (job, thing, kind, machine, placement, plan, copy, left_at, delete_at, seat) VALUES ('j', 'app:notes', 'move', '', 1, 'h', '', 1, 9000000000, '"+big+"')")
+	if got := on(); got != "app Notes, as it was before it moved" {
+		t.Errorf("%q", got)
+	}
+	if _, err := e.a.Disks.Close(t.Context(), big, false); !errors.Is(err, disks.ErrUsedBy) {
+		t.Errorf("a disk with the way back of an app on it is taken out: %v", err)
+	}
 }
 
 func TestOnlyTheOwnerOrdersSomethingForADisk(t *testing.T) {

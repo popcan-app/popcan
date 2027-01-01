@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/devices"
+	"github.com/popcan-app/popcan/internal/disks/rooms"
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/objects"
 	"github.com/popcan-app/popcan/internal/oidc"
@@ -233,6 +234,8 @@ type rig struct {
 	// far are other machines by their id, with an engine each.
 	far  serverappstest.Runtimes
 	list []machines.AppMachine
+	// seats are the disks of all machines, nil while there is only the main one.
+	seats []rooms.DiskRoom
 	// readies is called before an order for a machine that still gets ready.
 	readies func(ctx context.Context, machine string) error
 	// line copies between them.
@@ -348,6 +351,7 @@ func (r *rig) server() {
 	maps.Copy(boxes, r.far)
 	r.m = serverapps.New(serverapps.Options{
 		Machines: func(context.Context) ([]machines.AppMachine, error) { return r.list, nil }, Ready: r.readies,
+		Seats: func(context.Context) ([]rooms.DiskRoom, error) { return r.seats, nil },
 		Store: r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files, Copier: r.keeper(), Carry: r.line, Chats: r.chats,
 		OneSignIn: r.asked, Storage: r.storage, Offers: r.offers, Buckets: r.buckets, Keeper: r.stored,
 		On: func(context.Context) bool {

@@ -96,13 +96,16 @@ func (m *Manager) placeOf(ctx context.Context, p spec.Plan, x machines.AppMachin
 	return at, err
 }
 
-// free says that nothing of the app is on any machine: it never ran, or its machine is lost.
+// free says that nothing of the app is on any machine: it never ran, or its machine or its disk is gone for good.
 func (m *Manager) free(ctx context.Context, q *db.Queries, app db.ServerApp) (bool, error) {
 	switch State(app.State) {
 	case "", Draft:
 		return true, nil
 	case Removed:
-		return lost(ctx, q, app.Machine)
+		if gone, err := lost(ctx, q, app.Machine); err != nil || gone {
+			return gone, err
+		}
+		return forgotten(ctx, q, app.Seat)
 	}
 	return false, nil
 }

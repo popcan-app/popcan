@@ -485,7 +485,7 @@ func (w *work) plan(ctx context.Context, hash string) (spec.Plan, error) {
 
 // call repeats f while the machine does not answer: for a quarter of an hour, and without an end when the job goes back,
 // since only then the old state can be had again. What the machine refuses it is asked for a minute, or a quarter of an hour
-// on the way back.
+// on the way back. The way back waits for the disk of the app too.
 func (w *work) call(ctx context.Context, f func(rt run.Runtime) error) error {
 	since, first := w.m.o.Now(), time.Time{}
 	for {
@@ -497,6 +497,13 @@ func (w *work) call(ctx context.Context, f func(rt run.Runtime) error) error {
 			err = f(rt)
 		}
 		gone, refused := errors.Is(err, run.ErrUnavailable) || errors.Is(err, ErrUnavailable), errors.Is(err, run.ErrRefused)
+		if errors.Is(err, run.ErrAway) && w.d.Back != "" && w.d.Seat != "" {
+			left, bad := forgotten(ctx, w.m.o.Store.Q, w.d.Seat)
+			if bad != nil {
+				return bad
+			}
+			gone = !left
+		}
 		if ctx.Err() == nil {
 			code := ""
 			if gone {
@@ -534,6 +541,7 @@ func (w *work) look(ctx context.Context) (*run.AppState, error) {
 	var out *run.AppState
 	err := w.call(ctx, func(rt run.Runtime) error {
 		all, err := rt.State(ctx)
+		all, err = w.m.standing(ctx, all, err)
 		out = pick(all, w.app)
 		return err
 	})
@@ -555,6 +563,7 @@ func (m *Manager) stateOf(ctx context.Context, machine, app string) (*run.AppSta
 		return nil, err
 	}
 	all, err := rt.State(ctx)
+	all, err = m.standing(ctx, all, err)
 	return pick(all, app), err
 }
 
@@ -840,6 +849,8 @@ func why(st *run.AppState) error {
 		return run.ErrEngine
 	case run.WhyHost:
 		return run.ErrHost
+	case run.WhyAway:
+		return run.ErrAway
 	}
 	out := errUnhealthy
 	if st.State == run.Stopped || st.Why == run.WhyEnded {
@@ -928,7 +939,7 @@ func (w *work) drop(ctx context.Context) error {
 // the data is still under an earlier one.
 func (w *work) wipe(ctx context.Context) error {
 	for p := w.d.Placement; p > 0; p-- {
-		err := w.call(ctx, func(rt run.Runtime) error { return rt.Remove(ctx, w.app, p, true) })
+		err := w.call(ctx, func(rt run.Runtime) error { return w.m.removeData(ctx, rt, w.app, p, w.d.Seat) })
 		if errors.Is(err, ErrLost) {
 			return nil
 		}

@@ -528,6 +528,15 @@ func (m *Manager) BringAway(ctx context.Context, id string, in ServerAppBringAwa
 		}
 		row, err = m.writeIn(ctx, q, a.App, Restore, by, func(q *db.Queries, now db.ServerApp) (jobData, error) {
 			d := jobData{Plan: now.Plan, Old: now.Plan, Was: Removed, Away: &awayData{ID: a.ID}, Copy: &copyData{ID: c.ID, Again: true, Fresh: true, At: at}}
+			if seatAway(ctx, q, now.Seat) == nil {
+				left, err := forgotten(ctx, q, now.Seat)
+				if err != nil {
+					return d, err
+				}
+				if !left {
+					d.Copy.Seat = now.Seat
+				}
+			}
 			d.Wanted = State(a.Was) == Running || State(a.Was) == Failing && c.ID != a.Copy
 			if err := takesPlan(ctx, q, a.App, c, made, version, m.o.Now().Unix(), &d); err != nil {
 				return d, err

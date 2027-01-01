@@ -6706,6 +6706,31 @@ Decided by the agent and may be revisited.
 - **Erasing all server apps leaves other disks alone.** One yes for a server is not a yes for each disk in it.
 - **A full disk stops only what grew on that disk.** An app of another disk is stopped for the main one only when its containers themselves grew there.
 
+## 595. An app waits for its disk (2027-01-01, amends 591)
+
+Decided by the agent and may be revisited.
+
+- **A job that loses the disk goes back, and going back waits for the disk without an end**, as it does for a server. Giving up would leave an app half done.
+- **The server the app is on starts it when the disk is back.** Popcan starts only what a job had left stopped there. An app the owner stopped stays off.
+- **The disk is told of once, by the disks.** Ten apps on it would be ten messages about one cable.
+- **A restore is refused while the disk is away.** A second set of the data elsewhere would leave two, and nobody could say which is the right one.
+
+## 596. What lay on a forgotten disk is gone (2027-01-01, amends 591)
+
+Decided by the agent and may be revisited.
+
+- **Once the owner forgets a disk, its apps have no data**, and a backup or an empty start brings them back on the main disk. Nothing on the disk itself is touched.
+- **An old side an app left on a further disk counts as lying there**, so the disk is not taken out unnoticed.
+- **The first copy of an app is made on another disk than its own.** Before, a further disk was preferred even when the app lay on it.
+
+## 597. An agent may name the disk of a new app (2027-01-01, amends 591)
+
+Decided by the agent and may be revisited. The owner says "put it on the big disk" in a chat.
+
+- **`server_app_apply` takes the name of a disk of the main server**, and only for an app that has nothing anywhere. The API takes it from the owner alone.
+- **Where the plan needs the owner's yes, the named disk is only suggested.** The owner sees it and can choose another.
+- **Agents still change no disk**: no tool erases, adds or takes one out.
+
 ## 598. A storage is proven on its disk before it counts (2027-01-01, amends 591)
 
 Decided by the agent and may be revisited.

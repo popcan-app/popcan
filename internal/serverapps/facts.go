@@ -193,7 +193,7 @@ func (m *Manager) SetupCopy(ctx context.Context, app string, try bool, by By) (S
 		out.Last = all.Copies[i].Created
 	}
 	_, trier := m.o.Copier.(Trier)
-	free := m.o.Room(ctx, r.Machine).Disk
+	free := m.roomAt(ctx, r.Machine, r.Seat)
 	if st == nil || !trier || st.Disk > maxTrialCopy || free > 0 && free < trialRoom*st.Disk {
 		if out.Trial == TrialNone {
 			out.Trial = TrialBig

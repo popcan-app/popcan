@@ -450,6 +450,9 @@ func (w *work) putBack(ctx context.Context) error {
 			if _, err := q.ServerAppPlacementSet(ctx, db.ServerAppPlacementSetParams{Placement: w.d.Placement, ID: w.app}); err != nil {
 				return err
 			}
+			if _, err := q.ServerAppSeatSet(ctx, db.ServerAppSeatSetParams{Seat: w.d.Seat, ID: w.app}); err != nil {
+				return err
+			}
 		}
 		state, wanted := Stopped, int64(0)
 		if w.d.Wanted {

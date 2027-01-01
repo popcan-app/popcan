@@ -35,7 +35,10 @@ func (m *Manager) Adopt(ctx context.Context, a Adopted) error {
 			return err
 		}
 	}
-	now := m.o.Now().Unix()
+	now, seat := m.o.Now().Unix(), ""
+	if st, err := m.stateOf(ctx, a.Machine, a.App); err == nil && st != nil && st.Placement == a.Placement && run.ValidSeat(st.Seat) {
+		seat = st.Seat
+	}
 	err := m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		last, err := some(q.ServerJobLast(ctx, thingPrefix+a.App))
 		if err != nil || last != nil && last.Status == string(JobRunning) {
@@ -65,7 +68,7 @@ func (m *Manager) Adopt(ctx context.Context, a Adopted) error {
 			wanted = 1
 		}
 		if start {
-			if err := m.startAdopted(ctx, q, a, last, now); err != nil {
+			if err := m.startAdopted(ctx, q, a, seat, last, now); err != nil {
 				return err
 			}
 		}
@@ -73,7 +76,8 @@ func (m *Manager) Adopt(ctx context.Context, a Adopted) error {
 		_, err2 := q.ServerAppPlacementSet(ctx, db.ServerAppPlacementSetParams{Placement: a.Placement, ID: a.App})
 		_, err3 := q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{Wanted: wanted, ID: a.App})
 		_, err4 := q.ServerAppStateSet(ctx, db.ServerAppStateSetParams{State: string(Stopped), Now: now, ID: a.App})
-		return errors.Join(err, err2, err3, err4, q.ServerAppPlacementRaise(ctx, db.ServerAppPlacementRaiseParams{App: a.App, Placement: a.Placement}))
+		_, err5 := q.ServerAppSeatSet(ctx, db.ServerAppSeatSetParams{Seat: seat, ID: a.App})
+		return errors.Join(err, err2, err3, err4, err5, q.ServerAppPlacementRaise(ctx, db.ServerAppPlacementRaiseParams{App: a.App, Placement: a.Placement}))
 	})
 	if err != nil {
 		return err
@@ -87,12 +91,12 @@ func (m *Manager) Adopt(ctx context.Context, a Adopted) error {
 }
 
 // startAdopted writes the job itself: write refuses an app that waits for the very answer that is given here.
-func (m *Manager) startAdopted(ctx context.Context, q *db.Queries, a Adopted, last *db.ServerJob, now int64) error {
+func (m *Manager) startAdopted(ctx context.Context, q *db.Queries, a Adopted, seat string, last *db.ServerJob, now int64) error {
 	row, err := q.ServerAppGet(ctx, a.App)
 	if err != nil {
 		return err
 	}
-	d := jobData{Plan: row.Plan, Machine: a.Machine, Placement: a.Placement, Was: Stopped}
+	d := jobData{Plan: row.Plan, Machine: a.Machine, Placement: a.Placement, Seat: seat, Was: Stopped}
 	if last != nil {
 		d.Beside = m.beside(*last)
 	}

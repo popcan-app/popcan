@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
+	"strings"
 
 	"github.com/popcan-app/popcan/internal/backup"
 	"github.com/popcan-app/popcan/internal/disks"
@@ -227,6 +229,30 @@ func (a *App) appsOnDisks(ctx context.Context, machine string, k *keptPlaces) ([
 			title = r.ID
 		}
 		out = append(out, lies(r.Seat, "app", r.ID, title, sizeOr(sizes[r.ID]), k.of(ctx, r.Seat, copies)))
+	}
+	left, err := a.leftOnDisks(ctx, machine, rows)
+	return append(out, left...), err
+}
+
+// leftOnDisks is what apps that moved to another server left on the further disks of a machine. The owner can go back to it
+// for some days. What is left on the main disk was never in the list.
+func (a *App) leftOnDisks(ctx context.Context, machine string, rows []db.ServerApp) ([]disks.Lying, error) {
+	ways, err := a.Store.Q.WaysBackAt(ctx, machine)
+	if err != nil {
+		return nil, err
+	}
+	var out []disks.Lying
+	for _, w := range ways {
+		app := strings.TrimPrefix(w.Thing, "app:")
+		i := slices.IndexFunc(rows, func(r db.ServerApp) bool { return r.ID == app })
+		if w.Seat == "" || i >= 0 && rows[i].Machine == machine && rows[i].Seat == w.Seat {
+			continue
+		}
+		title := app
+		if i >= 0 && rows[i].Title != "" {
+			title = rows[i].Title
+		}
+		out = append(out, lies(w.Seat, "app", app, title+", as it was before it moved", -1, disks.DiskThing{Backup: "none"}))
 	}
 	return out, nil
 }

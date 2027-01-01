@@ -79,6 +79,7 @@ func (m *Manager) lookAt(ctx context.Context, machine string, rows []db.ServerAp
 	rt, err := m.o.Runtimes.Apps(asked, machine)
 	if err == nil {
 		all, err = rt.State(asked)
+		all, err = m.standing(asked, all, err)
 	}
 	if ctx.Err() != nil || !m.o.On(ctx) {
 		return false
@@ -96,6 +97,7 @@ func (m *Manager) lookAt(ctx context.Context, machine string, rows []db.ServerAp
 	}
 	m.measured(machine, rows, all)
 	m.startReturned(ctx, machine, rows, all)
+	m.startWaiting(ctx, rows, all)
 	short := []Notice{}
 	for _, r := range rows {
 		state, told, err := m.note(ctx, r.ID, pick(all, r.ID), began)
@@ -105,7 +107,8 @@ func (m *Manager) lookAt(ctx context.Context, machine string, rows []db.ServerAp
 		soon = soon || state == Starting
 		switch {
 		case told == nil:
-		case told.Code == CodeEngine:
+		case told.Code == CodeEngine, told.Code == CodeDiskAway:
+			// The owner hears of the machine and of the disk.
 		case told.Code == CodeMemory:
 			short = append(short, *told)
 		default:
@@ -275,7 +278,7 @@ func (m *Manager) startReturned(ctx context.Context, machine string, rows []db.S
 }
 
 // passing are the troubles of an app that are over when its machine says that it starts.
-var passing = []string{CodeMemory, CodeUnhealthy, CodeEngine, CodeHost}
+var passing = []string{CodeMemory, CodeUnhealthy, CodeEngine, CodeHost, CodeDiskAway}
 
 // givenUp is a part of an app that ended and is left off. One that did its work ended with 0.
 func givenUp(s run.ServiceState) bool {
@@ -299,6 +302,10 @@ func seen(r db.ServerApp, st *run.AppState, data bool) (state State, code string
 		return Failing, CodeBefore, true
 	case st.Placement != r.Placement:
 		return Failing, CodePlacement, true
+	case st.Why == run.WhyAway && wanted:
+		return Failing, CodeDiskAway, true
+	case st.Why == run.WhyAway && !isBroken(r):
+		return Stopped, CodeDiskAway, true
 	case st.State == run.Healthy:
 		switch {
 		case st.Plan != r.Plan:
@@ -314,7 +321,7 @@ func seen(r db.ServerApp, st *run.AppState, data bool) (state State, code string
 	case st.State == run.Starting:
 		return "", "", false
 	case !wanted && st.State != run.Failing:
-		if State(r.State) == Stopped && r.Code != CodeNoData {
+		if State(r.State) == Stopped && r.Code != CodeNoData && r.Code != CodeDiskAway {
 			code = r.Code
 		}
 		return Stopped, code, true
@@ -360,6 +367,9 @@ func (m *Manager) note(ctx context.Context, app string, st *run.AppState, asked 
 			return nil
 		}
 		was, is = *row, *row
+		if err := followSeat(ctx, q, *row, st); err != nil {
+			return err
+		}
 		if st != nil && st.Host != "" && st.Host != row.InnerHost && st.Placement == row.Placement {
 			if _, err := q.ServerAppInnerHostSet(ctx, db.ServerAppInnerHostSetParams{InnerHost: st.Host, ID: app}); err != nil {
 				return err

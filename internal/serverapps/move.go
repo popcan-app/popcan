@@ -2,11 +2,13 @@ package serverapps
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/machines"
 	"github.com/popcan-app/popcan/internal/serverapps/carry"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -137,12 +139,12 @@ func (m *Manager) tight(ctx context.Context, app string, takes size, at *ServerA
 	if bytes == 0 || free <= 0 || slices.ContainsFunc(at.Problems, func(p machines.Problem) bool { return p.Code == machines.ProblemDisk }) {
 		return nil
 	}
-	based, err := oldSideAt(ctx, m.o.Store.Q, app, machine, m.o.Now().Unix())
+	old, err := oldSideAt(ctx, m.o.Store.Q, app, machine, m.o.Now().Unix())
 	if err != nil {
 		return err
 	}
 	need := bytes/10 + moveSpare
-	if !based {
+	if old == nil {
 		need += bytes + takes.images
 	}
 	if free < need {
@@ -173,12 +175,19 @@ func (m *Manager) Move(ctx context.Context, app string, in ServerAppMove, by By)
 		if isBroken(now) {
 			return ErrCopy
 		}
-		based, err := oldSideAt(ctx, q, app, to, m.o.Now().Unix())
+		old, err := oldSideAt(ctx, q, app, to, m.o.Now().Unix())
 		if err != nil {
 			return err
 		}
+		seat := ""
+		if old != nil {
+			seat = old.Seat
+		}
+		if err := seatAway(ctx, q, seat); err != nil {
+			return err
+		}
 		n, err := q.ServerAppPlacementNext(ctx, app)
-		d.Move = &moveData{From: carry.Slot{Machine: now.Machine, Placement: now.Placement, Seat: now.Seat}, To: carry.Slot{Machine: to, Placement: n}, Based: based}
+		d.Move = &moveData{From: carry.Slot{Machine: now.Machine, Placement: now.Placement, Seat: now.Seat}, To: carry.Slot{Machine: to, Placement: n, Seat: seat}, Based: old != nil}
 		return err
 	}, Running, Starting, Failing, Stopped)
 }
@@ -224,7 +233,14 @@ func (m *Manager) target(ctx context.Context, app, id string) (string, error) {
 
 // back is the newest way back of an app, nil without one.
 func (m *Manager) back(ctx context.Context, app string) (*db.WaysBack, error) {
-	return some(m.o.Store.Q.WayBackNewest(ctx, db.WayBackNewestParams{Thing: thingPrefix + app, Now: m.o.Now().Unix()}))
+	r, err := some(m.o.Store.Q.WayBackNewest(ctx, db.WayBackNewestParams{Thing: thingPrefix + app, Now: m.o.Now().Unix()}))
+	if err != nil || r == nil || r.Seat == "" {
+		return r, err
+	}
+	if left, err := forgotten(ctx, m.o.Store.Q, r.Seat); err != nil || left {
+		return nil, err
+	}
+	return r, nil
 }
 
 func (m *Manager) backOf(ctx context.Context, app string) (*ServerAppBack, error) {
@@ -279,6 +295,14 @@ func (m *Manager) moveBack(ctx context.Context, app string, r db.WaysBack, by By
 	}
 	if here, err := m.stays(ctx, app, row.Machine, r.Machine); err != nil || len(here) > 0 && !gone {
 		return ServerJob{}, firstOf(err, ErrFit)
+	}
+	if err := seatAway(ctx, m.o.Store.Q, r.Seat); err != nil {
+		return ServerJob{}, err
+	}
+	if !gone {
+		if err := m.presentNow(ctx, app); errors.Is(err, run.ErrAway) {
+			return ServerJob{}, err
+		}
 	}
 	kind, states := Move, []State{Running, Starting, Failing, Stopped}
 	if gone {

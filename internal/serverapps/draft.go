@@ -192,6 +192,9 @@ func (m *Manager) check(ctx context.Context, r record, f ServerAppFiles) (Server
 	if out.Places, err = m.places(ctx, r, *p); err != nil {
 		return out, nil, err
 	}
+	if out.Seats, err = m.seats(ctx, r); err != nil {
+		return out, nil, err
+	}
 	out.App, out.Title, out.Web, out.Room = p.App, p.Title, p.Web, m.room(ctx, p.App, r.Machine)
 	for _, s := range p.Services {
 		out.Parts = append(out.Parts, ServerAppPart{Name: s.Name, Image: s.Image.String(), Memory: s.Limits.Memory, MemoryFrom: s.Limits.MemoryFrom, Ports: append([]spec.Port{}, s.Ports...)})

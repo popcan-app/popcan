@@ -71,14 +71,14 @@ func (w *work) awayCheck(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if st == nil {
-		return ErrNoData
+	if err := hasData(st); err != nil {
+		return err
 	}
 	_, fits, err := w.m.awayNeeds(ctx, w.app, st.Disk)
 	if err != nil {
 		return err
 	}
-	if disk := w.m.o.Room(ctx, w.d.Machine).Disk; !w.d.Away.AsIs && disk > 0 && st.Disk > disk {
+	if disk := w.m.roomAt(ctx, w.d.Machine, w.d.Seat); !w.d.Away.AsIs && disk > 0 && st.Disk > disk {
 		fits = false
 	}
 	if !fits {

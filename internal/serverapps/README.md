@@ -122,6 +122,18 @@ A registry that has some trouble is asked twice more, and is `registry` or `regi
 - The switch looks once more for apps that share a folder or a connection with this one: one may have come to the old side while the copy ran.
 - An installation where an open old side of the same name is fails as `before`.
 
+## Further disks
+
+`seats.go` has what is special about an app on another disk. Its id is the `seat` of the row, of every slot and of an old side; the main disk is empty.
+
+- `Check`, `PutDraft` and `Get` answer `seats` while the app has nothing anywhere and there is a choice. `Apply` takes `seat`; it is written in the transaction of the job. An installed app stays on its disk (`ErrState`), also when it is removed without its data and installed again.
+- An agent may name a disk. When its plan needs the owner's yes, the disk is kept in the row of the draft and only suggested to the owner.
+- A disk that is not connected is `disk-away`, never `no-data`: nothing is started, copied or deleted there (`run.ErrAway`). A job that has not switched goes back, and going back waits for the disk without an end. The owner hears of it from `internal/disks` once, not from each app.
+- The machine starts a wanted app when the disk is back. `startWaiting` starts one that a job had left stopped there.
+- A disk the owner forgot has no row in `disks`. Its apps are `no-data`: a restore or `StartEmpty` puts them on the main disk, and a removal with data asks nobody for that disk.
+- An app that is nowhere comes back to the disk that has its data from before, else to the main one. While that disk is away the restore is refused.
+- After a restore of Popcan the row follows the disk its machine names (`followSeat`).
+
 ## Several machines
 
 - `Check` and `PutDraft` answer with `places` once there are two machines and the app has nothing anywhere: the room of each and what speaks against it (`machines.FitApp`). `Apply` takes `machine` from the owner alone; without it a new app goes to the machine of the server. A machine that does not fit is `ErrFit`.
