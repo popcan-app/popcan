@@ -2,6 +2,9 @@
 # Tries the disks of host/ in a virtual machine of its own, with virtual disks that are files: host-disks.sh <new folder>.
 # Needs Linux on amd64 with KVM, qemu-system-x86, qemu-utils, genisoimage and python3. The machine is set up by
 # host/setup.sh without the server; this script writes the wishes in its place. It ends with the first thing that is wrong.
+# host-disks.sh <new folder> <archive> puts the built image of Popcan from this archive (docker save, also with gzip) on the
+# machine and goes through host-disks-server.sh instead: the same disks by the operations of the panel, with an app, a phone,
+# backups and another kernel. That also needs curl, jq and bsdtar. Both can run at the same time.
 # host-disks.sh <folder> ssh <command> enters the machine while it is there, and KEEP=1 leaves it running at the end.
 set -euo pipefail
 
@@ -9,20 +12,32 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 dir="$1"
 image=https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/cloud/alpine-3.25.1-x86_64-cloudinit-r0.qcow2
 digest=4d63904efaf98fa2ac46b15a5ba5260e961e8638c328705ff410aa7246211d4c68c91b736d2a442b562cf3521ea7428b107a08d97b7de60db2610db8fd5bf641
+server=
 port=2364
+panel=2366
+memory=4096
+main=20G
 top=/var/lib/popcan-disks
 none=00000000-0000-4000-8000-000000000000
 
 in_vm() { ssh -q -i "$dir/key" -p "$port" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 -o ServerAliveInterval=10 root@127.0.0.1 "$@" </dev/null; }
 if [ "${2:-}" = ssh ]; then
 	shift 2
+	[ ! -f "$dir/port" ] || port="$(cat "$dir/port")"
 	in_vm "$@"
 	exit
+fi
+if [ -n "${2:-}" ]; then
+	server="$(realpath "$2")"
+	port=2365
+	memory=10240
+	main=60G
 fi
 [ -w /dev/kvm ] || { echo "host-disks: no KVM here" >&2; exit 1; }
 [ ! -e "$dir" ] || { echo "host-disks: $dir is there already" >&2; exit 1; }
 mkdir -p "$dir/host"
 dir="$(cd "$dir" && pwd)"
+echo "$port" >"$dir/port"
 
 fail() {
 	echo "host-disks: $*" >&2
@@ -31,14 +46,17 @@ fail() {
 }
 step() { printf '== %s\n' "$*"; }
 
+# boot starts the machine, with the drives that at_start named.
+cold=()
 boot() {
 	rm -f "$dir/monitor"
-	qemu-system-x86_64 -name popcan-host-disks -machine q35 -enable-kvm -cpu host -smp 4 -m 4096 -display none -daemonize -pidfile "$dir/pid" \
+	qemu-system-x86_64 -name popcan-host-disks -machine q35 -enable-kvm -cpu host -smp 4 -m "$memory" -display none -daemonize -pidfile "$dir/pid" \
 		-serial "file:$dir/console.log" -monitor "unix:$dir/monitor,server,nowait" \
 		-drive "file=$dir/main.qcow2,if=none,id=main,discard=unmap" -device virtio-blk-pci,drive=main,bootindex=1 \
 		-drive "file=$dir/seed.iso,if=virtio,format=raw,readonly=on" -device virtio-scsi-pci,id=scsi -device qemu-xhci,id=xhci,p2=8,p3=8 \
 		-device pcie-root-port,id=port1,chassis=1,slot=1 \
-		-nic "user,model=virtio,hostfwd=tcp:127.0.0.1:$port-:22"
+		-nic "user,model=virtio,hostfwd=tcp:127.0.0.1:$port-:22${server:+,hostfwd=tcp:127.0.0.1:$panel-:8080}" "${cold[@]}"
+	cold=()
 	up
 }
 up() {
@@ -89,11 +107,36 @@ plug() {
 	usb) monitor "device_add usb-storage,id=$1,bus=xhci.0,drive=n$made${3:+,serial=$3}" ;;
 	esac
 }
+# at_start DISK scsi|usb SERIAL has it in at the next start of the machine, in the order of the calls.
+at_start() {
+	made=$((made + 1))
+	cold+=(-drive "if=none,id=n$made,format=raw,file=$dir/$1.raw,discard=unmap")
+	case "$2" in
+	scsi) cold+=(-device "scsi-hd,id=$1,bus=scsi.0,drive=n$made,serial=$3") ;;
+	usb) cold+=(-device "usb-storage,id=$1,bus=xhci.0,drive=n$made,serial=$3") ;;
+	esac
+}
 pull() { monitor "device_del $1"; }
 disk() { rm -f "$dir/$1.raw"; truncate -s "${2:-8G}" "$dir/$1.raw"; }
-sum() { sha256sum "$dir/$1.raw" | cut -c1-64; }
+# sum tells whether anything was written to a disk or taken from it. Only what the file holds is read, since most of it is empty.
+sum() {
+	sync "$dir/$1.raw"
+	python3 - "$dir/$1.raw" <<'PY'
+import hashlib, os, sys
+f = os.open(sys.argv[1], os.O_RDONLY)
+h, at, end = hashlib.sha256(), 0, os.fstat(f).st_size
+while at < end:
+    try: at = os.lseek(f, at, os.SEEK_DATA)
+    except OSError: break
+    hole = os.lseek(f, at, os.SEEK_HOLE)
+    while at < hole:
+        b = os.pread(f, min(1 << 22, hole - at), at)
+        h.update(b"%d:" % at + b); at += len(b)
+print(h.hexdigest())
+PY
+}
 
-report() { in_vm cat /run/popcan-host/disks; }
+report() { in_vm 'cat /run/popcan-host/disks 2>/dev/null'; }
 # until_report waits until a line of the report fits.
 until_report() {
 	for _ in $(seq "${2:-60}"); do
@@ -141,6 +184,13 @@ away() {
 	fail "the drive $1 does not go"
 }
 state() { until_report "^disk $1 $2 "; }
+# cut_while_erasing ROUND turns the machine off a little later in each round, counted from the first write to the drive.
+cut_while_erasing() {
+	in_vm 'for i in $(seq 300); do tail -n 1 /var/log/popcan-disks.log | grep -q "erasing" && break; sleep 0.1; done'
+	sleep "$(python3 -c "print(($1 - 1) * 0.2)")"
+	kill -9 "$(cat "$dir/pid")"
+	gone "$(cat "$dir/pid")" || fail "the machine goes on"
+}
 # make SERIAL NAME erases an empty drive and keeps the id of the disk in NAME.
 make() {
 	seen "$1"
@@ -152,7 +202,7 @@ make() {
 step "a machine with one disk"
 curl -fsSL -o "$dir/main.qcow2" "$image"
 echo "$digest  $dir/main.qcow2" | sha512sum -c - >/dev/null
-qemu-img resize -q "$dir/main.qcow2" 20G
+qemu-img resize -q "$dir/main.qcow2" "$main"
 ssh-keygen -q -t ed25519 -N '' -f "$dir/key"
 printf '#cloud-config\ndisable_root: false\nusers:\n  - name: root\n    lock_passwd: false\n    hashed_passwd: "*"\n    ssh_authorized_keys: ["%s"]\n' "$(cat "$dir/key.pub")" >"$dir/user-data"
 echo 'instance-id: host-disks' >"$dir/meta-data"
@@ -170,6 +220,12 @@ until_report '^drive 1 [0-9a-f]{64} [0-9]+ virtio [01] system ' 120
 [ "$(report | grep -c '^drive ')" = 1 ] || fail "the seed of cloud-init is no drive"
 in_vm "! rc-update show | grep -i btrfs" || fail "a service of btrfs runs"
 in_vm "grep -q ' $top .* - tmpfs ' /proc/self/mountinfo && ! mkdir $top/x 2>/dev/null" || fail "a folder can be made where the disks appear"
+
+if [ -n "$server" ]; then
+	# shellcheck source=scripts/host-disks-server.sh
+	. "$here/scripts/host-disks-server.sh"
+	exit
+fi
 
 step "a disk comes while the machine runs, and becomes one of Popcan"
 for d in a b c d e; do disk "$d"; done
@@ -370,14 +426,15 @@ for round in 1 2 3 4 5 6 7 8; do
 	seen SERIALG
 	printed="$(of SERIALG 3)"
 	in_vm "d=/var/lib/popcan/host; echo 'erase $(date +%s%N | cut -c1-13) $printed empty' >\$d/disks.new; mv \$d/disks.new \$d/disks"
-	sleep "$(python3 -c "print(1.5 + $round * 0.35)")"
-	kill -9 "$(cat "$dir/pid")"
-	gone "$(cat "$dir/pid")" || fail "the machine goes on"
+	cut_while_erasing "$round"
+	# Every other time the drive is not connected yet when the machine starts.
+	[ $((round % 2)) = 0 ] || at_start g scsi SERIALG
 	boot
-	plug g scsi SERIALG
+	[ $((round % 2)) = 1 ] || { until_report '^ended ' && plug g scsi SERIALG; }
 	seen SERIALG
-	sleep 5
+	until_report '^ended '
 	was="$(of SERIALG 7)"
+	G="$(report | awk '$1 == "part" && $6 == "popcan" && $5 == "btrfs" { print $7 }' | tail -n 1)"
 	echo "   after round $round: $was, $(report | grep '^ended ' | cut -d' ' -f2)"
 	case "$was" in
 	empty | unfinished)
@@ -385,10 +442,9 @@ for round in 1 2 3 4 5 6 7 8; do
 		[ "${got%% *}" = ok ] || fail "it does not go the second time: $got"
 		G="${got#* }"
 		;;
-	popcan) G="$(report | awk '$1 == "ended" { print $4 }')" ;;
+	popcan) grep -q "^disk $G " <<<"$(report)" || expect ok use "$G" ;;
 	*) fail "a drive that was erased is $was" ;;
 	esac
-	[ "$G" != - ] || G="$(report | awk '$1 == "part" && $6 == "popcan" && $5 == "btrfs" { print $7 }' | tail -n 1)"
 	state "$G" here
 	expect ok close "$G"
 	expect ok forget "$G"
