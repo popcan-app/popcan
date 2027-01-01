@@ -42,6 +42,13 @@ type bench struct {
 	off  atomic.Int64
 	said chan Event
 	halt func()
+	// where has the folders of the apps, seat the disk they get when all tests run on the second one.
+	where, seat string
+}
+
+func (b *bench) Prepare(ctx context.Context, s run.Slot) error {
+	s.Seat = or(s.Seat, b.seat)
+	return b.Runtime.Prepare(ctx, s)
 }
 
 func itRuntime(t *testing.T, change ...func(*Config)) *bench {
@@ -55,6 +62,10 @@ func itRuntime(t *testing.T, change ...func(*Config)) *bench {
 		Dir: t.TempDir(), Cgroups: "/sys/fs/cgroup", Image: archive{id, image}, Said: func(e Event) { b.said <- e },
 		Now: func() time.Time { return time.Now().Add(time.Duration(b.off.Load())) },
 	}
+	if os.Getenv("POPCAN_IT_APPS_SEATED") != "" {
+		d := secondDisk(t)
+		b.where, b.seat, c.Disks = d.folder()+"/apps", d.id, d.see
+	}
 	for _, f := range change {
 		f(&c)
 	}
@@ -63,6 +74,7 @@ func itRuntime(t *testing.T, change ...func(*Config)) *bench {
 	if err != nil {
 		t.Fatal(err)
 	}
+	b.where = or(b.where, b.c.Folders)
 	b.clean(t)
 	t.Cleanup(func() { b.clean(t) })
 	b.watch(t)
@@ -94,8 +106,13 @@ func (b *bench) clean(t *testing.T) {
 		for _, n := range networks(app) {
 			_ = b.e.Do(ctx, http.MethodDelete, "/libpod/networks/"+n, url.Values{"force": {"true"}}, nil, nil)
 		}
-		if _, err := b.folders(ctx, folders.Job{Remove: app}, nil, 0); err != nil {
-			t.Fatal(err)
+		for _, g := range b.grounds() {
+			if _, err := b.folders(ctx, g, folders.Job{Remove: app}, nil, 0); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.dropCard(g, app); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 }
@@ -107,11 +124,21 @@ func (b *bench) forget(t *testing.T, i spec.Image) {
 	}
 }
 
+func withDisk(t *testing.T, as func(*Runtime) run.Runtime) runtest.Bench {
+	change, out := []func(*Config){}, runtest.Bench{Image: whoami, Wait: 40 * time.Second}
+	if os.Getenv("POPCAN_IT_APPS_DISK") != "" {
+		d := secondDisk(t)
+		out.Seat, out.Plug, change = d.id, d.plug, append(change, d.config)
+	}
+	b := itRuntime(t, change...)
+	b.forget(t, whoami)
+	out.Runtime, out.Advance = as(b.Runtime), func(d time.Duration) { b.off.Add(int64(d)) }
+	return out
+}
+
 func TestITServerAppsSuite(t *testing.T) {
 	runtest.Run(t, func(t *testing.T) runtest.Bench {
-		b := itRuntime(t)
-		b.forget(t, whoami)
-		return runtest.Bench{Runtime: b.Runtime, Image: whoami, Wait: 40 * time.Second, Advance: func(d time.Duration) { b.off.Add(int64(d)) }}
+		return withDisk(t, func(r *Runtime) run.Runtime { return r })
 	})
 }
 
@@ -122,9 +149,7 @@ func (ran) Run(ctx context.Context) { <-ctx.Done() }
 
 func TestITServerAppsSuiteThroughAHelper(t *testing.T) {
 	runtest.Run(t, func(t *testing.T) runtest.Bench {
-		b := itRuntime(t)
-		b.forget(t, whoami)
-		return runtest.Bench{Runtime: apptest.New(t, ran{b.Runtime}).Far.Apps(), Image: whoami, Wait: 40 * time.Second, Advance: func(d time.Duration) { b.off.Add(int64(d)) }}
+		return withDisk(t, func(r *Runtime) run.Runtime { return apptest.New(t, ran{r}).Far.Apps() })
 	})
 }
 
@@ -726,7 +751,7 @@ func TestITServerAppsLeaveNoImages(t *testing.T) {
 			t.Errorf("%s: %v %+v", what, err, got)
 		}
 	}
-	sizes, err := b.folders(t.Context(), folders.Job{Measure: true}, nil, 0)
+	sizes, err := b.folders(t.Context(), b.main(), folders.Job{Measure: true}, nil, 0)
 	if err != nil || len(sizes.Apps)+len(sizes.Shared) != 0 {
 		t.Errorf("%v %+v", err, sizes)
 	}

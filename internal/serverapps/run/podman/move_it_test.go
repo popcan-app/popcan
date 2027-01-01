@@ -155,7 +155,7 @@ func itEngine(t *testing.T, attic bool) *bench {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &bench{Runtime: r}
+	b := &bench{Runtime: r, where: r.c.Folders}
 	b.clean(t)
 	t.Cleanup(func() { b.clean(t) })
 	b.watch(t)

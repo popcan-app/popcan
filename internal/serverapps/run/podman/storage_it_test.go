@@ -244,7 +244,7 @@ func bucketComesBack(t *testing.T, b *bench, d *desk.Desk, is objects.Bucket) {
 	must(b.DropBucket(t.Context(), at, "job"))
 	reads("then")
 
-	must(os.RemoveAll(b.c.Folders + "/data/" + app + "/" + at.Folder))
+	must(os.RemoveAll(b.where + "/data/" + app + "/" + at.Folder))
 	if _, err := c.List(t.Context(), is.At.Bucket, "", "", "", 1); !errors.Is(err, objects.ErrNotFound) {
 		t.Error("the bucket is still there", err)
 	}
@@ -253,7 +253,7 @@ func bucketComesBack(t *testing.T, b *bench, d *desk.Desk, is objects.Bucket) {
 	end()
 	must(b.SwapBucket(t.Context(), at, "lost", false))
 	must(b.DropBucket(t.Context(), run.BucketAt{Name: at.Name}, ""))
-	if left, err := filepath.Glob(b.c.Folders + "/data/" + at.Name + ".*"); err != nil || len(left) != 0 {
+	if left, err := filepath.Glob(b.where + "/data/" + at.Name + ".*"); err != nil || len(left) != 0 {
 		t.Error("it still lies beside", left, err)
 	}
 	reads("then")

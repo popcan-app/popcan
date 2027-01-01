@@ -56,13 +56,19 @@ func beside(app, job string) (string, error) {
 	return app + "." + job, nil
 }
 
-// work runs a job on the folders that may take long, with the mounts given or all folders of the apps.
-func (r *Runtime) work(ctx context.Context, j folders.Job, mounts []mount, fill io.Reader) (folders.Result, error) {
-	return r.workWith(ctx, j, mounts, fill, nil)
+// work runs a job on the folders of a disk that may take long, with the mounts given or all folders of the apps there.
+func (r *Runtime) work(ctx context.Context, g ground, j folders.Job, mounts []mount, fill io.Reader) (folders.Result, error) {
+	return r.workWith(ctx, g, j, mounts, fill, nil)
 }
 
-func (r *Runtime) workWith(ctx context.Context, j folders.Job, mounts []mount, fill io.Reader, change func(*container)) (folders.Result, error) {
+func (r *Runtime) workWith(ctx context.Context, g ground, j folders.Job, mounts []mount, fill io.Reader, change func(*container)) (folders.Result, error) {
+	out, err := r.works(ctx, g, j, mounts, fill, change)
+	return out, r.unlessAway(g.seat, err)
+}
+
+func (r *Runtime) works(ctx context.Context, g ground, j folders.Job, mounts []mount, fill io.Reader, change func(*container)) (folders.Result, error) {
 	var out folders.Result
+	j.Device = g.device
 	image, err := r.helperImage(ctx)
 	if err != nil {
 		return out, err
@@ -74,7 +80,7 @@ func (r *Runtime) workWith(ctx context.Context, j folders.Job, mounts []mount, f
 	s := r.copyBox("popcan-folders-"+rand.Text(), image, helperMemory*2)
 	s.Command, s.CapAdd = []string{"sidecar", "folders", string(b)}, []string{"CHOWN", "DAC_OVERRIDE", "FOWNER"}
 	if s.Mounts = mounts; mounts == nil {
-		s.Mounts = []mount{bind(r.c.Folders+"/data", folders.Apps, false)}
+		s.Mounts = []mount{bind(g.dir+"/data", folders.Apps, false)}
 	}
 	if change != nil {
 		change(&s)
@@ -189,7 +195,7 @@ func owns(p spec.Plan, folder string) bool {
 }
 
 // leaves is leftOut without the folders that were never made, since a part of the app was never on.
-func (r *Runtime) leaves(ctx context.Context, p spec.Plan) ([]string, error) {
+func (r *Runtime) leaves(ctx context.Context, g ground, p spec.Plan) ([]string, error) {
 	out, ask := leftOut(p), []string{}
 	for _, name := range out {
 		if !owns(p, name) {
@@ -199,7 +205,7 @@ func (r *Runtime) leaves(ctx context.Context, p spec.Plan) ([]string, error) {
 	if len(ask) == 0 {
 		return out, nil
 	}
-	got, err := r.work(ctx, folders.Job{There: ask}, nil, nil)
+	got, err := r.work(ctx, g, folders.Job{There: ask}, nil, nil)
 	return slices.DeleteFunc(out, func(name string) bool { return !owns(p, name) && !slices.Contains(got.Names, p.App+"/"+name) }), err
 }
 
@@ -238,10 +244,14 @@ func (r *Runtime) Dump(ctx context.Context, app string, placement int64, d spec.
 	if err != nil {
 		return err
 	}
-	if r.full() {
+	g, err := r.ground(x.Seat)
+	if err != nil {
+		return err
+	}
+	if r.full(g.seat) {
 		return run.ErrDisk
 	}
-	if err := r.fresh(ctx, app); err != nil {
+	if err := r.fresh(ctx, g, app); err != nil {
 		return err
 	}
 	r.noted(app, func(n *note) {
@@ -249,7 +259,7 @@ func (r *Runtime) Dump(ctx context.Context, app string, placement int64, d spec.
 		n.Lite = slices.DeleteFunc(n.Lite, func(f folders.LiteFile) bool { return strings.HasPrefix(f.Copy, d.Service+".sqlite/") })
 	})
 	if d.Kind == "sqlite" {
-		return r.dumpLite(ctx, app, v, leftOut(p))
+		return r.dumpLite(ctx, g, app, v, leftOut(p))
 	}
 	k, ok := kinds[d.Kind]
 	if !ok {
@@ -266,7 +276,7 @@ func (r *Runtime) Dump(ctx context.Context, app string, placement int64, d spec.
 		_ = in.CloseWithError(err)
 		ended <- err
 	}()
-	_, err = r.work(ctx, folders.Job{Fill: dumps(app) + "/" + d.Service + ".dump"}, nil, out)
+	_, err = r.work(ctx, g, folders.Job{Fill: dumps(app) + "/" + d.Service + ".dump"}, nil, out)
 	_ = out.CloseWithError(run.ErrUnavailable)
 	if said := <-ended; said != nil {
 		return said
@@ -280,7 +290,7 @@ func (r *Runtime) Dump(ctx context.Context, app string, placement int64, d spec.
 	return nil
 }
 
-func (r *Runtime) dumpLite(ctx context.Context, app string, v spec.Service, skip []string) error {
+func (r *Runtime) dumpLite(ctx context.Context, g ground, app string, v spec.Service, skip []string) error {
 	var in []string
 	for _, m := range v.Mounts {
 		if m.Kind == spec.FromOwn && !m.ReadOnly {
@@ -291,8 +301,8 @@ func (r *Runtime) dumpLite(ctx context.Context, app string, v spec.Service, skip
 		return errors.ErrUnsupported
 	}
 	into := dumps(app) + "/" + v.Name + ".sqlite"
-	got, err := r.work(ctx, folders.Job{Lite: &folders.Lite{App: app, Folders: in, Into: into, Skip: skip}}, []mount{
-		bind(r.c.Folders+"/data/"+app, folders.Apps+"/"+app, false), bind(r.c.Folders+"/data/"+dumps(app), folders.Apps+"/"+dumps(app), false),
+	got, err := r.work(ctx, g, folders.Job{Lite: &folders.Lite{App: app, Folders: in, Into: into, Skip: skip}}, []mount{
+		bind(g.data(app), folders.Apps+"/"+app, false), bind(g.data(dumps(app)), folders.Apps+"/"+dumps(app), false),
 	}, nil)
 	if err != nil {
 		return err
@@ -310,14 +320,14 @@ func (r *Runtime) dumpLite(ctx context.Context, app string, v spec.Service, skip
 }
 
 // fresh empties the folder of the dumps before the first of a copy.
-func (r *Runtime) fresh(ctx context.Context, app string) error {
+func (r *Runtime) fresh(ctx context.Context, g ground, app string) error {
 	r.mu.Lock()
 	_, ok := r.dumps[app]
 	r.mu.Unlock()
 	if ok {
 		return nil
 	}
-	if _, err := r.work(ctx, folders.Job{Fresh: dumps(app)}, nil, nil); err != nil {
+	if _, err := r.work(ctx, g, folders.Job{Fresh: dumps(app)}, nil, nil); err != nil {
 		return err
 	}
 	r.noted(app, func(*note) {})
@@ -332,11 +342,11 @@ func (r *Runtime) noted(app string, change func(*note)) {
 	r.dumps[app] = n
 }
 
-func (r *Runtime) undump(ctx context.Context, app string) {
+func (r *Runtime) undump(ctx context.Context, g ground, app string) {
 	r.mu.Lock()
 	delete(r.dumps, app)
 	r.mu.Unlock()
-	if _, err := r.work(ctx, folders.Job{Drop: dumps(app)}, nil, nil); err != nil && ctx.Err() == nil {
+	if _, err := r.work(ctx, g, folders.Job{Drop: dumps(app)}, nil, nil); err != nil && ctx.Err() == nil {
 		r.log.Warn("the dumps of a server app stay until its next copy", "app", app, "err", err)
 	}
 }
@@ -377,6 +387,13 @@ func (r *Runtime) Save(ctx context.Context, app string, placement int64, v run.V
 	if err != nil {
 		return run.Saved{}, run.ErrNotFound
 	}
+	g, err := r.ground(x.Seat)
+	if err == nil {
+		err = r.lies(g, app, placement)
+	}
+	if err != nil {
+		return run.Saved{}, err
+	}
 	there, err := r.list(ctx)
 	if err != nil {
 		return run.Saved{}, err
@@ -386,22 +403,22 @@ func (r *Runtime) Save(ctx context.Context, app string, placement int64, v run.V
 		delete(r.dumps, app)
 		r.mu.Unlock()
 	}
-	if err := r.fresh(ctx, app); err != nil {
+	if err := r.fresh(ctx, g, app); err != nil {
 		return run.Saved{}, err
 	}
-	defer r.undump(context.WithoutCancel(ctx), app)
+	defer r.undump(context.WithoutCancel(ctx), g, app)
 	r.mu.Lock()
 	n := r.dumps[app]
 	r.mu.Unlock()
-	if n.Left, err = r.leaves(ctx, p); err != nil {
+	if n.Left, err = r.leaves(ctx, g, p); err != nil {
 		return run.Saved{}, err
 	}
 	own := slices.ContainsFunc(p.Folders, func(f spec.Folder) bool { return f.Kind == spec.Own })
 	if v.Dumped && own && len(n.Databases)+len(n.Lite) == 0 {
 		return run.Saved{}, run.ErrState
 	}
-	top := bind(r.c.Folders+"/data/"+app, "/app", true)
-	mounts := []mount{bind(r.c.Folders+"/data/"+dumps(app), "/copy", true)}
+	top := bind(g.data(app), "/app", true)
+	mounts := []mount{bind(g.data(dumps(app)), "/copy", true)}
 	if own {
 		mounts = append(mounts, top)
 	}
@@ -416,7 +433,7 @@ func (r *Runtime) Save(ctx context.Context, app string, placement int64, v run.V
 	if err != nil {
 		return run.Saved{}, run.ErrInvalid
 	}
-	if _, err := r.work(ctx, folders.Job{Put: &folders.Text{Path: dumps(app) + "/" + noteName, Text: string(b)}}, nil, nil); err != nil {
+	if _, err := r.work(ctx, g, folders.Job{Put: &folders.Text{Path: dumps(app) + "/" + noteName, Text: string(b)}}, nil, nil); err != nil {
 		return run.Saved{}, err
 	}
 	e, area, err := r.engine(runner{r: r, mounts: mounts}, v)
@@ -451,16 +468,20 @@ func (r *Runtime) Bring(ctx context.Context, app string, placement int64, job st
 	if err != nil {
 		return run.ErrNotFound
 	}
-	if free, all, ok := r.disk(ctx); r.full() || ok && free-v.Size < min(all/10, diskFloor) {
-		return run.ErrDisk
-	}
-	if _, err := r.swap(ctx, folders.Swap{App: app, Beside: to}, true); err != nil {
+	g, err := r.ground(x.Seat)
+	if err != nil {
 		return err
 	}
-	if _, err := r.work(ctx, folders.Job{Fresh: to}, nil, nil); err != nil {
+	if err := r.fits(ctx, g, v.Size); err != nil {
 		return err
 	}
-	e, area, err := r.engine(runner{r: r, write: true, mounts: []mount{bind(r.c.Folders+"/data/"+to, "", false)}}, v)
+	if _, err := r.swap(ctx, g, folders.Swap{App: app, Beside: to}, true); err != nil {
+		return err
+	}
+	if _, err := r.work(ctx, g, folders.Job{Fresh: to}, nil, nil); err != nil {
+		return err
+	}
+	e, area, err := r.engine(runner{r: r, write: true, mounts: []mount{bind(g.data(to), "", false)}}, v)
 	if err != nil {
 		return err
 	}
@@ -470,7 +491,7 @@ func (r *Runtime) Bring(ctx context.Context, app string, placement int64, job st
 		}
 		return err
 	}
-	got, err := r.work(ctx, folders.Job{Get: to + "/copy/" + noteName}, nil, nil)
+	got, err := r.work(ctx, g, folders.Job{Get: to + "/copy/" + noteName}, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -478,7 +499,7 @@ func (r *Runtime) Bring(ctx context.Context, app string, placement int64, job st
 	if json.Unmarshal([]byte(got.Text), &n) != nil {
 		return run.ErrInvalid
 	}
-	if err := r.furnish(ctx, p, to); err != nil {
+	if err := r.furnish(ctx, g, p, to); err != nil {
 		return err
 	}
 	if len(n.Lite) > 0 {
@@ -488,22 +509,22 @@ func (r *Runtime) Bring(ctx context.Context, app string, placement int64, job st
 			byFolder[path.Clean(dir)] = append(byFolder[path.Clean(dir)], folders.LiteFile{Path: f.Path, Copy: name})
 		}
 		for dir, files := range byFolder {
-			if _, err := r.work(ctx, folders.Job{Place: &folders.Placed{App: to + "/app", From: to + "/copy/" + dir, Files: files}}, nil, nil); err != nil {
+			if _, err := r.work(ctx, g, folders.Job{Place: &folders.Placed{App: to + "/app", From: to + "/copy/" + dir, Files: files}}, nil, nil); err != nil {
 				return err
 			}
 		}
 	}
 	for _, d := range n.Databases {
-		if err := r.load(ctx, p, x, to, d); err != nil {
+		if err := r.load(ctx, g, p, x, to, d); err != nil {
 			return err
 		}
 	}
-	_, err = r.work(ctx, folders.Job{Mark: &folders.Swap{App: app, Beside: to, Left: tops(n.Left)}}, nil, nil)
+	_, err = r.work(ctx, g, folders.Job{Mark: &folders.Swap{App: app, Beside: to, Left: tops(n.Left)}}, nil, nil)
 	return err
 }
 
 // furnish makes the folders of the plan that are not in the copy or were left out of it.
-func (r *Runtime) furnish(ctx context.Context, p spec.Plan, to string) error {
+func (r *Runtime) furnish(ctx context.Context, g ground, p spec.Plan, to string) error {
 	job := folders.Job{Make: []folders.Folder{{Path: to + "/app", Owner: folders.User{Name: "0:0"}}}}
 	index := map[string]int{}
 	var refs []string
@@ -520,16 +541,16 @@ func (r *Runtime) furnish(ctx context.Context, p spec.Plan, to string) error {
 			job.Make = append(job.Make, folders.Folder{Path: join(to+"/app", f.Name), Owner: folders.User{Name: or(f.User, users[i]), Image: i}})
 		}
 	}
-	_, err := r.folders(ctx, job, refs, 0)
+	_, err := r.folders(ctx, g, job, refs, 0)
 	return folderErr(err)
 }
 
 // swap answers what a try of it would do as an error when the new folders are in place already.
-func (r *Runtime) swap(ctx context.Context, s folders.Swap, look bool) (folders.Result, error) {
+func (r *Runtime) swap(ctx context.Context, g ground, s folders.Swap, look bool) (folders.Result, error) {
 	if look {
 		s.Look = true
 	}
-	out, err := r.work(ctx, folders.Job{Swap: &s}, nil, nil)
+	out, err := r.work(ctx, g, folders.Job{Swap: &s}, nil, nil)
 	if errors.Is(err, folders.ErrNone) {
 		if look {
 			return out, nil
@@ -563,7 +584,11 @@ func (r *Runtime) Swap(ctx context.Context, app string, placement int64, job str
 	if x.Wanted || r.running(there, app, x.RunsMark) {
 		return run.ErrState
 	}
-	_, err = r.swap(ctx, folders.Swap{App: app, Beside: to, Back: back}, false)
+	g, err := r.ground(x.Seat)
+	if err != nil {
+		return err
+	}
+	_, err = r.swap(ctx, g, folders.Swap{App: app, Beside: to, Back: back}, false)
 	if back && errors.Is(err, run.ErrNotFound) {
 		return nil
 	}
@@ -583,7 +608,11 @@ func (r *Runtime) DropBeside(ctx context.Context, app string, placement int64, j
 	if x := r.record(app); placement < x.Placement {
 		return run.ErrPlacement
 	}
-	_, err = r.work(ctx, folders.Job{Drop: to}, nil, nil)
+	g, err := r.groundOf(app)
+	if err != nil {
+		return err
+	}
+	_, err = r.work(ctx, g, folders.Job{Drop: to}, nil, nil)
 	return err
 }
 

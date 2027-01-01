@@ -59,7 +59,11 @@ func (r *Runtime) StartCarry(ctx context.Context, app string, placement int64, c
 	if c.Side == run.Take && (x.Wanted || r.running(there, app, x.RunsMark)) {
 		return nil, run.ErrState
 	}
-	if c.Side == run.Take && r.almostFull() {
+	g, err := r.ground(x.Seat)
+	if err != nil {
+		return nil, err
+	}
+	if c.Side == run.Take && r.almostFull(g.seat) {
 		return nil, run.ErrDisk
 	}
 	p, err := r.f.plan(app, x.Next)
@@ -91,11 +95,13 @@ func (r *Runtime) StartCarry(ctx context.Context, app string, placement int64, c
 		return nil, err
 	}
 	b := carryBox(name, image, app, c)
-	path, base := ownPath(app, part.Shared, or(part.Path, ".")), "/data/"
+	path := ownPath(app, part.Shared, or(part.Path, "."))
+	from := g.data(path)
 	if part.Shared {
-		base = "/shared/"
+		g = r.main()
+		from = g.dir + "/shared/" + path
 	}
-	from := strings.TrimSuffix(r.c.Folders+base+path, "/.")
+	from = strings.TrimSuffix(from, "/.")
 	b.Mounts = []mount{
 		bind(from, carry.Data, c.Side == run.Give), bind(r.c.Doors+"/"+app, carry.Sockets, false),
 		{Destination: "/tmp", Type: "tmpfs", Source: "tmpfs", Options: []string{"nosuid", "nodev", "noexec", "size=64m"}},
@@ -103,7 +109,7 @@ func (r *Runtime) StartCarry(ctx context.Context, app string, placement int64, c
 	if err := r.create(ctx, b); err != nil {
 		return nil, err
 	}
-	if err := r.beginCarry(ctx, name, folders.Mounted{Shared: part.Shared, Path: path}); err != nil {
+	if err := r.beginCarry(ctx, g, name, folders.Mounted{Shared: part.Shared, Path: path}); err != nil {
 		_ = r.drop(context.WithoutCancel(ctx), name)
 		return nil, err
 	}
@@ -142,7 +148,7 @@ func carryBox(name, image, app string, c run.Carry) container {
 }
 
 // beginCarry looks at what was mounted before anything runs, as startOne does.
-func (r *Runtime) beginCarry(ctx context.Context, name string, m folders.Mounted) error {
+func (r *Runtime) beginCarry(ctx context.Context, g ground, name string, m folders.Mounted) error {
 	if err := r.act(ctx, name, "init", nil); err != nil {
 		return err
 	}
@@ -153,7 +159,7 @@ func (r *Runtime) beginCarry(ctx context.Context, name string, m folders.Mounted
 	if c.State.Pid <= 1 {
 		return run.ErrRefused
 	}
-	if _, err := r.folders(ctx, folders.Job{Mounted: []folders.Mounted{m}}, nil, c.State.Pid); err != nil {
+	if _, err := r.folders(ctx, g, folders.Job{Mounted: []folders.Mounted{m}}, nil, c.State.Pid); err != nil {
 		return folderErr(err)
 	}
 	return r.act(ctx, name, "start", url.Values{})
@@ -191,7 +197,7 @@ func (r *Runtime) EndCarry(ctx context.Context, app string, _ int64, c run.Carry
 	if len(drop) == 0 {
 		return nil
 	}
-	_, err = r.folders(ctx, folders.Job{Unshare: drop}, nil, 0)
+	_, err = r.folders(ctx, r.main(), folders.Job{Unshare: drop}, nil, 0)
 	return folderErr(err)
 }
 

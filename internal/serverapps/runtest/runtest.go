@@ -345,6 +345,8 @@ func Run(t *testing.T, factory func(t *testing.T) Bench) {
 		if got := until(t, b, run.Healthy); got.Seat != b.Seat || got.Why != "" {
 			t.Fatalf("%+v", got)
 		}
+		main.Placement = 2
+		want(t, b.Runtime.Prepare(t.Context(), main), run.ErrState)
 		b.Plug(false)
 		if got := until(t, b, run.Stopped); got.Why != run.WhyAway || got.Seat != b.Seat {
 			t.Fatalf("%+v", got)
@@ -375,6 +377,9 @@ func Run(t *testing.T, factory func(t *testing.T) Bench) {
 			t.Skip("this machine has one disk")
 		}
 		seats, err := run.SeatsOf(b.Runtime)
+		if errors.Is(err, errors.ErrUnsupported) {
+			t.Skip("nobody asks this runtime for them")
+		}
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -108,7 +108,7 @@ func TestITServerAppsUpdateAndGoBack(t *testing.T) {
 		if got := b.ran(t, "one", "web", "cat /data/x"); got != text {
 			t.Errorf("%s: the data are %q", what, got)
 		}
-		if left, _ := filepath.Glob(filepath.Join(b.c.Folders, "data/one.*")); len(left) != 0 {
+		if left, _ := filepath.Glob(filepath.Join(b.where, "data/one.*")); len(left) != 0 {
 			t.Errorf("%s: %v", what, left)
 		}
 	}

@@ -41,6 +41,8 @@ var (
 	// ErrPart is a part that does not begin where the last one ended, or an end before the last one.
 	ErrPart = errors.New("folders: not the next part")
 	ErrFull = errors.New("folders: the disk is full")
+	// ErrAway is a folder of the apps that does not lie on the disk of the job.
+	ErrAway = errors.New("folders: the disk is not there")
 )
 
 // User is a user or `user:group` by number or name. A name is looked up in the image with this number.
@@ -71,6 +73,10 @@ type Mounted struct {
 }
 
 type Job struct {
+	// Device is the number of the file system that Apps and all mounted below it have to lie on, as mountinfo has it. Without
+	// it any will do.
+	Device string `json:"device,omitempty"`
+
 	Make    []Folder  `json:"make,omitempty"`
 	Share   []Share   `json:"share,omitempty"`
 	Door    string    `json:"door,omitempty"`
@@ -280,7 +286,7 @@ type Result struct {
 	Data   *run.DataAnswer `json:"data,omitempty"`
 }
 
-var faults = map[string]error{"link": ErrLink, "user": ErrUser, "other": ErrOther, "job": ErrJob, "none": ErrNone, "there": ErrThere, "part": ErrPart, "full": ErrFull}
+var faults = map[string]error{"link": ErrLink, "user": ErrUser, "other": ErrOther, "job": ErrJob, "none": ErrNone, "there": ErrThere, "part": ErrPart, "full": ErrFull, "away": ErrAway}
 
 // Fault is the error behind the word of a result.
 func (r Result) Fault() error {
@@ -403,6 +409,24 @@ func mounts(b []byte) []mountLine {
 
 func unescape(s string) string {
 	return strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`).Replace(s)
+}
+
+// lieOn looks at what the kernel mounted. A folder that is there proves nothing: the one of a disk that is away may be looked
+// for on another.
+func lieOn(device string, here []mountLine) error {
+	some := false
+	for _, m := range here {
+		if m.at == Apps || strings.HasPrefix(m.at, Apps+"/") {
+			if m.device != device {
+				return ErrAway
+			}
+			some = true
+		}
+	}
+	if !some {
+		return ErrAway
+	}
+	return nil
 }
 
 // same says whether each folder is mounted, by what the kernel mounted and not by its name. Where it is mounted says

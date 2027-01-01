@@ -42,6 +42,15 @@ func (t tree) run(j Job) Result {
 }
 
 func (t tree) do(j Job, r *Result) error {
+	if j.Device != "" {
+		here, err := os.ReadFile(t.proc + "/self/mountinfo")
+		if err != nil {
+			return err
+		}
+		if err := lieOn(j.Device, mounts(here)); err != nil {
+			return err
+		}
+	}
 	for _, f := range j.Make {
 		if err := t.make(f); err != nil {
 			return err

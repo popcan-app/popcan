@@ -97,7 +97,7 @@ func TestNoSecretIsKeptBesideTheApps(t *testing.T) {
 	x.Mounts = append(x.Mounts, spec.Mount{Kind: spec.FromConfig, Name: "c", Target: "/c"})
 	r := offline(t, t.TempDir())
 	var secrets []string
-	c := r.service(s, "m", *x, imageConfig{ID: "id"}, func(v string) string { secrets = append(secrets, v); return "name" })
+	c := r.service(r.main(), s, "m", *x, imageConfig{ID: "id"}, func(v string) string { secrets = append(secrets, v); return "name" })
 	if !slices.Equal(secrets, []string{"p-s3cret", "a=s3cret"}) || c.SecretEnv["KEY"] != "name" || c.Env["VERSION"] != "1" || len(c.Env) != 1 {
 		t.Errorf("%q %+v", secrets, c)
 	}

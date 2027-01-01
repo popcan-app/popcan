@@ -110,13 +110,19 @@ func (r *Runtime) helperImage(ctx context.Context) (string, error) {
 	return id, nil
 }
 
-// folders runs one job on the apps' folders in a container without a network.
-func (r *Runtime) folders(ctx context.Context, j folders.Job, images []string, pid int) (folders.Result, error) {
-	return r.foldersWith(ctx, j, images, pid, helperTime, nil)
+// folders runs one job on the apps' folders of a disk and on the shared ones, in a container without a network.
+func (r *Runtime) folders(ctx context.Context, g ground, j folders.Job, images []string, pid int) (folders.Result, error) {
+	return r.foldersWith(ctx, g, j, images, pid, helperTime, nil)
 }
 
-func (r *Runtime) foldersWith(ctx context.Context, j folders.Job, images []string, pid int, within time.Duration, change func(*container)) (folders.Result, error) {
+func (r *Runtime) foldersWith(ctx context.Context, g ground, j folders.Job, images []string, pid int, within time.Duration, change func(*container)) (folders.Result, error) {
+	out, err := r.help(ctx, g, j, images, pid, within, change)
+	return out, r.unlessAway(g.seat, err)
+}
+
+func (r *Runtime) help(ctx context.Context, g ground, j folders.Job, images []string, pid int, within time.Duration, change func(*container)) (folders.Result, error) {
 	var out folders.Result
+	j.Device = g.device
 	image, err := r.helperImage(ctx)
 	if err != nil {
 		return out, err
@@ -131,7 +137,7 @@ func (r *Runtime) foldersWith(ctx context.Context, j folders.Job, images []strin
 	s.CapAdd = []string{"CHOWN", "DAC_OVERRIDE", "FOWNER"}
 	s.NetNS = &namespace{Mode: "none"}
 	s.Mounts = []mount{
-		bind(r.c.Folders+"/data", folders.Apps, false),
+		bind(g.dir+"/data", folders.Apps, false),
 		bind(r.c.Folders+"/shared", folders.Shared, false),
 		bind(r.c.Doors, folders.Doors, false),
 	}

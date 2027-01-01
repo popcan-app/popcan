@@ -22,7 +22,7 @@ const seedTime = 2 * time.Hour
 
 // keeps are the places of the images that get a folder of the app, by service. A folder that is there already stays
 // mounted when an image declares its place no more: the app may still look for its data there.
-func (r *Runtime) keeps(ctx context.Context, p spec.Plan, was record, images []imageConfig, came bool) (map[string][]string, error) {
+func (r *Runtime) keeps(ctx context.Context, g ground, p spec.Plan, was record, images []imageConfig, came bool) (map[string][]string, error) {
 	out := map[string][]string{}
 	look := folders.Look{}
 	refs := make([]string, len(images))
@@ -40,7 +40,7 @@ func (r *Runtime) keeps(ctx context.Context, p spec.Plan, was record, images []i
 		return out, nil
 	}
 	look.Dir = p.App + "/" + spec.KeptDir
-	got, err := r.folders(ctx, folders.Job{Look: &look}, refs, 0)
+	got, err := r.folders(ctx, g, folders.Job{Look: &look}, refs, 0)
 	if err != nil {
 		return nil, folderErr(err)
 	}
@@ -63,7 +63,7 @@ func (r *Runtime) keeps(ctx context.Context, p spec.Plan, was record, images []i
 // fill gives each empty folder of such a place what belongs there before the app starts: what the app had in a nameless
 // volume, else what the image has. The volume stays until the app goes with its data: going back to a version from before
 // brings a copy without this folder.
-func (r *Runtime) fill(ctx context.Context, p spec.Plan, x record, there map[string]found) error {
+func (r *Runtime) fill(ctx context.Context, g ground, p spec.Plan, x record, there map[string]found) error {
 	kept := p.Kept()
 	if len(kept) == 0 {
 		return nil
@@ -103,7 +103,7 @@ func (r *Runtime) fill(ctx context.Context, p spec.Plan, x record, there map[str
 	if len(mounts) > 0 {
 		within = seedTime
 	}
-	_, err = r.foldersWith(ctx, job, refs, 0, within, func(c *container) { reads(c, mounts) })
+	_, err = r.foldersWith(ctx, g, job, refs, 0, within, func(c *container) { reads(c, mounts) })
 	return folderErr(err)
 }
 

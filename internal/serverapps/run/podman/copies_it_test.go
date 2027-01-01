@@ -186,7 +186,7 @@ func putBackWith(t *testing.T, kind, password string, change func(*spec.Plan), a
 			}
 		}
 		if x.plain == "now" {
-			if text, err := os.ReadFile(filepath.Join(b.c.Folders, "data/one/data/x")); err != nil || string(text) != "now\n" {
+			if text, err := os.ReadFile(filepath.Join(b.where, "data/one/data/x")); err != nil || string(text) != "now\n" {
 				t.Errorf("%q %v", text, err)
 			}
 		}
@@ -204,7 +204,7 @@ func putBackWith(t *testing.T, kind, password string, change func(*spec.Plan), a
 	if err := b.DropBeside(ctx, "one", 1, "j1"); err != nil {
 		t.Fatal(err)
 	}
-	if left, _ := filepath.Glob(filepath.Join(b.c.Folders, "data/one.*")); len(left) != 0 {
+	if left, _ := filepath.Glob(filepath.Join(b.where, "data/one.*")); len(left) != 0 {
 		t.Error(left)
 	}
 }
@@ -260,7 +260,7 @@ func TestITServerAppsPutSQLiteBack(t *testing.T) {
 	}
 	over()
 	b.ran(t, "one", "web", "touch /data/app.db && chown 1000:1000 /data/app.db && chmod 640 /data/app.db && ln -s /etc/passwd /data/link.db")
-	at := filepath.Join(b.c.Folders, "data/one/data/app.db")
+	at := filepath.Join(b.where, "data/one/data/app.db")
 	db, err := sql.Open("sqlite", at)
 	if err != nil {
 		t.Fatal(err)
@@ -334,7 +334,7 @@ func TestITServerAppsCopyNothingOfAPartThatIsOff(t *testing.T) {
 	if err := b.start(t, on); err != nil {
 		t.Fatal(err)
 	}
-	media := filepath.Join(b.c.Folders, "data/one/media/y")
+	media := filepath.Join(b.where, "data/one/media/y")
 	b.until(t, "one", "written", func(run.AppState) bool { _, err := os.Stat(media); return err == nil })
 	if err := b.Stop(ctx, "one", 1); err != nil {
 		t.Fatal(err)
@@ -343,10 +343,10 @@ func TestITServerAppsCopyNothingOfAPartThatIsOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	v.bring(t, "one", "j1", v.save(t, "one"))
-	if got, _ := filepath.Glob(filepath.Join(b.c.Folders, "data/one.j1/app/*/*")); len(got) != 1 || !strings.HasSuffix(got[0], "/data/x") {
+	if got, _ := filepath.Glob(filepath.Join(b.where, "data/one.j1/app/*/*")); len(got) != 1 || !strings.HasSuffix(got[0], "/data/x") {
 		t.Error(got)
 	}
-	if _, err := os.Stat(filepath.Join(b.c.Folders, "data/one/never")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(b.where, "data/one/never")); !os.IsNotExist(err) {
 		t.Error("the copy made a folder", err)
 	}
 	if err := errors.Join(b.Stop(ctx, "one", 1), b.Swap(ctx, "one", 1, "j1", false)); err != nil {
@@ -369,7 +369,7 @@ func TestITNightVeryManyFilesOfAServerAppComeBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range files {
-		at := filepath.Join(b.c.Folders, "data/one/data", strconv.Itoa(i/1000), strconv.Itoa(i))
+		at := filepath.Join(b.where, "data/one/data", strconv.Itoa(i/1000), strconv.Itoa(i))
 		if i%1000 == 0 {
 			if err := errors.Join(os.Mkdir(filepath.Dir(at), 0o755), os.Chown(filepath.Dir(at), DefaultOwner, DefaultOwner)); err != nil {
 				t.Fatal(err)

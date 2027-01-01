@@ -80,8 +80,15 @@ func (r *Runtime) Run(ctx context.Context) {
 				r.log.Warn("the server apps that fit again were not started", "err", err)
 			}
 			records := r.records()
-			next := r.next(records, there)
+			gone := r.gone(records)
+			next := r.next(without(records, gone), there)
 			for name, x := range records {
+				if gone[name] && x.Wanted {
+					if r.stirred(name) || !x.Until.IsZero() || r.running(there, name, x.RunsMark) {
+						r.attend(ctx, &work, name)
+					}
+					continue
+				}
 				if x.Wanted && (len(next) == 0 || slices.Contains(next, name) || r.known(name) || r.running(there, name, x.RunsMark)) || leftover(there, name, x) {
 					r.attend(ctx, &work, name)
 				}
@@ -298,8 +305,9 @@ func (r *Runtime) attend(ctx context.Context, work *sync.WaitGroup, name string)
 		defer done()
 		x := r.record(name)
 		p, err := r.f.plan(name, x.Runs)
+		_, disk := r.ground(x.Seat)
 		if err != nil {
-			if x.Wanted && !r.expired(x) {
+			if x.Wanted && !r.expired(x) && disk == nil {
 				return
 			}
 			p, err = r.planOf(ctx, name, x.Runs, x.RunsMark)
@@ -308,8 +316,13 @@ func (r *Runtime) attend(ctx context.Context, work *sync.WaitGroup, name string)
 		case err != nil:
 		case !x.Wanted:
 			err = r.down(ctx, a, p, x.RunsMark, nil)
-		case r.expired(x):
+		case r.expired(x), disk != nil && !x.Until.IsZero():
 			err = r.off(ctx, a, name, p, x.RunsMark, "")
+		case disk != nil:
+			// It stays wanted. Without its disk an app has nothing to put away, so it is not given long.
+			if err = r.down(ctx, a, p, x.RunsMark, url.Values{"timeout": {"10"}}); err == nil {
+				r.rest(a)
+			}
 		default:
 			within, stop := r.within(ctx, x)
 			err = r.tend(within, a, p, x.RunsMark)
@@ -562,7 +575,7 @@ func (r *Runtime) up(ctx context.Context, a *app, p spec.Plan, mark string, resu
 
 // folderOfDoor makes the folder of the pipe's socket again: it lies in memory and is gone after a restart.
 func (r *Runtime) folderOfDoor(ctx context.Context, app string) error {
-	_, err := r.folders(ctx, folders.Job{Door: app}, nil, 0)
+	_, err := r.folders(ctx, r.main(), folders.Job{Door: app}, nil, 0)
 	return folderErr(err)
 }
 
@@ -608,12 +621,19 @@ func (r *Runtime) await(ctx context.Context, a *app, p spec.Plan, mark string, n
 // startOne sets the container up, looks at what the kernel mounted, and only then lets it begin. A look at the folders
 // before would not do: another service can put a link into one at any moment.
 func (r *Runtime) startOne(ctx context.Context, a *app, p spec.Plan, mark string, v spec.Service) error {
-	name := named(p.App, mark, v.Name)
+	name, x := named(p.App, mark, v.Name), r.record(p.App)
+	g, err := r.ground(x.Seat)
+	if err == nil {
+		err = r.lies(g, p.App, x.Placement)
+	}
+	if err != nil {
+		return err
+	}
 	if err := r.join(ctx, p, v.Name, name); err != nil {
 		return err
 	}
 	if err := r.act(ctx, name, "init", nil); err != nil {
-		return err
+		return r.unlessAway(g.seat, err)
 	}
 	var want []folders.Mounted
 	var also []mount
@@ -635,7 +655,7 @@ func (r *Runtime) startOne(ctx context.Context, a *app, p spec.Plan, mark string
 		if c.State.Pid <= 1 {
 			return run.ErrRefused
 		}
-		if _, err := r.foldersWith(ctx, folders.Job{Mounted: want}, nil, c.State.Pid, helperTime, func(c *container) { c.Mounts = append(c.Mounts, also...) }); err != nil {
+		if _, err := r.foldersWith(ctx, g, folders.Job{Mounted: want}, nil, c.State.Pid, helperTime, func(c *container) { c.Mounts = append(c.Mounts, also...) }); err != nil {
 			_ = r.act(context.WithoutCancel(ctx), name, "stop", url.Values{"timeout": {"0"}})
 			return folderErr(err)
 		}
@@ -883,12 +903,16 @@ func (r *Runtime) watchDisks(ctx context.Context) {
 				size = now
 				r.measure(ctx)
 			}
-			r.watchDisk(ctx)
+			grounds := r.grounds()
+			r.keepLevels(grounds)
+			for _, g := range grounds {
+				r.watchDisk(ctx, g)
+			}
 			if there, err := r.list(ctx); err == nil {
 				r.forgotten(ctx, there)
 			}
 		}
-		if r.full() {
+		if r.anyFull() {
 			t.Reset(lowEvery)
 		} else {
 			t.Reset(diskEvery)
@@ -928,33 +952,50 @@ func space(dir string) (all, usable int64, ok bool) {
 	return int64(fs.Blocks * size), int64(fs.Bavail * size), true //nolint:gosec // no disk is that large
 }
 
-func (r *Runtime) watchDisk(ctx context.Context) {
-	free, all, ok := r.disk(ctx)
+// keepLevels forgets the disks that went.
+func (r *Runtime) keepLevels(grounds []ground) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	maps.DeleteFunc(r.levels, func(seat string, _ level) bool {
+		return !slices.ContainsFunc(grounds, func(g ground) bool { return g.seat == seat })
+	})
+}
+
+func (r *Runtime) anyFull() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.ContainsFunc(slices.Collect(maps.Values(r.levels)), func(l level) bool { return l.low })
+}
+
+func (r *Runtime) watchDisk(ctx context.Context, g ground) {
+	free, all, ok := r.free(ctx, g)
 	if !ok {
 		return
 	}
-	low := free < min(all/10, diskFloor)
+	now := levelOf(g.seat, free, all)
 	r.mu.Lock()
-	was, before := r.low, r.free
-	r.low, r.empty, r.free = low, free < diskEmpty, free
+	was := r.levels[g.seat]
+	r.levels[g.seat] = now
 	r.mu.Unlock()
-	if low && !was {
+	if now.low && !was.low && g.seat == "" {
+		// Of the others the page of the disks tells.
 		r.c.Said(Event{Code: DiskLow, Bytes: free})
 	}
-	if free < diskEmpty && !r.endTakes(ctx) && (free < before || !was) {
-		r.stopLargest(ctx, free)
+	if now.empty && !r.endTakes(ctx, g.seat) && (free < was.free || !was.low) {
+		r.stopLargest(ctx, g.seat, free)
 	}
 }
 
-// endTakes ends the copies to this machine, which go before any app that runs here.
-func (r *Runtime) endTakes(ctx context.Context) (some bool) {
+// endTakes ends the copies to a disk of this machine, which go before any app that runs here.
+func (r *Runtime) endTakes(ctx context.Context, seat string) (some bool) {
 	there, err := r.list(ctx)
 	if err != nil {
 		return false
 	}
-	err = r.dropCarries(ctx, there, func(_, side string) bool {
-		some = some || side == string(run.Take)
-		return side == string(run.Take)
+	err = r.dropCarries(ctx, there, func(app, side string) bool {
+		here := side == string(run.Take) && r.record(app).Seat == seat
+		some = some || here
+		return here
 	})
 	return some && err == nil
 }
@@ -962,15 +1003,14 @@ func (r *Runtime) endTakes(ctx context.Context) (some bool) {
 // besideSize is what a move of an app takes beside its own folders.
 type besideSize struct{ shared, images, all int64 }
 
-func (r *Runtime) measured(ctx context.Context) (map[string]int64, map[string]besideSize, error) {
-	got, err := r.folders(ctx, folders.Job{Measure: true}, nil, 0)
+// measured answers what each app takes, how much of it its containers take, and what a move takes beside that. What lies on
+// a disk that is away counts as it did last.
+func (r *Runtime) measured(ctx context.Context) (out, layers map[string]int64, others map[string]besideSize, err error) {
+	got, err := r.folders(ctx, r.main(), folders.Job{Measure: true}, nil, 0)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	out := got.Apps
-	if out == nil {
-		out = map[string]int64{}
-	}
+	out, layers = r.seated(ctx, got.Apps), map[string]int64{}
 	var boxes []struct {
 		Labels  map[string]string
 		ImageID string
@@ -980,14 +1020,14 @@ func (r *Runtime) measured(ctx context.Context) (map[string]int64, map[string]be
 	}
 	q := url.Values{"all": {"true"}, "size": {"true"}}
 	if err := r.e.Do(ctx, http.MethodGet, "/libpod/containers/json", q, nil, &boxes); err != nil {
-		return nil, nil, r.mapErr("measured", err)
+		return nil, nil, nil, r.mapErr("measured", err)
 	}
 	var images []struct {
 		ID   string `json:"Id"`
 		Size int64
 	}
 	if err := r.e.Do(ctx, http.MethodGet, "/libpod/images/json", nil, nil, &images); err != nil {
-		return nil, nil, r.mapErr("measured", err)
+		return nil, nil, nil, r.mapErr("measured", err)
 	}
 	sizes, uses := map[string]int64{}, map[string]map[string]bool{}
 	for _, i := range images {
@@ -1000,6 +1040,7 @@ func (r *Runtime) measured(ctx context.Context) (map[string]int64, map[string]be
 		}
 		if c.Size != nil {
 			out[n] += c.Size.RwSize
+			layers[n] += c.Size.RwSize
 		}
 		if uses[n] == nil {
 			uses[n] = map[string]bool{}
@@ -1010,7 +1051,7 @@ func (r *Runtime) measured(ctx context.Context) (map[string]int64, map[string]be
 	for _, n := range got.Shared {
 		all += n
 	}
-	others := map[string]besideSize{}
+	others = map[string]besideSize{}
 	for n, x := range r.records() {
 		o := besideSize{all: all}
 		if p, err := r.f.plan(n, or(x.Runs, x.Next)); err == nil {
@@ -1021,7 +1062,35 @@ func (r *Runtime) measured(ctx context.Context) (map[string]int64, map[string]be
 		}
 		others[n] = o
 	}
-	return out, others, nil
+	return out, layers, others, nil
+}
+
+// seated puts what lies on the further disks to what was found on the main one. Of each app only the folder in use counts.
+func (r *Runtime) seated(ctx context.Context, found map[string]int64) map[string]int64 {
+	records, out := r.records(), map[string]int64{}
+	r.mu.Lock()
+	for n, x := range records {
+		if x.Seat != "" {
+			out[n] = r.sizes[n] - r.layers[n]
+		}
+	}
+	r.mu.Unlock()
+	for _, g := range r.grounds() {
+		if g.seat != "" {
+			got, err := r.folders(ctx, g, folders.Job{Measure: true}, nil, 0)
+			if err != nil {
+				r.log.Warn("a disk with server apps could not be measured", "err", err)
+				continue
+			}
+			found = got.Apps
+		}
+		for n, size := range found {
+			if records[n].Seat == g.seat {
+				out[n] = size
+			}
+		}
+	}
+	return out
 }
 
 // sharedSize counts the shared folders of a plan by the first part of their names, as they are measured.
@@ -1058,7 +1127,7 @@ func (r *Runtime) unmeasured() bool {
 }
 
 func (r *Runtime) measure(ctx context.Context) {
-	got, others, err := r.measured(ctx)
+	got, layers, others, err := r.measured(ctx)
 	if err != nil {
 		return
 	}
@@ -1067,7 +1136,7 @@ func (r *Runtime) measure(ctx context.Context) {
 	for n := range r.kept.Apps {
 		got[n] += 0
 	}
-	r.sizes, r.beside = got, others
+	r.sizes, r.layers, r.beside = got, layers, others
 }
 
 // largest is the wanted app that grew most, "" when none grew by much. Without a measurement of now it is the largest.
@@ -1085,28 +1154,29 @@ func largest(wanted []string, before, now map[string]int64) string {
 	return name
 }
 
-// stopLargest stops the running app that grew most since the last look. The disk is the phone's and the database's too.
-func (r *Runtime) stopLargest(ctx context.Context, free int64) {
-	got, _, err := r.measured(ctx)
+// stopLargest stops the running app that grew most on a disk since the last look. The main one is the phone's and the
+// database's too.
+func (r *Runtime) stopLargest(ctx context.Context, seat string, free int64) {
+	got, layers, _, err := r.measured(ctx)
 	r.mu.Lock()
-	before := r.sizes
+	before, had := r.sizes, r.layers
 	r.mu.Unlock()
 	if err != nil {
 		got = nil
 	}
 	wanted := []string{}
 	for n, x := range r.records() {
-		if x.Wanted {
+		if x.Wanted && (seat == "" || x.Seat == seat) {
 			wanted = append(wanted, n)
 		}
 	}
 	name := ""
 	if before != nil {
-		name = largest(owners(wanted), before, got)
+		name = largest(owners(wanted), r.on(seat, before, had), r.on(seat, got, layers))
 	}
 	if got != nil && (before == nil || name != "") {
 		r.mu.Lock()
-		r.sizes = got
+		r.sizes, r.layers = got, layers
 		r.mu.Unlock()
 	}
 	if name == "" {
@@ -1125,5 +1195,5 @@ func (r *Runtime) stopLargest(ctx context.Context, free int64) {
 	if err := r.off(ctx, a, name, p, x.RunsMark, DiskFull); err != nil {
 		r.log.Warn("the disk is nearly full and a server app could not be stopped", "app", name, "err", err)
 	}
-	r.c.Said(Event{Code: DiskFull, App: name, Bytes: free})
+	r.c.Said(Event{Code: DiskFull, App: name, Seat: seat, Bytes: free})
 }

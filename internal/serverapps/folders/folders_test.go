@@ -2,8 +2,24 @@ package folders
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
+
+func TestTheDiskOfAJobIsTheOneMounted(t *testing.T) {
+	t.Parallel()
+	for want, here := range map[string][]mountLine{
+		"":                  {{"8:2", "/", "/"}, {"8:2", "/shared", Shared}, {"0:50", "/apps/data", Apps}},
+		"one app":           {{"0:50", "/apps/data/one", Apps + "/one"}},
+		"!the main disk":    {{"8:2", "/data", Apps}},
+		"!a part elsewhere": {{"0:50", "/apps/data/one", Apps + "/one"}, {"8:2", "/data/two", Apps + "/two"}},
+		"!nothing":          {{"0:50", "/", "/"}},
+	} {
+		if err := lieOn("0:50", here); strings.HasPrefix(want, "!") != errors.Is(err, ErrAway) {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+}
 
 func TestWho(t *testing.T) {
 	t.Parallel()

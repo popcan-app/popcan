@@ -141,7 +141,7 @@ func (r *Runtime) putStartFills(ctx context.Context, s run.Slot, m string) error
 
 // ownVersion puts the version of the files a plan uses into its folder and removes those no plan needs. Every start looks
 // at each byte once more. With a mark it makes the first copies too.
-func (r *Runtime) ownVersion(ctx context.Context, p spec.Plan, x record, m string) error {
+func (r *Runtime) ownVersion(ctx context.Context, g ground, p spec.Plan, x record, m string) error {
 	if len(p.Files) == 0 && !r.f.hasOwn(p.App) {
 		return nil
 	}
@@ -175,7 +175,11 @@ func (r *Runtime) ownVersion(ctx context.Context, p spec.Plan, x record, m strin
 		return run.ErrInvalid
 	}
 	bodies[0] = bytes.NewReader(append(line, '\n'))
-	_, err = r.workWith(ctx, folders.Job{Own: true}, []mount{bind(r.c.Folders, folders.Root, false)}, io.MultiReader(bodies...), func(c *container) {
+	mounts := []mount{bind(r.c.Folders, folders.Root, false)}
+	if g.seat != "" {
+		mounts = append(mounts, bind(g.dir+"/data", folders.Apps, false))
+	}
+	_, err = r.workWith(ctx, g, folders.Job{Own: true}, mounts, io.MultiReader(bodies...), func(c *container) {
 		for _, n := range fills {
 			c.Secrets = append(c.Secrets, secretMount{Source: numbered(named(p.App, m, startName), n), Target: folders.Filled + "/" + strconv.Itoa(n), Mode: 0o400})
 		}
@@ -228,7 +232,7 @@ func (r *Runtime) dropOwn(ctx context.Context, app string) error {
 	if err != nil {
 		return run.ErrInvalid
 	}
-	if _, err := r.work(ctx, folders.Job{Own: true}, []mount{bind(r.c.Folders, folders.Root, false)}, bytes.NewReader(append(line, '\n'))); err != nil {
+	if _, err := r.work(ctx, r.main(), folders.Job{Own: true}, []mount{bind(r.c.Folders, folders.Root, false)}, bytes.NewReader(append(line, '\n'))); err != nil {
 		return err
 	}
 	return r.f.keepOwn(app)

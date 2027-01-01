@@ -50,7 +50,7 @@ func (p *podmans) ServeHTTP(w http.ResponseWriter, q *http.Request) {
 		_, _ = io.WriteString(w, "{}")
 		return
 	}
-	if path == "networks/json" {
+	if path == "networks/json" || path == "secrets/json" {
 		_, _ = io.WriteString(w, "[]")
 		return
 	}
@@ -430,7 +430,7 @@ func TestLocalhostIsOneAddress(t *testing.T) {
 	t.Parallel()
 	p := once("one", nil, spec.RestartUnasked)
 	p.Services[0].Hosts = []spec.Host{{Name: "other", Address: "192.0.2.1"}}
-	c := offline(t, t.TempDir()).service(run.Slot{Plan: p}, "m", p.Services[0], imageConfig{}, nil)
+	c := offline(t, t.TempDir()).service(ground{}, run.Slot{Plan: p}, "m", p.Services[0], imageConfig{}, nil)
 	if !slices.Equal(c.Hosts, []string{"localhost:127.0.0.1", "other:192.0.2.1"}) {
 		t.Errorf("%q", c.Hosts)
 	}

@@ -193,7 +193,7 @@ func TestITServerAppsKeepWhatTheirImagesPutOutsideTheirFolders(t *testing.T) {
 	if err := errors.Join(b.Stop(ctx, "one", 1), b.Remove(ctx, "one", 1, true)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(b.c.Folders, "data/one")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(b.where, "data/one")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("something is left", err)
 	}
 }
@@ -216,7 +216,7 @@ func TestITServerAppsBringInWhatTheyKeptOutsideBefore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			c := b.service(s, "before", s.Plan.Services[0], image, func(string) string { return "" })
+			c := b.service(b.main(), s, "before", s.Plan.Services[0], image, func(string) string { return "" })
 			c.Declared = ""
 			if err := errors.Join(b.f.putPlan(s.Plan, hash, nil), b.create(ctx, c), b.act(ctx, c.Name, "start", nil), b.ask(ctx, c.Name, "echo real >"+place+"/x", io.Discard), b.act(ctx, c.Name, "stop", url.Values{"timeout": {"0"}})); err != nil {
 				t.Fatal(err)
@@ -254,7 +254,7 @@ func TestITServerAppsBringInWhatTheyKeptOutsideBefore(t *testing.T) {
 				t.Errorf("%q", got)
 			}
 			// Going back brings a copy of before, which has no such folder.
-			at := filepath.Join(b.c.Folders, "data/one/.popcan/web")
+			at := filepath.Join(b.where, "data/one/.popcan/web")
 			if err := errors.Join(b.Stop(ctx, "one", 1), os.RemoveAll(at), b.Prepare(ctx, s), b.Start(ctx, "one", 1, 0)); err != nil {
 				t.Fatal(err)
 			}

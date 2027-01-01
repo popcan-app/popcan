@@ -20,6 +20,8 @@ type record struct {
 	// Empty says that a removal took the data too, Before that the app is from before this machine joined.
 	Empty  bool `json:"empty,omitempty"`
 	Before bool `json:"before,omitempty"`
+	// Seat is the disk of the folders, empty for the main one.
+	Seat string `json:"seat,omitempty"`
 	// Next is the plan prepared last, Runs the one started last. A mark also tells other secrets for the same plan.
 	Next     string `json:"next"`
 	NextMark string `json:"nextMark"`

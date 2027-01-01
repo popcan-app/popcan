@@ -249,6 +249,9 @@ func (f *Fake) Prepare(ctx context.Context, s run.Slot) error {
 	if f.data[app] && s.Placement == f.last[app] && s.Seat != f.seats[app] {
 		return run.ErrState
 	}
+	if a != nil && s.Seat != f.seats[app] && (a.state == run.Healthy || a.resumes) {
+		return run.ErrState
+	}
 	if err := f.ready(s.Seat); err != nil {
 		return err
 	}
@@ -521,7 +524,7 @@ func (f *Fake) Erase(ctx context.Context) error {
 	clear(f.images)
 	clear(f.last)
 	clear(f.apps)
-	clear(f.data)
+	maps.DeleteFunc(f.data, func(app string, _ bool) bool { return f.seats[app] == "" })
 	clear(f.seats)
 	clear(f.files)
 	return nil

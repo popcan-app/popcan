@@ -64,7 +64,9 @@ const (
 )
 
 type Event struct {
-	Code    Code
+	Code Code
+	// Seat is the further disk that is full, empty for the main one.
+	Seat    string
 	App     string
 	Service string
 	Bytes   int64
@@ -96,6 +98,8 @@ type Config struct {
 	// Disks are the further disks of this machine as they are now, also those that are away. Without it there is only the
 	// main one.
 	Disks func() []Disk
+	// Popcan is the id a card on a further disk names as its owner.
+	Popcan func() string
 }
 
 // Disk is a further disk. Only one that is Ready has a Folder and a Device, the number of its file system as mountinfo has
@@ -127,13 +131,13 @@ type Runtime struct {
 	kept kept
 	apps map[string]*app
 	away bool
-	low  bool
-	// empty is true while not even a start is allowed.
-	empty bool
-	free  int64
+	// levels is how full each disk is, by seat. While one is empty not even a start is allowed there.
+	levels map[string]level
 	// tight is true while few locks are free.
 	tight bool
 	sizes map[string]int64
+	// layers is the part of sizes that the containers of an app take, always on the main disk.
+	layers map[string]int64
 	// beside is what else a move of an app takes along.
 	beside map[string]besideSize
 	pulls  map[int]context.CancelFunc
@@ -218,7 +222,7 @@ func New(c Config) (*Runtime, error) {
 	if c.Dial == nil {
 		c.Dial = func(ctx context.Context) (net.Conn, error) { return open(ctx, c.Run, "podman.sock", c.Owner) }
 	}
-	r := &Runtime{c: c, e: engine.Over(c.Dial), log: or(c.Log, slog.Default()), f: files{c.Dir}, apps: map[string]*app{}, pulls: map[int]context.CancelFunc{}, boot: rand.Text(), dumps: map[string]note{}, patience: run.CommandTime}
+	r := &Runtime{c: c, e: engine.Over(c.Dial), log: or(c.Log, slog.Default()), f: files{c.Dir}, apps: map[string]*app{}, pulls: map[int]context.CancelFunc{}, boot: rand.Text(), dumps: map[string]note{}, levels: map[string]level{}, patience: run.CommandTime}
 	var err error
 	if r.kept, err = r.f.load(); err != nil {
 		return nil, err
@@ -240,7 +244,7 @@ func (r *Runtime) blame(ctx context.Context, err error) error {
 	if !errors.Is(err, run.ErrRefused) {
 		return err
 	}
-	if _, own := r.folders(ctx, folders.Job{}, nil, 0); errors.Is(own, run.ErrRefused) {
+	if _, own := r.folders(ctx, r.main(), folders.Job{}, nil, 0); errors.Is(own, run.ErrRefused) {
 		return run.ErrEngine
 	}
 	return err
@@ -419,7 +423,7 @@ func (r *Runtime) Pull(ctx context.Context, images []spec.Image, said func(devic
 		} else if !errors.Is(err, run.ErrMissing) {
 			return err
 		}
-		if r.full() {
+		if r.full("") {
 			return run.ErrDisk
 		}
 		var last devices.Fetched
@@ -462,16 +466,16 @@ func (r *Runtime) undelivered(i spec.Image, err error) error {
 	return devices.ErrDownload
 }
 
-func (r *Runtime) full() bool {
+func (r *Runtime) full(seat string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.low
+	return r.levels[seat].low
 }
 
-func (r *Runtime) almostFull() bool {
+func (r *Runtime) almostFull(seat string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.empty
+	return r.levels[seat].empty
 }
 
 func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
@@ -481,7 +485,7 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 	if spec.Check(s.Plan) != nil {
 		return run.ErrInvalid
 	}
-	if s.Seat != "" {
+	if s.Seat != "" && r.c.Disks == nil {
 		return errors.ErrUnsupported
 	}
 	hash, err := spec.Hash(s.Plan)
@@ -507,16 +511,28 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 	if err != nil {
 		return err
 	}
+	if s.Seat != was.Seat && (s.Placement == was.Placement && !was.Empty || was.Wanted || r.running(there, name, was.RunsMark)) {
+		return run.ErrState
+	}
+	g, err := r.ground(s.Seat)
+	if err != nil {
+		return err
+	}
+	if before, bad := r.f.plan(name, was.Next); bad == nil && s.Placement == was.Placement && !was.Removed {
+		if err := r.still(ctx, g, before, s.Placement); err != nil {
+			return err
+		}
+	}
 	images := make([]imageConfig, len(s.Plan.Services))
 	for i, x := range s.Plan.Services {
 		if images[i], err = r.image(ctx, x.Image); err != nil {
 			return err
 		}
 	}
-	if r.almostFull() {
+	if r.almostFull("") || r.almostFull(g.seat) {
 		return run.ErrDisk
 	}
-	kept, err := r.keeps(ctx, s.Plan, was, images, s.Came)
+	kept, err := r.keeps(ctx, g, s.Plan, was, images, s.Came)
 	if err != nil {
 		return err
 	}
@@ -532,14 +548,17 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 		if x.Removed {
 			*x = record{Volumes: x.Volumes}
 		}
-		x.Placement = s.Placement
+		x.Placement, x.Seat = s.Placement, s.Seat
 	}); err != nil {
 		return err
 	}
-	if err := r.blame(ctx, r.ownVersion(ctx, s.Plan, was, "")); err != nil {
+	if err := r.blame(ctx, r.ownVersion(ctx, g, s.Plan, was, "")); err != nil {
 		return err
 	}
-	if err := r.blame(ctx, r.build(ctx, s, m, images, there)); err != nil {
+	if err := r.blame(ctx, r.build(ctx, g, s, m, images, there)); err != nil {
+		return err
+	}
+	if err := r.putCard(g, plan, hash, s.Placement); err != nil {
 		return err
 	}
 	if err := r.f.putPlan(plan, hash, s.Plan.Kept()); err != nil {
@@ -609,15 +628,22 @@ func (r *Runtime) Start(ctx context.Context, name string, placement int64, trial
 	if err != nil {
 		return run.ErrNotFound
 	}
+	g, err := r.ground(x.Seat)
+	if err == nil {
+		err = r.still(ctx, g, p, x.Placement)
+	}
+	if err != nil {
+		return err
+	}
 	// Nothing may still write into the folders of an app that runs.
 	if err := r.dropCarries(ctx, there, func(app, side string) bool { return app == name && side == string(run.Take) }); err != nil {
 		return err
 	}
 	if !x.Wanted {
-		if err := r.blame(ctx, r.ownVersion(ctx, p, x, x.NextMark)); err != nil {
+		if err := r.blame(ctx, r.ownVersion(ctx, g, p, x, x.NextMark)); err != nil {
 			return err
 		}
-		if err := r.blame(ctx, r.fill(ctx, p, x, there)); err != nil {
+		if err := r.blame(ctx, r.fill(ctx, g, p, x, there)); err != nil {
 			return err
 		}
 	}
@@ -865,6 +891,10 @@ func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data
 	if data && (x.Wanted || r.running(there, name, x.RunsMark)) {
 		return run.ErrState
 	}
+	g, away := r.ground(x.Seat)
+	if data && !x.Empty && away != nil {
+		return away
+	}
 	if x.Runs != "" && !x.Removed {
 		p, err := r.planOf(ctx, name, x.Runs, x.RunsMark)
 		if err != nil {
@@ -893,8 +923,13 @@ func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data
 		return err
 	}
 	if data {
-		if _, err := r.folders(ctx, folders.Job{Remove: name}, nil, 0); err != nil {
-			return folderErr(err)
+		if away == nil {
+			if _, err := r.folders(ctx, g, folders.Job{Remove: name}, nil, 0); err != nil {
+				return folderErr(err)
+			}
+			if err := r.dropCard(g, name); err != nil {
+				return err
+			}
 		}
 		if err := r.dropLeft(ctx, name, strings.Fields(r.record(name).Volumes)); err != nil {
 			return err
@@ -908,7 +943,7 @@ func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data
 			if data {
 				left = ""
 			}
-			*x = record{Placement: placement, Removed: true, Empty: data, Before: x.Before, Volumes: left}
+			*x = record{Placement: placement, Removed: true, Empty: data, Before: x.Before, Seat: x.Seat, Volumes: left}
 		})
 	}
 	if err != nil {
@@ -917,6 +952,7 @@ func (r *Runtime) Remove(ctx context.Context, name string, placement int64, data
 	r.mu.Lock()
 	clear(a.services)
 	delete(r.sizes, name)
+	delete(r.layers, name)
 	r.mu.Unlock()
 	r.f.keepPlans(name)
 	return nil
@@ -970,10 +1006,13 @@ func (r *Runtime) State(ctx context.Context) ([]run.AppState, error) {
 			names[n] = true
 		}
 	}
-	out := []run.AppState{}
+	out, gone := []run.AppState{}, r.gone(records)
 	for _, n := range slices.Sorted(maps.Keys(names)) {
 		if names[n] {
 			s := r.state(n, records[n], there)
+			if s.Seat = records[n].Seat; gone[n] {
+				withoutDisk(&s, records[n], r.running(there, n, records[n].RunsMark))
+			}
 			s.Disk, s.Shared, s.Images, s.AllShared = sizes[n], others[n].shared, others[n].images, others[n].all
 			if x := records[n]; x.Wanted {
 				s.Memory = r.takes(n, x)
@@ -982,6 +1021,20 @@ func (r *Runtime) State(ctx context.Context) ([]run.AppState, error) {
 		}
 	}
 	return out, nil
+}
+
+// withoutDisk is an app that waits for its disk. One that should run is off until then, and failing while it still has to end.
+func withoutDisk(s *run.AppState, x record, runs bool) {
+	s.Why = run.WhyAway
+	if !x.Wanted {
+		return
+	}
+	if s.State = run.Stopped; runs {
+		s.State = run.Failing
+	}
+	for i := range s.Services {
+		s.Services[i].State = s.State
+	}
 }
 
 func (r *Runtime) state(name string, x record, there map[string]found) run.AppState {

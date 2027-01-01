@@ -2,6 +2,7 @@
 # Runs the integration tests of the engine for server apps in a container that is made like Popcan's machine: its Alpine,
 # its packages, the scripts and settings of host/, no AppArmor. The host lends its kernel alone.
 # Needs Docker or rootful Podman, and versitygw of mise.toml in PATH.
+# POPCAN_IT_APPS_SEATED=1 lays the apps of the tests on the second disk.
 # Usage: scripts/it-apps.sh [pattern of tests] [pattern of tests left out]
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -15,6 +16,8 @@ docker info >/dev/null 2>&1 || root=(sudo)
 profile="abi <abi/4.0>,
 profile $name flags=(attach_disconnected,mediate_deleted) { allow all, }"
 confined=()
+# The kernel is the host's. Only a runner of CI gets more of it than it has.
+[ "${GITHUB_ACTIONS:-}" != true ] || sudo modprobe -a loop btrfs
 end() {
 	"${root[@]}" docker rm -f -v "$name" "$name-restic" >/dev/null 2>&1 || true
 	"${root[@]}" docker rmi -f "$name" "$name-restic" >/dev/null 2>&1 || true
@@ -46,6 +49,24 @@ set -eu
 mkdir /sys/fs/cgroup/inside
 while read -r p; do echo "$p" >/sys/fs/cgroup/inside/cgroup.procs || true; done </sys/fs/cgroup/cgroup.procs
 mount --make-rshared /
+# A second disk is a file system in a file, laid out as popcan-disks does it. Without one the tests about it are skipped.
+disk=''
+if [ -d /sys/module/loop ] && grep -qw btrfs /proc/filesystems; then
+	popcan-disks ground
+	id="$(cat /proc/sys/kernel/random/uuid)" at=/var/lib/popcan-disks
+	truncate -s 40G /var/lib/popcan-apps.disk
+	dev="$(losetup -f)"
+	[ -b "$dev" ] || mknod "$dev" b 7 "${dev#/dev/loop}"
+	losetup "$dev" /var/lib/popcan-apps.disk
+	trap 'umount "$at/$id" 2>/dev/null; losetup -d "$dev"' EXIT
+	mkfs.btrfs -q -U "$id" "$dev"
+	mount -o remount,rw "$at" && mkdir "$at/$id" && mount -o remount,ro "$at"
+	mount -t btrfs -o nosuid,nodev,noatime "$dev" "$at/$id"
+	mkdir -m 0711 "$at/$id/apps" && mkdir -m 0700 "$at/$id/cards" "$at/$id/apps/data" "$at/$id/apps/shared"
+	chown -R 2100:2100 "$at/$id/apps"
+	printf 'popcan-disk 1\nid %s\n' "$id" >"$at/$id/.popcan-disk"
+	disk="$id $dev"
+fi
 # "kill" is what turning server apps off does last, and the engine after it must start apps again.
 for step in ground kill fence memory; do popcan-apps "$step" /etc/conf.d/popcan; done
 # Podman run by hand as this user leaves a process that knows one user only. An engine that joins it starts no app.
@@ -67,7 +88,7 @@ podman save -q --format oci-archive -o /tmp/image.tar localhost/popcan-apps-it
 image="$(podman image inspect -f '{{.Id}}' localhost/popcan-apps-it)"
 /it/folders.test -test.v
 /it/carry.test -test.v -test.timeout 5m
-POPCAN_IT_APPS_IMAGE="/tmp/image.tar $image" /it/apps.test -test.v -test.timeout 30m -test.run "$1" -test.skip "$2" || {
+POPCAN_IT_APPS_DISK="$disk" POPCAN_IT_APPS_IMAGE="/tmp/image.tar $image" /it/apps.test -test.v -test.timeout 30m -test.run "$1" -test.skip "$2" || {
 	tail -50 /tmp/engine.log /tmp/attic.log
 	exit 1
 }
@@ -91,5 +112,5 @@ if [ "$(cat /sys/module/apparmor/parameters/enabled 2>/dev/null)" = Y ] && comma
 fi
 
 scripts/build-again.sh "${root[@]}" docker build -q -t "$name" -f "$work/Containerfile" "$work"
-"${root[@]}" docker run --name "$name" --privileged --cgroupns private "${confined[@]}" --tmpfs /run:exec --tmpfs /tmp:exec --tmpfs /var/tmp \
+"${root[@]}" docker run --name "$name" -e POPCAN_IT_APPS_SEATED --privileged --cgroupns private "${confined[@]}" --tmpfs /run:exec --tmpfs /tmp:exec --tmpfs /var/tmp \
 	-v /var/lib/containers -v /var/lib/popcan-apps "$name" /it/inside "$tests" "$skip"

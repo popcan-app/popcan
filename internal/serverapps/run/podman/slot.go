@@ -195,7 +195,7 @@ func network(p spec.Plan) string {
 }
 
 // mark tells one set of containers from the next: the plan with the places it keeps, the values of its secrets, those
-// Popcan gives it and the address where it holds it.
+// Popcan gives it, the address where it holds it and the disk its folders lie on.
 func mark(salt, hash string, s run.Slot) string {
 	h := hmac.New(sha256.New, []byte(salt))
 	h.Write([]byte(hash))
@@ -219,6 +219,9 @@ func mark(salt, hash string, s run.Slot) string {
 	}
 	if s.Plan.HoldsAddress() {
 		h.Write([]byte("\x00" + s.Address))
+	}
+	if s.Seat != "" {
+		h.Write([]byte("\x00seat " + s.Seat))
 	}
 	return hex.EncodeToString(h.Sum(nil))[:12]
 }
@@ -321,7 +324,7 @@ func signal(s string) int {
 
 // service is the container of one service. What holds a secret or the address goes through Podman's own store of them, except words of
 // a command, where everybody in the container sees them anyway.
-func (r *Runtime) service(s run.Slot, m string, x spec.Service, i imageConfig, secret func(value string) string) container {
+func (r *Runtime) service(g ground, s run.Slot, m string, x spec.Service, i imageConfig, secret func(value string) string) container {
 	c := container{
 		Name: named(s.Plan.App, m, x.Name), Image: i.ID, Entrypoint: words(x, i, s), Env: map[string]string{}, SecretEnv: map[string]string{},
 		Labels: map[string]string{labelApp: s.Plan.App, labelMark: m, labelService: x.Name, labelRole: roleService},
@@ -361,7 +364,7 @@ func (r *Runtime) service(s run.Slot, m string, x spec.Service, i imageConfig, s
 	for _, m := range x.Mounts {
 		switch m.Kind {
 		case spec.FromOwn:
-			c.Mounts = append(c.Mounts, bind(join(r.c.Folders+"/data/"+s.Plan.App, m.Name), m.Target, m.ReadOnly))
+			c.Mounts = append(c.Mounts, bind(join(g.data(s.Plan.App), m.Name), m.Target, m.ReadOnly))
 		case spec.FromShared:
 			c.Mounts = append(c.Mounts, bind(join(r.c.Folders+"/shared", m.Name), m.Target, m.ReadOnly))
 		case spec.FromFiles:
@@ -469,7 +472,7 @@ func (r *Runtime) ensureNetwork(ctx context.Context, p spec.Plan) error {
 }
 
 // build makes everything a slot needs and starts nothing. What is there already stays.
-func (r *Runtime) build(ctx context.Context, s run.Slot, m string, images []imageConfig, there map[string]found) error {
+func (r *Runtime) build(ctx context.Context, g ground, s run.Slot, m string, images []imageConfig, there map[string]found) error {
 	p := s.Plan
 	job, err := places(p, images)
 	if err != nil {
@@ -492,7 +495,7 @@ func (r *Runtime) build(ctx context.Context, s run.Slot, m string, images []imag
 		return err
 	}
 	if len(job.Make) > 0 || job.Door != "" {
-		if _, err := r.folders(ctx, job, refs, 0); err != nil {
+		if _, err := r.folders(ctx, g, job, refs, 0); err != nil {
 			return folderErr(err)
 		}
 	}
@@ -508,7 +511,7 @@ func (r *Runtime) build(ctx context.Context, s run.Slot, m string, images []imag
 			continue
 		}
 		var values []string
-		c := r.service(s, m, x, images[i], func(value string) string {
+		c := r.service(g, s, m, x, images[i], func(value string) string {
 			values = append(values, value)
 			return numbered(name, len(values))
 		})
@@ -578,6 +581,9 @@ func ownPath(app string, shared bool, name string) string {
 }
 
 func folderErr(err error) error {
+	if errors.Is(err, folders.ErrAway) {
+		return run.ErrAway
+	}
 	if errors.Is(err, folders.ErrLink) || errors.Is(err, folders.ErrUser) || errors.Is(err, folders.ErrOther) || errors.Is(err, folders.ErrJob) {
 		return errors.Join(run.ErrFolder, err)
 	}

@@ -108,13 +108,13 @@ func (k kind) folder(v spec.Service) string {
 }
 
 // load starts the database alone, without a network and on the new folders, and lets it read its dump.
-func (r *Runtime) load(ctx context.Context, p spec.Plan, x record, to string, d saved) error {
+func (r *Runtime) load(ctx context.Context, g ground, p spec.Plan, x record, to string, d saved) error {
 	v, ok := p.Service(d.Service)
 	k, known := kinds[d.Kind]
 	if !ok || !known || k.folder(v) != d.Folder {
 		return run.ErrDatabase
 	}
-	if _, err := r.work(ctx, folders.Job{Plain: []string{to + "/copy/" + d.Service + ".dump"}}, nil, nil); err != nil {
+	if _, err := r.work(ctx, g, folders.Job{Plain: []string{to + "/copy/" + d.Service + ".dump"}}, nil, nil); err != nil {
 		return err
 	}
 	image, err := r.image(ctx, v.Image)
@@ -123,7 +123,7 @@ func (r *Runtime) load(ctx context.Context, p spec.Plan, x record, to string, d 
 	}
 	from := named(p.App, x.NextMark, v.Name)
 	n := 0
-	c := r.service(run.Slot{Plan: p}, x.NextMark, v, image, func(string) string {
+	c := r.service(g, run.Slot{Plan: p}, x.NextMark, v, image, func(string) string {
 		n++
 		return numbered(from, n)
 	})
@@ -143,7 +143,7 @@ func (r *Runtime) load(ctx context.Context, p spec.Plan, x record, to string, d 
 		c.Env[name] = value
 		delete(c.SecretEnv, name)
 	}
-	data := r.c.Folders + "/data/"
+	data := g.data("")
 	mounts := []mount{
 		bind(data+to+"/copy/"+d.Service+".dump", dumpAt, true),
 		{Destination: filled, Type: "tmpfs", Source: "tmpfs", Options: []string{"ro", "nosuid", "nodev", "mode=0755", "notmpcopyup"}},

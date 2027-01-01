@@ -108,12 +108,12 @@ func TestTheAddressGoesIntoWhatHoldsIt(t *testing.T) {
 	s := run.Slot{Plan: p, Placement: 1, Address: "http://192.0.2.1:8101"}
 	r := offline(t, t.TempDir())
 	kept := []string{}
-	c := r.service(s, "m", *x, imageConfig{}, func(v string) string { kept = append(kept, v); return numbered("n", len(kept)) })
+	c := r.service(r.main(), s, "m", *x, imageConfig{}, func(v string) string { kept = append(kept, v); return numbered("n", len(kept)) })
 	if strings.Join(kept, " ") != "http://192.0.2.1:8101/ 192.0.2.1" || c.Entrypoint[0] != "192.0.2.1" || c.Health.Test[1] != "http://192.0.2.1:8101/" || len(c.Env) != 1 {
 		t.Errorf("%q %+v", kept, c)
 	}
 	n := 0
-	again := r.service(run.Slot{Plan: p}, "m", *x, imageConfig{}, func(string) string { n++; return numbered("n", n) })
+	again := r.service(r.main(), run.Slot{Plan: p}, "m", *x, imageConfig{}, func(string) string { n++; return numbered("n", n) })
 	if again.SecretEnv["URL"] != c.SecretEnv["URL"] || again.Secrets[0] != c.Secrets[0] {
 		t.Error("a database that is loaded alone would get other values")
 	}
@@ -159,7 +159,7 @@ func TestGivenValuesAndTheSoftLimit(t *testing.T) {
 	x.Limits.Soft = 300 << 20
 	s := run.Slot{Plan: p, Placement: 1, Given: map[string]string{"PopcanS3Secret": "s3cret"}}
 	kept := []string{}
-	c := offline(t, t.TempDir()).service(s, "m", *x, imageConfig{}, func(v string) string { kept = append(kept, v); return "name" })
+	c := offline(t, t.TempDir()).service(ground{}, s, "m", *x, imageConfig{}, func(v string) string { kept = append(kept, v); return "name" })
 	if strings.Join(kept, " ") != "s3cret" || c.SecretEnv["KEY"] == "" || c.Limits.Unified["memory.high"] != "314572800" {
 		t.Errorf("%q %+v", kept, c)
 	}

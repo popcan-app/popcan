@@ -120,7 +120,7 @@ func (r *Runtime) containers(ctx context.Context) ([]found, error) {
 }
 
 // Erase can be repeated until it ends: what is known of the apps goes last. No app is asked to end, since its data goes too
-// and it could take long to answer.
+// and it could take long to answer. What lies on other disks stays there with its cards: the owner erases each disk by its name.
 func (r *Runtime) Erase(ctx context.Context) error {
 	if err := r.ready(); err != nil {
 		return err
@@ -186,7 +186,7 @@ func (r *Runtime) Erase(ctx context.Context) error {
 			return err
 		}
 	}
-	if _, err := r.folders(ctx, folders.Job{Erase: true}, nil, 0); err != nil {
+	if _, err := r.folders(ctx, r.main(), folders.Job{Erase: true}, nil, 0); err != nil {
 		return folderErr(err)
 	}
 	if err := r.dropImages(ctx, map[string]bool{}); err != nil {
@@ -198,7 +198,7 @@ func (r *Runtime) Erase(ctx context.Context) error {
 	if err := r.f.erase(next); err != nil {
 		return err
 	}
-	r.kept, r.sizes = next, nil
+	r.kept, r.sizes, r.layers = next, nil, nil
 	clear(r.apps)
 	return nil
 }
