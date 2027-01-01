@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -593,6 +594,16 @@ func TestAnEraseThatTheEndOfTheMachineCutsOff(t *testing.T) {
 		if m.has("var/lib/popcan-disk-list/doing") {
 			t.Error("the order goes on")
 		}
+		if !made {
+			continue
+		}
+		// The script was stopped once the new disk was open.
+		m.write("var/lib/popcan-disk-list/doing", "erase 6 writes "+madeID+" "+who+"\n")
+		m.write("var/lib/popcan-disk-list/wish", "erase 6\n")
+		m.write("world/broken-sdb1", "")
+		if d := m.see(); d.Ended != "ok" || d.Number != 6 || m.state(d, madeID) != wire.DiskHere {
+			t.Errorf("open already: %+v", d)
+		}
 	}
 	m := disksMachine(t)
 	m.write("var/lib/popcan-disk-list/doing", "erase 5 begun\n")
@@ -748,9 +759,20 @@ func TestUsingADiskOfSomebodyElse(t *testing.T) {
 		"one half of two":       {world: func(m *aDisksMachine) { m.write("world/devices-sdb1", "2\n") }, want: "foreign"},
 		"a link named apps":     {world: func(m *aDisksMachine) { m.link("/etc", "world/fs/sdb1/apps") }, want: "foreign"},
 		"a file named backups":  {world: func(m *aDisksMachine) { m.write("world/fs/sdb1/backups", "") }, want: "foreign"},
-		"does not open":         {world: func(m *aDisksMachine) { m.write("world/broken-sdb1", "") }, want: "broken"},
-		"older":                 {world: func(m *aDisksMachine) { m.listed(diskA, "seen 60") }, want: "older"},
-		"older, with a yes":     {world: func(m *aDisksMachine) { m.listed(diskA, "seen 60") }, word: " older", want: "ok"},
+		"a pipe as its mark": {world: func(m *aDisksMachine) {
+			if err := syscall.Mkfifo(filepath.Join(m.root, "world/fs/sdb1/.popcan-disk"), 0o644); err != nil {
+				m.t.Fatal(err)
+			}
+		}, want: "foreign"},
+		"a huge mark": {world: func(m *aDisksMachine) {
+			m.write("world/fs/sdb1/.popcan-disk", "")
+			if err := os.Truncate(filepath.Join(m.root, "world/fs/sdb1/.popcan-disk"), 100*aTB); err != nil {
+				m.t.Fatal(err)
+			}
+		}, want: "ok"},
+		"does not open":     {world: func(m *aDisksMachine) { m.write("world/broken-sdb1", "") }, want: "broken"},
+		"older":             {world: func(m *aDisksMachine) { m.listed(diskA, "seen 60") }, want: "older"},
+		"older, with a yes": {world: func(m *aDisksMachine) { m.listed(diskA, "seen 60") }, word: " older", want: "ok"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
