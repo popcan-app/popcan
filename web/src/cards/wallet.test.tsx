@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test"
+import { expect, setSystemTime, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import { chatCard } from "./chat-cards"
 import { DRAWN, mutate } from "./testkit"
@@ -11,7 +11,7 @@ const loyalty = {
   id: "wal_1",
   kind: "card",
   title: "Loyalty",
-  app: "IKI",
+  app: "Greenleaf",
   subtitle: "Club",
   status: "active",
   balance: "335",
@@ -44,23 +44,14 @@ const data = (items: unknown[], over = {}) => ({
 })
 const draw = (d: unknown, props = {}) => renderToStaticMarkup(<WalletCard data={d} {...props} />)
 
-test("items are drawn as Wallet faces, with a loyalty card's code", () => {
+test("items are drawn as Wallet faces, with a loyalty card's code behind a press", () => {
   const html = draw(data([loyalty, ticket, order], { saved: "added" }), { images: { [sha]: png } })
-  for (const text of [
-    "IKI",
-    "335",
-    "Card barcode",
-    "4006381333931",
-    png,
-    "Added to your Wallet",
-    "Seat",
-    "Paid",
-    "As of",
-  ])
+  for (const text of ["Greenleaf", "335", "Show code", png, "Added to your Wallet", "Seat", "Paid", "As of"])
     expect(html).toContain(text)
   expect(html).toContain("&lt;img src=x&gt;")
   expect(html).toContain('href="https://phone.example/wallet"')
-  expect(html).not.toContain("<button")
+  expect(html).not.toContain("Card barcode")
+  expect(html).not.toContain("4006381333931")
 })
 
 test("another item's code is not drawn even if it comes", () => {
@@ -89,4 +80,64 @@ test("empty, long, hostile and right-to-left lists", () => {
   let drawn = 0
   for (const raw of mutate(data([loyalty, ticket, order]), 1500))
     if (readWallet(raw) && (drawn += 1) <= DRAWN) draw(raw)
+})
+
+const sample: { card: { items: object[] }; offers: { items: object[] } } = await Bun.file(
+  new URL("testdata/wallet.json", import.meta.url),
+).json()
+const plain = (html: string) =>
+  html
+    .replaceAll(/<span class="sr-only">.*?<\/span>/g, "")
+    .replaceAll(/<[^>]+>/g, " ")
+    .replaceAll(/\s+/g, " ")
+
+test("a shop is one card with a strip of its offers and what it holds", () => {
+  const html = draw(sample.card)
+  const text = plain(html)
+  expect(html.match(/data-slot="shop-card-compact"/g)).toHaveLength(1)
+  expect(html).not.toContain("wallet-face")
+  expect(html.match(/data-slot="offer-picture"/g)).toHaveLength(5)
+  for (const words of [
+    "Loyalty card, Gold",
+    "points, €12.40",
+    "-39%",
+    "9 ready for you, 3 to turn on.",
+    "396 offers, 53 purchases.",
+  ])
+    expect(text).toContain(words)
+})
+
+test("offers are rows, and one that ended is grey and says when", () => {
+  setSystemTime(new Date(1_799_000_000_000))
+  try {
+    const html = draw(sample.offers)
+    const rows = html.split('data-slot="offer-row"').slice(1).map(plain)
+    expect(rows).toHaveLength(7)
+    expect(html).not.toContain("wallet-face")
+    expect(plain(html)).toContain("Greenleaf, Dairy and eggs 54")
+    expect(plain(html)).toContain("All 54 in Popcan")
+    expect(rows[2]).toContain("Coupon, Any one pack")
+    expect(rows[2]).toContain("On, until")
+    expect(rows[3]).toContain("Turn on by")
+    expect(rows[4]).toContain("from")
+    expect(rows[5]).toContain("+200 points")
+    expect(rows[6]).toContain("Ended")
+    expect(html.match(/data-ended=""/g)).toHaveLength(1)
+    setSystemTime(new Date(1_799_500_000_000))
+    expect(draw(sample.offers).match(/data-ended=""/g)).toHaveLength(6)
+  } finally {
+    setSystemTime()
+  }
+})
+
+test("a shop's answers with broken parts are drawn or refused, never a crash", () => {
+  for (const one of [sample.card, sample.offers]) {
+    let drawn = 0
+    for (const raw of mutate(one, 1500)) if (readWallet(raw) && (drawn += 1) <= DRAWN) draw(raw)
+  }
+  const broken = { ...sample.card.items[0], strip: [1, null, { id: 4 }, { title: "Tea", discount: 4e9 }], counts: "x" }
+  const item = readWallet(data([broken]))?.items[0]
+  expect(item?.strip).toHaveLength(1)
+  expect(item?.strip[0]?.discount).toBe(0)
+  expect(item?.counts).toBeUndefined()
 })

@@ -35,15 +35,7 @@ const colors: Record<AppColor, string> = {
 
 const inks = { light: "text-app-ink", dark: "text-app-ink-dark" } as const
 
-const grounds = {
-  themed:
-    "bg-[radial-gradient(120%_90%_at_0_0,color-mix(in_oklab,var(--wf),var(--color-paper)_18%),var(--wf)_55%,color-mix(in_oklab,var(--wf),var(--color-stage)_24%))] rtl:bg-[radial-gradient(120%_90%_at_100%_0,color-mix(in_oklab,var(--wf),var(--color-paper)_18%),var(--wf)_55%,color-mix(in_oklab,var(--wf),var(--color-stage)_24%))] after:bg-paper/8",
-  light:
-    "bg-[radial-gradient(120%_90%_at_0_0,var(--wf)_55%,color-mix(in_oklab,var(--wf),var(--color-stage)_24%))] rtl:bg-[radial-gradient(120%_90%_at_100%_0,var(--wf)_55%,color-mix(in_oklab,var(--wf),var(--color-stage)_24%))] after:bg-stage/8",
-  dark: "bg-[radial-gradient(120%_90%_at_0_0,color-mix(in_oklab,var(--wf),var(--color-paper)_18%),var(--wf)_55%)] rtl:bg-[radial-gradient(120%_90%_at_100%_0,color-mix(in_oklab,var(--wf),var(--color-paper)_18%),var(--wf)_55%)] after:bg-paper/8",
-} as const
-
-const tiles = { themed: "bg-(--wf)", light: "bg-stage/20", dark: "bg-paper/20" } as const
+export const walletTiles = { themed: "bg-(--wf)", light: "bg-stage/20", dark: "bg-paper/20" } as const
 
 export type WalletTone = keyof typeof tones
 
@@ -117,10 +109,7 @@ function WalletFace({
       style={paintStyle(painted, style)}
       data-compact={compact || undefined}
       className={cn(
-        "squircle relative isolate flex w-full min-w-0 flex-col gap-3 overflow-hidden shadow-pass",
-        "bg-(--wf)",
-        grounds[ink ?? "themed"],
-        "after:pointer-events-none after:absolute after:-end-1/4 after:-top-1/2 after:-z-10 after:aspect-square after:w-3/4 after:rounded-full",
+        "squircle relative flex w-full min-w-0 flex-col gap-3 overflow-hidden bg-(--wf) shadow-pass",
         compact
           ? "min-h-24 rounded-2xl p-3.5"
           : fill
@@ -136,7 +125,7 @@ function WalletFace({
           aria-hidden
           className={cn(
             "grid size-7.5 shrink-0 place-items-center rounded-lg font-bold [&_svg]:size-4",
-            tiles[ink ?? "themed"],
+            walletTiles[ink ?? "themed"],
           )}
         >
           <span className="text-current">{logo ?? firstLetter(name)}</span>

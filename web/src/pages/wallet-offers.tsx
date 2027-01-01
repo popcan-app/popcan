@@ -1,17 +1,30 @@
-import { Callout, Empty, LoadError, OfferCard, OfferDialog, SectionHeading } from "@popcan/ui"
-import { Gift, TriangleExclamationPoint } from "lucide-react"
+import { Button, Callout, CouponTile, Empty, LoadError } from "@popcan/ui"
+import { ChevronRight, Gift, TriangleExclamationPoint } from "lucide-react"
 import { useMemo, useState } from "react"
-import { walletAct, walletList, walletOpen } from "../api/api.gen"
+import {
+  walletAct,
+  walletList,
+  walletOffers,
+  walletOpen,
+  type WalletItem,
+  type WalletOffer,
+  type WalletOffers,
+} from "../api/api.gen"
 import { ApiError } from "../api/request"
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { copy } from "../lib/act"
+import { H2 } from "../lib/page-parts"
+import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { useWalletChanges } from "./wallet-changes"
-import { canOpen, listAll, offersByCard } from "./wallet-model"
-import { fullOffer } from "./wallet-views"
+import { listAll } from "./wallet-model"
+import { toCoupon } from "./wallet-shop/model"
+import { couponGrid } from "./wallet-shop/offers"
+import { OpenedOffer } from "./wallet-shop/page"
 
 const warnIcon = <TriangleExclamationPoint />
+const READY = 4
 
 function failure(e: unknown): string {
   if (e instanceof ApiError && e.status === 403) return t("wallet.action.unapproved")
@@ -20,101 +33,121 @@ function failure(e: unknown): string {
   return e instanceof Error && e.message ? e.message : t("app.error")
 }
 
-export function AllOffers({ onChanged }: { onChanged: () => void }) {
-  const cards = useQuery("wallet-list:card:offers", () =>
-    listAll((cursor) => walletList({ kind: "card", limit: 200, cursor })),
+interface Shop {
+  card: WalletItem
+  offers: WalletOffers
+}
+
+async function readShops(): Promise<Shop[]> {
+  const { items } = await listAll((cursor) => walletList({ kind: "card", limit: 200, cursor }))
+  const shops = await Promise.all(
+    items
+      .filter((c) => c.status !== "archived")
+      .map(async (card) => ({ card, offers: await walletOffers({ id: card.id, ready: true, limit: READY }) })),
   )
-  const offers = useQuery("wallet-list:offer:all", () =>
-    listAll((cursor) => walletList({ kind: "offer", live: true, limit: 200, cursor })),
-  )
-  useWalletChanges(() => {
-    cards.reload()
-    offers.reload()
-  })
+  return shops.filter((s) => s.offers.all > 0)
+}
+
+/** What is ready at each shop; the rest of its offers are on its card. */
+export function AllOffers({ onChanged, onCard }: { onChanged: () => void; onCard: (id: string) => void }) {
+  const now = Math.floor(useNow(30_000) / 1000)
+  const shops = useQuery("wallet-offers:shops", readShops)
+  useWalletChanges(shops.reload)
   const [running, setRunning] = useState<ReadonlySet<string>>(new Set())
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [opened, setOpened] = useState<{ offer: WalletOffer; card: WalletItem }>()
   const [error, setError] = useState<string>()
-  const groups = useMemo(
-    () => offersByCard(cards.data?.items ?? [], offers.data?.items ?? []),
-    [cards.data, offers.data],
+  const around = useMemo(
+    () => (card: WalletItem) => ({ categories: card.data.categories ?? [], running, now }),
+    [running, now],
   )
-  const openGroup = groups.find((g) => g.offers.some((o) => o.id === openId))
-  const openItem = openGroup?.offers.find((o) => o.id === openId)
-  const open = openItem ? fullOffer(openItem, running, openGroup?.card) : null
-  const settle = (id: string) =>
-    setRunning((r) => {
-      const next = new Set(r)
-      next.delete(id)
-      return next
-    })
-  const activate = (id: string) => {
+  const openedAround = useMemo(() => (opened ? around(opened.card) : undefined), [around, opened])
+  const turnOn = (ids: string[]) => {
     setError(undefined)
-    setRunning((r) => new Set([...r, id]))
-    walletAct({ id }, { action: "activate" }).then(
-      () => {
-        offers.reload()
-        onChanged()
-      },
-      (e: unknown) => {
-        settle(id)
-        setError(failure(e))
-      },
-    )
+    setRunning((r) => new Set([...r, ...ids]))
+    for (const id of ids)
+      walletAct({ id }, { action: "activate" }).then(
+        () => {
+          shops.reload()
+          onChanged()
+        },
+        (e: unknown) => {
+          setRunning((r) => new Set([...r].filter((x) => x !== id)))
+          setError(failure(e))
+        },
+      )
+  }
+  const act = (it: WalletItem, action: Parameters<typeof walletAct>[1]["action"]) => {
+    setError(undefined)
+    walletAct({ id: it.id }, { action }).catch((e: unknown) => setError(failure(e)))
   }
   const openInApp = (id: string) => {
     setError(undefined)
     walletOpen({ id }).catch((e: unknown) => setError(failure(e)))
   }
-  if ((cards.error && !cards.data) || (offers.error && !offers.data))
-    return (
-      <LoadError
-        {...kitProps.loadError}
-        onRetry={() => {
-          cards.reload()
-          offers.reload()
-        }}
-      />
-    )
-  if (!cards.data || !offers.data) return null
+  if (shops.error && !shops.data) return <LoadError {...kitProps.loadError} onRetry={shops.reload} />
+  if (!shops.data) return null
   return (
-    <div className="grid max-w-240 min-w-0 content-start gap-4 p-5">
+    <div className="grid max-w-240 min-w-0 content-start gap-7 p-5 max-md:px-4">
       {error ? <Callout tone="danger" icon={warnIcon} title={error} /> : null}
-      {groups.length === 0 ? (
+      {shops.data.length === 0 ? (
         <Empty
           icon={<Gift />}
           title={t("wallet.offers.all.empty.title")}
           description={t("wallet.offers.all.empty.description")}
         />
       ) : (
-        groups.map(({ card, offers: list }) => (
-          <section
-            key={card.id}
-            aria-label={t("wallet.offers.all.label", { card: card.app || card.title })}
-            className="grid min-w-0 gap-3"
-          >
-            <SectionHeading title={card.app || card.title} as="h2" variant="title" className="px-0" />
-            <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(min(13.75rem,100%),1fr))] gap-3">
-              {list.map((o) => (
-                <OfferCard
-                  {...kitProps.offerCard}
-                  key={o.id}
-                  offer={fullOffer(o, running, card)}
-                  onActivate={activate}
-                  onOpen={setOpenId}
-                />
-              ))}
-            </div>
-          </section>
-        ))
+        shops.data.map(({ card, offers }) => {
+          const name = card.app || card.title
+          return (
+            <section
+              key={card.id}
+              aria-label={t("wallet.offers.all.label", { card: name })}
+              className="grid min-w-0 gap-3"
+            >
+              <H2
+                className="flex-wrap"
+                end={
+                  <Button
+                    className="max-md:min-h-11"
+                    aria-label={t("wallet.shop.offers.card", { card: name })}
+                    onClick={() => onCard(card.id)}
+                  >
+                    {t("wallet.shop.offers.see", { count: offers.all })}
+                    <ChevronRight aria-hidden className="rtl:-scale-x-100" />
+                  </Button>
+                }
+              >
+                <bdi>{name}</bdi>
+              </H2>
+              {offers.items.length > 0 && (
+                <ul className={couponGrid}>
+                  {offers.items.map((o) => (
+                    <li key={o.id} className="min-w-0">
+                      <CouponTile
+                        {...kitProps.couponTile}
+                        className="h-full"
+                        coupon={toCoupon(o, around(card))}
+                        onOpen={() => setOpened({ offer: o, card })}
+                        onTurnOn={(id) => turnOn([id])}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )
+        })
       )}
-      <OfferDialog
-        {...kitProps.offerDialog}
-        offer={open}
-        onClose={() => setOpenId(null)}
-        onActivate={activate}
-        onOpenInApp={openItem && canOpen(openItem) ? openInApp : undefined}
-        onCopy={(code) => copy(code)}
-      />
+      {opened && openedAround && (
+        <OpenedOffer
+          offer={opened.offer}
+          card={opened.card}
+          around={openedAround}
+          ops={{ act, open: openInApp, copy: (code) => copy(code) }}
+          onTurnOn={turnOn}
+          onClose={() => setOpened(undefined)}
+        />
+      )}
     </div>
   )
 }

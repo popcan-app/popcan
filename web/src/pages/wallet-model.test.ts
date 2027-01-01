@@ -3,7 +3,6 @@ import type { WalletItem } from "../api/api.gen"
 import {
   actKey,
   actionRefOf,
-  activatable,
   canOpen,
   charges,
   chargesInYear,
@@ -14,20 +13,15 @@ import {
   listAll,
   squareModules,
   faceCode,
-  filterOffers,
   hasCode,
   iconSrc,
   isLinear,
-  liveOffer,
+  kindFromQuery,
   logoSrc,
   moduleMatrix,
-  offersByCard,
   monthlyTotal,
   needTone,
   needValue,
-  offerFilters,
-  offerKind,
-  offerState,
   orderLocker,
   orderSteps,
   parcelSource,
@@ -39,9 +33,9 @@ import {
   rowDescription,
   selectedFromQuery,
   toLoyaltyCard,
-  toOffer,
   toPromoCode,
   trialOf,
+  walletPath,
   warranty,
   withoutReveal,
 } from "./wallet-model"
@@ -98,6 +92,12 @@ describe("links and hostile ids", () => {
     expect(selectedFromQuery("/wallet?item=wal_%3Cscript%3E")).toBeUndefined()
     expect(selectedFromQuery(`/wallet?item=wal_${"a".repeat(80)}`)).toBeUndefined()
   })
+  test("a kind comes from the address and goes back into it", () => {
+    expect(kindFromQuery("/wallet?kind=ticket")).toBe("ticket")
+    expect(kindFromQuery("/wallet?kind=gun")).toBeUndefined()
+    expect(walletPath("card")).toBe("/wallet")
+    expect(walletPath("ticket", "wal_1")).toBe("/wallet?kind=ticket&item=wal_1")
+  })
   test("parcel sources accept only plain message ids", () => {
     expect(parcelSource("mail_01J9")).toBe("mail:mail_01J9")
     expect(parcelSource("")).toBeUndefined()
@@ -116,7 +116,7 @@ describe("links and hostile ids", () => {
   })
 })
 
-describe("cards and offers", () => {
+describe("cards", () => {
   test("loyalty card from an item", () => {
     const c = toLoyaltyCard(
       item({
@@ -136,36 +136,6 @@ describe("cards and offers", () => {
       note: "200 pts expire",
     })
     expect(toLoyaltyCard(item({ data: { stamps: [1] } })).stamps).toBeUndefined()
-  })
-  test("offer kind and state", () => {
-    expect(offerKind(item({ kind: "offer", actions: ["activate"] }))).toBe("activate")
-    expect(offerKind(item({ kind: "offer", number: "BREAD20" }))).toBe("code")
-    expect(offerKind(item({ kind: "offer", number: "123", codeFormat: "code128" }))).toBe("coupon")
-    expect(offerKind(item({ kind: "offer", number: "4006381333931", codeFormat: "ean13" }))).toBe("coupon")
-    expect(offerKind(item({ kind: "offer", number: "X", codeFormat: "aztec" }))).toBe("code")
-    expect(offerKind(item({ kind: "offer" }))).toBe("info")
-    expect(offerKind(item({ kind: "offer", data: { offerKind: "coupon" } }))).toBe("coupon")
-    const o = item({ id: "wal_o", kind: "offer", actions: ["activate"] })
-    expect(offerState(o, new Set())).toBe("todo")
-    expect(offerState(o, new Set(["wal_o"]))).toBe("activating")
-    expect(offerState({ ...o, status: "done" }, new Set(["wal_o"]))).toBe("done")
-    expect(offerState({ ...o, status: "later" }, new Set())).toBe("later")
-    expect(offerState(item({ kind: "offer" }), new Set())).toBe("info")
-  })
-  test("filters, activate all and the offer shape", () => {
-    const list = [
-      item({ id: "wal_a", kind: "offer", actions: ["activate"] }),
-      item({ id: "wal_b", kind: "offer", actions: ["activate"], status: "done" }),
-      item({ id: "wal_c", kind: "offer", number: "C1" }),
-      item({ id: "wal_d", kind: "offer", data: { offerKind: "activate" } }),
-    ]
-    const offers = list.map((o) => toOffer(o, new Set()))
-    expect(offerFilters(offers)).toEqual(["all", "activate", "code"])
-    expect(filterOffers(offers, "code").map((o) => o.id)).toEqual(["wal_c"])
-    expect(activatable(list, new Set())).toEqual(["wal_a"])
-    expect(activatable(list, new Set(["wal_a"]))).toEqual([])
-    expect(offers[2]).toMatchObject({ code: "C1", tone: "primary", source: "agent", sourceDetail: "Built-in agent" })
-    expect(offerFilters([])).toEqual(["all"])
   })
 })
 
@@ -204,14 +174,9 @@ describe("codes and images from the server", () => {
     expect(isLinear("datamatrix")).toBe(false)
     expect(isLinear("none")).toBe(false)
   })
-  test("offer images and card logos come from /media", () => {
-    expect(toOffer(item({ kind: "offer", data: { image: `asset:${id}` } }), new Set()).image).toBe(`/media/${id}`)
-    expect(
-      toOffer(item({ kind: "offer", data: { image: "https://example.com/x.png" } }), new Set()).image,
-    ).toBeUndefined()
+  test("card logos come from /media", () => {
     expect(logoSrc(item({ data: { logo: `asset:${id}` } }))).toBe(`/media/${id}`)
     expect(logoSrc(item({}))).toBeUndefined()
-    expect(toOffer(item({ kind: "offer", data: { details: "Long", note: "Short" } }), new Set()).details).toBe("Long")
   })
   test("the app's look: its icon under a logo, its colour under the agent's", () => {
     const icon = "b".repeat(64)
@@ -227,37 +192,6 @@ describe("codes and images from the server", () => {
     expect(paintOf(item({ look: { color: "url(x)" } }))).toBeUndefined()
     expect(toLoyaltyCard(item({ look })).paint).toBe(hex("0b6e4f"))
     expect(toLoyaltyCard(item({ look, color: "blue" }))).toMatchObject({ color: "blue", paint: undefined })
-    expect(toOffer(item({ kind: "offer", look }), new Set()).paint).toBe(hex("0b6e4f"))
-    expect(toOffer(item({ kind: "offer", look, data: { image: `asset:${id}` } }), new Set()).paint).toBeUndefined()
-    expect(toOffer(item({ kind: "offer", look, data: { tone: "warn" } }), new Set()).paint).toBeUndefined()
-    const offer = item({ kind: "offer", look })
-    expect(toOffer(offer, new Set(), item({ look })).paint).toBe(hex("0b6e4f"))
-    expect(toOffer(offer, new Set(), item({ look, color: hex("e30613") })).paint).toBe(hex("e30613"))
-    expect(toOffer(offer, new Set(), item({ look, color: "blue" })).paint).toBeUndefined()
-    expect(toOffer(item({ kind: "offer", look, color: hex("123456") }), new Set(), item({ color: "blue" })).paint).toBe(
-      hex("123456"),
-    )
-  })
-  test("offers across cards", () => {
-    const cards = [
-      item({ id: "wal_1", kind: "card" }),
-      item({ id: "wal_2", kind: "card" }),
-      item({ id: "wal_3", kind: "card" }),
-    ]
-    const offers = [
-      item({ id: "wal_a", kind: "offer", parentId: "wal_2" }),
-      item({ id: "wal_b", kind: "offer", parentId: "wal_1" }),
-      item({ id: "wal_c", kind: "offer", parentId: "wal_1", status: "expired" }),
-      item({ id: "wal_d", kind: "offer", parentId: "wal_9" }),
-      item({ id: "wal_e", kind: "offer", parentId: "wal_2", status: "done" }),
-    ]
-    expect(offersByCard(cards, offers).map((g) => [g.card.id, g.offers.map((o) => o.id)])).toEqual([
-      ["wal_1", ["wal_b"]],
-      ["wal_2", ["wal_a"]],
-    ])
-    expect(liveOffer({ status: "done" })).toBe(true)
-    expect(liveOffer({ status: "expired" })).toBe(false)
-    expect(liveOffer({ status: "archived" })).toBe(false)
   })
 })
 
@@ -370,7 +304,7 @@ describe("actions", () => {
 })
 
 describe("printed number and code value", () => {
-  const payload = "IKI|9440012345678|20261212T081500Z|5f3a9c1e7b2d4a60"
+  const payload = "Greenleaf|9440012345678|20261212T081500Z|5f3a9c1e7b2d4a60"
 
   test("the number is printed, the code value never", () => {
     const it = item({ kind: "card", number: "9440012345678", codeValue: payload })
@@ -388,18 +322,11 @@ describe("printed number and code value", () => {
   test("a code value alone still has a code to show", () => {
     expect(hasCode(item({ codeValue: payload }))).toBe(true)
     expect(hasCode(item({}))).toBe(false)
-    expect(offerKind(item({ kind: "offer", codeValue: "X1", codeFormat: "qr" }))).toBe("code")
-  })
-
-  test("an offer prints its number only when it is short", () => {
-    expect(toOffer(item({ kind: "offer", codeValue: "X1", codeFormat: "qr" }), new Set()).code).toBeUndefined()
-    expect(toOffer(item({ kind: "offer", number: "SAVE10" }), new Set()).code).toBe("SAVE10")
-    expect(toOffer(item({ kind: "offer", number: payload }), new Set()).code).toBeUndefined()
   })
 
   test("a card row shows the balance's money value", () => {
-    const it = item({ kind: "card", app: "IKI", balance: "335", unit: "points", balanceValue: "€3.35" })
-    expect(rowDescription(it)).toBe("IKI · 335 points · €3.35")
-    expect(rowDescription(item({ kind: "card", app: "IKI", balanceValue: "€3.35" }))).toBe("IKI")
+    const it = item({ kind: "card", app: "Greenleaf", balance: "335", unit: "points", balanceValue: "€3.35" })
+    expect(rowDescription(it)).toBe("Greenleaf · 335 points · €3.35")
+    expect(rowDescription(item({ kind: "card", app: "Greenleaf", balanceValue: "€3.35" }))).toBe("Greenleaf")
   })
 })

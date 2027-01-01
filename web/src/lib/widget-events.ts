@@ -66,7 +66,7 @@ export function watchWidgets(
   }
 }
 
-const timers: Clock = {
+export const timers: Clock = {
   after: (ms, f) => {
     const id = setTimeout(f, ms)
     return () => clearTimeout(id)

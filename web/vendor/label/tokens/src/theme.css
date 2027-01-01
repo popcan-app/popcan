@@ -87,6 +87,7 @@
   --color-stage-foreground: var(--stage-foreground);
   --color-paper: #ffffff;
   --color-paper-foreground: #18181b;
+  --color-picture: #eceae4;
   --color-bezel: color-mix(in oklab, var(--stage), #000000 55%);
   --color-wallpaper-from: #1e2a4a;
   --color-wallpaper-via: #3a1e4a;

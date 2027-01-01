@@ -66,7 +66,7 @@ function LoyaltyCardFace({
     <WalletFace
       data-card={card.id}
       name={card.name}
-      subtitle={card.tier ? `${card.kind} · ${card.tier}` : card.kind}
+      subtitle={card.tier ? [card.kind, card.tier].filter(Boolean).join(", ") : card.kind}
       color={card.color}
       paint={card.paint}
       tone={card.tone}

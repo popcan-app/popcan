@@ -54,6 +54,7 @@ const kit = {} as {
   capabilityPicker: typeof K.capabilityPickerLabels
   captionsPanel: typeof K.captionsPanelLabels
   capture: typeof K.captureLabels
+  challengeRow: typeof K.challengeRowLabels
   changeItem: typeof K.changeItemLabels
   chatComposer: typeof K.chatComposerLabels
   chatThread: typeof K.chatThreadLabels
@@ -68,6 +69,7 @@ const kit = {} as {
   copyButton: typeof K.copyButtonLabels
   copyField: typeof K.copyFieldLabels
   copyMoveDialog: typeof K.copyMoveDialogLabels
+  couponTile: typeof K.couponTileLabels
   databaseStack: typeof K.databaseStackLabels
   dataDropTarget: typeof K.dataDropTargetLabels
   dataGrid: typeof K.dataGridLabels
@@ -116,8 +118,10 @@ const kit = {} as {
   newsCard: typeof K.newsCardLabels
   newsList: typeof K.newsListLabels
   numberOverlay: typeof K.numberOverlayLabels
-  offerCard: typeof K.offerCardLabels
   offerDialog: typeof K.offerDialogLabels
+  offerRow: typeof K.offerRowLabels
+  offerSheet: typeof K.offerSheetLabels
+  offerTile: typeof K.offerTileLabels
   orderDetail: typeof K.orderDetailLabels
   otpCode: typeof K.otpCodeLabels
   outputLog: typeof K.outputLogLabels
@@ -135,6 +139,7 @@ const kit = {} as {
   publicId: typeof K.publicIdLabels
   publishWarning: typeof K.publishWarningLabels
   ratingSummary: typeof K.ratingSummaryLabels
+  receiptSheet: typeof K.receiptSheetLabels
   receiptView: typeof K.receiptViewLabels
   recoveryPhraseGrid: typeof K.recoveryPhraseGridLabels
   renameDialog: typeof K.renameDialogLabels
@@ -159,6 +164,7 @@ const kit = {} as {
   setupList: typeof K.setupListLabels
   sheetContent: typeof K.sheetContentLabels
   shellBar: typeof K.shellBarLabels
+  shopCardCompact: typeof K.shopCardCompactLabels
   sidebarTop: typeof K.sidebarTopLabels
   signerNote: typeof K.signerNoteLabels
   signInForm: typeof K.signInFormLabels
@@ -649,6 +655,9 @@ Object.assign(kit, {
     notPicture: t("ui.capture.notPicture"),
     tooLarge: t("ui.capture.tooLarge"),
   } satisfies typeof K.captureLabels,
+  challengeRow: {
+    progressLabel: (title) => t("ui.challengeRow.progressLabel", { title: title }),
+  } satisfies typeof K.challengeRowLabels,
   changeItem: {
     added: t("ui.changeItem.added"),
     changed: t("ui.changeItem.changed"),
@@ -772,6 +781,12 @@ Object.assign(kit, {
     progress: (mode) => t("ui.copyMoveDialog.progress", { mode: String(mode) }),
     errorTitle: t("ui.copyMoveDialog.errorTitle"),
   } satisfies typeof K.copyMoveDialogLabels,
+  couponTile: {
+    turnOnLabel: t("ui.couponTile.turnOnLabel"),
+    turnOnNameLabel: (title) => t("ui.couponTile.turnOnNameLabel", { title: title }),
+    turningOnLabel: t("ui.couponTile.turningOnLabel"),
+    onLabel: t("ui.couponTile.onLabel"),
+  } satisfies typeof K.couponTileLabels,
   databaseStack: {
     moreText: (hidden) => t("ui.databaseStack.moreText", { hidden: hidden }),
     countLabel: (count) => t("ui.databaseStack.countLabel", { count: count }),
@@ -1161,40 +1176,29 @@ Object.assign(kit, {
     label: t("ui.numberOverlay.label"),
     target: (number, name) => t("ui.numberOverlay.target", { name: name == null ? "none" : String(name), number: number }),
   } satisfies typeof K.numberOverlayLabels,
-  offerCard: {
-    kindLabels: {
-      activate: t("ui.offerCard.kindLabels.activate"),
-      code: t("ui.offerCard.kindLabels.code"),
-      coupon: t("ui.offerCard.kindLabels.coupon"),
-      info: t("ui.offerCard.kindLabels.info"),
-    },
-    activateLabel: t("ui.offerCard.activateLabel"),
-    activatingLabel: t("ui.offerCard.activatingLabel"),
-    activatedLabel: t("ui.offerCard.activatedLabel"),
-    laterLabel: t("ui.offerCard.laterLabel"),
-    showCodeLabel: t("ui.offerCard.showCodeLabel"),
-    showCouponLabel: t("ui.offerCard.showCouponLabel"),
-    detailsLabel: t("ui.offerCard.detailsLabel"),
-    openLabel: (title) => t("ui.offerCard.openLabel", { title: title }),
-  } satisfies typeof K.offerCardLabels,
   offerDialog: {
-    kindLabels: {
-      activate: t("ui.offerDialog.kindLabels.activate"),
-      code: t("ui.offerDialog.kindLabels.code"),
-      coupon: t("ui.offerDialog.kindLabels.coupon"),
-      info: t("ui.offerDialog.kindLabels.info"),
-    },
-    activateLabel: t("ui.offerDialog.activateLabel"),
-    redeemLabel: t("ui.offerDialog.redeemLabel"),
-    openInAppLabel: t("ui.offerDialog.openInAppLabel"),
-    closeLabel: t("ui.offerDialog.closeLabel"),
+    turnOnLabel: t("ui.offerDialog.turnOnLabel"),
+    turningOnLabel: t("ui.offerDialog.turningOnLabel"),
+    onLabel: t("ui.offerDialog.onLabel"),
+    oldPriceLabel: t("ui.offerDialog.oldPriceLabel"),
+    progressLabel: t("ui.offerDialog.progressLabel"),
     codeLabel: t("ui.offerDialog.codeLabel"),
-    offerCodeLabel: t("ui.offerDialog.offerCodeLabel"),
-    couponCodeLabel: t("ui.offerDialog.couponCodeLabel"),
-    couponHint: t("ui.offerDialog.couponHint"),
     copyLabel: (code) => t("ui.offerDialog.copyLabel", { code: code }),
-    foundByLabel: t("ui.offerDialog.foundByLabel"),
+    closeLabel: t("ui.offerDialog.closeLabel"),
   } satisfies typeof K.offerDialogLabels,
+  offerRow: {
+    oldPriceLabel: t("ui.offerRow.oldPriceLabel"),
+  } satisfies typeof K.offerRowLabels,
+  offerSheet: {
+    title: t("ui.offerSheet.title"),
+    sortLabel: t("ui.offerSheet.sortLabel"),
+    categoryLabel: t("ui.offerSheet.categoryLabel"),
+    closeLabel: t("ui.offerSheet.closeLabel"),
+  } satisfies typeof K.offerSheetLabels,
+  offerTile: {
+    personalLabel: t("ui.offerTile.personalLabel"),
+    oldPriceLabel: t("ui.offerTile.oldPriceLabel"),
+  } satisfies typeof K.offerTileLabels,
   orderDetail: {
     stepsLabel: t("ui.orderDetail.stepsLabel"),
     arrivesLabel: t("ui.orderDetail.arrivesLabel"),
@@ -1360,6 +1364,10 @@ Object.assign(kit, {
     share: (count, percent) => t("ui.ratingSummary.share", { count: count, percent: percent }),
     label: t("ui.ratingSummary.label"),
   } satisfies typeof K.ratingSummaryLabels,
+  receiptSheet: {
+    totalLabel: t("ui.receiptSheet.totalLabel"),
+    savedLabel: t("ui.receiptSheet.savedLabel"),
+  } satisfies typeof K.receiptSheetLabels,
   receiptView: {
     totalLabel: t("ui.receiptView.totalLabel"),
     barcodeLabel: t("ui.receiptView.barcodeLabel"),
@@ -1601,6 +1609,11 @@ Object.assign(kit, {
     homeLabel: t("ui.shellBar.homeLabel"),
     searchLabel: t("ui.shellBar.searchLabel"),
   } satisfies typeof K.shellBarLabels,
+  shopCardCompact: {
+    showCodeLabel: t("ui.shopCardCompact.showCodeLabel"),
+    hideCodeLabel: t("ui.shopCardCompact.hideCodeLabel"),
+    codeLabel: t("ui.shopCardCompact.codeLabel"),
+  } satisfies typeof K.shopCardCompactLabels,
   sidebarTop: {
     homeLabel: t("ui.sidebarTop.homeLabel"),
     searchLabel: t("ui.sidebarTop.searchLabel"),
@@ -2004,6 +2017,7 @@ export const kitProps = {
   capabilityPicker: { emptyText: kit.capabilityPicker.emptyText, groupLabel: kit.capabilityPicker.groupLabel, riskyLabel: kit.capabilityPicker.riskyLabel, riskySummary: kit.capabilityPicker.riskySummary } satisfies Partial<ComponentProps<typeof K.CapabilityPicker>>,
   captionsPanel: { labels: kit.captionsPanel } satisfies Partial<ComponentProps<typeof K.CaptionsPanel>>,
   capture: { labels: kit.capture } satisfies Partial<ComponentProps<typeof K.Capture>>,
+  challengeRow: { progressLabel: kit.challengeRow.progressLabel } satisfies Partial<ComponentProps<typeof K.ChallengeRow>>,
   changeItem: { labels: kit.changeItem } satisfies Partial<ComponentProps<typeof K.ChangeItem>>,
   chatComposer: { attachLabel: kit.chatComposer.attachLabel, label: kit.chatComposer.label, sendLabel: kit.chatComposer.sendLabel, stopLabel: kit.chatComposer.stopLabel } satisfies Partial<ComponentProps<typeof K.ChatComposer>>,
   chatThread: { agentLabel: kit.chatThread.agentLabel, clippedLabel: kit.chatThread.clippedLabel, codeLabel: kit.chatThread.codeLabel, codeMoreLines: kit.chatThread.codeMoreLines, copiedCodeLabel: kit.chatThread.copiedCodeLabel, copyCodeLabel: kit.chatThread.copyCodeLabel, label: kit.chatThread.label, loadEarlierLabel: kit.chatThread.loadEarlierLabel, typingLabel: kit.chatThread.typingLabel, youLabel: kit.chatThread.youLabel } satisfies Partial<ComponentProps<typeof K.ChatThread>>,
@@ -2018,6 +2032,7 @@ export const kitProps = {
   copyButton: { copiedLabel: kit.copyButton.copiedLabel, copyLabel: kit.copyButton.copyLabel } satisfies Partial<ComponentProps<typeof K.CopyButton>>,
   copyField: { copiedLabel: kit.copyField.copiedLabel, copyLabel: kit.copyField.copyLabel, hideLabel: kit.copyField.hideLabel, showLabel: kit.copyField.showLabel } satisfies Partial<ComponentProps<typeof K.CopyField>>,
   copyMoveDialog: { labels: kit.copyMoveDialog } satisfies Partial<ComponentProps<typeof K.CopyMoveDialog>>,
+  couponTile: { onLabel: kit.couponTile.onLabel, turningOnLabel: kit.couponTile.turningOnLabel, turnOnLabel: kit.couponTile.turnOnLabel, turnOnNameLabel: kit.couponTile.turnOnNameLabel } satisfies Partial<ComponentProps<typeof K.CouponTile>>,
   databaseStack: { countLabel: kit.databaseStack.countLabel, moreText: kit.databaseStack.moreText } satisfies Partial<ComponentProps<typeof K.DatabaseStack>>,
   dataDropTarget: { dismissLabel: kit.dataDropTarget.dismissLabel, title: kit.dataDropTarget.title } satisfies Partial<ComponentProps<typeof K.DataDropTarget>>,
   dataGrid: { columnMenuLabel: kit.dataGrid.columnMenuLabel, copiedLabel: kit.dataGrid.copiedLabel, copyLabel: kit.dataGrid.copyLabel, empty: kit.dataGrid.empty, narrowerLabel: kit.dataGrid.narrowerLabel, nextLabel: kit.dataGrid.nextLabel, previousLabel: kit.dataGrid.previousLabel, primaryKeyLabel: kit.dataGrid.primaryKeyLabel, rangeText: kit.dataGrid.rangeText, resetWidthLabel: kit.dataGrid.resetWidthLabel, resizeLabel: kit.dataGrid.resizeLabel, widerLabel: kit.dataGrid.widerLabel } satisfies Partial<ComponentProps<typeof K.DataGrid>>,
@@ -2064,8 +2079,10 @@ export const kitProps = {
   newsCard: { labels: kit.newsCard } satisfies Partial<ComponentProps<typeof K.NewsCard>>,
   newsList: { loadingLabel: kit.newsList.loadingLabel, postCount: kit.newsList.postCount } satisfies Partial<ComponentProps<typeof K.NewsList>>,
   numberOverlay: { labels: kit.numberOverlay } satisfies Partial<ComponentProps<typeof K.NumberOverlay>>,
-  offerCard: { activatedLabel: kit.offerCard.activatedLabel, activateLabel: kit.offerCard.activateLabel, activatingLabel: kit.offerCard.activatingLabel, detailsLabel: kit.offerCard.detailsLabel, kindLabels: kit.offerCard.kindLabels, laterLabel: kit.offerCard.laterLabel, openLabel: kit.offerCard.openLabel, showCodeLabel: kit.offerCard.showCodeLabel, showCouponLabel: kit.offerCard.showCouponLabel } satisfies Partial<ComponentProps<typeof K.OfferCard>>,
-  offerDialog: { activateLabel: kit.offerDialog.activateLabel, closeLabel: kit.offerDialog.closeLabel, codeLabel: kit.offerDialog.codeLabel, copyLabel: kit.offerDialog.copyLabel, couponCodeLabel: kit.offerDialog.couponCodeLabel, couponHint: kit.offerDialog.couponHint, foundByLabel: kit.offerDialog.foundByLabel, kindLabels: kit.offerDialog.kindLabels, offerCodeLabel: kit.offerDialog.offerCodeLabel, openInAppLabel: kit.offerDialog.openInAppLabel, redeemLabel: kit.offerDialog.redeemLabel } satisfies Partial<ComponentProps<typeof K.OfferDialog>>,
+  offerDialog: { closeLabel: kit.offerDialog.closeLabel, codeLabel: kit.offerDialog.codeLabel, copyLabel: kit.offerDialog.copyLabel, oldPriceLabel: kit.offerDialog.oldPriceLabel, onLabel: kit.offerDialog.onLabel, progressLabel: kit.offerDialog.progressLabel, turningOnLabel: kit.offerDialog.turningOnLabel, turnOnLabel: kit.offerDialog.turnOnLabel } satisfies Partial<ComponentProps<typeof K.OfferDialog>>,
+  offerRow: { oldPriceLabel: kit.offerRow.oldPriceLabel } satisfies Partial<ComponentProps<typeof K.OfferRow>>,
+  offerSheet: { categoryLabel: kit.offerSheet.categoryLabel, closeLabel: kit.offerSheet.closeLabel, sortLabel: kit.offerSheet.sortLabel, title: kit.offerSheet.title } satisfies Partial<ComponentProps<typeof K.OfferSheet>>,
+  offerTile: { oldPriceLabel: kit.offerTile.oldPriceLabel, personalLabel: kit.offerTile.personalLabel } satisfies Partial<ComponentProps<typeof K.OfferTile>>,
   orderDetail: { arrivesLabel: kit.orderDetail.arrivesLabel, codeHiddenLabel: kit.orderDetail.codeHiddenLabel, codeKeptText: kit.orderDetail.codeKeptText, daysLeftText: kit.orderDetail.daysLeftText, itemHeader: kit.orderDetail.itemHeader, itemsTitle: kit.orderDetail.itemsTitle, lockerCodeLabel: kit.orderDetail.lockerCodeLabel, lockerHint: kit.orderDetail.lockerHint, lockerTitle: kit.orderDetail.lockerTitle, priceHeader: kit.orderDetail.priceHeader, qtyHeader: kit.orderDetail.qtyHeader, revealLabel: kit.orderDetail.revealLabel, stepsLabel: kit.orderDetail.stepsLabel, waitingLabel: kit.orderDetail.waitingLabel, windowLabel: kit.orderDetail.windowLabel } satisfies Partial<ComponentProps<typeof K.OrderDetail>>,
   otpCode: { copiedLabel: kit.otpCode.copiedLabel, copyLabel: kit.otpCode.copyLabel, expiredLabel: kit.otpCode.expiredLabel, invalidLabel: kit.otpCode.invalidLabel, label: kit.otpCode.label, secondsLabel: kit.otpCode.secondsLabel } satisfies Partial<ComponentProps<typeof K.OtpCode>>,
   outputLog: { earlierLines: kit.outputLog.earlierLines, emptyTitle: kit.outputLog.emptyTitle } satisfies Partial<ComponentProps<typeof K.OutputLog>>,
@@ -2083,6 +2100,7 @@ export const kitProps = {
   publicId: { copiedLabel: kit.publicId.copiedLabel, copyLabel: kit.publicId.copyLabel } satisfies Partial<ComponentProps<typeof K.PublicId>>,
   publishWarning: { noRights: kit.publishWarning.noRights, rightsTitle: kit.publishWarning.rightsTitle, title: kit.publishWarning.title } satisfies Partial<ComponentProps<typeof K.PublishWarning>>,
   ratingSummary: { labels: kit.ratingSummary } satisfies Partial<ComponentProps<typeof K.RatingSummary>>,
+  receiptSheet: { savedLabel: kit.receiptSheet.savedLabel, totalLabel: kit.receiptSheet.totalLabel } satisfies Partial<ComponentProps<typeof K.ReceiptSheet>>,
   receiptView: { barcodeLabel: kit.receiptView.barcodeLabel, moreLinesText: kit.receiptView.moreLinesText, returnLabel: kit.receiptView.returnLabel, returnLeftText: kit.receiptView.returnLeftText, returnMeterLabel: kit.receiptView.returnMeterLabel, returnOfText: kit.receiptView.returnOfText, totalLabel: kit.receiptView.totalLabel, warrantyLabel: kit.receiptView.warrantyLabel } satisfies Partial<ComponentProps<typeof K.ReceiptView>>,
   recoveryPhraseGrid: { copiedLabel: kit.recoveryPhraseGrid.copiedLabel, copyLabel: kit.recoveryPhraseGrid.copyLabel, invalidLabel: kit.recoveryPhraseGrid.invalidLabel, label: kit.recoveryPhraseGrid.label, printLabel: kit.recoveryPhraseGrid.printLabel, savedLabel: kit.recoveryPhraseGrid.savedLabel } satisfies Partial<ComponentProps<typeof K.RecoveryPhraseGrid>>,
   renameDialog: { labels: kit.renameDialog } satisfies Partial<ComponentProps<typeof K.RenameDialog>>,
@@ -2106,6 +2124,7 @@ export const kitProps = {
   setupList: { labels: kit.setupList } satisfies Partial<ComponentProps<typeof K.SetupList>>,
   sheetContent: { closeLabel: kit.sheetContent.closeLabel } satisfies Partial<ComponentProps<typeof K.SheetContent>>,
   shellBar: { homeLabel: kit.shellBar.homeLabel, searchLabel: kit.shellBar.searchLabel } satisfies Partial<ComponentProps<typeof K.ShellBar>>,
+  shopCardCompact: { codeLabel: kit.shopCardCompact.codeLabel, hideCodeLabel: kit.shopCardCompact.hideCodeLabel, showCodeLabel: kit.shopCardCompact.showCodeLabel } satisfies Partial<ComponentProps<typeof K.ShopCardCompact>>,
   sidebarTop: { closeLabel: kit.sidebarTop.closeLabel, homeLabel: kit.sidebarTop.homeLabel, searchLabel: kit.sidebarTop.searchLabel } satisfies Partial<ComponentProps<typeof K.SidebarTop>>,
   signerNote: { labels: kit.signerNote } satisfies Partial<ComponentProps<typeof K.SignerNote>>,
   signInForm: { passkeyLabel: kit.signInForm.passkeyLabel, passwordLabel: kit.signInForm.passwordLabel, submitLabel: kit.signInForm.submitLabel, usernameLabel: kit.signInForm.usernameLabel } satisfies Partial<ComponentProps<typeof K.SignInForm>>,

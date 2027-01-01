@@ -5,9 +5,6 @@ import {
   type AppColor,
   type LoyaltyCard,
   type NeedsYouTone,
-  type Offer,
-  type OfferKind,
-  type OfferState,
   type PromoCode,
   type StepTrackStep,
   type SubscriptionCharge,
@@ -33,17 +30,6 @@ export function paintOf(it: Pick<WalletItem, "color" | "look">): string | undefi
   if (isPaint(it.color)) return it.color
   const own = it.look?.color
   return isPaint(own) ? own : undefined
-}
-
-function chosen(c?: string): boolean {
-  return Boolean(colorOf(c) || isPaint(c))
-}
-
-export function offerPaint(
-  it: Pick<WalletItem, "color" | "look">,
-  card?: Pick<WalletItem, "color" | "look">,
-): string | undefined {
-  return chosen(it.color) || !card || !chosen(card.color) ? paintOf(it) : paintOf(card)
 }
 
 export function iconSrc(it: Pick<WalletItem, "look">): string | undefined {
@@ -134,6 +120,30 @@ export function selectedFromQuery(location: string): string | undefined {
   return id && /^wal_[A-Za-z0-9]{1,36}$/.test(id) ? id : undefined
 }
 
+const kinds: readonly Kind[] = [
+  "card",
+  "order",
+  "ticket",
+  "subscription",
+  "receipt",
+  "giftcard",
+  "pass",
+  "promo",
+  "offer",
+]
+
+export function kindFromQuery(location: string): Kind | undefined {
+  const kind = new URLSearchParams(location.split("?")[1]).get("kind")
+  return kinds.find((k) => k === kind)
+}
+
+export function walletPath(kind: Kind, item?: string): string {
+  const q = new URLSearchParams()
+  if (item || kind !== "card") q.set("kind", kind)
+  if (item) q.set("item", item)
+  return q.size > 0 ? `/wallet?${q}` : "/wallet"
+}
+
 export type CodeFormat = WalletItem["codeFormat"]
 
 const linearFormats: ReadonlySet<CodeFormat> = new Set([
@@ -217,86 +227,6 @@ export function toLoyaltyCard(it: WalletItem): LoyaltyCard {
     number: printedNumber(it),
     stamps,
   }
-}
-
-export function offerKind(it: WalletItem): OfferKind {
-  if (it.data.offerKind) return it.data.offerKind
-  if (has(it, "activate")) return "activate"
-  if (hasCode(it)) return isLinear(it.codeFormat) ? "coupon" : "code"
-  return "info"
-}
-
-export function offerState(it: WalletItem, running: ReadonlySet<string>): OfferState {
-  if (it.status === "done") return "done"
-  if (it.status === "later") return "later"
-  if (running.has(it.id)) return "activating"
-  return offerKind(it) === "info" ? "info" : "todo"
-}
-
-export type OfferBase = Omit<Offer, "icon" | "modules" | "bars">
-
-export function toOffer(
-  it: WalletItem,
-  running: ReadonlySet<string>,
-  card?: Pick<WalletItem, "color" | "look">,
-): OfferBase {
-  const d = it.data
-  return {
-    id: it.id,
-    kind: offerKind(it),
-    state: offerState(it, running),
-    title: it.title,
-    badge: d.badge ?? "",
-    text: it.subtitle ?? "",
-    until: it.deadline ? shortDate(it.deadline) : "",
-    tone: d.tone || "primary",
-    source: actorKind(it.by.kind),
-    sourceDetail: it.by.name || undefined,
-    details: d.details || d.note || undefined,
-    terms: d.terms,
-    code: printedNumber(it),
-    image: mediaSrc(d.image),
-    paint: d.image || d.tone ? undefined : offerPaint(it, card),
-  }
-}
-
-export function liveOffer(it: Pick<WalletItem, "status">): boolean {
-  return it.status !== "expired" && it.status !== "archived"
-}
-
-export interface CardOffers {
-  card: WalletItem
-  offers: WalletItem[]
-}
-
-export function offersByCard(cards: readonly WalletItem[], offers: readonly WalletItem[]): CardOffers[] {
-  const by = new Map<string, WalletItem[]>()
-  for (const o of offers) {
-    if (o.kind !== "offer" || o.status !== "active" || !o.parentId) continue
-    by.set(o.parentId, [...(by.get(o.parentId) ?? []), o])
-  }
-  return cards.flatMap((card) => {
-    const list = by.get(card.id)
-    return list ? [{ card, offers: list }] : []
-  })
-}
-
-export type OfferFilter = "all" | OfferKind
-
-const offerKinds: readonly OfferKind[] = ["activate", "code", "coupon", "info"]
-
-export function offerFilters(offers: readonly Pick<OfferBase, "kind">[]): OfferFilter[] {
-  return ["all", ...offerKinds.filter((k) => offers.some((o) => o.kind === k))]
-}
-
-export function filterOffers<T extends Pick<OfferBase, "kind">>(offers: readonly T[], filter: OfferFilter): T[] {
-  return offers.filter((o) => filter === "all" || o.kind === filter)
-}
-
-export function activatable(items: readonly WalletItem[], running: ReadonlySet<string>): string[] {
-  return items
-    .filter((it) => has(it, "activate") && offerState(it, running) === "todo" && offerKind(it) === "activate")
-    .map((it) => it.id)
 }
 
 export function promoCode(it: WalletItem): string {

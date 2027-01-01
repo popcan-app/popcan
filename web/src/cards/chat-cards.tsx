@@ -21,7 +21,7 @@ import { RUN_READ } from "./run-model"
 import { readSignIn } from "./sign-in-model"
 import { SkillDiffCard } from "./skill-diff"
 import { Unreadable } from "./unreadable"
-import { WalletCard } from "./wallet"
+import { OwnWallet } from "./live-wallet"
 import { WidgetPreviewCard } from "./widget-preview"
 import { OwnPage, OwnWidget } from "./live-panel"
 import { VariantsView } from "./variants"
@@ -67,7 +67,7 @@ const cards = new Map<string, ComponentType<CardProps>>([
   ["run", RunCard],
   ["sign-in", OwnSignIn],
   ["skill-diff", SkillDiffCard],
-  ["wallet", WalletCard],
+  ["wallet", OwnWallet],
   ["widget-preview", WidgetPreviewCard],
   ["widget", OwnWidget],
   ["page", OwnPage],

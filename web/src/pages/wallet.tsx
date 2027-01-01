@@ -64,7 +64,7 @@ import { kitProps } from "../i18n/kit.gen"
 import { attempt, copy } from "../lib/act"
 import { ViewTableDialog } from "../lib/view-table-dialog"
 import { formText } from "../lib/form"
-import { useLocation } from "../lib/router"
+import { navigate, useLocation } from "../lib/router"
 import { DeleteQuestion, H2, Line, Lines } from "../lib/page-parts"
 import { useNarrow } from "../lib/use-narrow"
 import { useNow } from "../lib/use-now"
@@ -85,8 +85,9 @@ import {
   needValue,
   rowBadge,
   rowDescription,
+  kindFromQuery,
   selectedFromQuery,
-  listAll,
+  walletPath,
   iconSrc,
   logoSrc,
   toLoyaltyCard,
@@ -95,17 +96,8 @@ import {
 import { useWalletChanges } from "./wallet-changes"
 import { EditItem } from "./wallet-edit"
 import { AllOffers } from "./wallet-offers"
-import {
-  CardMain,
-  GiftPane,
-  OrderPane,
-  PassPane,
-  PromoPane,
-  ReceiptPane,
-  SubPane,
-  TicketPane,
-  type Ops,
-} from "./wallet-views"
+import { ShopCard } from "./wallet-shop/page"
+import { GiftPane, OrderPane, PassPane, PromoPane, ReceiptPane, SubPane, TicketPane, type Ops } from "./wallet-views"
 
 const confirmKeys: Partial<Record<ActName, MessageKey>> = {
   cancel: "wallet.confirm.action.cancel",
@@ -183,6 +175,9 @@ const formatKeys: Record<Format, MessageKey> = {
 function isFormat(v: string): v is Format {
   return (FORMATS as readonly string[]).includes(v)
 }
+
+/** How long a tile says "Turning on" when the skill never reports. */
+const TURNING_MS = 60_000
 
 const warnIcon = <TriangleExclamationPoint />
 
@@ -274,11 +269,6 @@ function Detail({
   const tx = useQuery(`wallet-tx:${id}:${kind ?? ""}`, () =>
     kind === "card" || kind === "subscription" ? walletTxList({ id, limit: 100 }) : Promise.resolve([]),
   )
-  const offers = useQuery(`wallet-offers:${id}:${kind ?? ""}`, () =>
-    kind === "card"
-      ? listAll((cursor) => walletList({ kind: "offer", parent: id, live: true, limit: 200, cursor }))
-      : Promise.resolve(undefined),
-  )
   const [error, setError] = useState<string>()
   const [notice, setNotice] = useState<string>()
   const [running, setRunning] = useState<ReadonlySet<string>>(new Set())
@@ -297,11 +287,9 @@ function Detail({
   useWalletChanges(() => {
     item.reload()
     tx.reload()
-    offers.reload()
   })
   const changed = () => {
     item.reload()
-    offers.reload()
     onChanged()
   }
   const act = (target: string, action?: WalletActInput["action"]): Promise<void> => {
@@ -359,32 +347,22 @@ function Detail({
     revealed,
     copy: (text) => copy(text),
   }
-  const activate = (ids: string[]) => {
+  const settle = (ids: readonly string[]) => setRunning((r) => new Set([...r].filter((x) => !ids.includes(x))))
+  const turnOn = (ids: string[]) => {
     setRunning((r) => new Set([...r, ...ids]))
-    for (const o of ids)
-      act(o, "activate").catch(() =>
-        setRunning((r) => {
-          const next = new Set(r)
-          next.delete(o)
-          return next
-        }),
-      )
+    for (const o of ids) act(o, "activate").catch(() => settle([o]))
+    const h = setTimeout(() => {
+      timers.current.delete(h)
+      settle(ids)
+    }, TURNING_MS)
+    timers.current.add(h)
   }
   if (item.error && !it) return <LoadError {...kitProps.loadError} onRetry={item.reload} />
   if (!it) return null
   const pane = (() => {
     switch (it.kind) {
       case "card":
-        return (
-          <CardMain
-            it={it}
-            offers={offers.data?.items ?? []}
-            tx={tx.data ?? []}
-            running={running}
-            onActivate={activate}
-            ops={ops}
-          />
-        )
+        return <ShopCard it={it} tx={tx.data ?? []} running={running} onTurnOn={turnOn} ops={ops} />
       case "order":
         return <OrderPane it={it} ops={ops} />
       case "ticket":
@@ -424,7 +402,7 @@ function Detail({
         </div>
       ) : null}
       {pane}
-      {it.table && (
+      {it.table && !(it.kind === "card" && it.table.inline) && (
         <div className="px-5 pb-4">
           <Button size="sm" onClick={() => setTable(true)}>
             <Table2 aria-hidden />
@@ -594,20 +572,23 @@ function KindIcon({ it }: { it: WalletItem }) {
 
 const nameOf = (it: WalletItem) => (it.kind === "promo" ? it.number || it.title : it.title)
 
+const pick = (k: Kind, id?: string) => navigate(walletPath(k, id))
+const back = (k: Kind) => navigate(walletPath(k), true)
+
 export default function WalletPage() {
   const narrow = useNarrow()
   const location = useLocation()
   const linked = selectedFromQuery(location)
   const now = useNow(30_000)
-  const [pickedKind, setKind] = useState<Kind>()
-  const [selected, setSelected] = useState<string | undefined>(linked)
   const [adding, setAdding] = useState(false)
   const [over, setOver] = useState<{ what: "edit" | "delete"; it: WalletItem }>()
   const [archived, setArchived] = useState<WalletItem>()
   const linkedItem = useQuery(`wallet-linked:${linked ?? ""}`, () =>
     linked ? walletGet({ id: linked }) : Promise.resolve(undefined),
   )
-  const kind: Kind = pickedKind ?? linkedItem.data?.kind ?? "card"
+  const lost = linkedItem.error instanceof ApiError && linkedItem.error.status === 404
+  const alone = lost ? undefined : linkedItem.data
+  const kind: Kind = kindFromQuery(location) ?? linkedItem.data?.kind ?? "card"
   const summary = useQuery("wallet-summary", () => walletSummary(), 30_000)
   const list = useQuery(`wallet-list:${kind}`, () => walletList({ kind, limit: 200 }))
   const subs = useQuery("wallet-list:subscription:all", () => walletList({ kind: "subscription", limit: 200 }))
@@ -617,15 +598,19 @@ export default function WalletPage() {
   const paused = useMemo(() => kept.filter((it) => it.paused), [kept])
   const archive = useMemo(() => all.filter((it) => it.status === "archived"), [all])
   const needs = summary.data?.needs ?? []
-  const chosen = selected ? [...all, ...needs, linkedItem.data].find((it) => it?.id === selected) : undefined
+  const chosen = linked && !lost ? [...all, ...needs, alone].find((it) => it?.id === linked) : undefined
   const current = chosen ?? (narrow || kind === "offer" ? undefined : items[0])
   const opened = narrow && (chosen !== undefined || kind === "offer")
   const reload = () => {
+    linkedItem.reload()
     summary.reload()
     list.reload()
     subs.reload()
   }
   useWalletChanges(reload)
+  useEffect(() => {
+    if (lost) navigate(walletPath(kind), true)
+  }, [lost, kind])
   const counts = summary.data?.counts ?? {}
   const monthly = monthlyTotal(subs.data?.items ?? [])
   const cards = useMemo(
@@ -643,12 +628,9 @@ export default function WalletPage() {
   )
   const section = SECTIONS.find((s) => s.id === kind)
   const label = section ? t(section.label) : ""
-  const pick = (k: Kind, id?: string) => {
-    setKind(k)
-    setSelected(id)
-  }
+  const select = (id: string) => navigate(walletPath(kind, id), !narrow)
   const gone = () => {
-    setSelected(undefined)
+    back(kind)
     reload()
   }
   const menu = useItemMenu(current, {
@@ -692,7 +674,7 @@ export default function WalletPage() {
       end={end}
       selected={!narrow && it.id === current?.id}
       arrow={narrow}
-      onOpen={() => setSelected(it.id)}
+      onOpen={() => select(it.id)}
     />
   )
   const aside = (
@@ -746,7 +728,7 @@ export default function WalletPage() {
               {...kitProps.loyaltyCardStack}
               cards={cards}
               selectedId={narrow ? undefined : current?.id}
-              onSelect={setSelected}
+              onSelect={select}
               label={t("wallet.cards.title")}
             />
           ) : list.loading || all.length > 0 ? null : (
@@ -812,13 +794,13 @@ export default function WalletPage() {
   const detail = (
     <>
       {kind === "offer" && !chosen ? (
-        <AllOffers onChanged={reload} />
+        <AllOffers onChanged={reload} onCard={(id) => pick("card", id)} />
       ) : current ? (
         <Detail
           key={current.id}
           id={current.id}
           promos={current.kind === "promo" ? items : []}
-          onSelect={setSelected}
+          onSelect={select}
           onAdd={() => setAdding(true)}
           onChanged={reload}
           head={
@@ -842,12 +824,12 @@ export default function WalletPage() {
     ? {
         id: chosen.id,
         title: nameOf(chosen),
-        onBack: () => setSelected(undefined),
+        onBack: () => back(kind),
         backLabel: kind === "card" ? t("wallet.back.all") : t("wallet.back.kind", { kind: label }),
         menu,
       }
     : kind !== "card"
-      ? { id: kind, title: label, onBack: () => pick("card"), backLabel: t("wallet.back.all") }
+      ? { id: kind, title: label, onBack: () => back("card"), backLabel: t("wallet.back.all") }
       : undefined
   return (
     <PageShell
@@ -898,7 +880,6 @@ export default function WalletPage() {
           onClose={() => setOver(undefined)}
           onSaved={() => {
             setOver(undefined)
-            linkedItem.reload()
             reload()
           }}
         />

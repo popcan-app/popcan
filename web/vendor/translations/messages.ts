@@ -3115,11 +3115,18 @@ export type MessageKey =
   | "cards.variants.variant"
   | "cards.waiting"
   | "cards.wallet.added"
+  | "cards.wallet.allOffers"
   | "cards.wallet.empty"
+  | "cards.wallet.gone"
   | "cards.wallet.inPopcan"
   | "cards.wallet.left"
   | "cards.wallet.more"
+  | "cards.wallet.offers"
+  | "cards.wallet.purchases"
+  | "cards.wallet.ready"
+  | "cards.wallet.strip"
   | "cards.wallet.title"
+  | "cards.wallet.turnOn"
   | "cards.wallet.updated"
   | "cards.widget.actionsNote"
   | "cards.widget.draft"
@@ -12439,6 +12446,7 @@ export type MessageKey =
   | "ui.capture.titles.photo"
   | "ui.capture.titles.qr"
   | "ui.capture.tooLarge"
+  | "ui.challengeRow.progressLabel"
   | "ui.changeItem.added"
   | "ui.changeItem.changed"
   | "ui.changeItem.removed"
@@ -12532,6 +12540,10 @@ export type MessageKey =
   | "ui.copyMoveDialog.skipDescription"
   | "ui.copyMoveDialog.title"
   | "ui.copyMoveDialog.to"
+  | "ui.couponTile.onLabel"
+  | "ui.couponTile.turnOnLabel"
+  | "ui.couponTile.turnOnNameLabel"
+  | "ui.couponTile.turningOnLabel"
   | "ui.dataDropTarget.dismissLabel"
   | "ui.dataDropTarget.title"
   | "ui.dataGrid.columnMenuLabel"
@@ -12819,32 +12831,21 @@ export type MessageKey =
   | "ui.newsList.postCount"
   | "ui.numberOverlay.label"
   | "ui.numberOverlay.target"
-  | "ui.offerCard.activateLabel"
-  | "ui.offerCard.activatedLabel"
-  | "ui.offerCard.activatingLabel"
-  | "ui.offerCard.detailsLabel"
-  | "ui.offerCard.kindLabels.activate"
-  | "ui.offerCard.kindLabels.code"
-  | "ui.offerCard.kindLabels.coupon"
-  | "ui.offerCard.kindLabels.info"
-  | "ui.offerCard.laterLabel"
-  | "ui.offerCard.openLabel"
-  | "ui.offerCard.showCodeLabel"
-  | "ui.offerCard.showCouponLabel"
-  | "ui.offerDialog.activateLabel"
   | "ui.offerDialog.closeLabel"
   | "ui.offerDialog.codeLabel"
   | "ui.offerDialog.copyLabel"
-  | "ui.offerDialog.couponCodeLabel"
-  | "ui.offerDialog.couponHint"
-  | "ui.offerDialog.foundByLabel"
-  | "ui.offerDialog.kindLabels.activate"
-  | "ui.offerDialog.kindLabels.code"
-  | "ui.offerDialog.kindLabels.coupon"
-  | "ui.offerDialog.kindLabels.info"
-  | "ui.offerDialog.offerCodeLabel"
-  | "ui.offerDialog.openInAppLabel"
-  | "ui.offerDialog.redeemLabel"
+  | "ui.offerDialog.oldPriceLabel"
+  | "ui.offerDialog.onLabel"
+  | "ui.offerDialog.progressLabel"
+  | "ui.offerDialog.turnOnLabel"
+  | "ui.offerDialog.turningOnLabel"
+  | "ui.offerRow.oldPriceLabel"
+  | "ui.offerSheet.categoryLabel"
+  | "ui.offerSheet.closeLabel"
+  | "ui.offerSheet.sortLabel"
+  | "ui.offerSheet.title"
+  | "ui.offerTile.oldPriceLabel"
+  | "ui.offerTile.personalLabel"
   | "ui.orderDetail.arrivesLabel"
   | "ui.orderDetail.codeHiddenLabel"
   | "ui.orderDetail.codeKeptText"
@@ -12966,6 +12967,8 @@ export type MessageKey =
   | "ui.ratingSummary.label"
   | "ui.ratingSummary.ratings"
   | "ui.ratingSummary.share"
+  | "ui.receiptSheet.savedLabel"
+  | "ui.receiptSheet.totalLabel"
   | "ui.receiptView.barcodeLabel"
   | "ui.receiptView.moreLinesText"
   | "ui.receiptView.returnLabel"
@@ -13162,6 +13165,9 @@ export type MessageKey =
   | "ui.sheetContent.closeLabel"
   | "ui.shellBar.homeLabel"
   | "ui.shellBar.searchLabel"
+  | "ui.shopCardCompact.codeLabel"
+  | "ui.shopCardCompact.hideCodeLabel"
+  | "ui.shopCardCompact.showCodeLabel"
   | "ui.sidebarTop.closeLabel"
   | "ui.sidebarTop.homeLabel"
   | "ui.sidebarTop.searchLabel"
@@ -13660,8 +13666,6 @@ export type MessageKey =
   | "wallet.back.all"
   | "wallet.back.kind"
   | "wallet.cards.add"
-  | "wallet.cards.balance.label"
-  | "wallet.cards.balance.value"
   | "wallet.cards.face.barcode"
   | "wallet.cards.logo"
   | "wallet.cards.refresh"
@@ -13704,7 +13708,6 @@ export type MessageKey =
   | "wallet.history.column.kind"
   | "wallet.history.column.what"
   | "wallet.history.column.when"
-  | "wallet.history.empty"
   | "wallet.history.label"
   | "wallet.history.title"
   | "wallet.kind.card"
@@ -13757,21 +13760,9 @@ export type MessageKey =
   | "wallet.new.secret.label"
   | "wallet.new.title.dialog"
   | "wallet.new.title.field"
-  | "wallet.offers.activateAll"
   | "wallet.offers.all.empty.description"
   | "wallet.offers.all.empty.title"
   | "wallet.offers.all.label"
-  | "wallet.offers.empty.description"
-  | "wallet.offers.empty.title"
-  | "wallet.offers.filter.activate"
-  | "wallet.offers.filter.all"
-  | "wallet.offers.filter.code"
-  | "wallet.offers.filter.coupon"
-  | "wallet.offers.filter.info"
-  | "wallet.offers.filter.label"
-  | "wallet.offers.filteredEmpty.description"
-  | "wallet.offers.filteredEmpty.title"
-  | "wallet.offers.title"
   | "wallet.open.inApp"
   | "wallet.open.started"
   | "wallet.open.unavailable"
@@ -13792,6 +13783,71 @@ export type MessageKey =
   | "wallet.secret.copy"
   | "wallet.secret.reveal"
   | "wallet.secret.unavailable"
+  | "wallet.shop.kind.challenge"
+  | "wallet.shop.kind.coupon"
+  | "wallet.shop.kind.points"
+  | "wallet.shop.kind.ticket"
+  | "wallet.shop.offer.category"
+  | "wallet.shop.offer.ended"
+  | "wallet.shop.offer.forYou"
+  | "wallet.shop.offer.from"
+  | "wallet.shop.offer.gives"
+  | "wallet.shop.offer.off"
+  | "wallet.shop.offer.on"
+  | "wallet.shop.offer.onUntil"
+  | "wallet.shop.offer.points"
+  | "wallet.shop.offer.redeem"
+  | "wallet.shop.offer.showCard"
+  | "wallet.shop.offer.turnOnBy"
+  | "wallet.shop.offer.until"
+  | "wallet.shop.offer.used"
+  | "wallet.shop.offer.valid"
+  | "wallet.shop.offer.validRange"
+  | "wallet.shop.offer.youSave"
+  | "wallet.shop.offers.all"
+  | "wallet.shop.offers.allProducts"
+  | "wallet.shop.offers.card"
+  | "wallet.shop.offers.clear"
+  | "wallet.shop.offers.empty"
+  | "wallet.shop.offers.failed"
+  | "wallet.shop.offers.filter"
+  | "wallet.shop.offers.kinds"
+  | "wallet.shop.offers.line"
+  | "wallet.shop.offers.more"
+  | "wallet.shop.offers.nothing"
+  | "wallet.shop.offers.search"
+  | "wallet.shop.offers.see"
+  | "wallet.shop.offers.shown"
+  | "wallet.shop.offers.title"
+  | "wallet.shop.purchases.all"
+  | "wallet.shop.purchases.back"
+  | "wallet.shop.purchases.empty"
+  | "wallet.shop.purchases.failed"
+  | "wallet.shop.purchases.heading"
+  | "wallet.shop.purchases.one"
+  | "wallet.shop.purchases.saved"
+  | "wallet.shop.purchases.search"
+  | "wallet.shop.purchases.title"
+  | "wallet.shop.ready.showAll"
+  | "wallet.shop.ready.showLess"
+  | "wallet.shop.ready.title"
+  | "wallet.shop.ready.turnOnAll"
+  | "wallet.shop.sort.discount"
+  | "wallet.shop.sort.ends"
+  | "wallet.shop.sort.label"
+  | "wallet.shop.sort.name"
+  | "wallet.shop.sort.you"
+  | "wallet.shop.sorted.discount"
+  | "wallet.shop.sorted.ends"
+  | "wallet.shop.sorted.name"
+  | "wallet.shop.sorted.you"
+  | "wallet.shop.type.challenge"
+  | "wallet.shop.type.coupon"
+  | "wallet.shop.type.points"
+  | "wallet.shop.type.product"
+  | "wallet.shop.type.ticket"
+  | "wallet.shop.updated"
+  | "wallet.shop.worth"
   | "wallet.soon.title"
   | "wallet.source.foundBy"
   | "wallet.status.archive"
@@ -14332,7 +14388,12 @@ export interface MessageArgs {
   "cards.variants.page": { title: string | number }
   "cards.variants.sizes": { n: string | number }
   "cards.variants.variant": { n: string | number }
+  "cards.wallet.allOffers": { count: number }
   "cards.wallet.left": { count: number }
+  "cards.wallet.offers": { count: number }
+  "cards.wallet.purchases": { count: number }
+  "cards.wallet.ready": { count: number }
+  "cards.wallet.turnOn": { count: number }
   "cards.widget.replaces": { id: string | number }
   "cards.widget.saveFailed": { reason: string | number }
   "cards.widget.stale": { reason: string | number }
@@ -16132,6 +16193,7 @@ export interface MessageArgs {
   "ui.callCard.showCall": { name: string | number }
   "ui.capabilityPicker.groupLabel": { group: string | number }
   "ui.capabilityPicker.riskySummary": { count: number; name: string | number }
+  "ui.challengeRow.progressLabel": { title: string | number }
   "ui.chatThread.codeMoreLines": { count: number }
   "ui.codeBlock.moreLines": { count: number }
   "ui.codeEditor.tooLongText": { maxLength: string | number }
@@ -16141,6 +16203,7 @@ export interface MessageArgs {
   "ui.copyMoveDialog.progress": { mode: "copy" | (string & {}) }
   "ui.copyMoveDialog.title": { count: number; mode: "copy" | (string & {}) }
   "ui.copyMoveDialog.to": { path: string | number }
+  "ui.couponTile.turnOnNameLabel": { title: string | number }
   "ui.dataGrid.columnMenuLabel": { column: string | number }
   "ui.dataGrid.rangeText": { from: string | number; to: string | number; total: string | number }
   "ui.dataGrid.resizeLabel": { column: string | number }
@@ -16201,7 +16264,6 @@ export interface MessageArgs {
   "ui.needsYouStrip.title": { count: number }
   "ui.newsList.postCount": { count: number }
   "ui.numberOverlay.target": { name: "none" | (string & {}); number: string | number }
-  "ui.offerCard.openLabel": { title: string | number }
   "ui.offerDialog.copyLabel": { code: string | number }
   "ui.orderDetail.daysLeftText": { days: number }
   "ui.orderDetail.lockerCodeLabel": { number: string | number }
@@ -16347,7 +16409,6 @@ export interface MessageArgs {
   "views.table.removeFilter": { filter: string | number }
   "wallet.archive.done": { name: string | number }
   "wallet.back.kind": { kind: string | number }
-  "wallet.cards.balance.value": { value: string | number }
   "wallet.cards.logo": { name: string | number }
   "wallet.confirm.final": { ref: string | number }
   "wallet.confirm.money": { ref: string | number }
@@ -16362,11 +16423,29 @@ export interface MessageArgs {
   "wallet.nav.monthly": { amount: string | number }
   "wallet.needs.days": { count: number }
   "wallet.needs.minutes": { count: string | number }
-  "wallet.offers.activateAll": { count: string | number }
   "wallet.offers.all.label": { card: string | number }
   "wallet.parcel.eta": { date: string | number }
   "wallet.passes.used": { name: string | number }
   "wallet.receipts.return.tag": { count: number }
+  "wallet.shop.offer.ended": { date: string | number }
+  "wallet.shop.offer.from": { date: string | number }
+  "wallet.shop.offer.gives": { count: number }
+  "wallet.shop.offer.off": { percent: string | number }
+  "wallet.shop.offer.onUntil": { date: string | number }
+  "wallet.shop.offer.points": { count: number }
+  "wallet.shop.offer.turnOnBy": { date: string | number }
+  "wallet.shop.offer.until": { date: string | number }
+  "wallet.shop.offer.validRange": { from: string | number; until: string | number }
+  "wallet.shop.offer.youSave": { amount: string | number }
+  "wallet.shop.offers.card": { card: string | number }
+  "wallet.shop.offers.line": { sort: string | number; what: string | number }
+  "wallet.shop.offers.see": { count: number }
+  "wallet.shop.offers.shown": { shown: number; total: number }
+  "wallet.shop.purchases.all": { count: number }
+  "wallet.shop.purchases.saved": { amount: string | number }
+  "wallet.shop.ready.turnOnAll": { count: string | number }
+  "wallet.shop.updated": { time: string | number }
+  "wallet.shop.worth": { unit: string | number; value: string | number }
   "wallet.subs.description.month": { date: string | number; price: string | number }
   "wallet.subs.description.year": { date: string | number; price: string | number }
   "wallet.subs.year.charges": { count: number }
