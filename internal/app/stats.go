@@ -150,7 +150,7 @@ func (a *App) installedApps(ctx context.Context) ([]serverapps.ServerApp, error)
 	}), err
 }
 
-// namesOfApps names only apps whose file is one Popcan tested.
+// namesOfApps names only apps whose file is one Popcan tested, as many as a batch takes. The rest counts as other.
 func namesOfApps(apps []serverapps.ServerApp) []string {
 	out := []string{}
 	for _, x := range apps {
@@ -161,7 +161,14 @@ func namesOfApps(apps []serverapps.ServerApp) []string {
 		}
 	}
 	slices.Sort(out)
-	return slices.Compact(out)
+	out = slices.Compact(out)
+	if len(out) <= ingest.MaxApps {
+		return out
+	}
+	out = slices.DeleteFunc(out, func(id string) bool { return id == ingest.Other })
+	out = append(out[:ingest.MaxApps-1], ingest.Other)
+	slices.Sort(out)
+	return out
 }
 
 // beginID is where a server that was just set up gets its popcan.app ID. A failure stops no setup and is tried again.

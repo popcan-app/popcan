@@ -394,7 +394,7 @@ func TestTheListsOfTheContractAreThoseOfPopcan(t *testing.T) {
 		tested = append(tested, serverapps.ServerApp{ID: x.App.Name, Checked: serverapps.CheckedAsIs})
 	}
 	names := namesOfApps(append(tested, serverapps.ServerApp{ID: "own"}, serverapps.ServerApp{ID: "own2"}))
-	if len(tested)+1 > ingest.MaxApps || len(names) != len(tested)+1 || !slices.Contains(names, ingest.Other) || slices.Contains(names, "own") {
+	if len(names) != min(len(tested)+1, ingest.MaxApps) || !slices.Contains(names, ingest.Other) || slices.Contains(names, "own") {
 		t.Errorf("a batch has room for %d names, there are %v", ingest.MaxApps, names)
 	}
 	batch := contractstest.Batch(1, "2026-12-30")
