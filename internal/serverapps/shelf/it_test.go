@@ -544,7 +544,9 @@ func (m *machine) wordsOf(p shelf.Packed) (words map[string]string, made, known 
 	case made:
 		words["login"], words["password"] = m.known()
 	case d.Card == nil:
-		m.t.Fatal("nothing says how to sign in")
+		if len(d.Steps) == 0 {
+			m.t.Fatal("nothing says how to sign in")
+		}
 	case d.Card.Refused:
 		m.t.Fatal("the app refused the try Popcan made of its own sign-in")
 	case d.Card.Kind == serverapps.CardPassword:
