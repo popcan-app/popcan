@@ -69,7 +69,7 @@ test("a storage that could not be made is tried again on its disk", async () => 
   const net = await openStorage("/storage/at/sto_new", world({ storages: [failed], page: { disks } }), {
     answers: { "POST /storages": () => home({ id: "sto_2" }) },
   })
-  await shows("Its disk is not connected. Connect it, then try again.")
+  await shows("Its disk cannot be used right now. See that it is connected, then try again.")
   await press("Try again")
   await until(() => at() === "/storage/at/sto_2", "the new one")
   expect(net.sent.find((s) => s.path === "/storages" && s.method === "POST")?.body).toMatchObject({ disk: BIG })
@@ -86,12 +86,12 @@ test("the list says on which disk each storage is and how far a move is", async 
 
 test("a storage whose disk is not connected says so first and leads to the disk", async () => {
   await openStorage("/storage", world({ storages: [alone(), { ...films }], page: { disks } }))
-  await shows("The disk of Films storage is not connected")
-  expect(said()).toContain("Karakeep cannot reach its files until it is back. Nothing was erased.")
+  await shows("The disk of Films storage cannot be used right now")
+  expect(said()).toContain("Karakeep cannot reach its files until the disk works again. Nothing was erased.")
   expect(said()).not.toContain("0 B free")
   await closeStorage()
   await openStorage("/storage/at/sto_films", world({ storages: [{ ...films }], page: { disks } }))
-  await shows("They get an error until the disk is back.")
+  await shows("They get an error until the disk works again.")
   expect(offered("Try now")).toBe(false)
   expect(said()).not.toContain("Move to another disk")
   await press("Show the disk")
