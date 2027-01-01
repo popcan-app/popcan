@@ -3,6 +3,7 @@ package serverapps
 import (
 	"context"
 	"errors"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -33,7 +34,9 @@ const (
 
 	codeRefused = "refused"
 	firstYear   = 1900
-	maxTag      = 128
+	// A maker may skip first numbers, but not more at once.
+	maxStep = 5
+	maxTag  = 128
 )
 
 // ServerAppVersion is what is newer than the image of a service. Without Kind nothing is, or Code says why it is not known.
@@ -101,15 +104,16 @@ func versionOf(tag string) (version, bool) {
 	return v, len(v.n) > 0
 }
 
-// nextTag is the newest tag with the first number of now, else the newest of all when big ones count. A year is no next
-// version of a small number: many images were counted that way once.
+// nextTag is the newest tag with the first number of now, else the newest of all when big ones count. A first number
+// far away is no next version: many images were counted another way once, by years or by those of the system inside. Dates
+// and plain counts may go as far as they like.
 func nextTag(tags []string, now string, big bool) string {
 	is, ok := versionOf(now)
 	if !ok {
 		return ""
 	}
-	small, large := is, is
-	out, far := "", ""
+	small, out := is, ""
+	large := map[int64]string{}
 	for _, t := range tags {
 		v, ok := versionOf(t)
 		if !ok || len(t) > maxTag || strings.Contains(t, "#") || v.shape != is.shape || is.n[0] < firstYear && v.n[0] >= firstYear {
@@ -118,12 +122,19 @@ func nextTag(tags []string, now string, big bool) string {
 		if v.n[0] == is.n[0] && slices.Compare(v.n, small.n) > 0 {
 			small, out = v, t
 		}
-		if slices.Compare(v.n, large.n) > 0 {
-			large, far = v, t
+		if before, _ := versionOf(large[v.n[0]]); v.n[0] > is.n[0] && slices.Compare(v.n, before.n) > 0 {
+			large[v.n[0]] = t
 		}
 	}
-	if out == "" && big {
-		return far
+	if out != "" || !big {
+		return out
+	}
+	at := is.n[0]
+	for _, n := range slices.Sorted(maps.Keys(large)) {
+		if n-at > maxStep && len(is.n) > 1 && at < firstYear {
+			break
+		}
+		at, out = n, large[n]
 	}
 	return out
 }

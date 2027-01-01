@@ -474,10 +474,11 @@ func TestTheWayBackEndsAfterSevenDays(t *testing.T) {
 
 func TestWhatIsNewer(t *testing.T) {
 	t.Parallel()
-	tags := strings.Fields("latest 1 1.2.3 1.2.10 1.3.0-rc1 1.3 2.0.0 2.1.0 v1.9.9 2021.12.16 1.2.11-alpine3.19 1.2.12-alpine3.20 1.#.9 #.#.5 99999999999999999999.1.1")
+	tags := strings.Fields("latest 1 1.2.3 1.2.10 1.3.0-rc1 1.3 2.0.0 2.1.0 v1.9.9 2021.12.16 12.0.1 21.4.1 20250612 r70 1.2.11-alpine3.19 1.2.12-alpine3.20 1.#.9 #.#.5 99999999999999999999.1.1")
 	for now, want := range map[string][2]string{
 		"1.2.3": {"1.2.10", "1.2.10"}, "1.2.10": {"", "2.1.0"}, "2.1.0": {"", ""}, "latest": {"", ""}, "v1.0.0": {"v1.9.9", "v1.9.9"}, "1.2.3-alpine3.18": {"1.2.12-alpine3.20", "1.2.12-alpine3.20"},
 		"2021.1.1": {"2021.12.16", "2021.12.16"},
+		"10.3.2":   {"", "12.0.1"}, "16.1.1": {"", "21.4.1"}, "21.4.1": {"", ""}, "20240101": {"", "20250612"}, "r45": {"", "r70"},
 	} {
 		if small, big := serverapps.NextTag(tags, now, false), serverapps.NextTag(tags, now, true); small != want[0] || big != want[1] {
 			t.Errorf("%s: %q %q", now, small, big)
