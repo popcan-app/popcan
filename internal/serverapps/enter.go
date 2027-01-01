@@ -89,6 +89,9 @@ func (m *Manager) login(ctx context.Context, app string, p spec.Plan, person str
 	if err != nil {
 		return "", "", err
 	}
+	if l.GoodAt < 0 {
+		return "", "", ErrNoSignIn
+	}
 	password, err = m.o.Secrets.Value(ctx, l.Secret, reader)
 	return l.Login, password, err
 }

@@ -75,7 +75,7 @@ func (a *App) newServerApps(ctx context.Context, g serverAppGround) *serverapps.
 		Zone: func(ctx context.Context) string { return a.Settings.Get(ctx, "server.timeZone") },
 		Hide: a.hideText, Tell: a.tellServerApp, Decided: a.serverAppDecided, Held: a.serverAppHeld, Waits: a.serverAppWaits, Empty: a.serverAppEmpty, Now: time.Now, Log: a.Log,
 		Agreed: shop.agreed, Picture: shop.picture,
-		Copier: g.copies(a.appCopier()), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed, EngineAgain: g.again, OneSignIn: a.serverSide.oneSignIn,
+		Copier: g.copies(a.appCopier()), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed, EngineAgain: g.again, OneSignIn: a.serverSide.oneSignIn, Lasting: a.lastingLogin,
 	}
 	if d := a.objects.desk; d != nil {
 		o.Storage, o.Offers, o.Buckets, o.Keeper = d.ForApps(), d.Offers, d, a.objects.care

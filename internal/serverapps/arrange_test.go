@@ -72,6 +72,8 @@ const linked = `
 
 type account struct {
 	id, name, password, sub string
+	full                    string
+	admin                   bool
 }
 
 // library is an app with a sign-in of its own, one by Popcan and libraries.
@@ -87,6 +89,11 @@ type library struct {
 	fails map[string]bool
 	wrong bool
 	by    *provider
+	// conf is a document that is sent whole, hangs makes an account and does not say so.
+	conf  string
+	hangs bool
+	// loads is what the app answers as one that is not up yet.
+	loads string
 }
 
 func (l *library) add(name, password, sub string) *account {
@@ -109,6 +116,8 @@ func (l *library) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	l.asked = append(l.asked, what)
 	me := l.first(func(a *account) bool { return "Bearer t-"+a.id == r.Header.Get("Authorization") })
 	switch {
+	case l.loads == what:
+		w.WriteHeader(http.StatusServiceUnavailable)
 	case l.fails[what]:
 		w.WriteHeader(http.StatusInternalServerError)
 	case what == "POST /signup" && l.open:
@@ -157,6 +166,31 @@ func (l *library) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		l.libs = append(l.libs, string(b))
 		w.WriteHeader(http.StatusCreated)
+	case what == "POST /users":
+		var in struct {
+			Name, Full, Password string
+			Admin                bool
+		}
+		switch {
+		case json.NewDecoder(r.Body).Decode(&in) != nil || r.Header.Get("X-Password") != me.password:
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		case l.first(func(a *account) bool { return a.name == in.Name }) != nil:
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		a := l.add(in.Name, in.Password, "")
+		a.full, a.admin = in.Full, in.Admin
+		if l.hangs {
+			l.hangs = false
+			panic(http.ErrAbortHandler)
+		}
+		w.WriteHeader(http.StatusCreated)
+	case what == "GET /conf":
+		_, _ = io.WriteString(w, l.conf)
+	case what == "PUT /conf":
+		b, _ := io.ReadAll(r.Body)
+		l.conf = string(b)
 	case what == "PUT /link":
 		b, _ := io.ReadAll(r.Body)
 		l.link = string(b)

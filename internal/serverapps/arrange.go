@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/oidc"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -341,7 +342,11 @@ func (x *arranging) signIn(ctx context.Context) error {
 	switch {
 	case s == nil:
 		return x.shut(ctx)
-	case x.m.o.OneSignIn == nil || OneSignInState(x.row.State) == OneSignInOwn:
+	case x.m.o.OneSignIn == nil:
+		return nil
+	case s.Way == spec.WayAccounts:
+		return x.accounts(ctx)
+	case OneSignInState(x.row.State) == OneSignInOwn:
 		return nil
 	case x.r.Machine != "":
 		return x.handsOff(ctx, OneSignInElsewhere)
@@ -380,6 +385,9 @@ func (x *arranging) signIn(ctx context.Context) error {
 		steps = s.Enable
 	}
 	if err := o.run(ctx, steps); err != nil {
+		return x.fails(StepSignIn, err)
+	}
+	if err := o.run(ctx, s.Link); err != nil {
 		return x.fails(StepSignIn, err)
 	}
 	if err := x.same(ctx, o, address, oidc.Who{}); err != nil {
@@ -510,7 +518,10 @@ func (x *arranging) join(ctx context.Context, address string) error {
 		return err
 	}
 	for _, l := range all {
-		err := x.joins(ctx, address, l)
+		err := x.links(ctx, address, l)
+		if err == nil {
+			err = x.joins(ctx, address, l)
+		}
 		if x.outer.Err() != nil {
 			return x.outer.Err()
 		}
@@ -524,6 +535,20 @@ func (x *arranging) join(ctx context.Context, address string) error {
 		}
 	}
 	return nil
+}
+
+// links joins the account of somebody in the session of the owner, for an app that does not do it at the first sign-in.
+func (x *arranging) links(ctx context.Context, address string, l db.PeopleLogin) error {
+	if len(x.p.OneSignIn.Link) == 0 {
+		return nil
+	}
+	o, err := x.owner(ctx, address)
+	if err != nil {
+		return err
+	}
+	defer o.leave()
+	o.words = x.wordsOf(ctx, o.words, address, l)
+	return o.run(ctx, x.p.OneSignIn.Link)
 }
 
 func (x *arranging) joins(ctx context.Context, address string, l db.PeopleLogin) error {
@@ -671,8 +696,9 @@ func (x *arranging) setUp(ctx context.Context, o *session, s spec.Setting, was S
 	if err := x.put(ctx, q, s.Name, SettingBegun); err != nil {
 		return err
 	}
-	if err := o.run(ctx, s.Do); err != nil {
-		return err
+	did := o.run(ctx, s.Do)
+	if did != nil && !errors.Is(did, run.ErrLate) && !errors.Is(did, run.ErrUnavailable) {
+		return did
 	}
 	if err := x.m.at(x.outer, x.w.step, "set "+s.Name); err != nil {
 		return err
@@ -682,7 +708,7 @@ func (x *arranging) setUp(ctx context.Context, o *session, s spec.Setting, was S
 		err = errUnlike
 	}
 	if err != nil {
-		return err
+		return errors.Join(did, err)
 	}
 	return x.put(ctx, q, s.Name, SettingDone)
 }

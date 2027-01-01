@@ -175,6 +175,8 @@ type answered struct {
 	status int
 	body   string
 	heads  http.Header
+	// more says that the body is only the beginning of it.
+	more bool
 }
 
 func (m *Manager) guest(app string, web spec.Web, address, inner string, words map[string]string, v visitor) (*guest, error) {
@@ -206,6 +208,11 @@ func (m *Manager) guest(app string, web spec.Web, address, inner string, words m
 // ask is errSilent when nothing answered, or an app that is not up yet.
 func (g *guest) ask(ctx context.Context, q shelf.Request) (answered, error) {
 	path, heads, body := q.Filled(g.words, g.given...)
+	return g.sends(ctx, q, path, heads, body)
+}
+
+// sends is ask for a request whose words are filled in. q names it in an error.
+func (g *guest) sends(ctx context.Context, q shelf.Request, path string, heads map[string]string, body string) (answered, error) {
 	at := g.at.Scheme + "://" + g.at.Host
 	r, err := http.NewRequestWithContext(ctx, q.Method, at+path, strings.NewReader(body))
 	if err != nil {
@@ -233,7 +240,7 @@ func (g *guest) ask(ctx context.Context, q shelf.Request) (answered, error) {
 	for _, line := range res.Header.Values("Set-Cookie") {
 		g.set = append(g.set, withPath(line, r.URL.Path))
 	}
-	return answered{res.StatusCode, string(said), res.Header}, nil
+	return answered{status: res.StatusCode, body: string(said), heads: res.Header}, nil
 }
 
 // loads is an answer for an app that has none itself yet.

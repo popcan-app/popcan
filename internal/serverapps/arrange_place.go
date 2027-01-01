@@ -36,20 +36,32 @@ func (a arrangement) place(ctx context.Context, app string) (oidc.Place, error) 
 	if s == nil || s.Way != spec.WayOIDC {
 		return oidc.Place{Form: row.Form}, nil
 	}
-	return oidc.Place{Form: s.Form, Back: slices.Clone(s.Back), On: row.Open == 1}, nil
+	return oidc.Place{Form: s.Form, Back: slices.Clone(s.Back), Fixed: s.Fixed, On: row.Open == 1}, nil
 }
 
 func (a arrangement) asksPopcan(ctx context.Context, app string) (bool, error) {
-	row, err := some(a.m.o.Store.Q.ServerAppSignInGet(ctx, app))
-	return err == nil && row != nil && row.BegunAt > 0 && OneSignInState(row.State) != OneSignInOwn, err
+	r, row, err := a.arranged(ctx, app)
+	if err != nil || row == nil || r.runs != nil && r.runs.plan.OneSignIn != nil && r.runs.plan.OneSignIn.Way == spec.WayAccounts {
+		return false, err
+	}
+	return row.BegunAt > 0 && OneSignInState(row.State) != OneSignInOwn, nil
 }
 
 func (a arrangement) restored(ctx context.Context, app string, copied int64) error {
-	err := a.m.o.Store.Tx(ctx, func(q *db.Queries) error {
+	r, err := a.m.find(ctx, app)
+	if err != nil {
+		return err
+	}
+	makes := r.runs != nil && r.runs.plan.OneSignIn != nil && r.runs.plan.OneSignIn.Way == spec.WayAccounts
+	err = a.m.o.Store.Tx(ctx, func(q *db.Queries) error {
 		if _, err := q.ServerAppSignInRestored(ctx, db.ServerAppSignInRestoredParams{App: app, Copied: copied}); err != nil {
 			return err
 		}
 		if _, err := q.ServerAppSettingsRestored(ctx, db.ServerAppSettingsRestoredParams{App: app, Copied: copied}); err != nil {
+			return err
+		}
+		if makes {
+			_, err := q.PersonLoginsUnmade(ctx, db.PersonLoginsUnmadeParams{App: app, Copied: copied})
 			return err
 		}
 		_, err := q.PersonLoginsRestored(ctx, db.PersonLoginsRestoredParams{App: app, Copied: copied})
@@ -103,20 +115,20 @@ func (a arrangement) state(ctx context.Context, app string) (*ServerAppOneSignIn
 			out.Form = at + s.Form
 		}
 	}
-	if row != nil && row.OnAt > 0 {
-		out.NotJoined, err = a.notJoined(ctx, app)
+	if row != nil && (row.OnAt > 0 || s.Way == spec.WayAccounts) {
+		out.NotJoined, err = a.notJoined(ctx, app, s.Way)
 	}
 	return out, err
 }
 
-func (a arrangement) notJoined(ctx context.Context, app string) ([]string, error) {
+func (a arrangement) notJoined(ctx context.Context, app string, way spec.SignInWay) ([]string, error) {
 	out := []string{}
 	all, err := a.m.o.Store.Q.PersonLoginsOfApp(ctx, app)
 	if err != nil {
 		return nil, err
 	}
 	for _, l := range all {
-		if l.GoodAt != 0 {
+		if !countsAsUnjoined(way, l) {
 			continue
 		}
 		p, err := a.m.o.Store.Q.PersonGet(ctx, l.Person)
@@ -144,6 +156,9 @@ func (a arrangement) open(ctx context.Context, app string, v Visit) (Entry, erro
 		return Entry{}, err
 	}
 	s := r.runs.plan.OneSignIn
+	if s != nil && s.Way == spec.WayAccounts && row != nil {
+		return Entry{}, a.account(ctx, r, t, *row, v)
+	}
 	if s == nil || s.Way != spec.WayOIDC || row == nil || row.Open == 0 || row.Address == "" || r.Machine != "" {
 		return Entry{}, ErrNoSignIn
 	}

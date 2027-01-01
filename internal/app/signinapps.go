@@ -53,6 +53,17 @@ func (s appSignIn) May(ctx context.Context, app string, w oidc.Who) error {
 	return err
 }
 
+// lastingLogin is empty while nobody gives any.
+func (a *App) lastingLogin(ctx context.Context, person string) (string, error) {
+	by, ok := a.serverSide.people.(interface {
+		LoginOf(ctx context.Context, id string) (string, error)
+	})
+	if !ok {
+		return "", nil
+	}
+	return by.LoginOf(ctx, person)
+}
+
 func (s appSignIn) Claims(ctx context.Context, app string, w oidc.Who, joining bool) (oidc.Claims, error) {
 	out, lasting := oidc.Claims{Name: cmp.Or(strings.TrimSpace(s.a.Settings.Get(ctx, "server.ownerName")), ownersName)}, ""
 	if w.Person != "" {
@@ -64,10 +75,8 @@ func (s appSignIn) Claims(ctx context.Context, app string, w oidc.Who, joining b
 			return oidc.Claims{}, err
 		}
 		out.Name, lasting = p.Name, p.Login
-		if by, ok := s.a.serverSide.people.(interface {
-			LoginOf(ctx context.Context, id string) (string, error)
-		}); ok && lasting == "" {
-			if lasting, err = by.LoginOf(ctx, w.Person); err != nil {
+		if lasting == "" {
+			if lasting, err = s.a.lastingLogin(ctx, w.Person); err != nil {
 				return oidc.Claims{}, err
 			}
 		}

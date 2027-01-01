@@ -91,6 +91,57 @@ func (q *Queries) PersonLoginJoined(ctx context.Context, arg PersonLoginJoinedPa
 	return result.RowsAffected()
 }
 
+const personLoginMade = `-- name: PersonLoginMade :execrows
+UPDATE people_logins SET good_at = ?1 WHERE person = ?2 AND app = ?3 AND secret = ?4 AND good_at < 0
+`
+
+type PersonLoginMadeParams struct {
+	GoodAt int64
+	Person string
+	App    string
+	Secret string
+}
+
+func (q *Queries) PersonLoginMade(ctx context.Context, arg PersonLoginMadeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, personLoginMade,
+		arg.GoodAt,
+		arg.Person,
+		arg.App,
+		arg.Secret,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const personLoginMake = `-- name: PersonLoginMake :execrows
+INSERT INTO people_logins (person, app, login, secret, good_at)
+SELECT ?1, ?2, ?3, ?4, -1
+WHERE EXISTS (SELECT 1 FROM people_apps WHERE people_apps.person = ?1 AND people_apps.app = ?2)
+ON CONFLICT DO NOTHING
+`
+
+type PersonLoginMakeParams struct {
+	Person string
+	App    string
+	Login  string
+	Secret string
+}
+
+func (q *Queries) PersonLoginMake(ctx context.Context, arg PersonLoginMakeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, personLoginMake,
+		arg.Person,
+		arg.App,
+		arg.Login,
+		arg.Secret,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const personLoginsRestored = `-- name: PersonLoginsRestored :execrows
 UPDATE people_logins SET good_at = 0 WHERE app = ?1 AND good_at > ?2
 `
@@ -102,6 +153,23 @@ type PersonLoginsRestoredParams struct {
 
 func (q *Queries) PersonLoginsRestored(ctx context.Context, arg PersonLoginsRestoredParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, personLoginsRestored, arg.App, arg.Copied)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const personLoginsUnmade = `-- name: PersonLoginsUnmade :execrows
+UPDATE people_logins SET good_at = -1 WHERE app = ?1 AND good_at > ?2
+`
+
+type PersonLoginsUnmadeParams struct {
+	App    string
+	Copied int64
+}
+
+func (q *Queries) PersonLoginsUnmade(ctx context.Context, arg PersonLoginsUnmadeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, personLoginsUnmade, arg.App, arg.Copied)
 	if err != nil {
 		return 0, err
 	}

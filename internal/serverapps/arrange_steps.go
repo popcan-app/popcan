@@ -1,6 +1,7 @@
 package serverapps
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/oidc"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
@@ -36,6 +38,8 @@ var (
 type session struct {
 	*guest
 	words map[string]string
+	// programs runs one in a container of the app. A round has none.
+	programs func(ctx context.Context, c run.Command) (run.Result, error)
 }
 
 // byRecipe signs somebody in with a login and a password. more are words of Popcan, which nothing the app says replaces.
@@ -53,7 +57,7 @@ func (m *Manager) byRecipe(ctx context.Context, r record, t shelf.Test, v Visit,
 	}
 	maps.Copy(words, mine)
 	maps.Copy(words, more)
-	return &session{g, words}, nil
+	return &session{g, words, m.programs(r)}, nil
 }
 
 // asNobody is a session at a page of an app without accounts.
@@ -69,7 +73,7 @@ func (m *Manager) asNobody(ctx context.Context, r record, page spec.Web, own, ad
 		return nil, err
 	}
 	g.browser.Timeout, g.given = stepFor, slices.Collect(maps.Keys(secrets))
-	return &session{g, words}, nil
+	return &session{g, words, m.programs(r)}, nil
 }
 
 // pageOf is the page a setting asks, the main one for an empty name.
@@ -107,7 +111,7 @@ func (m *Manager) round(ctx context.Context, r record, address, last string, w o
 		return nil, err
 	}
 	g.browser.Timeout = stepFor
-	s := &session{g, words}
+	s := &session{guest: g, words: words}
 	for _, q := range p.OneSignIn.Round {
 		if q.Popcan == "" {
 			err = s.step(ctx, q, words)
@@ -167,17 +171,40 @@ func (s *session) step(ctx context.Context, q spec.Step, words map[string]string
 	if q.From != "" {
 		return keepWords(q.Keep, words[q.From], words)
 	}
-	a, err := s.send(ctx, q, words)
+	a, good, err := s.does(ctx, q, words)
 	if err != nil {
 		return err
 	}
-	if a.status != q.Status {
-		return fmt.Errorf("%s %s: %d: %w", q.Method, q.Path, a.status, errUnlike)
+	if !good {
+		return fmt.Errorf("%s: %d: %w", named(q), a.status, errUnlike)
 	}
 	if err := answersTo(q, a, words); err != nil {
-		return fmt.Errorf("%s %s: %w", q.Method, q.Path, err)
+		return fmt.Errorf("%s: %w", named(q), err)
 	}
 	return nil
+}
+
+// does is one step, and whether it ended with the status or the code it names.
+func (s *session) does(ctx context.Context, q spec.Step, words map[string]string) (answered, bool, error) {
+	switch {
+	case q.Run != nil:
+		return s.runs(ctx, *q.Run, words)
+	case q.Merge != nil:
+		return s.merges(ctx, q, words)
+	}
+	a, err := s.send(ctx, q, words)
+	return a, a.status == q.Status, err
+}
+
+// named is a step as an error or a log has it, with none of its words filled in.
+func named(q spec.Step) string {
+	switch {
+	case q.Run != nil:
+		return "run " + q.Run.Service + " " + q.Run.Args[0]
+	case q.Merge != nil:
+		return q.Method + " " + cmp.Or(q.Merge.Put, q.Merge.Path)
+	}
+	return q.Method + " " + q.Path
 }
 
 func (s *session) send(ctx context.Context, q spec.Step, words map[string]string) (answered, error) {
@@ -185,20 +212,25 @@ func (s *session) send(ctx context.Context, q spec.Step, words map[string]string
 	return s.ask(ctx, shelf.Request{Method: q.Method, Path: q.Path, Heads: q.Heads, Body: q.Body, Form: q.Form, Status: q.Status})
 }
 
-// asks says whether the app answers as described. An app that lets nobody ask, or has a fault, has said neither yes nor no.
+// asks says whether the app answers as described. An app that lets nobody ask or has a fault, and a program that could not
+// run or printed too much, have said neither yes nor no.
 func (s *session) asks(ctx context.Context, q spec.Step) (bool, error) {
 	words := maps.Clone(s.words)
-	a, err := s.send(ctx, q, words)
+	a, good, err := s.does(ctx, q, words)
 	if err != nil {
 		return false, err
 	}
-	if a.status != q.Status {
-		if a.status == http.StatusUnauthorized || a.status == http.StatusForbidden || a.status == http.StatusTooManyRequests || a.status >= http.StatusInternalServerError {
-			return false, fmt.Errorf("%s %s: %d: %w", q.Method, q.Path, a.status, errUnlike)
+	if !good {
+		if q.Run != nil && a.status >= cannotRun || q.Run == nil && (a.status == http.StatusUnauthorized || a.status == http.StatusForbidden || a.status == http.StatusTooManyRequests || a.status >= http.StatusInternalServerError) {
+			return false, fmt.Errorf("%s: %d: %w", named(q), a.status, errUnlike)
 		}
 		return false, nil
 	}
-	return answersTo(q, a, words) == nil, nil
+	err = answersTo(q, a, words)
+	if err != nil && a.more {
+		return false, fmt.Errorf("%s: %w", named(q), err)
+	}
+	return err == nil, nil
 }
 
 func (s *session) who(ctx context.Context, q spec.Step) (string, error) {
@@ -221,6 +253,9 @@ func answersTo(q spec.Step, a answered, words map[string]string) error {
 	plain, coded := fillWith(words), fillWith(coding)
 	has := func(x string) bool {
 		return strings.Contains(a.body, plain(x)) || strings.Contains(a.body, coded(x))
+	}
+	if a.more && len(q.Lacks) > 0 {
+		return fmt.Errorf("it printed too much to say what is missing: %w", errUnlike)
 	}
 	for _, x := range q.Has {
 		if !has(x) {

@@ -107,6 +107,8 @@ type Options struct {
 	Storage objects.ForApps
 	// OneSignIn is what apps ask who somebody is. Without it nobody is signed in that way.
 	OneSignIn oidc.Service
+	// Lasting is the login a person keeps for good, for somebody the table has none of yet.
+	Lasting func(ctx context.Context, person string) (string, error)
 	// Offers and Buckets are read for the owner alone. copies is what the file of the app says about its
 	// backups, buckets how many kinds of files it has.
 	Offers  func(ctx context.Context, app string, copies spec.Copies, buckets int) ([]objects.StorageOffer, error)

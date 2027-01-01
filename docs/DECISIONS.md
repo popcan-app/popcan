@@ -6403,6 +6403,32 @@ Decided by the agent and may be revisited. Some apps make accounts and settings 
 - **Never twice by itself.** A program that makes an account fails the second time. When the line to another server breaks, the caller hears that nobody knows, and looks.
 - **What it printed is kept in memory alone** on the other server, since it may be a secret of the app.
 
+## 556. Steps may change a document of an app and run its programs (2027-01-01, amends 516)
+
+Decided by the agent and may be revisited.
+
+- **A document is read, changed and sent back whole** (`merge`), since some apps take their settings in no other way. With `when` it stays as it is unless it has one of the texts. That is how an address of the owner is not written over.
+- **A program never gets a secret or a kept word among the words it is started with**, because the engine keeps those. They go to it as a text it reads. A word that would begin like an option is refused when the step runs: a name can be anything.
+- **A question to a program has three answers.** One of the named codes is looked at, another code is no, and a program that could not run, was ended or printed too much has said nothing.
+- **A program that was late may have done its work**, so `check` is asked before the setting counts as failed, and again before any further try.
+- **A program that is new or started in another way needs the owner at an update**, like another command of a service. It can do whatever the container can.
+- **A round has neither.** It is a browser of the person who comes.
+
+## 557. In an app that knows nothing of Popcan everybody gets an account when they first open it (2027-01-01, amends 515)
+
+Decided by the agent and may be revisited.
+
+- **Login and password are kept before the app hears of them**, so a try that was cut off goes on with the same. When the app says that the login is there, its password decides: if it opens the account, the account is ours.
+- **An account of that name that somebody made by hand stays theirs.** The panel names the person. Each further opening tries again, so renaming or deleting the other account is enough. Rejected: another login with a number, since then one person has two accounts and nobody sees why.
+- **No account without the right to open the app.** It is asked again in the same statement that keeps the login.
+- **A login the owner typed is used as it is**, and no account is made beside it.
+- **When the app refuses the owner's password, the panel asks for it.** The person is not to blame.
+- **A copy from before an account makes it again** at the next opening, with the same login and password.
+
+## 558. Popcan deletes no account in an app (2027-01-01)
+
+Decided by the agent and may be revisited. Somebody who loses the right or is removed no longer gets in, since the door asks on every request. What they wrote in the app belongs to the owner too and may be shared, so the account stays until the owner deletes it there. With the right given back they have the same account. Somebody who is invited again after being removed is a new person with a new login.
+
 ## 563. Apps open inside the panel at localhost too (2027-01-01, amends 383, 515)
 
 Decided by the agent and may be revisited.

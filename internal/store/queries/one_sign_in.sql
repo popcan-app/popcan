@@ -13,6 +13,18 @@ UPDATE people SET login = sqlc.arg(login) WHERE id = sqlc.arg(id) AND login = ''
 -- name: PersonLoginJoined :execrows
 UPDATE people_logins SET good_at = sqlc.arg(now) WHERE person = sqlc.arg(person) AND app = sqlc.arg(app) AND login = sqlc.arg(login);
 
+-- name: PersonLoginMake :execrows
+INSERT INTO people_logins (person, app, login, secret, good_at)
+SELECT sqlc.arg(person), sqlc.arg(app), sqlc.arg(login), sqlc.arg(secret), -1
+WHERE EXISTS (SELECT 1 FROM people_apps WHERE people_apps.person = sqlc.arg(person) AND people_apps.app = sqlc.arg(app))
+ON CONFLICT DO NOTHING;
+
+-- name: PersonLoginMade :execrows
+UPDATE people_logins SET good_at = sqlc.arg(good_at) WHERE person = sqlc.arg(person) AND app = sqlc.arg(app) AND secret = sqlc.arg(secret) AND good_at < 0;
+
+-- name: PersonLoginsUnmade :execrows
+UPDATE people_logins SET good_at = -1 WHERE app = sqlc.arg(app) AND good_at > sqlc.arg(copied);
+
 -- name: PersonLoginsRestored :execrows
 UPDATE people_logins SET good_at = 0 WHERE app = sqlc.arg(app) AND good_at > sqlc.arg(copied);
 

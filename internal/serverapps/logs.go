@@ -54,6 +54,13 @@ func (m *Manager) lines(ctx context.Context, rt run.Runtime, app string, q Serve
 	for _, v := range more {
 		have["\x00"+v] = v
 	}
+	theirs, err := m.passwordsOfPeople(ctx, app)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range theirs {
+		have["\x00"+v] = v
+	}
 	hide := hider(m.o.Now, have)
 	out := make([]run.Line, 0, len(lines))
 	for _, l := range lines {
