@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test"
 import type { ArrivalView } from "../../api/api.gen"
+import { t } from "../../i18n"
 import { button, byText, click, heading, mount, type, until, type Mounted } from "../../testing/dom"
 import { Refusal, serve, type Route } from "../../testing/server"
 import { upload } from "./upload"
@@ -133,6 +134,38 @@ test(
     expect(document.body.textContent).toContain("https://old.example still leads to the old one.")
     await click(await button("Sign in"))
     expect(a.done()).toBe(1)
+  },
+  waits,
+)
+
+test(
+  "backups on a disk of the old server are found by choosing the disk",
+  async () => {
+    let items: unknown[] = []
+    const a = arrivals({ "POST /session/setup/restore/disks": () => ({ items }) })
+    await heading("Where is your backup?")
+    await click(document.querySelector("input[name=way][aria-label='In a place']")!)
+    await click(await button("Continue"))
+    await heading("Where is it?")
+    await click(document.querySelector("input[name=kind][aria-label='Another disk']")!)
+    await until(() => document.body.textContent?.includes(t("setup.restore.disksNone")), "no disk")
+    expect(byText("button", "Look there")?.hasAttribute("disabled")).toBe(true)
+    expect(document.querySelector("[name=folder]")).toBeNull()
+    items = [
+      { id: "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b", model: "Seagate One", serial: "S1", size: 4e12 },
+      { id: "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918", model: "", serial: "", size: 2e12 },
+    ]
+    await until(() => document.querySelector("input[name=disk]"), "the disk")
+    expect(byText("button", "Look there")?.hasAttribute("disabled")).toBe(true)
+    await click(document.querySelector("input[name=disk][aria-label='Seagate One, 4 TB']")!)
+    await click(await button("Look there"))
+    await heading("Your backup key")
+    expect(a.net.sent("POST", "/session/setup/restore/place")).toEqual([
+      {
+        token: expect.stringMatching(/^link/),
+        place: { kind: "disk", name: "Another disk", disk: "0b1e7a52-3c4d-4e5f-8a9b-0c1d2e3f4a5b" },
+      },
+    ])
   },
   waits,
 )

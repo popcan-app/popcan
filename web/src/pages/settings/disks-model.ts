@@ -125,6 +125,9 @@ export function partsOf(d: DiskDrive): { known: string[]; rest: number } {
   }
 }
 
+/** Popcan may still know what a disk had last, but only a connected one has a print. */
+export const isConnected = (d: Pick<Disk, "drives">) => d.drives.some((x) => x.print !== undefined)
+
 export const isUsed = (d: DiskDrive) => d.contents === "system" || d.contents === "other" || d.erase.refused === "used"
 
 export const contentsName = (d: DiskDrive) =>
@@ -176,6 +179,7 @@ type SaidKey =
   | "away"
   | "resting"
   | "closed"
+  | "out"
   | "broken"
   | "readOnly"
   | "held"
@@ -214,7 +218,9 @@ export function diskSaid(d: Disk, name: string): Said {
             ].join(" "),
           )
     case "closed":
-      return say(0, "ok", "closed", "disks.state.closed")
+      return isConnected(d)
+        ? say(0, "ok", "closed", "disks.state.closed")
+        : say(0, "off", d.comes ? "resting" : "out", d.comes ? "disks.state.resting" : "disks.state.out")
     case "broken":
       return say(100, "error", "broken", "disks.state.broken")
     case "read-only":
@@ -295,7 +301,11 @@ export function headOf(all: DiskList, now: number): HeadSaid | undefined {
       text: oneText(first),
       ...(first.kind === "mac" && { to: "/backups", do: "disks.backups" }),
     }
-  const resting = all.servers.flatMap((s) => s.disks.filter((d) => d.state === "away" && d.comes).map((d) => d.name))
+  const resting = all.servers.flatMap((s) => 
+    s.disks
+      .filter((d) => (d.state === "away" && d.comes) || (d.state === "closed" && !isConnected(d)))
+      .map((d) => d.name),
+  )
   return {
     status: "ok",
     title: t("disks.fine.title"),

@@ -451,6 +451,15 @@ test("a disk that is a place already keeps its choice while it is not connected"
   expect(await sent("PUT", "/backups-places/usb")).toEqual({ kind: "disk", name: "USB disk", disk: COPIES })
 })
 
+test("a place whose disk was forgotten does not move to another disk by itself", async () => {
+  const at = backupPlace({ id: "usb", kind: "disk", name: "USB", disk: COPIES, error: "away" })
+  open({ places: [backupPlace(), at] }, { "GET /disks": () => disksOf(diskServer({ disks: [mainDisk(), disk()] })) })
+  await row("USB")
+  await click(await inDialog(t("backups.places.change")))
+  await shows("Big")
+  expect(byText("button", t("common.action.save"))?.hasAttribute("disabled")).toBe(true)
+})
+
 test("a NAS shows its key and Popcan's line before anything is saved", async () => {
   open()
   await click(await named(t("backups.places.add")))

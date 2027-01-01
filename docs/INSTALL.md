@@ -71,7 +71,7 @@ Whoever runs the server can decide it for good in `/etc/conf.d/popcan`, also acr
 You need the backup key of the old server (Backups → Backup key) and its backups, in one of two ways:
 
 - **A file.** On the old server open Backups → Move to another server and download it. Popcan and the phone are backed up anew for it, so nothing you changed a moment ago is missing. You can also choose an earlier backup of Popcan. It ends in `.popcan` and nobody can open it without the key.
-- **A place.** When the old server backs up to a NAS, a disk or S3, the new one reads them there.
+- **A place.** When the old server backs up to a NAS, a disk or S3, the new one reads them there. Connect a disk of the old server to the new one and choose "Another disk"; nothing on it is erased.
 
 Then install Popcan here, open its setup link, choose "I have a backup" and follow the page. It changes nothing before you have seen what is in the backup. In the end it asks you to turn the old server off for good (`popcan-off` there, as root) and restarts. That stops the phone too, and both stay off after a restart of the machine; `podman stop popcan` does neither. Sign in with the password of the old server.
 

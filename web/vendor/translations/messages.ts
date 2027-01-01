@@ -2135,7 +2135,6 @@ export type MessageKey =
   | "backups.places.failedChange"
   | "backups.places.failedTest"
   | "backups.places.folder"
-  | "backups.places.folderDisk"
   | "backups.places.folderHint"
   | "backups.places.google"
   | "backups.places.googleText"
@@ -3704,6 +3703,8 @@ export type MessageKey =
   | "disks.said.held.title"
   | "disks.said.older.text"
   | "disks.said.older.title"
+  | "disks.said.out.text"
+  | "disks.said.out.title"
   | "disks.said.readOnly.text"
   | "disks.said.readOnly.title"
   | "disks.said.resting.text"
@@ -3733,6 +3734,7 @@ export type MessageKey =
   | "disks.state.new"
   | "disks.state.older"
   | "disks.state.oneServer"
+  | "disks.state.out"
   | "disks.state.readOnly"
   | "disks.state.resting"
   | "disks.state.silent"
@@ -10484,6 +10486,10 @@ export type MessageKey =
   | "setup.restore.dayPartly"
   | "setup.restore.dayText"
   | "setup.restore.dayTitle"
+  | "setup.restore.disks"
+  | "setup.restore.disksNone"
+  | "setup.restore.disksText"
+  | "setup.restore.disksUnseen"
   | "setup.restore.do"
   | "setup.restore.doneAddress"
   | "setup.restore.doneAddressText"
@@ -10517,6 +10523,7 @@ export type MessageKey =
   | "setup.restore.looking"
   | "setup.restore.lookingText"
   | "setup.restore.minutes"
+  | "setup.restore.noneDisk"
   | "setup.restore.noneText"
   | "setup.restore.noneTitle"
   | "setup.restore.offCommand"
@@ -14572,7 +14579,6 @@ export interface MessageArgs {
   "backups.places.away": { place: string | number; time: string | number }
   "backups.places.awayOnly": { place: string | number; time: string | number }
   "backups.places.count": { count: number; size: string | number }
-  "backups.places.folderDisk": { path: string | number }
   "backups.places.lastOk": { time: string | number }
   "backups.places.lost": { count: number }
   "backups.places.mended": { place: string | number }
@@ -14840,6 +14846,7 @@ export interface MessageArgs {
   "disks.said.full.title": { name: string | number }
   "disks.said.held.title": { name: string | number }
   "disks.said.older.title": { name: string | number }
+  "disks.said.out.title": { name: string | number }
   "disks.said.readOnly.title": { name: string | number }
   "disks.said.resting.title": { name: string | number }
   "disks.said.soon.title": { name: string | number }

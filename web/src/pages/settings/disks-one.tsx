@@ -25,6 +25,7 @@ import {
   diskName,
   diskSaid,
   diskSize,
+  isConnected,
   isGoing,
   isSeveral,
   missed,
@@ -233,7 +234,7 @@ function One({ s, d, name, now, reload }: { s: DiskServer; d: Disk; name: string
           title={works ? head.title : serverTitle(s)}
           text={works ? head.text : t("disks.server.awayText", { when: saidWhen(s.at, now) })}
         >
-          {works && d.state === "closed" && (
+          {works && d.state === "closed" && isConnected(d) && (
             <Act disabled={!still} onClick={() => run(() => disksUse({ id: d.id }, which))}>
               {t("disks.again.do")}
             </Act>

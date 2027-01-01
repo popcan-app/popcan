@@ -6544,6 +6544,7 @@ Decided by the agent and may be revisited.
 - **The first copy of an app goes to another disk when its plan has one with room**, and comes to the main disk only if it fits there. Before, every copy went to the main disk first, and a large app would have filled it. Popcan's own backup still goes to this server first when its plan says so, and the phone always does, because it is off until then.
 - **A plan for an app with a disk and without this server is taken as it is.** Other places alone still get this server added, since a copy is made in a folder.
 - **Only a disk with nothing but backups is taken out by Popcan itself**, and only when the owner said that it comes and goes. Rejected: saying "unplug it" while it is still open.
+- **The setup link may open a disk of another Popcan, and sees its model, number and size.** Without that a new server could not read the backups on it, since root opens only disks it has listed. Nothing is erased.
 - **restic is repeated without its cache, and the broken cache is removed by the next run.** Rejected: emptying the cache from the server, which would take it from other runs.
 
 ## 575. Agents read traffic as shapes first (2027-01-01, amends 86, 117)

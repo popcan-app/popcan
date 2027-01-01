@@ -183,6 +183,13 @@ test("taking a disk out names what stops and says only at the end that it can be
   await says(t("disks.said.closed.title", { name: "Big" }))
 })
 
+test("a disk that was taken out and unplugged is not said to be ready for unplugging", async () => {
+  open(One, disksOf(diskServer({ disks: [mainDisk(), disk({ state: "closed", drives: [full({ print: undefined })] })] })), {}, { item: BIG })
+  await says(t("disks.said.out.title", { name: "Big" }))
+  expect(has(t("disks.said.closed.title", { name: "Big" }))).toBe(false)
+  expect(has(t("disks.again.do"))).toBe(false)
+})
+
 test("a disk that is still in use must not be unplugged", async () => {
   const at = new Date(2026, 11, 5, 15, 0).getTime() / 1000
   const last: DiskOrder = { number: 5, machine: "", do: "close", disk: BIG, at, code: "busy", endedAt: at }

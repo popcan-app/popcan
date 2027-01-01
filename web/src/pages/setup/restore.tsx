@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import {
   sessionState,
   setupRestoreClouds,
+  setupRestoreDisks,
   setupRestoreFile,
   setupRestoreGet,
   setupRestoreKey,
@@ -31,8 +32,9 @@ import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { told } from "../backups/ask"
 import { momentOf } from "../backups/bits"
+import { diskSize } from "../settings/disks-model"
 import { AtCloud, clientOf, cloudRights, endOf, OwnFields, useSignIn, type OwnClient } from "../backups/cloud"
-import { CLOUDS, DISKS, FIELDS, inputOf, needed, OF, valuesOf, type FieldId, type Kind } from "../backups/places"
+import { CLOUDS, FIELDS, inputOf, needed, OF, valuesOf, type FieldId, type Kind } from "../backups/places"
 import { isCloud, PLACE_KIND, TROUBLE, troubleText, VENDOR, type Cloud } from "../backups/words"
 import { Answer, field, Group, input, Note, wide } from "./parts"
 import { upload, type UploadNews } from "./upload"
@@ -124,6 +126,7 @@ export function Restore({
   const [news, setNews] = useState<UploadNews & { size: number }>()
   const [picked, setKind] = useState<Kind>()
   const [own, setOwn] = useState<OwnClient>()
+  const [disk, setDisk] = useState<string>()
   const [v, setV] = useState(() => valuesOf(undefined))
   const [wrong, setWrong] = useState<ReadonlySet<string>>(new Set())
   const [host, setHost] = useState<BackupHost>()
@@ -145,6 +148,14 @@ export function Restore({
   ).data
   const clouds = CLOUDS.filter((c) => offered?.own || offered?.items.includes(c))
   const kind = picked ?? "sftp"
+  const onDisk = asking === "place" && kind === "disk"
+  const plugged = useQuery(
+    `setup:disks:${token}:${onDisk}`,
+    () => (onDisk ? setupRestoreDisks({ token }) : Promise.resolve(undefined)),
+    onDisk ? FAST : 0,
+  )
+  const disks = plugged.data?.items ?? []
+  const chosen = disks.find((d) => d.id === disk) ?? (disks.length === 1 ? disks[0] : undefined)
   const works = ["unpacking", "looking", "opening", "restoring"].includes(state)
   const live = useQuery("setup:restore", () => setupRestoreGet({ token }), works ? FAST : 0)
   const [taken, setTaken] = useState(live.data)
@@ -239,7 +250,10 @@ export function Restore({
         setHost(found)
         return
       }
-      const place = inputOf(kind, { ...v, name: t(PLACE_KIND[kind]) }, false, host?.hostKey)
+      const place = {
+        ...inputOf(kind, { ...v, name: t(PLACE_KIND[kind]) }, false, host?.hostKey),
+        ...(kind === "disk" && chosen ? { disk: chosen.id } : {}),
+      }
       setSeen(await setupRestorePlace({ token, place }))
       setHost(undefined)
     })
@@ -295,7 +309,9 @@ export function Restore({
     const cloud = isCloud(kind) ? kind : undefined
     const mine = cloud && ownFor(cloud)
     const fields = OF[kind].filter((id) => id !== "name")
-    const ready = needed(kind, false, false).every((id) => id === "name" || v[id].trim() !== "")
+    const ready =
+      needed(kind, false, false).every((id) => id === "name" || v[id].trim() !== "") &&
+      (kind !== "disk" || chosen !== undefined)
     const { error: why } = seen ?? {}
     return {
       id: "place",
@@ -304,9 +320,9 @@ export function Restore({
       ),
       text:
         why === "none"
-          ? t("setup.restore.noneText")
+          ? t(kind === "disk" ? "setup.restore.noneDisk" : "setup.restore.noneText")
           : why
-            ? [troubleText(why, kind), why === "away" || why === "slow" ? t("setup.restore.away") : ""]
+            ? [troubleText(why, kind), kind !== "disk" && (why === "away" || why === "slow") ? t("setup.restore.away") : ""]
                 .filter(Boolean)
                 .join(" ")
             : t("setup.restore.placeText"),
@@ -357,9 +373,7 @@ export function Restore({
             {fields.map((id) => (
               <Field
                 key={id}
-                label={
-                  id === "folder" && kind === "disk" ? t("backups.places.folderDisk", { path: DISKS }) : t(FIELDS[id])
-                }
+                label={t(FIELDS[id])}
                 error={wrong.has(id) ? t("backups.places.wrong") : undefined}
                 className={field}
               >
@@ -378,6 +392,29 @@ export function Restore({
               </Field>
             ))}
           </div>
+          {kind === "disk" ? (
+            disks.length > 0 ? (
+              <Group label={t("setup.restore.disks")}>
+                {disks.map((d) => (
+                  <Answer
+                    key={d.id}
+                    type="radio"
+                    name="disk"
+                    title={[d.model || t("disks.drive.nameless"), diskSize(d.size)].join(", ")}
+                    checked={chosen?.id === d.id}
+                    onChange={() => setDisk(d.id)}
+                  >
+                    {d.serial ? t("disks.drive.serial", { serial: d.serial }) : t("disks.drive.noSerial")}
+                  </Answer>
+                ))}
+              </Group>
+            ) : plugged.error ? (
+              <Note>{t("setup.restore.disksUnseen")}</Note>
+            ) : plugged.data ? (
+              <Note>{t("setup.restore.disksNone")}</Note>
+            ) : null
+          ) : null}
+          {kind === "disk" && disks.length > 0 ? <Note>{t("setup.restore.disksText")}</Note> : null}
           {kind === "sftp" ? <Note>{t("setup.restore.sftpKey")}</Note> : null}
         </>
       ),

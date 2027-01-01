@@ -39,8 +39,6 @@ import { DiskForm } from "./disk"
 import { Failed, PhoneToo, Testing } from "./place-bits"
 import { isCloud, PLACE_KIND, placeName, troubleText, VENDOR, type Cloud } from "./words"
 
-export const DISKS = "/var/lib/popcan-places"
-
 export type Kind = BackupPlaceInput["kind"]
 
 const KINDS: Record<Kind, MessageKey> = {
@@ -311,7 +309,7 @@ export type FieldId = keyof typeof FIELDS
 export type Values = Record<FieldId, string>
 
 export const OF: Record<Kind, readonly FieldId[]> = {
-  disk: ["name", "folder"],
+  disk: ["name"],
   sftp: ["name", "host", "port", "user", "folder", "password"],
   s3: ["name", "address", "region", "bucket", "folder", "accessKey", "secret"],
   google: ["name"],
@@ -322,7 +320,6 @@ export const OF: Record<Kind, readonly FieldId[]> = {
 }
 
 export function needed(kind: Kind, kept: boolean, byKey: boolean): readonly FieldId[] {
-  if (kind === "disk") return ["name", "folder"]
   if (kind === "webdav") return ["name", "address", "user", ...(kept ? [] : (["password"] as const))]
   if (kind !== "s3" && kind !== "sftp") return ["name"]
   if (kind === "s3") return ["name", "address", "bucket", "accessKey", ...(kept ? [] : (["secret"] as const))]
@@ -354,7 +351,6 @@ export const valuesOf = (p: BackupPlace | undefined): Values => ({
 export function inputOf(kind: Kind, v: Values, byKey: boolean, hostKey: string | undefined): BackupPlaceInput {
   const name = v.name.trim()
   const folder = v.folder.trim()
-  if (kind === "disk") return { kind, name, folder }
   if (kind === "webdav")
     return { kind, name, folder, address: v.address.trim(), user: v.user.trim(), password: v.password }
   if (kind !== "s3" && kind !== "sftp") return { kind, name }

@@ -81,10 +81,10 @@ export function DiskForm({
   const [failed, setFailed] = useState<BackupPlaceTest>()
   const [wrong, setWrong] = useState<string>()
   const good = disks.filter(canKeep)
+  // Backups that lie on a disk do not move to another one because the place gets a new name.
   const chosen =
     disks.find((d) => d.id === picked && (canKeep(d) || d.id === of?.disk)) ??
-    good.find((d) => d.usedFor === "backups") ??
-    good[0]
+    (of ? undefined : (good.find((d) => d.usedFor === "backups") ?? good[0]))
   const name = own ?? chosen?.name ?? ""
   const asks = of ? undefined : phone
   const save = () => {
@@ -160,7 +160,7 @@ export function DiskForm({
       ) : (
         <Skeleton className="h-24 w-full rounded-xl" />
       )}
-      {q.data && !chosen ? <NoDisk s={server} /> : null}
+      {q.data && good.length === 0 && !chosen ? <NoDisk s={server} /> : null}
       {chosen ? (
         <>
           <PlaceName value={name} wrong={wrong === "name"} onChange={setOwn} />

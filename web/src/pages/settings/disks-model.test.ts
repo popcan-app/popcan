@@ -52,6 +52,8 @@ const STATES: [Partial<Disk>, string, "error" | "warn" | "off" | "ok"][] = [
   [{ state: "older" }, "older", "error"],
   [{ state: "unknown" }, "unknown", "warn"],
   [{ state: "closed" }, "closed", "ok"],
+  [{ state: "closed", drives: [] }, "out", "off"],
+  [{ state: "closed", drives: [], comes: true }, "resting", "off"],
   [{ health: "soon" }, "soon", "error"],
   [{ health: "cable" }, "cable", "warn"],
   [{ low: "full" }, "full", "error"],
@@ -73,7 +75,7 @@ test("every state of a disk has its own sentence", () => {
 
 test("only what is known to be well is called that", () => {
   for (const [over, key] of STATES)
-    if (!["fine", "closed", "resting"].includes(key)) {
+    if (!["fine", "closed", "out", "resting"].includes(key)) {
       const head = headOf(disksOf(diskServer({ disks: [mainDisk(), disk(over)] })), NOW)
       expect([key, head?.status === "ok", head?.title === t("disks.fine.title")]).toEqual([key, false, false])
     }
@@ -97,6 +99,8 @@ test("the worst is said first, then a new disk, then that all is well", () => {
   expect(headOf(disksOf(diskServer({ new: [used] })), NOW)?.title).toBe(t("disks.fine.title"))
   const resting = diskServer({ disks: [mainDisk(), restingDisk()] })
   expect(headOf(disksOf(resting), NOW)?.text).toBe(t("disks.fine.resting", { names: "Copies" }))
+  const out = diskServer({ disks: [mainDisk(), disk({ state: "closed", drives: [full({ print: undefined })] })] })
+  expect(headOf(disksOf(out), NOW)?.text).toBe(t("disks.fine.resting", { names: "Big" }))
 })
 
 test("one disk is told calmly, by the kind of server", () => {
