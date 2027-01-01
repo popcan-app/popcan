@@ -8197,6 +8197,14 @@
             "format": "int64",
             "type": "integer"
           },
+          "cut": {
+            "description": "A restart of Popcan cut the chat off: it goes on by itself in a moment, or rests until the next message",
+            "enum": [
+              "goes-on",
+              "rests"
+            ],
+            "type": "string"
+          },
           "error": {
             "type": "string"
           },
@@ -8384,7 +8392,8 @@
               "no-copy",
               "trial-failed",
               "went-back",
-              "reported"
+              "reported",
+              "restarted"
             ],
             "type": "string"
           },
@@ -8481,7 +8490,7 @@
           },
           "queued": {
             "$ref": "#/components/schemas/QueuedMessage",
-            "description": "The message that goes out when the agent is done, or that was kept after a stop or an error"
+            "description": "The message the agent gets after its next step, or when it is done, or that was kept after a stop or an error"
           },
           "replies": {
             "description": "Up to three messages the owner may want to send next, for the last answer; written by a model, show them as plain text",
@@ -26978,7 +26987,7 @@
             "type": "array"
           },
           "queue": {
-            "description": "While the agent works the message waits and goes out when it is done; one at a time, a second answers 409. Without it a working chat answers 409",
+            "description": "While the agent works the message waits and goes out after its next step or when it is done; one at a time, a second answers 409. Without it a working chat answers 409",
             "type": "boolean"
           },
           "text": {

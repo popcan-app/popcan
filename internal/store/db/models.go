@@ -67,6 +67,8 @@ type AgentChat struct {
 	RepliesSeq        int64
 	NextMessage       string
 	App               string
+	GoesOn            int64
+	WentOnAt          int64
 }
 
 type AgentConnection struct {

@@ -69,7 +69,7 @@ import {
 } from "./agent-model"
 import { FileChips, useFilePicker } from "./chat-files"
 import { ChatLog } from "./chat-log"
-import { RenameDialog, Replies, Waiting } from "./chat-next"
+import { CutOff, RenameDialog, Replies, Waiting } from "./chat-next"
 import { askedNow, repliesFor, toldInChat } from "./chat-next-model"
 import { ScreenFrame } from "./screen-frame"
 import { SetupChat, SetupStrip, SetupYes } from "./server-apps/setup-chat"
@@ -429,6 +429,12 @@ function ChatPane({
           />
         ) : null}
         <SetupYes />
+        {chat?.cut && chat.source !== "app" && (
+          <CutOff
+            cut={chat.cut}
+            onContinue={canSend && !queued ? () => state.send(t("agentp.chat.cut.button")) : undefined}
+          />
+        )}
         {queued && (
           <Waiting
             message={queued}

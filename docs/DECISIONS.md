@@ -6409,3 +6409,20 @@ Decided by the agent and may be revisited. Agents read `device_ui_tree` after ne
 
 - **`observe: full` lists the whole screen with the middle of every place**, in at most 5,000 bytes. `brief` stays the difference.
 - **`device_ui_tree` answers in one line when nothing changed.** It always reads the phone first and compares everything the device said with the screen the work was given last; one that was cut, still scrolled or was followed by another never counts. `full: true` prints it anyway, for agents whose context lost the earlier answer.
+
+## 577. The result comes first, and the owner is heard at the next step (2027-01-01)
+
+Decided by the agent and may be revisited. A chat looked for nine minutes, had found nearly everything in the first three, and left nothing behind.
+
+- **The rules say to put the main part where the owner sees it at once**, to tell them in a line or two, and only then to make the lasting skill.
+- **After 25 calls that only look, the tool's answer ends with one short note.** Opening an app, its screens, the traffic behind them and a guide take about 20. A tap counts as looking. The note comes again after 75 and 225 calls. Rejected: a limit, which would stop an honest long task.
+- **A message of the owner reaches the agent with the answer of its next tool call.** In an agent app the only way in is that answer, which also carries words of strangers, so the message has a frame with a key that changes with each run and stands only in the prompt.
+
+## 578. A chat that a restart cut off goes on once by itself (2027-01-01)
+
+Decided by the agent and may be revisited.
+
+- **Once an hour at most.** A chat that is cut off again sooner rests with a Continue button, so that one that brings the server down cannot do it in a loop.
+- **The agent is told, and nothing is repeated for it.** Popcan cannot know whether the last step happened. Questions and requests for a yes that were open are closed, and the agent asks again.
+- **Chats of tasks go on too**, unless the task has started a newer one. Runs of skills still end as failed, since a script cannot look before it repeats a step. Repairs and setups of apps keep their own ways.
+- **A planned restart counts like a crash.** Before, it left chats as stopped, as if the owner had done it.

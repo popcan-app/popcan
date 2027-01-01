@@ -36,7 +36,7 @@ type ChatToolCall struct {
 type ChatItem struct {
 	ID       string        `json:"id"`
 	Role     string        `json:"role" enum:"you,agent,tool,client,popcan" doc:"client is the API client that opened the chat, popcan is Popcan itself, which does a setup or tells its agent how it goes on"`
-	Said     string        `json:"said,omitempty" enum:"go-on,runs,failed,refused,copied,open,proved,plan,installed,not-installed,signed-in,replaced,by-hand,no-sign-in,copying,tried,not-tried,no-copy,trial-failed,went-back,reported" doc:"Only with role popcan: what it told the agent"`
+	Said     string        `json:"said,omitempty" enum:"go-on,runs,failed,refused,copied,open,proved,plan,installed,not-installed,signed-in,replaced,by-hand,no-sign-in,copying,tried,not-tried,no-copy,trial-failed,went-back,reported,restarted" doc:"Only with role popcan: what it told the agent"`
 	Text     string        `json:"text,omitempty"`
 	Question string        `json:"question,omitempty" doc:"Only with role you: the text answers this question of the agent"`
 	Tool     *ChatToolCall `json:"tool,omitempty"`
@@ -53,7 +53,7 @@ type ChatView struct {
 	Pending []inbox.InboxItem `json:"pending" doc:"Approvals and questions of this chat that wait for the owner, oldest first"`
 	Display *int              `json:"display,omitempty" doc:"The display the chat's latest tool call used, 0 by default; absent when no call since from named one"`
 	Replies []string          `json:"replies" doc:"Up to three messages the owner may want to send next, for the last answer; written by a model, show them as plain text"`
-	Queued  *QueuedMessage    `json:"queued,omitempty" doc:"The message that goes out when the agent is done, or that was kept after a stop or an error"`
+	Queued  *QueuedMessage    `json:"queued,omitempty" doc:"The message the agent gets after its next step, or when it is done, or that was kept after a stop or an error"`
 	Screen  *ScreenWait       `json:"screen,omitempty" doc:"The chat waits for the main screen because the owner uses the phone; agent-chat-screen lets it go on"`
 }
 

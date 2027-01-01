@@ -397,11 +397,18 @@ func TestExternalLimits(t *testing.T) {
 	})
 }
 
+// asked is a prompt without what Popcan adds to each.
+func asked(prompt string) string {
+	prompt, _, _ = strings.Cut(prompt, "\n\nNote from Popcan: the owner may write")
+	return prompt
+}
+
 func TestExternalSessions(t *testing.T) {
 	x := external(t)
 	var turns []agentcli.Turn
 	lost := false
 	x.script(func(c *fake.CLI) {
+		c.Turn.Prompt = asked(c.Turn.Prompt)
 		turns = append(turns, c.Turn)
 		if lost && c.Turn.Session != "" {
 			c.End("session-lost", 0)

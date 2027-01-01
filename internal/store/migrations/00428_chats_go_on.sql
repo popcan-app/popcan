@@ -1,0 +1,3 @@
+-- +goose Up
+ALTER TABLE agent_chats ADD COLUMN goes_on INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE agent_chats ADD COLUMN went_on_at INTEGER NOT NULL DEFAULT 0;

@@ -151,7 +151,7 @@ func TestWhatWasSaidStaysWhenAnAnswerEndsEarly(t *testing.T) {
 		error  string
 	}{
 		"stopped":         {func(e env, chat string) { e.svc.Cancel(chat) }, nil, agent.StatusIdle, "stopped"},
-		"server closes":   {func(e env, _ string) { _ = e.svc.Close() }, nil, agent.StatusIdle, "stopped"},
+		"server closes":   {func(e env, _ string) { _ = e.svc.Close() }, nil, agent.StatusFailed, "interrupted by a restart"},
 		"connection lost": {func(env, string) {}, agent.ErrResponse, agent.StatusFailed, errtext.Of(agent.ErrResponse)},
 	} {
 		t.Run(name, func(t *testing.T) {

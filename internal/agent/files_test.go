@@ -113,7 +113,7 @@ func TestRefusedFilesReachTheNextTurn(t *testing.T) {
 	x, _ := withFiles(t, "skills.read", "skills.draft")
 	var prompts []string
 	x.script(func(c *fake.CLI) {
-		prompts = append(prompts, c.Turn.Prompt)
+		prompts = append(prompts, asked(c.Turn.Prompt))
 		c.Session("s1")
 		c.Usage(1, 1)
 		_ = c.Write("shared/CLAUDE.md", "x")

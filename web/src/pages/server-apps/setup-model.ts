@@ -90,9 +90,10 @@ const TOLD = {
   "trial-failed": "serverapps.setup.told.trialFailed",
   "went-back": "serverapps.setup.told.wentBack",
   reported: "serverapps.setup.told.reported",
+  restarted: "agentp.chat.cut.told",
 } as const satisfies Record<NonNullable<ChatItem["said"]>, string>
 
-/** What Popcan did in a setup or told its agent, in words for the owner. */
+/** What Popcan did in a setup or told an agent, in words for the owner. */
 export const toldText = (it: ChatItem) => (it.said ? t(TOLD[it.said]) : (it.text ?? ""))
 
 const PROVED: Readonly<Record<string, MessageKey>> = {

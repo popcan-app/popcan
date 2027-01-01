@@ -535,7 +535,7 @@ func TestPopcanRulesSayWhereResultsGo(t *testing.T) {
 			t.Errorf("the rules do not mention %s", want)
 		}
 	}
-	for _, want := range []string{"do it now with your tools first", "costs no tokens", "only when the refresh needs judgment", "display pixels", "traffic_grep finds nothing", "do not retry", "for the whole turn", "network first", "traffic_list", "traffic.capture", "never copy its tokens", "only for what is not in the traffic", "traffic_replay its detail request per id", "traffic.replay", "read skills_guide", "wait for it with runs_wait", "never poll runs_get or screenshots", "never pass time with ask_owner", "web_search finds pages in Chromium", "web_navigate opens Chromium"} {
+	for _, want := range []string{"do it now with your tools first", "Result first", "as soon as you have it", "Only then", "costs no tokens", "only when the refresh needs judgment", "display pixels", "traffic_grep finds nothing", "do not retry", "for the whole turn", "network first", "traffic_list", "traffic.capture", "never copy its tokens", "only for what is not in the traffic", "traffic_replay its detail request per id", "traffic.replay", "read skills_guide", "wait for it with runs_wait", "never poll runs_get or screenshots", "never pass time with ask_owner", "web_search finds pages in Chromium", "web_navigate opens Chromium"} {
 		if !strings.Contains(r, want) {
 			t.Errorf("the playbook lost %q", want)
 		}
@@ -543,7 +543,7 @@ func TestPopcanRulesSayWhereResultsGo(t *testing.T) {
 	if strings.Contains(r, "approves each prompt") || strings.Contains(r, "only the owner turns on") {
 		t.Error("the rules still say the agent waits for permissions that are on by default")
 	}
-	if strings.Contains(r, "Overview") || len(r) > 3950 {
+	if strings.Contains(r, "Overview") || len(r) > 4170 {
 		t.Errorf("the rules name a page or grew to %d bytes", len(r))
 	}
 }

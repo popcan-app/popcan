@@ -35,3 +35,6 @@ func (s *Service) Settle(ctx context.Context) error {
 
 // SetHintTimeout shortens how long a small request may take.
 func (s *Service) SetHintTimeout(d time.Duration) { s.hintTimeout = d }
+
+// SetCutPause shortens the wait between two tries to let a cut chat go on.
+func (s *Service) SetCutPause(d time.Duration) { s.cutPause = d }

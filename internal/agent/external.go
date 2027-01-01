@@ -14,6 +14,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentcli"
 	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/errtext"
+	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/mcp"
 	"github.com/popcan-app/popcan/internal/modelhttp"
 	"github.com/popcan-app/popcan/internal/store/db"
@@ -102,6 +103,8 @@ type runTools struct {
 	cards cardLog
 	sent  sentLog
 	files bool
+	// key marks the owner's words in the answer of a tool.
+	key string
 }
 
 func (r *runTools) Tools() []toolbox.Tool {
@@ -130,6 +133,7 @@ func (r *runTools) Call(ctx context.Context, name string, args json.RawMessage) 
 	if c := cardOf(res); c != nil && !failed {
 		r.cards.add(name, args, c)
 	}
+	res.Text = r.j.giveWord(run, r.key, len(res.Text)) + res.Text
 	return res, failed
 }
 
@@ -169,14 +173,17 @@ func (j *job) external(ctx context.Context) error {
 		return ErrStorage
 	}
 	tctx, endTools := context.WithCancel(ctx)
+	defer endTools()
 	if a, ok := s.d.External.Registry().Find(j.p.External); ok && a.Info().Answer > 0 {
 		j.caller.Room = a.Info().Answer - host.Beside
 	}
-	tools := &runTools{ctx: tctx, j: j}
+	tools := &runTools{ctx: tctx, j: j, key: ids.New("")}
 	rec := &recorder{j: j, ctx: context.WithoutCancel(ctx), open: map[string]string{}, uses: map[string]Block{}, cards: &tools.cards, sent: &tools.sent, bytes: row.Bytes}
 	session := ""
 	if row.SessionConnection == j.p.Connection {
 		session = row.Session
+	} else if err := s.d.Q.SetAgentChatSession(ctx, db.SetAgentChatSessionParams{Connection: j.p.Connection, ID: id}); err != nil {
+		return ErrStorage
 	}
 	system := systemOf(j.l.chat, j.st.Rules)
 	if j.l.chat.Source == SourceAssist {
@@ -187,6 +194,8 @@ func (j *job) external(ctx context.Context) error {
 	if session == "" {
 		turn.Prompt = prompt(rows, 0)
 	}
+	word := fmt.Sprintf(wordNote, tools.key)
+	turn.Prompt += word
 	if s.d.Workspace != nil && j.caller.App == "" && j.caller.Can("skills.read") && j.caller.Can("skills.draft") {
 		turn.Files, tools.files = s.d.Workspace.Checkout(j.caller, j.l.name), true
 		if j.caller.Client == "" && !j.caller.Lite {
@@ -195,16 +204,14 @@ func (j *job) external(ctx context.Context) error {
 	}
 	err = s.d.External.Run(ctx, j.p.External, turn, tools, rec.event)
 	if errors.Is(err, host.ErrSession) && session != "" && rec.events == 0 {
-		turn.Session, turn.Prompt = "", prompt(rows, 0)
+		turn.Session, turn.Prompt = "", prompt(rows, 0)+word
 		err = s.d.External.Run(ctx, j.p.External, turn, tools, rec.event)
 	}
 	endTools()
 	tools.mu.Lock()
 	defer tools.mu.Unlock()
 	rec.close()
-	if rec.calls > 0 && rec.session != "" {
-		_ = s.d.Q.SetAgentChatSession(rec.ctx, db.SetAgentChatSessionParams{Session: rec.session, Connection: j.p.Connection, ID: id})
-	}
+	rec.keepSession()
 	if len(rec.notKept) > 0 {
 		text := "These files are not in the draft as I wrote them:\n" + strings.Join(rec.notKept, "\n")
 		if failed := rec.add("assistant", Block{Type: BlockText, Text: textcap.Clean(text, maxAgentText)}); failed != nil && err == nil {
@@ -251,14 +258,19 @@ func (r *recorder) event(ev agentcli.Event) error {
 	switch e := ev.(type) {
 	case agentcli.Text:
 		if t := textcap.Clean(e.Text, maxAgentText); strings.TrimSpace(t) != "" {
+			r.j.looks.told()
 			return r.add("assistant", Block{Type: BlockText, Text: t})
 		}
 	case agentcli.ToolUse:
 		if _, dup := r.open[e.ID]; dup {
 			return nil
 		}
-		if e.Writes {
+		switch {
+		case e.Writes:
 			r.j.skill.Store(true)
+			r.j.looks.told()
+		case e.File != "":
+			r.j.looks.look()
 		}
 		r.n++
 		own := "ext_" + strconv.FormatInt(r.bytes, 36) + "_" + strconv.Itoa(r.n)
@@ -278,12 +290,20 @@ func (r *recorder) event(ev agentcli.Event) error {
 		if e.Calls > 0 {
 			r.calls++
 			r.j.steps++
+			r.keepSession()
 		}
 		if len(r.open) > 0 {
 			return r.j.next(r.ctx)
 		}
 	}
 	return nil
+}
+
+// keepSession stores the agent's own conversation while the run goes on, so that a chat a restart cut off finds it.
+func (r *recorder) keepSession() {
+	if r.calls > 0 && r.session != "" {
+		_ = r.j.s.d.Q.SetAgentChatSession(r.ctx, db.SetAgentChatSessionParams{Session: r.session, Connection: r.j.p.Connection, ID: r.j.l.chat.ID})
+	}
 }
 
 func planTokens(agent, model string, e agentcli.Usage) usage.Tokens {
@@ -302,14 +322,20 @@ func (r *recorder) result(id, text string, failed bool) error {
 	delete(r.open, id)
 	use := r.uses[own]
 	delete(r.uses, own)
-	if note := r.sent.lost(use.Name, use.Input, text); note != "" && !failed {
+	note := r.sent.lost(use.Name, use.Input, text)
+	text = r.j.withoutWord(text, note != "")
+	if note != "" && !failed {
 		text, failed = strings.TrimSpace(note+"\n"+text), true
 	}
 	b := Block{Type: BlockToolResult, ToolUseID: own, IsError: failed, Content: []Block{{Type: BlockText, Text: textcap.Clean(text, toolbox.MaxTextBytes)}}}
 	if !failed {
 		b.Card = r.cards.take(use.Name, use.Input)
 	}
-	return r.add("user", b)
+	err := r.add("user", b)
+	if len(r.open) == 0 {
+		r.j.keepWord(r.ctx)
+	}
+	return err
 }
 
 func (r *recorder) add(role string, b Block) error {
@@ -331,6 +357,7 @@ func (r *recorder) close() {
 	for _, id := range r.order {
 		_ = r.result(id, "the run ended before this step did", true)
 	}
+	r.j.keepWord(r.ctx)
 }
 
 // prompt is the newest message, after the ones the agent's own session has not seen.

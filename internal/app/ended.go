@@ -89,6 +89,8 @@ func (a *App) chatAsked(ctx context.Context, id string) string {
 		return goneChat
 	case err != nil:
 		return ""
+	case c.Cut != "":
+		return "A restart of Popcan cut off the chat that asked."
 	case c.Status == agent.StatusFailed:
 		return "The chat that asked failed."
 	case c.Stopped():

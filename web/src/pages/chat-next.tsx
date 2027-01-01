@@ -39,7 +39,7 @@ export function Replies({ replies, onPick }: { replies: readonly string[]; onPic
 
 const act = "max-md:min-h-11"
 
-/** The message that goes out when the agent is done, or that a stop or an error kept back. */
+/** The message the agent reads after its next step, or that a stop or an error kept back. */
 export function Waiting({
   message,
   working,
@@ -83,6 +83,22 @@ export function Waiting({
           {working ? t("agentp.chat.next.now") : kitProps.chatComposer.sendLabel}
         </Button>
       </div>
+    </div>
+  )
+}
+
+/** Says that a restart cut the agent off, and lets it go on when it does not by itself. */
+export function CutOff({ cut, onContinue }: { cut: NonNullable<Chat["cut"]>; onContinue: (() => void) | undefined }) {
+  return (
+    <div role="status" className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-2 text-sm">
+      <span className="min-w-0 flex-1">
+        {t(cut === "goes-on" ? "agentp.chat.cut.goesOn" : "agentp.chat.cut.rests")}
+      </span>
+      {cut === "rests" && onContinue && (
+        <Button size="sm" className={act} onClick={onContinue}>
+          {t("agentp.chat.cut.button")}
+        </Button>
+      )}
     </div>
   )
 }

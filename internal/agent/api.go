@@ -164,7 +164,7 @@ func cardHTTP(err error) error {
 type sendBody struct {
 	Text  string   `json:"text" minLength:"1" maxLength:"16000"`
 	Files []string `json:"files,omitempty" maxItems:"10" doc:"Ids from agent-file-upload"`
-	Queue bool     `json:"queue,omitempty" doc:"While the agent works the message waits and goes out when it is done; one at a time, a second answers 409. Without it a working chat answers 409"`
+	Queue bool     `json:"queue,omitempty" doc:"While the agent works the message waits and goes out after its next step or when it is done; one at a time, a second answers 409. Without it a working chat answers 409"`
 }
 
 func Register(s *api.Server, svc *Service) {

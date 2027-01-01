@@ -13,7 +13,7 @@ const (
 	maxWaitingAtOnce = MaxChats
 )
 
-// waitingMessage is a message that goes out when the agent is done. Its files are claimed for the chat.
+// waitingMessage is a message that goes out after the agent's next step, or when it is done. Its files are claimed for the chat.
 type waitingMessage struct {
 	Text  string     `json:"text"`
 	Files []ChatFile `json:"files,omitempty"`
@@ -102,7 +102,13 @@ func (s *Service) TakeNext(ctx context.Context, id string) (TakenMessage, error)
 	if !ok {
 		return TakenMessage{}, ErrNoNext
 	}
-	if err := s.takeLine(ctx, id, m); err != nil {
+	s.mu.Lock()
+	err = ErrNoNext
+	if l := s.live[id]; l == nil || l.given == nil {
+		err = s.takeLine(ctx, id, m)
+	}
+	s.mu.Unlock()
+	if err != nil {
 		return TakenMessage{}, err
 	}
 	s.releaseFiles(ctx, id, m.Files)
@@ -128,6 +134,14 @@ func (s *Service) SendNext(ctx context.Context, id string) (Chat, error) {
 	}
 	s.mu.Lock()
 	l := s.live[id]
+	if l != nil {
+		if now, err := s.d.Q.GetAgentChat(ctx, id); err != nil || now.NextMessage == "" || l.given != nil {
+			// The agent got it just now.
+			s.mu.Unlock()
+			return s.Get(ctx, id)
+		}
+		l.cancel()
+	}
 	s.mu.Unlock()
 	s.Stop(ctx, id)
 	if l != nil {

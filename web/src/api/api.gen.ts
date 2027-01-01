@@ -2247,6 +2247,8 @@ export type Chat = {
   client?: string
   connection?: string
   createdAt: number
+  /** A restart of Popcan cut the chat off: it goes on by itself in a moment, or rests until the next message */
+  cut?: "goes-on" | "rests"
   error?: string
   /** The kind of event a hook started the chat on, or service for the repair of a run that a program with a key of a service started */
   event?: string
@@ -2289,7 +2291,7 @@ export type ChatItem = {
   /** client is the API client that opened the chat, popcan is Popcan itself, which does a setup or tells its agent how it goes on */
   role: "you" | "agent" | "tool" | "client" | "popcan"
   /** Only with role popcan: what it told the agent */
-  said?: "go-on" | "runs" | "failed" | "refused" | "copied" | "open" | "proved" | "plan" | "installed" | "not-installed" | "signed-in" | "replaced" | "by-hand" | "no-sign-in" | "copying" | "tried" | "not-tried" | "no-copy" | "trial-failed" | "went-back" | "reported"
+  said?: "go-on" | "runs" | "failed" | "refused" | "copied" | "open" | "proved" | "plan" | "installed" | "not-installed" | "signed-in" | "replaced" | "by-hand" | "no-sign-in" | "copying" | "tried" | "not-tried" | "no-copy" | "trial-failed" | "went-back" | "reported" | "restarted"
   text?: string
   tool?: ChatToolCall
 }
@@ -2321,7 +2323,7 @@ export type ChatView = {
   next: number
   /** Approvals and questions of this chat that wait for the owner, oldest first */
   pending: InboxItem[]
-  /** The message that goes out when the agent is done, or that was kept after a stop or an error */
+  /** The message the agent gets after its next step, or when it is done, or that was kept after a stop or an error */
   queued?: QueuedMessage
   /** Up to three messages the owner may want to send next, for the last answer; written by a model, show them as plain text */
   replies: string[]
@@ -7386,7 +7388,7 @@ export type ScreenWait = {
 export type SendBody = {
   /** Ids from agent-file-upload */
   files?: string[]
-  /** While the agent works the message waits and goes out when it is done; one at a time, a second answers 409. Without it a working chat answers 409 */
+  /** While the agent works the message waits and goes out after its next step or when it is done; one at a time, a second answers 409. Without it a working chat answers 409 */
   queue?: boolean
   text: string
 }

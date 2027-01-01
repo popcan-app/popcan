@@ -562,6 +562,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	})
 	ag.Tasks.Start(ctx, 20*time.Second)
 	a.closers = append(a.closers, ag.Tasks.Close)
+	ag.Agent.GoOnCut(ctx)
 	ag.Tasks.Fire(ctx, "server-started")
 	return nil
 }

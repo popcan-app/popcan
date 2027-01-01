@@ -51,7 +51,7 @@ func TestWhatAnAgentReadsStaysSmall(t *testing.T) {
 	under("descriptions, with skills", words, 35400)
 	under("schemas, with skills", schemas, 67800)
 
-	under("base rules", len(agent.PopcanRules), 3950)
+	under("base rules", len(agent.PopcanRules), 4170)
 	under("skill guide", len(skills.Guide), 3540)
 	under("index of the types", len(skills.TypesIndex()), 7800)
 

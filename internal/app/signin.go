@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agent"
+	"github.com/popcan-app/popcan/internal/agentcli/host"
 	"github.com/popcan-app/popcan/internal/askform"
 	"github.com/popcan-app/popcan/internal/asks"
 	"github.com/popcan-app/popcan/internal/auth"
@@ -397,7 +398,7 @@ func (f *ownerFollow) chat(ctx context.Context, w waited) {
 		case errors.Is(err, agent.ErrRunning):
 			full = time.Time{}
 			continue
-		case errors.Is(err, agent.ErrBusy):
+		case errors.Is(err, agent.ErrBusy), errors.Is(err, host.ErrNotReady):
 			if full.IsZero() {
 				full = time.Now()
 			}

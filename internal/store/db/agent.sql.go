@@ -108,6 +108,46 @@ func (q *Queries) CountDefaultAgentConnections(ctx context.Context) (int64, erro
 	return count, err
 }
 
+const countNewerAgentChatsOfTask = `-- name: CountNewerAgentChatsOfTask :one
+SELECT COUNT(*) FROM agent_chats AS c WHERE c.task_id = ?1 AND c.source = 'task'
+  AND c.rowid > (SELECT o.rowid FROM agent_chats AS o WHERE o.id = ?2)
+`
+
+type CountNewerAgentChatsOfTaskParams struct {
+	Task string
+	ID   string
+}
+
+func (q *Queries) CountNewerAgentChatsOfTask(ctx context.Context, arg CountNewerAgentChatsOfTaskParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countNewerAgentChatsOfTask, arg.Task, arg.ID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const cutAgentChat = `-- name: CutAgentChat :exec
+UPDATE agent_chats SET status = 'failed', error = 'interrupted by a restart', goes_on = 1, updated_at = ? WHERE id = ?
+`
+
+type CutAgentChatParams struct {
+	UpdatedAt int64
+	ID        string
+}
+
+func (q *Queries) CutAgentChat(ctx context.Context, arg CutAgentChatParams) error {
+	_, err := q.db.ExecContext(ctx, cutAgentChat, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const cutRunningAgentChats = `-- name: CutRunningAgentChats :exec
+UPDATE agent_chats SET status = 'failed', error = 'interrupted by a restart', goes_on = 1 WHERE status = 'running'
+`
+
+func (q *Queries) CutRunningAgentChats(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, cutRunningAgentChats)
+	return err
+}
+
 const deleteAgentChat = `-- name: DeleteAgentChat :execrows
 DELETE FROM agent_chats WHERE id = ?
 `
@@ -141,17 +181,8 @@ func (q *Queries) DropAgentChatReplies(ctx context.Context, id string) error {
 	return err
 }
 
-const failRunningAgentChats = `-- name: FailRunningAgentChats :exec
-UPDATE agent_chats SET status = 'failed', error = 'interrupted by a restart' WHERE status = 'running'
-`
-
-func (q *Queries) FailRunningAgentChats(ctx context.Context) error {
-	_, err := q.db.ExecContext(ctx, failRunningAgentChats)
-	return err
-}
-
 const getAgentChat = `-- name: GetAgentChat :one
-SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client, event, model, title_by, title_tries, replies, replies_seq, next_message, app FROM agent_chats WHERE id = ?
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client, event, model, title_by, title_tries, replies, replies_seq, next_message, app, goes_on, went_on_at FROM agent_chats WHERE id = ?
 `
 
 func (q *Queries) GetAgentChat(ctx context.Context, id string) (AgentChat, error) {
@@ -185,6 +216,8 @@ func (q *Queries) GetAgentChat(ctx context.Context, id string) (AgentChat, error
 		&i.RepliesSeq,
 		&i.NextMessage,
 		&i.App,
+		&i.GoesOn,
+		&i.WentOnAt,
 	)
 	return i, err
 }
@@ -317,7 +350,7 @@ func (q *Queries) LastAgentMessage(ctx context.Context, chatID string) (int64, e
 }
 
 const listAgentChats = `-- name: ListAgentChats :many
-SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client, event, model, title_by, title_tries, replies, replies_seq, next_message, app FROM agent_chats ORDER BY updated_at DESC, id DESC LIMIT ?
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client, event, model, title_by, title_tries, replies, replies_seq, next_message, app, goes_on, went_on_at FROM agent_chats ORDER BY updated_at DESC, id DESC LIMIT ?
 `
 
 func (q *Queries) ListAgentChats(ctx context.Context, limit int64) ([]AgentChat, error) {
@@ -357,6 +390,8 @@ func (q *Queries) ListAgentChats(ctx context.Context, limit int64) ([]AgentChat,
 			&i.RepliesSeq,
 			&i.NextMessage,
 			&i.App,
+			&i.GoesOn,
+			&i.WentOnAt,
 		); err != nil {
 			return nil, err
 		}
@@ -372,7 +407,7 @@ func (q *Queries) ListAgentChats(ctx context.Context, limit int64) ([]AgentChat,
 }
 
 const listAgentChatsBefore = `-- name: ListAgentChatsBefore :many
-SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client, event, model, title_by, title_tries, replies, replies_seq, next_message, app FROM agent_chats WHERE updated_at <= ?1 AND (updated_at < ?1 OR id < CAST(?2 AS TEXT))
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client, event, model, title_by, title_tries, replies, replies_seq, next_message, app, goes_on, went_on_at FROM agent_chats WHERE updated_at <= ?1 AND (updated_at < ?1 OR id < CAST(?2 AS TEXT))
 ORDER BY updated_at DESC, id DESC LIMIT ?3
 `
 
@@ -419,6 +454,8 @@ func (q *Queries) ListAgentChatsBefore(ctx context.Context, arg ListAgentChatsBe
 			&i.RepliesSeq,
 			&i.NextMessage,
 			&i.App,
+			&i.GoesOn,
+			&i.WentOnAt,
 		); err != nil {
 			return nil, err
 		}
@@ -434,7 +471,7 @@ func (q *Queries) ListAgentChatsBefore(ctx context.Context, arg ListAgentChatsBe
 }
 
 const listAgentChatsOfToken = `-- name: ListAgentChatsOfToken :many
-SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client, event, model, title_by, title_tries, replies, replies_seq, next_message, app FROM agent_chats WHERE token_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client, event, model, title_by, title_tries, replies, replies_seq, next_message, app, goes_on, went_on_at FROM agent_chats WHERE token_id = ? ORDER BY updated_at DESC, id DESC LIMIT ?
 `
 
 type ListAgentChatsOfTokenParams struct {
@@ -479,6 +516,8 @@ func (q *Queries) ListAgentChatsOfToken(ctx context.Context, arg ListAgentChatsO
 			&i.RepliesSeq,
 			&i.NextMessage,
 			&i.App,
+			&i.GoesOn,
+			&i.WentOnAt,
 		); err != nil {
 			return nil, err
 		}
@@ -633,6 +672,63 @@ func (q *Queries) ListAgentMessagesFrom(ctx context.Context, arg ListAgentMessag
 	return items, nil
 }
 
+const listCutAgentChats = `-- name: ListCutAgentChats :many
+SELECT id, title, source, task_id, device, status, error, input_tokens, output_tokens, bytes, created_at, updated_at, connection, observe, session, session_connection, session_seq, token_id, client, event, model, title_by, title_tries, replies, replies_seq, next_message, app, goes_on, went_on_at FROM agent_chats WHERE goes_on = 1 ORDER BY updated_at, id
+`
+
+func (q *Queries) ListCutAgentChats(ctx context.Context) ([]AgentChat, error) {
+	rows, err := q.db.QueryContext(ctx, listCutAgentChats)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AgentChat{}
+	for rows.Next() {
+		var i AgentChat
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Source,
+			&i.TaskID,
+			&i.Device,
+			&i.Status,
+			&i.Error,
+			&i.InputTokens,
+			&i.OutputTokens,
+			&i.Bytes,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Connection,
+			&i.Observe,
+			&i.Session,
+			&i.SessionConnection,
+			&i.SessionSeq,
+			&i.TokenID,
+			&i.Client,
+			&i.Event,
+			&i.Model,
+			&i.TitleBy,
+			&i.TitleTries,
+			&i.Replies,
+			&i.RepliesSeq,
+			&i.NextMessage,
+			&i.App,
+			&i.GoesOn,
+			&i.WentOnAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nameAgentChat = `-- name: NameAgentChat :execrows
 UPDATE agent_chats SET title = ?, title_by = 'model' WHERE id = ? AND title_by = 'first'
 `
@@ -709,6 +805,18 @@ type RenameAgentChatParams struct {
 
 func (q *Queries) RenameAgentChat(ctx context.Context, arg RenameAgentChatParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, renameAgentChat, arg.Title, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const restAgentChat = `-- name: RestAgentChat :execrows
+UPDATE agent_chats SET goes_on = 0 WHERE id = ? AND goes_on = 1
+`
+
+func (q *Queries) RestAgentChat(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, restAgentChat, id)
 	if err != nil {
 		return 0, err
 	}
@@ -805,7 +913,7 @@ func (q *Queries) SetAgentChatSession(ctx context.Context, arg SetAgentChatSessi
 }
 
 const setAgentChatStatus = `-- name: SetAgentChatStatus :exec
-UPDATE agent_chats SET status = ?, error = ?, updated_at = ? WHERE id = ?
+UPDATE agent_chats SET status = ?, error = ?, updated_at = ?, goes_on = 0 WHERE id = ?
 `
 
 type SetAgentChatStatusParams struct {
@@ -823,6 +931,23 @@ func (q *Queries) SetAgentChatStatus(ctx context.Context, arg SetAgentChatStatus
 		arg.ID,
 	)
 	return err
+}
+
+const setAgentChatWentOn = `-- name: SetAgentChatWentOn :execrows
+UPDATE agent_chats SET goes_on = 0, went_on_at = ? WHERE id = ? AND goes_on = 1
+`
+
+type SetAgentChatWentOnParams struct {
+	WentOnAt int64
+	ID       string
+}
+
+func (q *Queries) SetAgentChatWentOn(ctx context.Context, arg SetAgentChatWentOnParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setAgentChatWentOn, arg.WentOnAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const setAgentConnectionBaseURL = `-- name: SetAgentConnectionBaseURL :execrows

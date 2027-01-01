@@ -30,13 +30,29 @@ SELECT id FROM agent_chats WHERE token_id = ? AND status != 'running' ORDER BY u
 DELETE FROM agent_chats WHERE id = ?;
 
 -- name: SetAgentChatStatus :exec
-UPDATE agent_chats SET status = ?, error = ?, updated_at = ? WHERE id = ?;
+UPDATE agent_chats SET status = ?, error = ?, updated_at = ?, goes_on = 0 WHERE id = ?;
 
 -- name: AddAgentChatUsage :exec
 UPDATE agent_chats SET input_tokens = input_tokens + ?, output_tokens = output_tokens + ?, updated_at = ? WHERE id = ?;
 
--- name: FailRunningAgentChats :exec
-UPDATE agent_chats SET status = 'failed', error = 'interrupted by a restart' WHERE status = 'running';
+-- name: CutRunningAgentChats :exec
+UPDATE agent_chats SET status = 'failed', error = 'interrupted by a restart', goes_on = 1 WHERE status = 'running';
+
+-- name: CutAgentChat :exec
+UPDATE agent_chats SET status = 'failed', error = 'interrupted by a restart', goes_on = 1, updated_at = ? WHERE id = ?;
+
+-- name: ListCutAgentChats :many
+SELECT * FROM agent_chats WHERE goes_on = 1 ORDER BY updated_at, id;
+
+-- name: RestAgentChat :execrows
+UPDATE agent_chats SET goes_on = 0 WHERE id = ? AND goes_on = 1;
+
+-- name: SetAgentChatWentOn :execrows
+UPDATE agent_chats SET goes_on = 0, went_on_at = ? WHERE id = ? AND goes_on = 1;
+
+-- name: CountNewerAgentChatsOfTask :one
+SELECT COUNT(*) FROM agent_chats AS c WHERE c.task_id = sqlc.arg(task) AND c.source = 'task'
+  AND c.rowid > (SELECT o.rowid FROM agent_chats AS o WHERE o.id = sqlc.arg(id));
 
 -- name: InsertAgentMessage :exec
 INSERT INTO agent_messages (chat_id, role, content, created_at) VALUES (?, ?, ?, ?);

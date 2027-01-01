@@ -442,3 +442,35 @@ test("a reply is read aloud where its message was written, and not one to anothe
     Object.assign(globalThis, { WebSocket: before })
   }
 })
+
+for (const cut of ["goes-on", "rests"] as const)
+  test(`a chat says that a restart cut it off, and one that rests goes on with a press (${cut})`, async () => {
+    setNarrow(false)
+    const id = `chat_${cut}`
+    const sent = serve({
+      [`/agent/chats/${id}`]: {
+        chat: { ...chat, id, status: "failed", error: "interrupted by a restart", cut },
+        items: [{ id: "1.0", role: "popcan", said: "restarted", text: "raw words", at: 1 }],
+        from: 0,
+        next: 2,
+        pending: [],
+        display: 0,
+      },
+      "/agent/status": { ready: true, running: 0, connectionName: "Model" },
+      "/agent/connections": [],
+      [`POST /agent/chats/${id}/messages`]: {},
+    })
+    app = await openPage(`/agent/${id}`, Agent)
+    const words = t(cut === "rests" ? "agentp.chat.cut.rests" : "agentp.chat.cut.goesOn")
+    await until(() => document.body.textContent?.includes(words), "the words")
+    expect(document.body.textContent).toContain(t("agentp.chat.cut.told"))
+    expect(document.body.textContent).not.toContain("raw words")
+    const go = named(t("agentp.chat.cut.button"), "button")
+    if (cut === "goes-on") {
+      expect(go).toBeFalsy()
+      return
+    }
+    await click(go!)
+    await until(() => sent.length > 0, "the message")
+    expect(sent.map((s) => s.path)).toEqual([`/agent/chats/${id}/messages`])
+  })
