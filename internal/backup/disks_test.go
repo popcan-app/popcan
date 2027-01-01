@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -114,6 +115,24 @@ func TestWhereTheFirstCopyGoes(t *testing.T) {
 				t.Errorf("%q, want %q: %v", pl.ID, want, err)
 			}
 		})
+	}
+}
+
+func TestTheFirstCopyOfABucketGoesToAnotherDiskThanItsStorage(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	far, ctx := r.disk("far"), t.Context()
+	plan := BackupPlan{Preset: presetLight, Places: []string{places.Here, far}}
+	for name, x := range map[string]struct{ disk, want string }{"main": {"", far}, "further": {enginetest.DiskID("far"), places.Here}} {
+		if err := errors.Join(
+			r.st.Q.StoragePlaceAdd(ctx, db.StoragePlaceAddParams{ID: "sto_" + name, Name: name, Kind: "own", State: "ready", Disk: x.disk}),
+			r.st.Q.StorageBucketAdd(ctx, db.StorageBucketAddParams{Name: name, Storage: "sto_" + name, Bucket: name}),
+		); err != nil {
+			t.Fatal(err)
+		}
+		if pl, err := r.firstPlace(ctx, ThingOfApp(spec.BucketOf(name)), plan); err != nil || pl.ID != x.want {
+			t.Errorf("%s: %q, want %q: %v", name, pl.ID, x.want, err)
+		}
 	}
 }
 

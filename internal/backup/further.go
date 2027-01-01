@@ -9,6 +9,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -54,11 +55,14 @@ func (p *Popcan) roomAt(ctx context.Context, place string) error {
 	return p.roomIn(ctx, pl)
 }
 
-// liesOn is the disk of this server an app lies on, empty for the main one and for whatever is no app here.
+// liesOn is the disk of this server an app or a bucket lies on, empty for the main one and for whatever is not here.
 func (p *Popcan) liesOn(ctx context.Context, thing string) (string, error) {
 	app, ok := strings.CutPrefix(thing, appThing)
 	if !ok {
 		return "", nil
+	}
+	if spec.IsBucket(app) {
+		return p.bucketOn(ctx, app)
 	}
 	row, err := p.q.ServerAppGet(ctx, app)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && row.Machine != "" {
@@ -67,7 +71,25 @@ func (p *Popcan) liesOn(ctx context.Context, thing string) (string, error) {
 	return row.Seat, err
 }
 
-// firstPlace is where a copy of an app is made: on another disk than its own if it can, so that the files are not written to
+func (p *Popcan) bucketOn(ctx context.Context, name string) (string, error) {
+	all, err := p.q.StorageBuckets(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, b := range all {
+		if spec.BucketOf(b.Name) != name {
+			continue
+		}
+		s, err := p.q.StoragePlaceGet(ctx, b.Storage)
+		if err != nil || s.Machine != "" {
+			return "", err
+		}
+		return s.Disk, nil
+	}
+	return "", nil
+}
+
+// firstPlace is where a copy of an app or a bucket is made: on another disk than its own if it can, so that the files are not written to
 // their own disk first and do not fill it. All other places get it from there.
 func (p *Popcan) firstPlace(ctx context.Context, thing string, plan BackupPlan) (places.Place, error) {
 	own, err := p.liesOn(ctx, thing)
