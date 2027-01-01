@@ -47,9 +47,6 @@ func TestTheDisksOfAnotherMachine(t *testing.T) {
 	if err := p.TellDisks(t.Context(), m.id, wire.DiskWish{Do: wire.DiskLook, Number: 7}); err != nil {
 		t.Fatal(err)
 	}
-	if d := said().Disks; d.Number != 7 || d.Ended != "" {
-		t.Errorf("right after the order %+v", d)
-	}
 	wish := ""
 	until(t, "root there has the order", func() bool {
 		b, _ := os.ReadFile(filepath.Join(m.wishes, "disks"))

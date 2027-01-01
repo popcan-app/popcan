@@ -83,11 +83,6 @@ func (s *Service) TellDisks(ctx context.Context, id string, w wire.DiskWish) err
 		return err
 	}
 	f.mu.Lock()
-	if v := f.said.Facts.Disks; v != nil {
-		next := *v
-		next.Did, next.Number, next.Ended, next.EndedAt, next.Made = w.Do, w.Number, "", 0, ""
-		f.said.Facts.Disks = &next
-	}
 	f.order, f.orderAt = w.Number, s.o.Now()
 	f.said.CheckedAt = 0
 	f.mu.Unlock()
