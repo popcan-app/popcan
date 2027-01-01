@@ -76,6 +76,30 @@ func ownRun(ctx context.Context, d Deps, c Caller, id string) (runs.SkillRun, er
 	return r, nil
 }
 
+type testsView struct {
+	TreeHash string       `json:"treeHash"`
+	Passed   int          `json:"passed"`
+	Failed   []failedTest `json:"failed"`
+	Error    string       `json:"error,omitempty"`
+}
+
+type failedTest struct {
+	Name  string `json:"name"`
+	Error string `json:"error"`
+}
+
+func testedView(tree string, run skills.TestRun) testsView {
+	v := testsView{TreeHash: tree, Failed: []failedTest{}, Error: run.Error}
+	for _, r := range run.Results {
+		if r.OK {
+			v.Passed++
+		} else {
+			v.Failed = append(v.Failed, failedTest{r.Name, r.Error})
+		}
+	}
+	return v
+}
+
 func pinError(r runs.SkillRun, tapeErr error) string {
 	switch {
 	case active(r):
@@ -96,7 +120,7 @@ func authoringTools(d Deps) []Tool {
 	return []Tool{
 		{
 			Name: "skills_save", Scope: draftScope, Mutates: true,
-			Description: "Write files to your draft of a skill (a new skill too). Main and the approved functions keep running until skills_apply. Starts from your draft, or from main when you have none or pass fresh; files you do not send stay as they are, and edits change a few lines without resending a file. Answers the draft, its problems, the same as skills_check, and the files it changes against main (skills_diff has the lines). A skill for an app is named after the app's package: pass app, never invent a slug; an app has one skill, so extend it (paused ones too) instead of making another, and set meta.app in index.ts. Only a skill that drives no app takes a slug of your choice.",
+			Description: "Write files to your draft of a skill (a new skill too). Main and the approved functions keep running until skills_apply. Starts from your draft, or from main when you have none or pass fresh; files you do not send stay as they are, and edits change a few lines without resending a file. Answers the problems of the draft, the same as skills_check, the files this save changed, and how many files the draft changes against main (skills_diff has them all). A skill for an app is named after the app's package: pass app, never invent a slug; an app has one skill, so extend it (paused ones too) instead of making another, and set meta.app in index.ts. Only a skill that drives no app takes a slug of your choice.",
 			Schema: obj(map[string]prop{
 				"slug": slugProp(),
 				"app":  str("The package of the app the skill is for, e.g. lt.iki.app; the server names the skill after it", 255),
@@ -127,12 +151,12 @@ func authoringTools(d Deps) []Tool {
 				if in.Slug, err = skills.SlugFor(in.Slug, in.App); err != nil {
 					return Result{}, err
 				}
-				_, _, _, before := d.Skills.WorkingCode(c.Skills(), in.Slug)
+				_, had, _, before := d.Skills.WorkingCode(c.Skills(), in.Slug)
 				dr, problems, err := d.Skills.SaveDraft(ctx, c.Skills(), label(c), in.Slug, in.Files, in.Fresh, in.Message)
 				if err != nil && problems == nil {
 					return Result{}, err
 				}
-				res, err := d.saved(ctx, in.Slug, dr, problems, err)
+				res, err := d.saved(ctx, in.Slug, had, dr, problems, err)
 				if err == nil && errors.Is(before, skills.ErrNotFound) {
 					res.Text += d.packHint(ctx, c, in.App)
 				}
@@ -427,7 +451,7 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "skills_test", Scope: draftScope, Group: GroupSkill,
-			Description: "Run the tests of your draft of a skill (main when you have no draft) against fakes and fixtures.",
+			Description: "Run the tests of your draft of a skill (main when you have no draft) against fakes and fixtures. Answers how many passed, and of each that failed what went wrong, the line of your code and the last step and checkpoint.",
 			Schema:      obj(map[string]prop{"slug": slugProp()}, "slug"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -441,8 +465,7 @@ func authoringTools(d Deps) []Tool {
 					return Result{}, err
 				}
 				run := d.Skills.TestFiles(ctx, in.Slug, files)
-				run.TreeHash = tree
-				res, err := jsonText(run)
+				res, err := jsonText(testedView(tree, run))
 				res.First = maxAuthorText
 				return res, err
 			},

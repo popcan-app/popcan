@@ -101,7 +101,7 @@ func TestSkillsFixture(t *testing.T) {
 		t.Fatalf("a path narrowed the recorded response: %v\n%s\n%s", err, files["fixtures/traffic.json"], files["fixtures/numbers.json"])
 	}
 	res, err := text(t, box, ctx, builder, "skills_test", `{"slug":"shop"}`)
-	if err != nil || !strings.Contains(res, `"ok":true`) || strings.Contains(res, `"ok":false`) {
+	if err != nil || strings.Contains(res, `"passed":0`) || !strings.Contains(res, `"failed":[]`) {
 		t.Fatalf("the fixtures do not feed the tests: %s", res)
 	}
 
@@ -204,7 +204,7 @@ func TestSkillsFixtureBatchKeepsParallelRequestsApart(t *testing.T) {
 		t.Fatalf("traffic.json:\n%s", tr)
 	}
 	res, err := text(t, box, ctx, builder, "skills_test", `{"slug":"shop"}`)
-	if err != nil || !strings.Contains(res, `"ok":true`) || strings.Contains(res, `"ok":false`) {
+	if err != nil || strings.Contains(res, `"passed":0`) || !strings.Contains(res, `"failed":[]`) {
 		t.Fatalf("the body filter does not tell the requests apart: %s", res)
 	}
 	for _, args := range []string{

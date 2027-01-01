@@ -191,17 +191,19 @@ func (d Deps) draftDiff(dr skills.DraftRef) []skills.FileDiff {
 	return diff
 }
 
-func (d Deps) saved(ctx context.Context, slug string, dr skills.DraftRef, problems []skills.CodeProblem, saveErr error) (Result, error) {
-	state, diff := diffUnsaved, []skills.FileDiff(nil)
+func (d Deps) saved(ctx context.Context, slug, before string, dr skills.DraftRef, problems []skills.CodeProblem, saveErr error) (Result, error) {
+	state, diff, now := diffUnsaved, []skills.FileDiff(nil), []skills.FileDiff(nil)
 	if saveErr == nil {
 		state, diff = diffSaved, d.draftDiff(dr)
+		now, _ = d.Skills.SavedDiff(before, dr)
 	}
 	res, err := jsonText(struct {
 		Saved    bool                 `json:"saved"`
 		TreeHash string               `json:"treeHash,omitempty"`
 		Problems []skills.CodeProblem `json:"problems"`
 		Changed  []fileChange         `json:"changed,omitempty"`
-	}{saveErr == nil, dr.Tree, problems, changesOf(diff)})
+		Draft    int                  `json:"draftFiles,omitempty"`
+	}{saveErr == nil, dr.Tree, problems, changesOf(now), len(diff)})
 	if err != nil {
 		return Result{}, err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -315,5 +316,44 @@ test("no", () => { expect(1).toBe(2) })
 	}
 	if got := save(map[string]string{"index.ts": calcIndex + "\nexport const broken = fn({\n"}).Card; len(got.Problems) == 0 || !got.Problems[0].Error {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestASaveAndATestAnswerOnlyWhatIsNew(t *testing.T) {
+	t.Parallel()
+	e := setup(t, false)
+	save := func(files ...map[string]any) map[string]any {
+		body, _ := json.Marshal(map[string]any{"slug": "calc", "files": files})
+		return callJSON(t, e, author, "skills_save", string(body))
+	}
+	paths := func(v map[string]any) string {
+		var out []string
+		ch, _ := v["changed"].([]any)
+		for _, c := range ch {
+			out = append(out, c.(map[string]any)["path"].(string)+" "+c.(map[string]any)["status"].(string))
+		}
+		return fmt.Sprint(strings.Join(out, ", "), " of ", v["draftFiles"])
+	}
+	tests := `import { expect, test } from "popcan/test"
+import { half } from "./index"
+test("halves", async () => { expect(await half({ n: 4 })).toBe(2) })
+test("breaks", async () => { expect(await half({ n: -4 })).toBe(2) })
+`
+	if got := paths(save(map[string]any{"path": "index.ts", "content": calcIndex}, map[string]any{"path": "index.test.ts", "content": tests}, map[string]any{"path": "types.ts", "content": "export type N = number\n"})); got != "index.test.ts added, index.ts added, types.ts added of 3" {
+		t.Fatal(got)
+	}
+	if got := paths(save(map[string]any{"path": "types.ts", "edits": []map[string]any{{"old": "number", "new": "string"}}})); got != "types.ts modified of 3" {
+		t.Fatal(got)
+	}
+	if got := paths(save(map[string]any{"path": "types.ts", "content": "export type N = string\n"})); got != " of 3" {
+		t.Fatal(got)
+	}
+	run := callJSON(t, e, author, "skills_test", `{"slug":"calc"}`)
+	failed, _ := run["failed"].([]any)
+	if run["passed"] != 1.0 || len(failed) != 1 || run["results"] != nil {
+		t.Fatal(run)
+	}
+	if f := failed[0].(map[string]any); f["name"] != "index.test.ts › breaks" || !strings.HasPrefix(f["error"].(string), "negative\nat index.ts:") || !strings.Contains(f["error"].(string), ", from index.test.ts:4") {
+		t.Fatal(f)
 	}
 }
