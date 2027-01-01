@@ -8371,7 +8371,7 @@ const messages: Messages = {
   "serverapps.why.elsewhere": "The app wants something of an app on another server. Shared folders and connections work only between apps on one server. Move one of the two first.",
   "serverapps.why.ended": "A program of the app ended by itself and is left off. Most likely the fault is in the app, not in anything you did. Try again. If it happens again, remove the app and take another one.",
   "serverapps.why.engine": "The part of the server that runs apps refuses to start anything. Turn apps off and on, and restart the server if that does not help.",
-  "serverapps.why.filesGone": "The disk “{disk}” is connected, but the files of this app are not on it any more. Popcan does not start the app empty by itself. You can bring the files back from a copy.",
+  "serverapps.why.filesGone": "The disk “{disk}” is connected, but the files of this app are not on it any more. Popcan does not start the app empty by itself. If there is a copy of them, you can bring them back from it.",
   "serverapps.why.gone": "A program of the app is no longer there. Start the app again, and Popcan makes it anew.",
   "serverapps.why.host": "The server lacks something that only the setup of Popcan brings, so waiting does not help. Run that setup once more as root on the server, then try again.",
   "serverapps.why.interrupted": "Popcan was restarted in the middle of it. Try again.",
