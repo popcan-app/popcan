@@ -1,0 +1,537 @@
+{
+  "immich-album-added": {
+    "App": "immich",
+    "Kind": "mail",
+    "To": [
+      "af15b16332fa409c@people.example.com"
+    ],
+    "Title": "New media has been added to an album - New kitchen",
+    "Text": "New media has been added to a shared album.\n\nHey Ben!\n\nNew media has been added to New kitchen.\nCheck it out!\n\nView Album\n\nIf you cannot click the button use the link below to view the album.\nhttps://immich.example.com/albums/f2c5158b-e7f9-4f3c-a03b-e0ce6e8f9711\n\nImmich project is available under GNU AGPL v3 license.",
+    "Links": [
+      {
+        "URL": "https://immich.example.com/albums/f2c5158b-e7f9-4f3c-a03b-e0ce6e8f9711",
+        "Text": "View Album"
+      },
+      {
+        "URL": "https://play.google.com/store/apps/details?id=app.alextran.immich",
+        "Text": ""
+      },
+      {
+        "URL": "https://apps.apple.com/sg/app/immich/id1613945652",
+        "Text": ""
+      },
+      {
+        "URL": "https://immich.app",
+        "Text": "Immich"
+      }
+    ],
+    "Important": false
+  },
+  "immich-album-shared": {
+    "App": "immich",
+    "Kind": "mail",
+    "To": [
+      "af15b16332fa409c@people.example.com"
+    ],
+    "Title": "You have been added to a shared album - New kitchen",
+    "Text": "You have been added to a shared album.\n\nHey Ben!\n\nOwner has added you to the album New kitchen.\n\nView Album\n\nIf you cannot click the button use the link below to view the album.\nhttps://immich.example.com/albums/f2c5158b-e7f9-4f3c-a03b-e0ce6e8f9711\n\nImmich project is available under GNU AGPL v3 license.",
+    "Links": [
+      {
+        "URL": "https://immich.example.com/albums/f2c5158b-e7f9-4f3c-a03b-e0ce6e8f9711",
+        "Text": "View Album"
+      },
+      {
+        "URL": "https://play.google.com/store/apps/details?id=app.alextran.immich",
+        "Text": ""
+      },
+      {
+        "URL": "https://apps.apple.com/sg/app/immich/id1613945652",
+        "Text": ""
+      },
+      {
+        "URL": "https://immich.app",
+        "Text": "Immich"
+      }
+    ],
+    "Important": false
+  },
+  "immich-test": {
+    "App": "immich",
+    "Kind": "mail",
+    "To": [
+      "owner@example.com"
+    ],
+    "Title": "Test email from Immich",
+    "Text": "This is a test email from Immich.\n\nHey Owner!\n\nThis is a test email from your Immich Instance!\nhttps://immich.example.com\n\nImmich project is available under GNU AGPL v3 license.",
+    "Links": [
+      {
+        "URL": "https://immich.example.com",
+        "Text": "https://immich.example.com"
+      },
+      {
+        "URL": "https://play.google.com/store/apps/details?id=app.alextran.immich",
+        "Text": ""
+      },
+      {
+        "URL": "https://apps.apple.com/sg/app/immich/id1613945652",
+        "Text": ""
+      },
+      {
+        "URL": "https://immich.app",
+        "Text": "Immich"
+      }
+    ],
+    "Important": false
+  },
+  "immich-welcome-with-password": {
+    "App": "immich",
+    "Kind": "mail",
+    "To": [
+      "lily@example.com"
+    ],
+    "Title": "Welcome to Immich",
+    "Text": "You have been invited to a new Immich instance.\n\nHey Lily!\n\nA new account has been created for you.\n\nUsername: lily@example.com\nPassword: made-up-password-123\n\nLogin\n\nIf you cannot click the button use the link below to proceed with first login.\nhttps://immich.example.com\n\nImmich project is available under GNU AGPL v3 license.",
+    "Links": [
+      {
+        "URL": "https://immich.example.com/auth/login",
+        "Text": "Login"
+      },
+      {
+        "URL": "https://immich.example.com",
+        "Text": "https://immich.example.com"
+      },
+      {
+        "URL": "https://play.google.com/store/apps/details?id=app.alextran.immich",
+        "Text": ""
+      },
+      {
+        "URL": "https://apps.apple.com/sg/app/immich/id1613945652",
+        "Text": ""
+      },
+      {
+        "URL": "https://immich.app",
+        "Text": "Immich"
+      }
+    ],
+    "Important": false
+  },
+  "karakeep-forgotten-password": {
+    "App": "karakeep",
+    "Kind": "mail",
+    "To": [
+      "owner@example.com"
+    ],
+    "Title": "Reset your password",
+    "Text": "Password Reset Request\n\nHi Owner,\n\nYou requested to reset your password for your Karakeep account. Click the link below to reset your password:\n\nReset Password\n\nIf the button doesn't work, you can copy and paste this link into your browser:\n\nhttps://karakeep.example.com/reset-password?token=IoOVa0JtPX7apCHqEw1pikZQ\n\nThis link will expire in 1 hour.\n\nIf you didn't request a password reset, please ignore this email. Your password will remain unchanged.",
+    "Links": [
+      {
+        "URL": "https://karakeep.example.com/reset-password?token=IoOVa0JtPX7apCHqEw1pikZQ",
+        "Text": "Reset Password"
+      }
+    ],
+    "Important": false
+  },
+  "karakeep-invitation": {
+    "App": "karakeep",
+    "Kind": "mail",
+    "To": [
+      "martin@example.com"
+    ],
+    "Title": "You've been invited to join Karakeep",
+    "Text": "You've been invited to join Karakeep!\n\nOwner has invited you to join Karakeep, the bookmark everything app.\n\nClick the link below to accept your invitation and create your account:\n\nAccept Invitation\n\nIf the button doesn't work, you can copy and paste this link into your browser:\n\nhttps://karakeep.example.com/invite/e1a8a467f9ad066bfc29306623373f221fe82e7694a6ba4cafd247aca8e10d32\n\nIf you weren't expecting this invitation, you can safely ignore this email.",
+    "Links": [
+      {
+        "URL": "https://karakeep.example.com/invite/e1a8a467f9ad066bfc29306623373f221fe82e7694a6ba4cafd247aca8e10d32",
+        "Text": "Accept Invitation"
+      }
+    ],
+    "Important": false
+  },
+  "karakeep-list-invitation": {
+    "App": "karakeep",
+    "Kind": "mail",
+    "To": [
+      "fdacc9ba71e2c37f@people.example.com"
+    ],
+    "Title": "Owner invited you to collaborate on \"Kitchen ideas\"",
+    "Text": "You've been invited to collaborate on a list!\n\nOwner has invited you to collaborate on the list \"Kitchen ideas\" in Karakeep.\n\nClick the link below to view and accept or decline the invitation:\n\nView Invitation\n\nIf the button doesn't work, you can copy and paste this link into your browser:\n\nhttps://karakeep.example.com/dashboard/lists?pendingInvitation=x80npi18xk3eajg2viiiwhlm\n\nYou can accept or decline this invitation from your Karakeep dashboard.\n\nIf you weren't expecting this invitation, you can safely ignore this email or decline it in your dashboard.",
+    "Links": [
+      {
+        "URL": "https://karakeep.example.com/dashboard/lists?pendingInvitation=x80npi18xk3eajg2viiiwhlm",
+        "Text": "View Invitation"
+      }
+    ],
+    "Important": false
+  },
+  "mealie-forgotten-password": {
+    "App": "mealie",
+    "Kind": "mail",
+    "To": [
+      "cbbdc25cdcc6cc80@people.example.com"
+    ],
+    "Title": "Mealie Forgot Password",
+    "Text": "Forgot Password\n\nHi there!\n\nYou have requested to reset your password.\n\nReset Password\n\nPlease click the button above to reset your password.\n\nGithub Discord Documentation",
+    "Links": [
+      {
+        "URL": "https://mealie.example.com/reset-password/?token=Qd0IdMFoqcSZP4CxON_h__XKfechiJLu",
+        "Text": "Reset Password"
+      },
+      {
+        "URL": "https://github.com/mealie-recipes/mealie",
+        "Text": "Github"
+      },
+      {
+        "URL": "https://discord.gg/PfByzb5EKH",
+        "Text": "Discord"
+      },
+      {
+        "URL": "https://docs.mealie.io/",
+        "Text": "Documentation"
+      }
+    ],
+    "Important": false
+  },
+  "mealie-invitation": {
+    "App": "mealie",
+    "Kind": "mail",
+    "To": [
+      "martin@example.com"
+    ],
+    "Title": "Invitation to join Mealie",
+    "Text": "You're Invited!\n\nHi there!\n\nYou have been invited to join Mealie.\n\nAccept Invitation\n\nPlease click the button above to accept the invitation.\n\nGithub Discord Documentation",
+    "Links": [
+      {
+        "URL": "https://mealie.example.com/register?token=jgH2MX2HeR_bMadwHvXES95ga39TOaq1",
+        "Text": "Accept Invitation"
+      },
+      {
+        "URL": "https://github.com/mealie-recipes/mealie",
+        "Text": "Github"
+      },
+      {
+        "URL": "https://discord.gg/PfByzb5EKH",
+        "Text": "Discord"
+      },
+      {
+        "URL": "https://docs.mealie.io/",
+        "Text": "Documentation"
+      }
+    ],
+    "Important": false
+  },
+  "mealie-test": {
+    "App": "mealie",
+    "Kind": "mail",
+    "To": [
+      "owner@popcan.internal"
+    ],
+    "Title": "Mealie Test Email",
+    "Text": "Test Email\n\nHi there!\n\nThis is a test email.\n\nOpen Mealie\n\nPlease click the button above to test the email.\n\nGithub Discord Documentation",
+    "Links": [
+      {
+        "URL": "https://mealie.example.com",
+        "Text": "Open Mealie"
+      },
+      {
+        "URL": "https://github.com/mealie-recipes/mealie",
+        "Text": "Github"
+      },
+      {
+        "URL": "https://discord.gg/PfByzb5EKH",
+        "Text": "Discord"
+      },
+      {
+        "URL": "https://docs.mealie.io/",
+        "Text": "Documentation"
+      }
+    ],
+    "Important": false
+  },
+  "memos-comment": {
+    "App": "memos",
+    "Kind": "mail",
+    "To": [
+      "47dd6608d773eeec@people.example.com"
+    ],
+    "Title": "[Memos] owner commented on your memo",
+    "Text": "Hi Ben,\n\nowner commented on your memo.\n\nOpen in Memos:\nhttps://memos.example.com/memos/XD7m8fDs7YLEZKoCSt3dyy#NGQjmJquX9QzNRqn7m792L\n\nYou are receiving this because you own this memo.",
+    "Links": [
+      {
+        "URL": "https://memos.example.com/memos/XD7m8fDs7YLEZKoCSt3dyy#NGQjmJquX9QzNRqn7m792L",
+        "Text": ""
+      }
+    ],
+    "Important": false
+  },
+  "memos-mention": {
+    "App": "memos",
+    "Kind": "mail",
+    "To": [
+      "cb1452b2e6f2290d@people.example.com"
+    ],
+    "Title": "[Memos] Ben mentioned you in a memo",
+    "Text": "Hi Anna,\n\nBen mentioned you in a memo.\n\nOpen in Memos:\nhttps://memos.example.com/memos/XD7m8fDs7YLEZKoCSt3dyy\n\nYou are receiving this because you were mentioned in this memo.",
+    "Links": [
+      {
+        "URL": "https://memos.example.com/memos/XD7m8fDs7YLEZKoCSt3dyy",
+        "Text": ""
+      }
+    ],
+    "Important": false
+  },
+  "memos-test": {
+    "App": "memos",
+    "Kind": "mail",
+    "To": [
+      "owner@popcan.internal"
+    ],
+    "Title": "[Memos] Test email",
+    "Text": "This is a test email from your Memos notification settings.",
+    "Links": [],
+    "Important": false
+  },
+  "nextcloud-forgotten-password": {
+    "App": "nextcloud",
+    "Kind": "mail",
+    "To": [
+      "owner@popcan.internal"
+    ],
+    "Title": "Nextcloud password reset",
+    "Text": "Password reset\n\nClick the following button to reset your password. If you have not requested the password reset, then ignore this email.\n\nReset your password\n\nNextcloud - a safe home for all your data\nThis is an automatically sent email, please do not reply.",
+    "Links": [
+      {
+        "URL": "https://nextcloud.example.com/lostpassword/reset/form/hhnaIgbZm4E9m4TFpnRAl/owner",
+        "Text": "Reset your password"
+      }
+    ],
+    "Important": false
+  },
+  "nextcloud-notifications": {
+    "App": "nextcloud",
+    "Kind": "mail",
+    "To": [
+      "owner@popcan.internal"
+    ],
+    "Title": "New notification for Nextcloud",
+    "Text": "Hello owner\n\nYou have a new notification for Nextcloud\n\nToday, 7:08 PM\nThe disk is nearly full\n\nYou can change the frequency of these emails or disable them in the settings.\n\nNextcloud - a safe home for all your data\nThis is an automatically sent email, please do not reply.",
+    "Links": [
+      {
+        "URL": "https://nextcloud.example.com/",
+        "Text": "Nextcloud"
+      },
+      {
+        "URL": "https://nextcloud.example.com/index.php/settings/user/notifications",
+        "Text": "settings"
+      }
+    ],
+    "Important": false
+  },
+  "nextcloud-password-changed": {
+    "App": "nextcloud",
+    "Kind": "mail",
+    "To": [
+      "owner@popcan.internal"
+    ],
+    "Title": "Password for owner changed on Nextcloud",
+    "Text": "Password changed for owner\n\nYour password on https://nextcloud.example.com/ was reset. If you did not request this, please contact an administrator.\n\nNextcloud - a safe home for all your data\nThis is an automatically sent email, please do not reply.",
+    "Links": [
+      {
+        "URL": "https://nextcloud.example.com/",
+        "Text": ""
+      }
+    ],
+    "Important": false
+  },
+  "nextcloud-share": {
+    "App": "nextcloud",
+    "Kind": "mail",
+    "To": [
+      "7de23e3e96846504@people.example.com"
+    ],
+    "Title": "owner shared School papers.txt with you",
+    "Text": "owner shared School papers.txt with you\n\nOpen School papers.txt\n\nNextcloud - a safe home for all your data",
+    "Links": [
+      {
+        "URL": "https://nextcloud.example.com/apps/files_sharing/accept/ocinternal:1",
+        "Text": "Open School papers.txt"
+      }
+    ],
+    "Important": false
+  },
+  "nextcloud-share-stranger": {
+    "App": "nextcloud",
+    "Kind": "mail",
+    "To": [
+      "martin@example.com"
+    ],
+    "Title": "owner shared School papers.txt with you",
+    "Text": "owner shared School papers.txt with you\n\nOpen shared item\n\nNextcloud - a safe home for all your data",
+    "Links": [
+      {
+        "URL": "https://nextcloud.example.com/s/58HM4oFMZrn2tRt",
+        "Text": "Open shared item"
+      }
+    ],
+    "Important": false
+  },
+  "nextcloud-welcome": {
+    "App": "nextcloud",
+    "Kind": "mail",
+    "To": [
+      "owner@popcan.internal"
+    ],
+    "Title": "Your Nextcloud account was created",
+    "Text": "Welcome aboard\n\nWelcome to your Nextcloud account, you can add, protect, and share your data.\n\nYour Login is: owner\n\nGo to Nextcloud\n\nInstall Client\n\nNextcloud - a safe home for all your data\nThis is an automatically sent email, please do not reply.",
+    "Links": [
+      {
+        "URL": "https://nextcloud.example.com/",
+        "Text": "Go to Nextcloud"
+      },
+      {
+        "URL": "https://nextcloud.com/install/#install-clients",
+        "Text": "Install Client"
+      }
+    ],
+    "Important": false
+  },
+  "vaultwarden-code": {
+    "App": "vaultwarden",
+    "Kind": "mail",
+    "To": [
+      "ben@example.com"
+    ],
+    "Title": "Vaultwarden Login Verification Code",
+    "Text": "Your two-step verification code is: 157050\nUse this code to complete logging in with Vaultwarden.",
+    "Links": [
+      {
+        "URL": "https://github.com/dani-garcia/vaultwarden",
+        "Text": ""
+      }
+    ],
+    "Important": false
+  },
+  "vaultwarden-half-sign-in": {
+    "App": "vaultwarden",
+    "Kind": "mail",
+    "To": [
+      "ben@example.com"
+    ],
+    "Title": "Incomplete Two-Step Login From Trial",
+    "Text": "Someone attempted to log into your account with the correct master password, but did not provide the correct token or action required to complete the two-step login process within 3 minutes of the initial login attempt.\nDate: Friday, January 1, 2027 at 09:09:04 PM +00:00\nIP Address: 10.89.10.1\nDevice Name: Trial\nDevice Type: Chrome\nIf this was not you or someone you authorized, then you should change your master password as soon as possible, as it is likely to be compromised.",
+    "Links": [
+      {
+        "URL": "https://github.com/dani-garcia/vaultwarden",
+        "Text": ""
+      }
+    ],
+    "Important": false
+  },
+  "vaultwarden-hint": {
+    "App": "vaultwarden",
+    "Kind": "mail",
+    "To": [
+      "ben@example.com"
+    ],
+    "Title": "Your master password hint",
+    "Text": "You (or someone) recently requested your master password hint.\nYour hint is: \"the lake\"\nLog in: Web Vault\n\nIf you cannot remember your master password, there is no way to recover your data. The only option to gain access to your account again is to delete the account so that you can register again and start over. All data associated with your account will be deleted.\nIf you did not request your master password hint you can safely ignore this email.",
+    "Links": [
+      {
+        "URL": "https://vaultwarden.example.com/",
+        "Text": "Web Vault"
+      },
+      {
+        "URL": "https://vaultwarden.example.com/#/recover-delete",
+        "Text": "delete the account"
+      },
+      {
+        "URL": "https://github.com/dani-garcia/vaultwarden",
+        "Text": ""
+      }
+    ],
+    "Important": false
+  },
+  "vaultwarden-invitation": {
+    "App": "vaultwarden",
+    "Kind": "mail",
+    "To": [
+      "anna@example.com"
+    ],
+    "Title": "Join Family",
+    "Text": "You have been invited to join the Family organization.\nJoin Organization Now\n\nIf you do not wish to join this organization, you can safely ignore this email.",
+    "Links": [
+      {
+        "URL": "https://vaultwarden.example.com/#/accept-organization/?email=anna%40example.com\u0026organizationName=Family\u0026organizationId=df5422e8-b16c-433b-a73d-5dba359bf421\u0026organizationUserId=20ac5c89-997b-45fc-8154-e176178e1c38\u0026token=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u0026initOrganization=false\u0026orgUserHasExistingUser=true",
+        "Text": "Join Organization Now"
+      },
+      {
+        "URL": "https://github.com/dani-garcia/vaultwarden",
+        "Text": ""
+      }
+    ],
+    "Important": false
+  },
+  "vaultwarden-new-device": {
+    "App": "vaultwarden",
+    "Kind": "mail",
+    "To": [
+      "owner@example.com"
+    ],
+    "Title": "New Device Logged In From Trial",
+    "Text": "Your account was just logged into from a new device.\nDate: Friday, January 1, 2027 at 09:08:53 PM +00:00\nIP Address: 10.89.10.1\nDevice Name: Trial\nDevice Type: Chrome\nYou can deauthorize all devices that have access to your account from the web vault under Settings \u003e My Account \u003e Deauthorize Sessions.",
+    "Links": [
+      {
+        "URL": "https://vaultwarden.example.com/",
+        "Text": "web vault"
+      },
+      {
+        "URL": "https://github.com/dani-garcia/vaultwarden",
+        "Text": ""
+      }
+    ],
+    "Important": false
+  },
+  "vaultwarden-verify": {
+    "App": "vaultwarden",
+    "Kind": "mail",
+    "To": [
+      "emil@example.com"
+    ],
+    "Title": "Verify Your Email",
+    "Text": "Verify this email address to finish creating your account by clicking the link below.\nVerify Email Address Now\n\nIf you did not request to verify your account, you can safely ignore this email.",
+    "Links": [
+      {
+        "URL": "https://vaultwarden.example.com/#/finish-signup/?email=emil%40example.com\u0026token=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\u0026fromEmail=true",
+        "Text": "Verify Email Address Now"
+      },
+      {
+        "URL": "https://github.com/dani-garcia/vaultwarden",
+        "Text": ""
+      }
+    ],
+    "Important": false
+  },
+  "vaultwarden-welcome": {
+    "App": "vaultwarden",
+    "Kind": "mail",
+    "To": [
+      "anna@example.com"
+    ],
+    "Title": "Welcome",
+    "Text": "Thank you for creating an account at https://vaultwarden.example.com. You may now log in with your new account.\nIf you did not request to create an account, you can safely ignore this email.",
+    "Links": [
+      {
+        "URL": "https://vaultwarden.example.com/",
+        "Text": "https://vaultwarden.example.com"
+      },
+      {
+        "URL": "https://github.com/dani-garcia/vaultwarden",
+        "Text": ""
+      },
+      {
+        "URL": "https://vaultwarden.example.com",
+        "Text": ""
+      }
+    ],
+    "Important": false
+  }
+}

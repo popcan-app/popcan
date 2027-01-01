@@ -1,0 +1,49 @@
+Subject: owner shared School papers.txt with you
+To: 7de23e3e96846504@people.example.com
+From: owner via Nextcloud <nextcloud@popcan.internal>
+Reply-To: owner <owner@popcan.internal>
+Message-ID: <4bddf40f4995c47dddcdd3ea4713d54a@popcan.internal>
+MIME-Version: 1.0
+Date: Fri, 01 Jan 2027 21:08:42 +0000
+Content-Type: multipart/related; boundary=HnMheHy3
+
+--HnMheHy3
+Content-Type: multipart/alternative; boundary=Gjes4aYo
+
+--Gjes4aYo
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Open School papers.txt: https://nextcloud.example.com/apps/files_sharing/ac=
+cept/ocinternal:1
+
+--=20
+Nextcloud - a safe home for all your data
+--Gjes4aYo
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>        <td>
+<td>
+<h1>owner shared School papers.txt with you</h1>
+</td>
+<td> <a href=3D"https://nextcloud.example.com/apps/files_sharing/accept/oci=
+nternal:1">Open School papers.txt</a>
+</td>
+<td>
+<p>Nextcloud - a safe home for all your data</p>
+</td>
+</td>       </body></html>
+
+--Gjes4aYo--
+
+--HnMheHy3
+Content-ID: <83fd8741aa203403ac90d47919b2405f@symfony>
+Content-Type: image/png; name=logo
+Content-Transfer-Encoding: base64
+Content-Disposition: inline; name=logo; filename=logo
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+--HnMheHy3--
+

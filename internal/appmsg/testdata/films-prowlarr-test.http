@@ -1,0 +1,10 @@
+POST /message?token=prowlarr HTTP/1.1
+Host: popcan.internal:9002
+User-Agent: Prowlarr/3.2.1.5871 (alpine 3.24.4)
+Connection: close
+Accept-Encoding: gzip, br
+traceparent: 00-d111b25ba2bc2e10ce4c9fb19f76901d-021885946b64771b-00
+Content-Type: application/x-www-form-urlencoded
+Content-Length: 79
+
+title=Test+Notification&message=This+is+a+test+message+from+Prowlarr&priority=5

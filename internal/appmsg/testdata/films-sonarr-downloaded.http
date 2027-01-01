@@ -1,0 +1,18 @@
+POST /message?token=sonarr HTTP/1.1
+Host: popcan.internal:9002
+User-Agent: Sonarr/4.0.20.3014 (alpine 3.24.4)
+Connection: close
+Accept-Encoding: gzip, br
+Content-Type: application/json
+Content-Length: 203
+
+{
+  "title": "Episode Downloaded",
+  "message": "The Long Winter - 1x04 - The Ferry [WEBDL-1080p]\n",
+  "priority": 5,
+  "extras": {
+    "client::display": {
+      "contentType": "text/plain"
+    }
+  }
+}

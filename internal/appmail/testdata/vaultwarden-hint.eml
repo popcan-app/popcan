@@ -1,0 +1,76 @@
+Message-ID: <9502df91-e604-4811-b3cf-9fe67c46e98a@popcan.internal>
+To: ben@example.com
+From: Vaultwarden <vaultwarden@popcan.internal>
+Subject: Your master password hint
+MIME-Version: 1.0
+Date: Fri, 01 Jan 2027 21:09:00 +0000
+Content-Type: multipart/alternative;
+ boundary="plJp7mXEhA504kPi9xb4rRBMF5x3NPXuoH4Yb5As"
+
+--plJp7mXEhA504kPi9xb4rRBMF5x3NPXuoH4Yb5As
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+You (or someone) recently requested your master password hint.
+
+Your hint is: *the lake*
+Log in to the web vault: https://vaultwarden.example.com
+
+If you cannot remember your master password, there is no way to recover you=
+r data. The only option to gain access to your account again is to delete t=
+he account ( https://vaultwarden.example.com/#/recover-delete ) so that you=
+ can register again and start over. All data associated with your account w=
+ill be deleted.
+
+If you did not request your master password hint you can safely ignore this=
+ email.
+
+=3D=3D=3D
+Github: https://github.com/dani-garcia/vaultwarden
+--plJp7mXEhA504kPi9xb4rRBMF5x3NPXuoH4Yb5As
+Content-Type: multipart/related;
+ boundary="OTdbK21KHkaRJ0OpAhAwzJbLHod0z2aDsiNR24ew"
+
+--OTdbK21KHkaRJ0OpAhAwzJbLHod0z2aDsiNR24ew
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>          <td>
+<td>
+<td>
+<td> You (or someone) recently requested your master password hint. </td>
+<td> Your hint is: "the lake"<br> Log in: <a href=3D"https://vaultwarden.ex=
+ample.com/">Web Vault</a>
+</td>
+<td> If you cannot remember your master password, there is no way to recove=
+r your data. The only option to gain access to your account again is to <a =
+href=3D"https://vaultwarden.example.com/#/recover-delete">delete the accoun=
+t</a> so that you can register again and start over. All data associated wi=
+th your account will be deleted. </td>
+<td> If you did not request your master password hint you can safely ignore=
+ this email. </td>
+</td>
+</td>
+<td><a href=3D"https://github.com/dani-garcia/vaultwarden"></a>
+</td>
+</td>    </body></html>
+
+--OTdbK21KHkaRJ0OpAhAwzJbLHod0z2aDsiNR24ew
+Content-ID: <logo-gray.png>
+Content-Disposition: inline
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+--OTdbK21KHkaRJ0OpAhAwzJbLHod0z2aDsiNR24ew
+Content-ID: <mail-github.png>
+Content-Disposition: inline
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+--OTdbK21KHkaRJ0OpAhAwzJbLHod0z2aDsiNR24ew--
+
+--plJp7mXEhA504kPi9xb4rRBMF5x3NPXuoH4Yb5As--

@@ -1,0 +1,18 @@
+POST /message?token=sonarr HTTP/1.1
+Host: popcan.internal:9002
+User-Agent: Sonarr/4.0.20.3014 (alpine 3.24.4)
+Connection: close
+Accept-Encoding: gzip, br
+Content-Type: application/json
+Content-Length: 190
+
+{
+  "title": "Health Check Failure",
+  "message": "Missing root folder: /data/Series\n",
+  "priority": 5,
+  "extras": {
+    "client::display": {
+      "contentType": "text/plain"
+    }
+  }
+}

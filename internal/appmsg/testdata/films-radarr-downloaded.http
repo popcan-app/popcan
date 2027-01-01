@@ -1,0 +1,18 @@
+POST /message?token=radarr HTTP/1.1
+Host: popcan.internal:9002
+User-Agent: Radarr/7.1.2.11103 (alpine 3.24.4)
+Connection: close
+Accept-Encoding: gzip, br
+Content-Type: application/json
+Content-Length: 226
+
+{
+  "title": "Movie Downloaded",
+  "message": "Harbour Lights (2026) [WEBDL-1080p] https://www.imdb.com/title/tt0000000/\n",
+  "priority": 5,
+  "extras": {
+    "client::display": {
+      "contentType": "text/plain"
+    }
+  }
+}

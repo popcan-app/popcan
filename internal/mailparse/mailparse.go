@@ -49,7 +49,12 @@ type Message struct {
 	Attachments int
 }
 
-func Parse(raw []byte) (Message, error) {
+func Parse(raw []byte) (Message, error) { return parse(raw, false) }
+
+// ParseShown takes the text from the HTML part, as a reader of mail shows it, and from the plain one only without words there.
+func ParseShown(raw []byte) (Message, error) { return parse(raw, true) }
+
+func parse(raw []byte, shown bool) (Message, error) {
 	if len(raw) > MaxRaw {
 		return Message{}, ErrTooLarge
 	}
@@ -106,7 +111,11 @@ func Parse(raw []byte) (Message, error) {
 	if html != "" {
 		m.Links = HTMLLinks(html)
 	}
+	if shown {
+		m.Text = textcap.Clean(HTMLText(html), MaxText)
+	}
 	switch {
+	case m.Text != "":
 	case strings.TrimSpace(plain) != "":
 		m.Text = textcap.Clean(normalizeNewlines(plain), MaxText)
 	case html != "":

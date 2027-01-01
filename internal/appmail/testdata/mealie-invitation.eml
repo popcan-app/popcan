@@ -1,0 +1,78 @@
+Subject: Invitation to join Mealie
+From: Mealie <mealie@popcan.internal>
+To: martin@example.com
+Date: Fri, 01 Jan 2027 22:08:39 +0100
+Content-Type: multipart/alternative;
+ boundary="===============4664953465371897404=="
+Message-ID: <de2a274a-a63d-442e-8dbb-becdd08e147b@popcan.internal>
+MIME-Version: 1.0
+
+--===============4664953465371897404==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+|  |  ![](https://raw.githubusercontent.com/mealie-recipes/mealie/9571816ac4e=
+ed5beacfc0abf6c03eff1427fd0eb/frontend/static/mealie-email-banner.png) =20
+--- =20
+ =20
+|
+
+## You're Invited! =20
+ =20
+--- =20
+**Hi there!** =20
+You have been invited to join Mealie. =20
+ =20
+|  [ Accept Invitation
+](https://mealie.example.com/register?token=3DjgH2MX2HeR_bMadwHvXES95ga39TOaq=
+1) =20
+--- =20
+Please click the button above to accept the invitation. =20
+--- =20
+[ Github ](https://github.com/mealie-recipes/mealie) [ Discord
+](https://discord.gg/PfByzb5EKH) [ Documentation ](https://docs.mealie.io/)
+
+
+--===============4664953465371897404==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><body>    <div>
+<div>
+<td>
+<div>
+<td>
+<div>
+<h2>You're Invited!</h2>
+</div>
+</td>
+<td>
+<div>
+<div> Hi there! </div>
+<div><br>
+</div>
+<div> You have been invited to join Mealie. </div>
+<div><br>
+</div>
+</div>
+</td>
+<td> <a href=3D"https://mealie.example.com/register?token=3DjgH2MX2HeR_bMad=
+wHvXES95ga39TOaq1"> Accept Invitation </a>
+</td>
+<td>
+<div> Please click the button above to accept the invitation. </div>
+</td>
+<td>
+<div>  <a href=3D"https://github.com/mealie-recipes/mealie"> Github </a>  <=
+a href=3D"https://discord.gg/PfByzb5EKH"> Discord </a>  <a href=3D"https://=
+docs.mealie.io/"> Documentation </a>
+</div>
+</td>
+</div>
+</td>
+</div>
+</div>   </body></html>
+
+--===============4664953465371897404==--

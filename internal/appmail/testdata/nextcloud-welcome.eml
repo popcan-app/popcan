@@ -1,0 +1,72 @@
+Subject: Your Nextcloud account was created
+Auto-Submitted: auto-generated
+To: owner <owner@popcan.internal>
+From: Nextcloud <nextcloud@popcan.internal>
+Message-ID: <320e03cd31c36ade581207c0a2f6af5f@popcan.internal>
+MIME-Version: 1.0
+Date: Fri, 01 Jan 2027 21:04:45 +0000
+Content-Type: multipart/related; boundary=ED10feYo
+
+--ED10feYo
+Content-Type: multipart/alternative; boundary=ir_WHJaA
+
+--ir_WHJaA
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Welcome aboard
+
+Welcome to your Nextcloud account, you can add, protect=
+, and share your data.
+
+Your Login is: owner
+
+
+Go to Nextcloud: h=
+ttps://nextcloud.example.com/
+Install Client: https://nextcloud.com/insta=
+ll/#install-clients
+
+
+--=20
+Nextcloud - a safe home for all your data=
+
+This is an automatically sent email, please do not reply.
+--ir_WHJaA
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>        <td>
+<td>
+<h1>Welcome aboard</h1>
+</td>
+<td>
+<td>
+<p>Welcome to your Nextcloud account, you can add, protect, and share your =
+data.</p>
+<p>Your Login is: owner</p>
+<td> <a href=3D"https://nextcloud.example.com/">Go to Nextcloud</a>
+</td>
+<td> <a href=3D"https://nextcloud.com/install/#install-clients">Install Cli=
+ent</a>
+</td>
+</td>
+</td>
+<td>
+<p>Nextcloud - a safe home for all your data<br>This is an automatically se=
+nt email, please do not reply.</p>
+</td>
+</td>       </body></html>
+
+--ir_WHJaA--
+
+--ED10feYo
+Content-ID: <80826223521c9f65bf67d59a79069e2a@symfony>
+Content-Type: image/png; name=logo
+Content-Transfer-Encoding: base64
+Content-Disposition: inline; name=logo; filename=logo
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+--ED10feYo--
+

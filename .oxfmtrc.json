@@ -19,6 +19,8 @@
     "web/vendor/**",
     "internal/scripthost/runner/bundle/**",
     "web/src/api/openapi.json",
+    "internal/appmail/testdata/**",
+    "internal/appmsg/testdata/**",
     "internal/widgetdef/testdata/path-vectors.json",
     "internal/widgetimage/testdata/**",
     "internal/packs/packfile/testdata/**",

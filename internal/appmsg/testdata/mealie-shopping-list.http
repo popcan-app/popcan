@@ -1,0 +1,11 @@
+POST /message HTTP/1.1
+Host: popcan.internal:9002
+User-Agent: Apprise
+Accept-Encoding: gzip, deflate, br, zstd
+Accept: */*
+Connection: keep-alive
+Content-Type: application/json
+X-Gotify-Key: mealie
+Content-Length: 84
+
+{"priority": 5, "title": "Shopping List Created", "message": "Saturday was created"}

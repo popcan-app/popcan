@@ -1,0 +1,83 @@
+Message-ID: <c4b08be3-34b4-4ac1-a6aa-c868d059af23@popcan.internal>
+To: emil@example.com
+From: Vaultwarden <vaultwarden@popcan.internal>
+Subject: Verify Your Email
+MIME-Version: 1.0
+Date: Fri, 01 Jan 2027 21:09:21 +0000
+Content-Type: multipart/alternative;
+ boundary="XJSkd7YzaGb0mNCjFDIbvAd8vUGpIUiok44DNoiY"
+
+--XJSkd7YzaGb0mNCjFDIbvAd8vUGpIUiok44DNoiY
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Verify this email address to finish creating your account by clicking the l=
+ink below.
+
+Verify Email Address Now: https://vaultwarden.example.com/#/finish-signup/?=
+email=3Demil%40example.com&token=3Dxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.xxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxx&fromEmail=3Dtrue
+
+If you did not request to verify your account, you can safely ignore this e=
+mail.
+
+=3D=3D=3D
+Github: https://github.com/dani-garcia/vaultwarden
+--XJSkd7YzaGb0mNCjFDIbvAd8vUGpIUiok44DNoiY
+Content-Type: multipart/related;
+ boundary="4KeXZQYcjOY2O2V587hIs7nLLTZB0nqx3vbuyQLK"
+
+--4KeXZQYcjOY2O2V587hIs7nLLTZB0nqx3vbuyQLK
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>          <td>
+<td>
+<td>
+<td> Verify this email address to finish creating your account by clicking =
+the link below. </td>
+<td> <a href=3D"https://vaultwarden.example.com/#/finish-signup/?email=3Dem=
+il%40example.com&amp;token=3Dxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.xxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxx&amp;fromEmail=3Dtrue"> Verify Email Address Now </a>
+</td>
+<td> If you did not request to verify your account, you can safely ignore t=
+his email. </td>
+</td>
+</td>
+<td><a href=3D"https://github.com/dani-garcia/vaultwarden"></a>
+</td>
+</td>    </body></html>
+
+--4KeXZQYcjOY2O2V587hIs7nLLTZB0nqx3vbuyQLK
+Content-ID: <logo-gray.png>
+Content-Disposition: inline
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+--4KeXZQYcjOY2O2V587hIs7nLLTZB0nqx3vbuyQLK
+Content-ID: <mail-github.png>
+Content-Disposition: inline
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+--4KeXZQYcjOY2O2V587hIs7nLLTZB0nqx3vbuyQLK--
+
+--XJSkd7YzaGb0mNCjFDIbvAd8vUGpIUiok44DNoiY--

@@ -1,0 +1,19 @@
+POST /message?token=sonarr HTTP/1.1
+Host: popcan.internal:9002
+User-Agent: Sonarr/4.0.20.3014 (alpine 3.24.4)
+Connection: close
+Accept-Encoding: gzip, br
+traceparent: 00-170e337fe38a4f0b3bf8a47b8f464cf9-8ea411cf7b347127-00
+Content-Type: application/json
+Content-Length: 188
+
+{
+  "title": "Test Notification",
+  "message": "This is a test message from Sonarr\n",
+  "priority": 5,
+  "extras": {
+    "client::display": {
+      "contentType": "text/plain"
+    }
+  }
+}

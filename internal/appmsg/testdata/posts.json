@@ -1,0 +1,179 @@
+{
+  "audiobookshelf-backup-failed": {
+    "App": "audiobookshelf",
+    "Kind": "message",
+    "To": null,
+    "Title": "Backup failed",
+    "Text": "Audiobookshelf says: ENOTDIR: not a directory, open '/metadata/backups/2027-01-01T2208.audiobookshelf'",
+    "Links": [],
+    "Important": true
+  },
+  "audiobookshelf-backup-failed-test": {
+    "App": "audiobookshelf",
+    "Kind": "message",
+    "To": null,
+    "Title": "Backup failed",
+    "Text": "Audiobookshelf says: Example error message",
+    "Links": [],
+    "Important": true
+  },
+  "audiobookshelf-backup-made": {
+    "App": "audiobookshelf",
+    "Kind": "message",
+    "To": null,
+    "Title": "Backup made",
+    "Text": "at 1798837718782",
+    "Links": [],
+    "Important": false
+  },
+  "audiobookshelf-episode-test": {
+    "App": "audiobookshelf",
+    "Kind": "message",
+    "To": null,
+    "Title": "New episode",
+    "Text": "Abs Test Podcast: Successful Test Episode",
+    "Links": [],
+    "Important": false
+  },
+  "audiobookshelf-feed-failed-test": {
+    "App": "audiobookshelf",
+    "Kind": "message",
+    "To": null,
+    "Title": "Feed failed",
+    "Text": "Test RSS Feed",
+    "Links": [],
+    "Important": false
+  },
+  "audiobookshelf-feed-off-test": {
+    "App": "audiobookshelf",
+    "Kind": "message",
+    "To": null,
+    "Title": "Feed switched off",
+    "Text": "Test RSS Feed",
+    "Links": [],
+    "Important": false
+  },
+  "films-prowlarr-test": {
+    "App": "films",
+    "Kind": "message",
+    "To": null,
+    "Title": "Test Notification",
+    "Text": "This is a test message from Prowlarr",
+    "Links": [],
+    "Important": false
+  },
+  "films-radarr-downloaded": {
+    "App": "films",
+    "Kind": "message",
+    "To": null,
+    "Title": "Movie Downloaded",
+    "Text": "Harbour Lights (2026) [WEBDL-1080p] https://www.imdb.com/title/tt0000000/",
+    "Links": [
+      {
+        "URL": "https://www.imdb.com/title/tt0000000/",
+        "Text": ""
+      }
+    ],
+    "Important": false
+  },
+  "films-radarr-health": {
+    "App": "films",
+    "Kind": "message",
+    "To": null,
+    "Title": "Health Check Failure",
+    "Text": "Missing root folder: /data/Films",
+    "Links": [],
+    "Important": false
+  },
+  "films-radarr-test": {
+    "App": "films",
+    "Kind": "message",
+    "To": null,
+    "Title": "Test Notification",
+    "Text": "This is a test message from Radarr",
+    "Links": [],
+    "Important": false
+  },
+  "films-sonarr-downloaded": {
+    "App": "films",
+    "Kind": "message",
+    "To": null,
+    "Title": "Episode Downloaded",
+    "Text": "The Long Winter - 1x04 - The Ferry [WEBDL-1080p]",
+    "Links": [],
+    "Important": false
+  },
+  "films-sonarr-health": {
+    "App": "films",
+    "Kind": "message",
+    "To": null,
+    "Title": "Health Check Failure",
+    "Text": "Missing root folder: /data/Series",
+    "Links": [],
+    "Important": false
+  },
+  "films-sonarr-test": {
+    "App": "films",
+    "Kind": "message",
+    "To": null,
+    "Title": "Test Notification",
+    "Text": "This is a test message from Sonarr",
+    "Links": [],
+    "Important": false
+  },
+  "mealie-meal-plan": {
+    "App": "mealie",
+    "Kind": "message",
+    "To": null,
+    "Title": "Meal Plan Entry Created",
+    "Text": "Meal plan entry created for 2027-01-02 for dinner",
+    "Links": [],
+    "Important": false
+  },
+  "mealie-shopping-list": {
+    "App": "mealie",
+    "Kind": "message",
+    "To": null,
+    "Title": "Shopping List Created",
+    "Text": "Saturday was created",
+    "Links": [],
+    "Important": false
+  },
+  "mealie-test": {
+    "App": "mealie",
+    "Kind": "message",
+    "To": null,
+    "Title": "Test Message",
+    "Text": "This is a test notification from Mealie.",
+    "Links": [],
+    "Important": false
+  },
+  "paperless-document": {
+    "App": "paperless",
+    "Kind": "message",
+    "To": null,
+    "Title": "New document",
+    "Text": "Electricity bill https://paperless.example.com/documents/1/",
+    "Links": [
+      {
+        "URL": "https://paperless.example.com/documents/1/",
+        "Text": ""
+      }
+    ],
+    "Important": false
+  },
+  "paperless-document-quotes": {
+    "App": "paperless",
+    "Kind": "message",
+    "To": null,
+    "Title": "New document",
+    "Text": "Water \"bill\" 2026 https://paperless.example.com/documents/2/",
+    "Links": [
+      {
+        "URL": "https://paperless.example.com/documents/2/",
+        "Text": ""
+      }
+    ],
+    "Important": false
+  }
+}

@@ -1,0 +1,15 @@
+S: 220 popcan.internal ESMTP
+C: ehlo [10.89.2.3]
+S: 250-popcan.internal
+S: 250-8BITMIME
+S: 250-AUTH PLAIN LOGIN
+S: 250 SIZE 8388608
+C: mail from:<mealie@popcan.internal> size=21951
+S: 250 2.0.0 ok
+C: rcpt to:<owner@popcan.internal>
+S: 250 2.1.5 ok
+C: data
+S: 354 go on
+S: 250 2.0.0 stored
+C: QUIT
+S: 221 2.0.0 bye

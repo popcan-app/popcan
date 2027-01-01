@@ -1,0 +1,9 @@
+POST /notify HTTP/1.1
+Accept: application/json, text/plain, */*
+Content-Type: application/json
+User-Agent: axios/0.27.2
+Content-Length: 80
+Host: popcan.internal:9002
+Connection: keep-alive
+
+{"urls":["popcan://message"],"title":"Feed switched off","body":"Test RSS Feed"}

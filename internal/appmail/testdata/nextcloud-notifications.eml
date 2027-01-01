@@ -1,0 +1,71 @@
+Subject: New notification for Nextcloud
+To: owner <owner@popcan.internal>
+From: Nextcloud <nextcloud@popcan.internal>
+Message-ID: <1708b959ff7c5a5244c645c7fff0b7c0@popcan.internal>
+MIME-Version: 1.0
+Date: Fri, 01 Jan 2027 21:10:48 +0000
+Content-Type: multipart/related; boundary=9oxh-oHE
+
+--9oxh-oHE
+Content-Type: multipart/alternative; boundary=9b8BmqrD
+
+--9b8BmqrD
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Hello owner,
+
+You have a new notification for https://nextcloud.example=
+.com/
+
+  * The disk is nearly full (Today, 7:08=E2=80=AFPM)
+You can c=
+hange the frequency of these emails or disable them in the settings: https:=
+//nextcloud.example.com/index.php/settings/user/notifications
+
+
+-- =
+
+Nextcloud - a safe home for all your data
+This is an automatically sen=
+t email, please do not reply.
+--9b8BmqrD
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>        <td>
+<td>
+<h1>Hello owner</h1>
+</td>
+<td>
+<td>
+<p>You have a new notification for <a href=3D"https://nextcloud.example.com=
+/">Nextcloud</a>
+</p>
+<td>
+<p>Today, 7:08=E2=80=AFPM<br>The disk is nearly full<br>
+</p>
+</td>
+<p>You can change the frequency of these emails or disable them in the <a h=
+ref=3D"https://nextcloud.example.com/index.php/settings/user/notifications"=
+>settings</a>.</p>
+</td>
+</td>
+<td>
+<p>Nextcloud - a safe home for all your data<br>This is an automatically se=
+nt email, please do not reply.</p>
+</td>
+</td>       </body></html>
+
+--9b8BmqrD--
+
+--9oxh-oHE
+Content-ID: <fe3c1804003fc104f9c46f37f92edf97@symfony>
+Content-Type: image/png; name=logo
+Content-Transfer-Encoding: base64
+Content-Disposition: inline; name=logo; filename=logo
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+--9oxh-oHE--
+

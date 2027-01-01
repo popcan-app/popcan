@@ -1,0 +1,70 @@
+Message-ID: <138dca55-4771-4387-84ff-115bbf28e476@popcan.internal>
+To: owner@example.com
+From: Vaultwarden <vaultwarden@popcan.internal>
+Subject: New Device Logged In From Trial
+MIME-Version: 1.0
+Date: Fri, 01 Jan 2027 21:08:53 +0000
+Content-Type: multipart/alternative;
+ boundary="zKzKOLPzyPL3Prv80ilUZjL1qfLVwBOPnPd9SV5o"
+
+--zKzKOLPzyPL3Prv80ilUZjL1qfLVwBOPnPd9SV5o
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Your account was just logged into from a new device.
+
+* Date: Friday, January  1, 2027 at 09:08:53 PM +00:00
+* IP Address: 10.89.10.1
+* Device Name: Trial
+* Device Type: Chrome
+
+You can deauthorize all devices that have access to your account from the w=
+eb vault ( https://vaultwarden.example.com ) under Settings > My Account > =
+Deauthorize Sessions.
+
+=3D=3D=3D
+Github: https://github.com/dani-garcia/vaultwarden
+--zKzKOLPzyPL3Prv80ilUZjL1qfLVwBOPnPd9SV5o
+Content-Type: multipart/related;
+ boundary="wnYzGZMyoWkebOJvETbBiUZNNxFmEbCidvPdN4co"
+
+--wnYzGZMyoWkebOJvETbBiUZNNxFmEbCidvPdN4co
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>          <td>
+<td>
+<td>
+<td> Your account was just logged into from a new device. </td>
+<td> Date: Friday, January 1, 2027 at 09:08:53 PM +00:00 </td>
+<td> IP Address: 10.89.10.1 </td>
+<td> Device Name: Trial </td>
+<td> Device Type: Chrome </td>
+<td> You can deauthorize all devices that have access to your account from =
+the <a href=3D"https://vaultwarden.example.com/">web vault</a> under Settin=
+gs > My Account > Deauthorize Sessions. </td>
+</td>
+</td>
+<td><a href=3D"https://github.com/dani-garcia/vaultwarden"></a>
+</td>
+</td>    </body></html>
+
+--wnYzGZMyoWkebOJvETbBiUZNNxFmEbCidvPdN4co
+Content-ID: <logo-gray.png>
+Content-Disposition: inline
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+--wnYzGZMyoWkebOJvETbBiUZNNxFmEbCidvPdN4co
+Content-ID: <mail-github.png>
+Content-Disposition: inline
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+--wnYzGZMyoWkebOJvETbBiUZNNxFmEbCidvPdN4co--
+
+--zKzKOLPzyPL3Prv80ilUZjL1qfLVwBOPnPd9SV5o--

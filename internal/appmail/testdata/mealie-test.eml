@@ -1,0 +1,75 @@
+Subject: Mealie Test Email
+From: Mealie <mealie@popcan.internal>
+To: owner@popcan.internal
+Date: Fri, 01 Jan 2027 22:01:48 +0100
+Content-Type: multipart/alternative;
+ boundary="===============2055884115264115935=="
+Message-ID: <cae1b640-53fc-4eb9-85de-2adb30c0ad92@popcan.internal>
+MIME-Version: 1.0
+
+--===============2055884115264115935==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+|  |  ![](https://raw.githubusercontent.com/mealie-recipes/mealie/9571816ac4e=
+ed5beacfc0abf6c03eff1427fd0eb/frontend/static/mealie-email-banner.png) =20
+--- =20
+ =20
+|
+
+## Test Email =20
+ =20
+--- =20
+**Hi there!** =20
+This is a test email. =20
+ =20
+|  [ Open Mealie ](https://mealie.example.com) =20
+--- =20
+Please click the button above to test the email. =20
+--- =20
+[ Github ](https://github.com/mealie-recipes/mealie) [ Discord
+](https://discord.gg/PfByzb5EKH) [ Documentation ](https://docs.mealie.io/)
+
+
+--===============2055884115264115935==
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><body>    <div>
+<div>
+<td>
+<div>
+<td>
+<div>
+<h2>Test Email</h2>
+</div>
+</td>
+<td>
+<div>
+<div> Hi there! </div>
+<div><br>
+</div>
+<div> This is a test email. </div>
+<div><br>
+</div>
+</div>
+</td>
+<td> <a href=3D"https://mealie.example.com"> Open Mealie </a>
+</td>
+<td>
+<div> Please click the button above to test the email. </div>
+</td>
+<td>
+<div>  <a href=3D"https://github.com/mealie-recipes/mealie"> Github </a>  <=
+a href=3D"https://discord.gg/PfByzb5EKH"> Discord </a>  <a href=3D"https://=
+docs.mealie.io/"> Documentation </a>
+</div>
+</td>
+</div>
+</td>
+</div>
+</div>   </body></html>
+
+--===============2055884115264115935==--

@@ -1,0 +1,93 @@
+Message-ID: <3d37a406-7c49-4952-a3ce-d25906d0dccd@popcan.internal>
+To: anna@example.com
+From: Vaultwarden <vaultwarden@popcan.internal>
+Subject: Join Family
+MIME-Version: 1.0
+Date: Fri, 01 Jan 2027 21:08:57 +0000
+Content-Type: multipart/alternative;
+ boundary="PunB9JRMjxMTWQ7yeWnsizmzUCR47tLUj1OxGqwE"
+
+--PunB9JRMjxMTWQ7yeWnsizmzUCR47tLUj1OxGqwE
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+You have been invited to join the *Family* organization.
+
+
+Click here to join: https://vaultwarden.example.com/#/accept-organization/?=
+email=3Danna%40example.com&organizationName=3DFamily&organizationId=3Ddf542=
+2e8-b16c-433b-a73d-5dba359bf421&organizationUserId=3D20ac5c89-997b-45fc-815=
+4-e176178e1c38&token=3Dxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.xxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&initOrganization=3Dfalse&orgUse=
+rHasExistingUser=3Dtrue
+
+
+If you do not wish to join this organization, you can safely ignore this em=
+ail.
+
+=3D=3D=3D
+Github: https://github.com/dani-garcia/vaultwarden
+--PunB9JRMjxMTWQ7yeWnsizmzUCR47tLUj1OxGqwE
+Content-Type: multipart/related;
+ boundary="IUmQ6hGmNTKBAv4XhYWexmNnjpCcJH2JcBRwcxuF"
+
+--IUmQ6hGmNTKBAv4XhYWexmNnjpCcJH2JcBRwcxuF
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>          <td>
+<td>
+<td>
+<td> You have been invited to join the Family organization. </td>
+<td> <a href=3D"https://vaultwarden.example.com/#/accept-organization/?emai=
+l=3Danna%40example.com&amp;organizationName=3DFamily&amp;organizationId=3Dd=
+f5422e8-b16c-433b-a73d-5dba359bf421&amp;organizationUserId=3D20ac5c89-997b-=
+45fc-8154-e176178e1c38&amp;token=3Dxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.xxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxx.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx&amp;initOrganizatio=
+n=3Dfalse&amp;orgUserHasExistingUser=3Dtrue"> Join Organization Now </a>
+</td>
+<td> If you do not wish to join this organization, you can safely ignore th=
+is email. </td>
+</td>
+</td>
+<td><a href=3D"https://github.com/dani-garcia/vaultwarden"></a>
+</td>
+</td>    </body></html>
+
+--IUmQ6hGmNTKBAv4XhYWexmNnjpCcJH2JcBRwcxuF
+Content-ID: <logo-gray.png>
+Content-Disposition: inline
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+--IUmQ6hGmNTKBAv4XhYWexmNnjpCcJH2JcBRwcxuF
+Content-ID: <mail-github.png>
+Content-Disposition: inline
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+--IUmQ6hGmNTKBAv4XhYWexmNnjpCcJH2JcBRwcxuF--
+
+--PunB9JRMjxMTWQ7yeWnsizmzUCR47tLUj1OxGqwE--

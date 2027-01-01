@@ -1,0 +1,74 @@
+Message-ID: <e3f500a7-f7d2-4039-82a7-16220730e95d@popcan.internal>
+To: ben@example.com
+From: Vaultwarden <vaultwarden@popcan.internal>
+Subject: Incomplete Two-Step Login From Trial
+MIME-Version: 1.0
+Date: Fri, 01 Jan 2027 21:12:52 +0000
+Content-Type: multipart/alternative;
+ boundary="Rd9giJxPUYlnJqVXkS2ieUxU6eqB6gMMYCvSCq3h"
+
+--Rd9giJxPUYlnJqVXkS2ieUxU6eqB6gMMYCvSCq3h
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+Someone attempted to log into your account with the correct master password=
+, but did not provide the correct token or action required to complete the =
+two-step login process within 3 minutes of the initial login attempt.
+
+* Date: Friday, January  1, 2027 at 09:09:04 PM +00:00
+* IP Address: 10.89.10.1
+* Device Name: Trial
+* Device Type: Chrome
+
+If this was not you or someone you authorized, then you should change your =
+master password as soon as possible, as it is likely to be compromised.
+
+=3D=3D=3D
+Github: https://github.com/dani-garcia/vaultwarden
+--Rd9giJxPUYlnJqVXkS2ieUxU6eqB6gMMYCvSCq3h
+Content-Type: multipart/related;
+ boundary="Kjc1zCCdvqnl2MJoohs6fLGR5vobWnX8Aexu0QYE"
+
+--Kjc1zCCdvqnl2MJoohs6fLGR5vobWnX8Aexu0QYE
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>          <td>
+<td>
+<td>
+<td> Someone attempted to log into your account with the correct master pas=
+sword, but did not provide the correct token or action required to complete=
+ the two-step login process within 3 minutes of the initial login attempt. =
+</td>
+<td> Date: Friday, January 1, 2027 at 09:09:04 PM +00:00 </td>
+<td> IP Address: 10.89.10.1 </td>
+<td> Device Name: Trial </td>
+<td> Device Type: Chrome </td>
+<td> If this was not you or someone you authorized, then you should change =
+your master password as soon as possible, as it is likely to be compromised=
+. </td>
+</td>
+</td>
+<td><a href=3D"https://github.com/dani-garcia/vaultwarden"></a>
+</td>
+</td>    </body></html>
+
+--Kjc1zCCdvqnl2MJoohs6fLGR5vobWnX8Aexu0QYE
+Content-ID: <logo-gray.png>
+Content-Disposition: inline
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+--Kjc1zCCdvqnl2MJoohs6fLGR5vobWnX8Aexu0QYE
+Content-ID: <mail-github.png>
+Content-Disposition: inline
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+--Kjc1zCCdvqnl2MJoohs6fLGR5vobWnX8Aexu0QYE--
+
+--Rd9giJxPUYlnJqVXkS2ieUxU6eqB6gMMYCvSCq3h--

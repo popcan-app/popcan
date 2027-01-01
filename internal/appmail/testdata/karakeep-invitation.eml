@@ -1,0 +1,51 @@
+From: karakeep@popcan.internal
+To: martin@example.com
+Subject: You've been invited to join Karakeep
+Message-ID: <39aa0235-f5b5-ed0e-90d0-7c2eb8b63793@popcan.internal>
+Date: Fri, 01 Jan 2027 21:05:15 +0000
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="--_NmP-a4bac9fee9d01bca-Part_1"
+
+----_NmP-a4bac9fee9d01bca-Part_1
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+
+You've been invited to join Karakeep!
+
+Owner has invited you to join =
+Karakeep, a powerful bookmarking and content organization platform.
+
+Accept your invitation by visiting this link:
+https://karakeep.example.=
+com/invite/e1a8a467f9ad066bfc29306623373f221fe82e7694a6ba4cafd247aca8e10d32
+
+
+
+If you weren't expecting this invitation, you can safely ignore this =
+email.
+   =20
+----_NmP-a4bac9fee9d01bca-Part_1
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body> <div>
+<h2>You've been invited to join Karakeep!</h2>
+<p>Owner has invited you to join Karakeep, the bookmark everything app.</p>
+<p>Click the link below to accept your invitation and create your account:<=
+/p>
+<p> <a href=3D"https://karakeep.example.com/invite/e1a8a467f9ad066bfc293066=
+23373f221fe82e7694a6ba4cafd247aca8e10d32"> Accept Invitation </a>
+</p>
+<p>If the button doesn't work, you can copy and paste this link into your b=
+rowser:</p>
+<p><a href=3D"https://karakeep.example.com/invite/e1a8a467f9ad066bfc2930662=
+3373f221fe82e7694a6ba4cafd247aca8e10d32">https://karakeep.example.com/invit=
+e/e1a8a467f9ad066bfc29306623373f221fe82e7694a6ba4cafd247aca8e10d32</a>
+</p>
+<p>If you weren't expecting this invitation, you can safely ignore this ema=
+il.</p>
+</div> </body></html>
+
+----_NmP-a4bac9fee9d01bca-Part_1--

@@ -1,0 +1,10 @@
+POST /message HTTP/1.1
+Host: popcan.internal:9002
+Accept: */*
+Accept-Encoding: gzip, deflate, br, zstd
+Connection: keep-alive
+User-Agent: python-httpx/0.28.1
+Content-Length: 111
+Content-Type: application/json
+
+{"title":"New document","message":"Electricity bill https://paperless.example.com/documents/1/","priority":"5"}

@@ -49,6 +49,20 @@ func TestParseHTMLOnly(t *testing.T) {
 	}
 }
 
+func TestParseShownPrefersWhatAReaderShows(t *testing.T) {
+	mail := func(html string) []byte {
+		return []byte("Content-Type: multipart/alternative; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\n| ## Hello |\r\n--x\r\nContent-Type: text/html\r\n\r\n" + html + "\r\n--x--\r\n")
+	}
+	for html, want := range map[string]string{"<h2>Hello</h2>": "Hello", "<img src=a>": "| ## Hello |"} {
+		if m, err := ParseShown(mail(html)); err != nil || m.Text != want {
+			t.Errorf("%q: %q %v", html, m.Text, err)
+		}
+		if m, err := Parse(mail(html)); err != nil || m.Text != "| ## Hello |" {
+			t.Errorf("%q: %q %v", html, m.Text, err)
+		}
+	}
+}
+
 func TestParseHostile(t *testing.T) {
 	cases := [][]byte{
 		nil,

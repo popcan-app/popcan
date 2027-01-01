@@ -1,0 +1,8 @@
+S: 220 popcan.internal ESMTP
+C: EHLO [127.0.0.1]
+S: 250-popcan.internal
+S: 250-8BITMIME
+S: 250-AUTH PLAIN LOGIN
+S: 250 SIZE 8388608
+C: QUIT
+S: 221 2.0.0 bye

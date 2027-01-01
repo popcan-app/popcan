@@ -1,0 +1,14 @@
+S: 220 popcan.internal ESMTP
+C: EHLO [127.0.0.1]
+S: 250-popcan.internal
+S: 250-8BITMIME
+S: 250-AUTH PLAIN LOGIN
+S: 250 SIZE 8388608
+C: MAIL FROM:<karakeep@popcan.internal>
+S: 250 2.0.0 ok
+C: RCPT TO:<fdacc9ba71e2c37f@people.example.com>
+S: 250 2.1.5 ok
+C: DATA
+S: 354 go on
+S: 250 2.0.0 stored
+-- closed by the app

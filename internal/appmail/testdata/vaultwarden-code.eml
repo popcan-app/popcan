@@ -1,0 +1,57 @@
+Message-ID: <643fe818-1f29-429e-b170-b7c145f298a5@popcan.internal>
+To: ben@example.com
+From: Vaultwarden <vaultwarden@popcan.internal>
+Subject: Vaultwarden Login Verification Code
+MIME-Version: 1.0
+Date: Fri, 01 Jan 2027 21:09:03 +0000
+Content-Type: multipart/alternative;
+ boundary="Y6m0bqYQB0vkzcvsYdVY39vbIbcCilkkfpEJ3k0J"
+
+--Y6m0bqYQB0vkzcvsYdVY39vbIbcCilkkfpEJ3k0J
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Your two-step verification code is: 157050
+
+Use this code to complete logging in with Vaultwarden.
+
+===
+Github: https://github.com/dani-garcia/vaultwarden
+--Y6m0bqYQB0vkzcvsYdVY39vbIbcCilkkfpEJ3k0J
+Content-Type: multipart/related;
+ boundary="HHFOj9LeslnJoiAim7WdKscVqETaUBCV7bVFusqC"
+
+--HHFOj9LeslnJoiAim7WdKscVqETaUBCV7bVFusqC
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>          <td>
+<td>
+<td>
+<td> Your two-step verification code is: 157050 </td>
+<td> Use this code to complete logging in with Vaultwarden. </td>
+</td>
+</td>
+<td><a href=3D"https://github.com/dani-garcia/vaultwarden"></a>
+</td>
+</td>    </body></html>
+
+--HHFOj9LeslnJoiAim7WdKscVqETaUBCV7bVFusqC
+Content-ID: <logo-gray.png>
+Content-Disposition: inline
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+--HHFOj9LeslnJoiAim7WdKscVqETaUBCV7bVFusqC
+Content-ID: <mail-github.png>
+Content-Disposition: inline
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==
+
+--HHFOj9LeslnJoiAim7WdKscVqETaUBCV7bVFusqC--
+
+--Y6m0bqYQB0vkzcvsYdVY39vbIbcCilkkfpEJ3k0J--
