@@ -29,7 +29,9 @@ const (
 // blkid/<device> its signature, fs/<device> the files on it, age/<id> how often btrfs wrote it.
 var diskPrograms = map[string]string{
 	"id": "echo 0", "flock": "", "sleep": "", "sync": "", "chown": "", "modprobe": "", "mdev": "", "fstrim": `echo "fstrim $*" >>"$CALLS"`, "logger": "",
-	"timeout": `while :; do case "$1" in -s) shift 2 ;; *) break ;; esac; done; shift; exec "$@"`,
+	// The one of busybox leaves a watcher behind for up to a second, with every file open that it was given.
+	"timeout": `if [ -e "$WORLD/watcher" ] && (: <&8) 2>/dev/null; then mkdir -p "$ROOT/proc/77/fd"; ln -sf "$ROOT/dev/$(cat "$WORLD/watcher")" "$ROOT/proc/77/fd/8"; fi
+while :; do case "$1" in -s) shift 2 ;; *) break ;; esac; done; shift; exec "$@"`,
 	"setsid":  `exec "$@"`,
 	"dmesg":   `cat "$WORLD/dmesg" 2>/dev/null`,
 	"df":      `printf 'x\nx 1 5000 %s 1%% x\n' "${FREE:-900000}"`,
@@ -464,6 +466,17 @@ func TestWhatSpeaksAgainstErasing(t *testing.T) {
 				t.Error("something of the order stays")
 			}
 		})
+	}
+}
+
+func TestAnEraseIsNotInItsOwnWay(t *testing.T) {
+	t.Parallel()
+	m := disksMachine(t)
+	m.popcan("sdb", diskA, "ZTT01234", 7)
+	m.write("world/watcher", "sdb")
+	v := m.driveOf(m.see(), "ZTT01234")
+	if code, calls := m.wish("erase " + v.Print + " files"); code != "ok" {
+		t.Fatal(code, calls)
 	}
 }
 
