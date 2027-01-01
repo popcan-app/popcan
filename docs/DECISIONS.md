@@ -6086,7 +6086,7 @@ Decided by the agent for the owner and may be revisited.
 - **An app that signs people in with Popcan is not moved to another server** until the way to Popcan reaches there. Its members have no password and would be locked out. The panel says so in one sentence. A restore after a lost server is not refused, since the data matters more.
 - **Members of such an app do not get in while Popcan's sign-in is broken.** The owner does, with the password, and is told. A try that fails before Popcan shut the door leaves it open: members get in as before, and the panel says that instead.
 - **An account somebody made by hand in the app, which Popcan does not know, loses its password sign-in once a person with the same name gets an account there.** Audiobookshelf allows two accounts of one name and finds only one by it. Popcan cannot see the other one. Accepted for now. The news and the README of the pack say it, and another name for the account avoids it.
-- **Nextcloud is not part of this.** It would have to give up a protection of its own to reach Popcan.
+- **Nextcloud was not part of this at first.** It has to give up a protection of its own to reach Popcan (559).
 
 ## 518. Popcan's own notices reach browsers over Web Push (2026-12-31)
 
@@ -6431,6 +6431,17 @@ Decided by the agent and may be revisited.
 ## 558. Popcan deletes no account in an app (2027-01-01)
 
 Decided by the agent and may be revisited. Somebody who loses the right or is removed no longer gets in, since the door asks on every request. What they wrote in the app belongs to the owner too and may be shared, so the account stays until the owner deletes it there. With the right given back they have the same account. Somebody who is invited again after being removed is a new person with a new login.
+
+## 559. What each of our apps does for a family (2027-01-01, amends 517)
+
+Decided by the agent and may be revisited.
+
+- **Audiobookshelf, Immich, Karakeep, Nextcloud and Paperless ask Popcan who somebody is.** They hold an account by something that cannot change.
+- **In FileBrowser, FreshRSS, Jellyfin, Mealie, Memos and Navidrome Popcan makes the account.** While Popcan does not answer, nobody would get into FreshRSS, and FileBrowser would not start. Mealie looks for a name at each sign-in, which anybody can take. For Jellyfin and Navidrome it is an extension of somebody else or not finished, and Memos would not start any more once its file is gone.
+- **Vaultwarden has neither.** It asks for the master password all the same, and Popcan must not know that one.
+- **Nextcloud may now ask addresses inside the network**, since Popcan is at one. Its own guard against that is switched off for the whole app: the narrower switch of its sign-in app is not released yet. The packet filter of the host still keeps every app away from private addresses. The pack says so.
+- **In FileBrowser a member adds files and changes none**, because all apps use the same folders. The owner can give more rights there.
+- **In Paperless members are in the group People**, which sees and adds papers and deletes none. Without a group they would see an empty page.
 
 ## 560. An app with one way back is opened at that address (2027-01-01)
 
