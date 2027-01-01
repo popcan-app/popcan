@@ -472,6 +472,7 @@ func TestNoMachineIsBackBeforeAllLostTheirPower(t *testing.T) {
 	w := newWorld(t)
 	w.start()
 	first, last := w.boxes["m_atticatticattica"], w.boxes["m_shedshedshedshed"]
+	w.until("the first start of both", func() bool { return first.lives.Load() == 1 && last.lives.Load() == 1 })
 	hold := make(chan struct{})
 	last.mu.Lock()
 	last.works.Go(func() { <-hold })
