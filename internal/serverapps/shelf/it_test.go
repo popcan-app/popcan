@@ -719,7 +719,7 @@ func (m *machine) whole(when string) {
 				good, said = 0, fmt.Sprint(said, " ", x.Name, " ", x.State, " ", x.Exit)
 			}
 		}
-		if d.State != serverapps.Running || d.Code != "" {
+		if d.State != serverapps.Running || d.Code != "" || (d.Job != nil && d.Job.Status == serverapps.JobRunning) {
 			good = 0
 		}
 		return good >= 20, said

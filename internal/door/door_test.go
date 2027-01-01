@@ -194,7 +194,7 @@ func (a answer) leads(t *testing.T) string {
 	return to
 }
 
-var plain = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+var plain = &http.Client{Transport: &http.Transport{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 // ask sends heads as "Name: value", "Cookie" among them.
 func (h *house) ask(method, host, path string, heads ...string) answer {
