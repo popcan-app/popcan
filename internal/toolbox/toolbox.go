@@ -25,6 +25,7 @@ import (
 	"github.com/popcan-app/popcan/internal/pages"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/signals"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
@@ -564,7 +565,7 @@ func Message(err error) string {
 		calendar.ErrInvalid, calendar.ErrNotFound, calendar.ErrFull, calendar.ErrChanged, contacts.ErrInvalid, contacts.ErrNotFound, contacts.ErrFull, contacts.ErrChanged, contacts.ErrForbidden,
 		inbox.ErrInvalid, inbox.ErrNotFound, inbox.ErrNotPending, errClientButton, ErrNoChat, ErrChatBusy, ErrNoRepair,
 		ErrOwnerPresses, ErrNoAttachment, widgets.ErrPaused, widgets.ErrKeyUsed, pages.ErrNotFound, pages.ErrParams, pages.ErrLink, pages.ErrNotDrawn, pages.ErrInvalid, pages.ErrKeyUsed,
-		serverapps.ErrNotFound, serverapps.ErrInvalid, serverapps.ErrBusy, serverapps.ErrState, serverapps.ErrNoData, serverapps.ErrTaken, serverapps.ErrChanged, serverapps.ErrYes, serverapps.ErrValue, serverapps.ErrFull, serverapps.ErrOften, serverapps.ErrUnavailable, serverapps.ErrNotBuilt, serverapps.ErrNoPage, serverapps.ErrSecure, serverapps.ErrBroken, serverapps.ErrFit, serverapps.ErrParts, serverapps.ErrPack, serverapps.ErrNotice, serverapps.ErrFilesFull, serverapps.ErrName, serverapps.ErrFileThere, serverapps.ErrNoText,
+		serverapps.ErrNotFound, serverapps.ErrInvalid, serverapps.ErrBusy, serverapps.ErrState, serverapps.ErrNoData, run.ErrAway, serverapps.ErrTaken, serverapps.ErrChanged, serverapps.ErrYes, serverapps.ErrValue, serverapps.ErrFull, serverapps.ErrOften, serverapps.ErrUnavailable, serverapps.ErrNotBuilt, serverapps.ErrNoPage, serverapps.ErrSecure, serverapps.ErrBroken, serverapps.ErrFit, serverapps.ErrParts, serverapps.ErrPack, serverapps.ErrNotice, serverapps.ErrFilesFull, serverapps.ErrName, serverapps.ErrFileThere, serverapps.ErrNoText,
 		agentdata.ErrInvalid, agentdata.ErrDenied, agentdata.ErrTooLarge, agentdata.ErrNotFound, agentdata.ErrFailed,
 	} {
 		if errors.Is(err, known) {

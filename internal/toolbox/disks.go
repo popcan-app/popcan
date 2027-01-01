@@ -7,6 +7,8 @@ import (
 	"github.com/popcan-app/popcan/internal/disks"
 )
 
+const mainDisk = "Main disk"
+
 type diskThing struct {
 	Kind  string `json:"kind"`
 	Title string `json:"title"`
@@ -44,7 +46,7 @@ func disksTool(d Deps) Tool {
 				for _, v := range s.Disks {
 					x := diskFacts{Server: s.Name, Name: v.Name, Main: v.Main, Size: v.Size, Free: v.Free, State: v.State, Health: v.Health, UsedFor: v.UsedFor, Things: []diskThing{}}
 					if v.Main {
-						x.Name = "Main disk"
+						x.Name = mainDisk
 					}
 					if s.State == "away" {
 						x.State = s.State

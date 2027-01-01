@@ -252,7 +252,7 @@ func serverTools(d Deps) []Tool {
 					return Result{}, err
 				}
 				files := a.Files
-				a.Files, a.Icon, a.Places = serverapps.ServerAppFiles{}, "", []serverapps.ServerAppPlace{}
+				a.Files, a.Icon, a.Places, a.Seats = serverapps.ServerAppFiles{}, "", []serverapps.ServerAppPlace{}, nil
 				a.Card, a.First, a.QR = nil, false, nil
 				a.Steps, a.Know, a.GoesWith = []string{}, []string{}, []serverapps.ServerAppGoesWith{}
 				a.Include = slices.Clone(a.Include)
@@ -341,11 +341,16 @@ func serverTools(d Deps) []Tool {
 		{
 			Name: "server_app_apply", Scope: serverapps.ScopeRun, Mutates: true,
 			Description: "Install an app on the owner's server, or change it to its newest plan. Answers the job, or asks: true when the plan needs the owner's yes: they are asked, and nothing runs until they agree in the panel.",
-			Schema:      obj(map[string]prop{"app": appProp(), "plan": str("hash of the plan from server_app_draft", 64)}, "app", "plan"),
+			Schema: obj(map[string]prop{
+				"app":  appProp(),
+				"plan": str("hash of the plan from server_app_draft", 64),
+				"disk": str("Name of the disk of the main server a new app goes to, as in disks. Only when the owner asked for that disk; an app that is there stays on its own", maxDiskName),
+			}, "app", "plan"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
 					App  string `json:"app"`
 					Plan string `json:"plan"`
+					Disk string `json:"disk"`
 				}](args)
 				if err != nil {
 					return Result{}, err
@@ -354,7 +359,11 @@ func serverTools(d Deps) []Tool {
 				if err != nil {
 					return Result{}, err
 				}
-				out, err := s.Apply(ctx, in.App, serverapps.ServerAppApply{Plan: in.Plan}, serverBy(c))
+				seat, err := seatNamed(ctx, d, in.Disk)
+				if err != nil {
+					return Result{}, err
+				}
+				out, err := s.Apply(ctx, in.App, serverapps.ServerAppApply{Plan: in.Plan, Seat: seat}, serverBy(c))
 				if err != nil {
 					return Result{}, err
 				}
@@ -464,6 +473,29 @@ func serverTools(d Deps) []Tool {
 		tools[i].On = func(ctx context.Context) bool { return d.ServerApps(ctx) != nil }
 	}
 	return tools
+}
+
+const maxDiskName = 80
+
+// seatNamed is the id of a disk of the main server by the owner's word for it, empty for none and for the main disk.
+func seatNamed(ctx context.Context, d Deps, name string) (string, error) {
+	if name == "" || strings.EqualFold(name, mainDisk) {
+		return "", nil
+	}
+	if d.Disks != nil {
+		list, err := d.Disks(ctx)
+		if err != nil {
+			return "", err
+		}
+		for _, s := range list.Servers {
+			for _, x := range s.Disks {
+				if s.Main && !x.Main && strings.EqualFold(x.Name, name) {
+					return x.ID, nil
+				}
+			}
+		}
+	}
+	return "", fmt.Errorf("%w: the main server has no disk of this name; disks lists them", ErrArgs)
 }
 
 // jobEnded is the app once its job is over, or as it is when the time is up.
