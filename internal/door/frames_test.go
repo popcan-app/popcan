@@ -13,6 +13,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/api"
 	"github.com/popcan-app/popcan/internal/door"
+	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
@@ -43,10 +44,12 @@ type seat struct {
 	jar []kept
 	lax map[kept]bool
 	tls map[kept]bool
+	// who is what the entry page left in the storage, which is apart for each page on top.
+	who map[string]string
 }
 
 func (h *house) seat(e engine) *seat {
-	return &seat{engine: e, h: h, lax: map[kept]bool{}, tls: map[kept]bool{}}
+	return &seat{engine: e, h: h, lax: map[kept]bool{}, tls: map[kept]bool{}, who: map[string]string{}}
 }
 
 func hostOf(address string) string {
@@ -85,8 +88,9 @@ func (s *seat) keep(top, address string, a answer) {
 	}
 }
 
-func (s *seat) cookies(top, address, path string) string {
-	apart, out := !door.SameSite(top, address), []string{}
+// cookies leaves Lax ones out in a frame of another site and for a form that one sends.
+func (s *seat) cookies(top, from, address, path string) string {
+	apart, out := !door.SameSite(top, address) || !door.SameSite(from, address), []string{}
 	for _, k := range s.jar {
 		if k.host == hostOf(address) && strings.HasPrefix(path, k.path) && (k.part == "" || k.part == top) && (!apart || !s.lax[k]) && (!s.tls[k] || s.safe(address)) {
 			out = append(out, k.name+"="+k.value)
@@ -102,7 +106,7 @@ func (s *seat) ask(method, top, address, body string, heads map[string]string) a
 	r := httptest.NewRequestWithContext(s.h.t.Context(), method, address, strings.NewReader(body))
 	r.RemoteAddr = "192.168.1.7:50000"
 	r.Header.Set("Accept", "text/html,*/*;q=0.8")
-	if c := s.cookies(top, address, cmp.Or(u.Path, "/")); c != "" {
+	if c := s.cookies(top, cmp.Or(heads["Origin"], top), address, cmp.Or(u.Path, "/")); c != "" {
 		r.Header.Set("Cookie", c)
 	}
 	if s.says && (strings.HasPrefix(address, "https://") || strings.HasSuffix(hostOf(address), "localhost")) {
@@ -137,8 +141,13 @@ func (s *seat) goes(top, panel, at string, a answer) (answer, string) {
 	for range 8 {
 		to := a.Header.Get("Location")
 		if strings.Contains(a.body, "data-give=") {
-			if to = a.leads(s.h.t); top != at {
-				to = "/.popcan/enter?kept=" + url.QueryEscape(to)
+			next, who, _ := a.given(s.h.t)
+			step := "/.popcan/enter?kept=" + url.QueryEscape(next)
+			if to = next; top != at {
+				to = step
+			}
+			if s.who[top+" "+at] != who {
+				s.who[top+" "+at], to = who, step+"&others"
 			}
 		}
 		switch hash, left := strings.CutPrefix(to, panel+"/open/notes?n="); {
@@ -372,5 +381,131 @@ func TestTheStepAfterTheEntryPageLeadsNowhereElse(t *testing.T) {
 		if a.StatusCode != http.StatusOK || !strings.Contains(a.body, "Notes needs a tab of its own") || len(a.Cookies()) != 0 || !strings.HasSuffix(a.Header.Get("Content-Security-Policy"), "frame-ancestors 'self' "+localPanel) {
 			t.Error(what, a.StatusCode, a.Header, a.body)
 		}
+	}
+}
+
+func TestTheNextPersonInATabGetsNothingOfTheOneBefore(t *testing.T) {
+	t.Parallel()
+	for name, e := range engines {
+		for _, panel := range []string{localPanel, "https://anna.panel.test"} {
+			t.Run(name+" "+panel, func(t *testing.T) {
+				t.Parallel()
+				h := atLocalhost(t)
+				s := h.signing(panel)
+				at := "http://" + localNotes
+				if panel != localPanel {
+					h.stored.Zone = func(context.Context) string { return "https://apps.example" }
+					h.stored.Frames = func(context.Context, string) bool { return false }
+					at = "https://notes.apps.example"
+				}
+				h.app = func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == "/login" {
+						w.Header().Add("Set-Cookie", "account=first; Path=/; HttpOnly; SameSite=Lax")
+						w.Header().Add("Set-Cookie", "strict=first; Path=/; SameSite=Strict")
+					}
+					_, _ = io.WriteString(w, "the app")
+				}
+				b := h.seat(e)
+				open := func(v door.Visitor) {
+					t.Helper()
+					form := url.Values{"ticket": {h.opens(v, "notes").Ticket}, "to": {"/start"}}.Encode()
+					a := b.ask(http.MethodPost, at, at+"/.popcan/enter", form, map[string]string{"Origin": panel, "Content-Type": "application/x-www-form-urlencoded"})
+					if _, got := b.goes(at, panel, at, a); got != "app" || h.last().URL.Path != "/start" {
+						t.Fatal(got, h.last().URL)
+					}
+				}
+				open(door.Visitor{Session: h.owner})
+				b.ask(http.MethodGet, at, at+"/login", "", nil)
+				open(door.Visitor{Session: h.owner})
+				if heard := h.heard(); !strings.Contains(heard, "account=first") || !strings.Contains(heard, "sid=notes-owner") {
+					t.Errorf("the same person lost the sign-in: %q", heard)
+				}
+				anna := h.anna()
+				open(anna)
+				if heard := h.heard(); heard != "sid=notes-"+anna.Person+"; seen=1" {
+					t.Errorf("the next person goes on with %q", heard)
+				}
+				s.mu.Lock()
+				s.err = serverapps.ErrNoSignIn
+				s.mu.Unlock()
+				open(door.Visitor{Session: h.owner})
+				if heard := h.heard(); heard != "seen=1" {
+					t.Errorf("without a sign-in of their own: %q", heard)
+				}
+			})
+		}
+	}
+}
+
+func TestOnlyTheEntryPageEndsWhatOthersLeft(t *testing.T) {
+	t.Parallel()
+	h := atLocalhost(t)
+	_, mine := h.enters("Sec-Fetch-Dest: document")
+	mine += `; sid=notes-owner; old="x"; a[b]=1`
+	for what, c := range map[string]struct {
+		heads []string
+		ends  int
+	}{
+		"the entry page":         {[]string{"Sec-Fetch-Site: same-origin"}, 2},
+		"a browser without them": {nil, 2},
+		"a link of another site": {[]string{"Sec-Fetch-Site: cross-site"}, 0},
+		"a link of a neighbour":  {[]string{"Sec-Fetch-Site: same-site"}, 0},
+	} {
+		a := h.ask(http.MethodGet, localNotes, "/.popcan/enter?kept=%2Fx&others", append(c.heads, mine, page)...)
+		set := a.Header.Values("Set-Cookie")
+		if a.Header.Get("Location") != "http://"+localNotes+"/x" || len(set) != c.ends || c.ends > 0 && !slices.Equal(set, []string{"old=; Path=/; Max-Age=0", "a[b]=; Path=/; Max-Age=0"}) {
+			t.Error(what, a.StatusCode, a.Header)
+		}
+	}
+}
+
+func TestTheStepAfterTheEntryPageInATab(t *testing.T) {
+	t.Parallel()
+	h := atLocalhost(t)
+	in, mine := h.enters("Sec-Fetch-Dest: document", "Cookie: old=1; a[b]=1")
+	for _, want := range []string{"old=; Path=/; Max-Age=0", "a[b]=; Path=/; Max-Age=0"} {
+		if !slices.Contains(in.Header.Values("Set-Cookie"), want) {
+			t.Error("not ended at the way in:", want, in.Header)
+		}
+	}
+	if !strings.Contains(in.body, `to = step + "&others"`) {
+		t.Error(in.body)
+	}
+	for to, want := range map[string]string{"http://" + localNotes + "/deep?a=b": "/deep?a=b", "http://" + localNotes + ".evil.example/": "/", "http://" + localNotes + "//evil.example": "/"} {
+		if a := h.ask(http.MethodGet, localNotes, "/.popcan/enter?others&kept="+url.QueryEscape(to), mine, page); a.Header.Get("Location") != "http://"+localNotes+want {
+			t.Error(to, a.Header)
+		}
+	}
+	if a := h.ask(http.MethodGet, localNotes, "/.popcan/enter?others&kept=%2F", page, "Sec-Fetch-Dest: document"); a.StatusCode != http.StatusSeeOther || !strings.HasPrefix(a.Header.Get("Location"), localPanel+"/open/notes?n=") {
+		t.Error("a tab that kept nothing", a.StatusCode, a.Header, a.body)
+	}
+}
+
+func TestAFrameOfTheAppInItsOwnTabGetsPlainCookies(t *testing.T) {
+	t.Parallel()
+	h := atLocalhost(t)
+	web := webOf()
+	web.SignIn = spec.SignInApp
+	h.addApp("cellar", web)
+	h.stored.Frames = func(context.Context, string) bool { return true }
+	a := h.ask(http.MethodGet, "cellar.apps.localhost:8082", "/", page, accepts, iframe, "Sec-Fetch-Site: same-origin")
+	if got := a.Header.Get("Set-Cookie"); got != "a=1; samesite=Strict; Path=/x" {
+		t.Error(got)
+	}
+}
+
+func TestADeviceWithAKeyGetsTheCookiesAsTheyAre(t *testing.T) {
+	t.Parallel()
+	h := build(t)
+	h.signing("https://anna.panel.test")
+	h.app = func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Add("Set-Cookie", "a=1; Path=/; SameSite=Lax")
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = io.WriteString(w, "<html></html>")
+	}
+	key, _ := h.key("", "notes")
+	a := h.ask(http.MethodGet, notes, "/", key, page, accepts)
+	if got := a.Header.Get("Set-Cookie"); got != "a=1; Path=/; SameSite=Lax; Secure" || a.body != "<html></html>" {
+		t.Error(got, a.body)
 	}
 }

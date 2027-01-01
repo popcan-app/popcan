@@ -25,7 +25,7 @@ func (d *Door) byKey(w http.ResponseWriter, r *http.Request, g *gate) (keyed, an
 	case err == nil:
 		g.visitor, g.anyone = Visitor{Key: who.ID, Person: who.Person}, false
 		// An app of a phone keeps its cookies to itself and knows them by their own names, so they get no tags.
-		g.host, g.apart = "", false
+		g.host, g.apart, g.inside = "", false, false
 		return true, false
 	case !errors.Is(err, devicekeys.ErrWrong):
 		d.refuse(w, r, *g, err)

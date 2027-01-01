@@ -2,6 +2,7 @@ package door
 
 import (
 	"context"
+	"iter"
 	"net/url"
 	"slices"
 	"strings"
@@ -147,6 +148,18 @@ func (o *ownCookies) gave(browser, name, value string) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.set[ownKey(browser, name, value)]
+}
+
+// cookiesOf reads the names and values of cookies as they stand there, also names that Go takes for none, such as a[b].
+func cookiesOf(lines []string) iter.Seq2[string, string] {
+	return func(yield func(name, value string) bool) {
+		for p := range strings.SplitSeq(strings.Join(lines, ";"), ";") {
+			name, value, _ := strings.Cut(p, "=")
+			if strings.TrimSpace(p) != "" && !yield(strings.TrimSpace(name), strings.TrimSpace(value)) {
+				return
+			}
+		}
+	}
 }
 
 func (o *ownCookies) pass(browser string, lines []string) string {

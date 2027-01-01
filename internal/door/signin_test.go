@@ -54,7 +54,7 @@ func (h *house) signing(panel string) *signIns {
 	h.panel = panel
 	h.stored.Frames = func(_ context.Context, app string) bool { return app == "notes" }
 	h.door = door.New(door.Options{
-		Q: h.store.Q, Names: h.stored, Ports: h.stored, Apps: h.stored, Rights: h.stored, Dialer: h.dialer, Now: h.now, Log: store.NopLogger(), SignIns: s,
+		Q: h.store.Q, Names: h.stored, Ports: h.stored, Keys: h.keys, Apps: h.stored, Rights: h.stored, Dialer: h.dialer, Now: h.now, Log: store.NopLogger(), SignIns: s,
 		Panel: func(context.Context) string { return panel }, PanelPort: func(context.Context) int { return 8080 }, On: func(context.Context) bool { return true },
 	})
 	h.at = h.serve(door.Serve)

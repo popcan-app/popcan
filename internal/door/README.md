@@ -33,12 +33,14 @@ An app may have pages beside its main one (`spec.Plan.Pages`, DECISIONS 551). `N
 An app whose recipe says `frame` opens inside the panel. Where a browser takes the two addresses for one site (`SameSite`), such as two ports of one host, its cookies are the usual ones. Otherwise the frame keeps only cookies with `Secure; SameSite=None; Partitioned` (DECISIONS 563):
 
 - **Over https** every cookie of the app gets these words.
-- **At `localhost` and names below it over http** only a browser in the frame gets them, since Chrome and Firefox keep such cookies there and Safari does not. The token of `popcan_door` begins with `frame-` then, and a session that is valid says which cookies an answer gets. Without one `Sec-Fetch-Dest: iframe` does. In a tab the cookies stay as they are. No cookie has `__Host-` there: Chrome refuses it over http.
+- **At `localhost` and names below it over http** only a browser in the frame gets them, since Chrome and Firefox keep such cookies there and Safari does not. The token of `popcan_door` begins with `frame-` then, and a session that is valid says which cookies an answer gets. Without one `Sec-Fetch-Dest: iframe` does, unless a page of the app itself asks for that frame. In a tab the cookies stay as they are. No cookie has `__Host-` there: Chrome refuses it over http.
 - **Anywhere else over http** no browser keeps a cookie in the frame, so `door-open` says `frame: false` and the panel offers a tab. It says so too when the page that asks is not the panel the door knows.
 
 The entry page of a frame leads to `/.popcan/enter?kept=<path>`, which goes on to the app when `popcan_door` came back, and otherwise says that the app needs a tab of its own, with a button. So a browser that keeps nothing sees neither an empty frame nor a loop.
 
 Where the two are different sites, pictures, scripts and frames that a page of another site asks for are refused, in a tab as well.
+
+What stays open over http: a hostile app at a name beside this one can plant a `popcan_door` of a person it knows the session of, since the cookie has no `__Host-`.
 
 `frames_test.go` has the table of addresses and browsers with what comes of each.
 
@@ -66,7 +68,7 @@ At home without a domain every page has a port of its own beside the panel's (`A
 - **A page gets a script** (`script.go`) as the first thing in its head, so that `document.cookie` shows and sets the cookies of this app alone, under their own names. The tag stands in the page and not in `/.popcan/c.js`, which a neighbour can load too. The nonce of the page's policy goes along. Only what a browser opens as a page is changed, piece by piece as it comes, and no browser keeps it for later.
 - `Referrer-Policy: no-referrer` becomes `same-origin`. Otherwise a form says `Origin: null`, and over http nothing else tells where it came from: a browser sends `Sec-Fetch-Site` only over https and at localhost, `popcan_door` comes along from a page of a neighbour too, and a page can hide its origin on purpose. So such a form is never taken, and the script turns the same word in a `<meta>` of the page into `same-origin`.
 
-Where apps have names, the cookies of one person go when the next one comes in at the same browser. The door sees only those for `/` then, so it keeps the name and path of every deeper one in `door_paths`.
+Where apps have names, the cookies of one person go when the next one comes in at the same browser. The door sees only those for `/` then, so it keeps the name and path of every deeper one in `door_paths`. Where the panel is another site, a browser keeps `Lax` and `Strict` cookies back at the way in. So the entry page, which knows from the storage that somebody else was here, leads to `/.popcan/enter?kept=<path>&others`, where the door sees them all and ends those it did not give this visitor. Only the entry page may ask for that, by `Sec-Fetch-Site`.
 
 What stays open: a hostile app can read cookies of its neighbours that are not `HttpOnly`, plant such ones, and sign people out by filling the jar, of the panel too. A name is protected only after the app has hidden it once. A page whose policy allows neither its own address nor a nonce gets no script; when it says `no-referrer` in a `<meta>` it cannot send forms.
 

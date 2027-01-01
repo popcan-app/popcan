@@ -31,6 +31,8 @@ const (
 	apartQuery = "apart"
 	// keptQuery holds the path of the app the entry page of a frame leads to, once it is known that the browser keeps cookies.
 	keptQuery = "kept"
+	// othersQuery goes along when somebody else was here before, as the storage of the browser tells.
+	othersQuery = "others"
 	// frameMark begins the token of a browser that came in through a frame at localhost.
 	frameMark = "frame-"
 	// fromPanel stands where a code of door-enter has the hash of a nonce, so that neither can be used as the other.
@@ -80,14 +82,14 @@ func atLocalhost(address string) bool {
 }
 
 // cameInFrame goes by the session of the door, and without one by what the browser says it opens. Over http a tab gets plain
-// cookies, since Safari keeps no others there.
+// cookies, since Safari keeps no others there, and so do frames of the app in that tab.
 func (d *Door) cameInFrame(r *http.Request, g gate) bool {
 	for _, token := range g.values(r, doorCookie) {
 		if _, err := d.visitorOf(r, g, token); err == nil {
 			return strings.HasPrefix(token, frameMark)
 		}
 	}
-	return r.Header.Get("Sec-Fetch-Dest") == "iframe"
+	return r.Header.Get("Sec-Fetch-Dest") == "iframe" && r.Header.Get("Sec-Fetch-Site") != "same-origin"
 }
 
 func needsTab(w http.ResponseWriter, g gate) {
@@ -105,10 +107,14 @@ func (d *Door) opened(w http.ResponseWriter, r *http.Request, g gate) {
 			return
 		}
 		if to := r.URL.Query(); to.Has(keptQuery) {
-			switch _, err := d.visitor(r, g); {
+			switch v, err := d.visitor(r, g); {
 			case err == nil:
-				send(w, g.address+startOf(to.Get(keptQuery), g.page.Web.Path))
-			case errors.Is(err, ErrSignedOut) && g.panel != "":
+				if site := r.Header.Get("Sec-Fetch-Site"); to.Has(othersQuery) && g.host == "" && (site == "" || site == "same-origin") {
+					g.visitor = v
+					d.forgetOthers(w, r, g)
+				}
+				send(w, g.address+startOf(strings.TrimPrefix(to.Get(keptQuery), g.address), g.page.Web.Path))
+			case errors.Is(err, ErrSignedOut) && g.panel != "" && r.Header.Get("Sec-Fetch-Dest") != "document":
 				needsTab(w, g)
 			default:
 				d.refuse(w, r, g, err)
@@ -163,19 +169,9 @@ func (d *Door) opened(w http.ResponseWriter, r *http.Request, g gate) {
 // forget ends what the browser has of the app from somebody else, or from nobody knows whom. At home each person's cookies
 // have a tag of their own.
 func (d *Door) forget(w http.ResponseWriter, r *http.Request, g gate) {
-	end := func(name, path string) {
-		line := name + "=; Path=" + path + "; Max-Age=0"
-		if g.secure {
-			line += "; Secure"
-		}
-		if g.inside {
-			line = apart(line)
-		}
-		w.Header().Add("Set-Cookie", line)
-	}
-	for _, c := range r.Cookies() {
-		if !ofPopcan(c.Name) {
-			end(c.Name, "/")
+	for name := range cookiesOf(r.Header.Values("Cookie")) {
+		if !ofPopcan(name) {
+			g.end(w, name, "/")
 		}
 	}
 	deeper, err := d.o.Q.DoorPaths(r.Context(), g.page.App)
@@ -183,9 +179,30 @@ func (d *Door) forget(w http.ResponseWriter, r *http.Request, g gate) {
 		d.o.Log.Warn("the cookies of an app are not known", "app", g.page.App, "error", err)
 	}
 	for _, c := range deeper {
-		end(c.Name, c.Path)
+		g.end(w, c.Name, c.Path)
 	}
 	r.Header.Del("Cookie")
+}
+
+func (g gate) end(w http.ResponseWriter, name, path string) {
+	line := name + "=; Path=" + path + "; Max-Age=0"
+	if g.secure {
+		line += "; Secure"
+	}
+	if g.inside {
+		line = apart(line)
+	}
+	w.Header().Add("Set-Cookie", line)
+}
+
+// forgetOthers is forget for what a browser kept back at the way in, since a form or a link of another site led there. What this
+// visitor got of the app stays.
+func (d *Door) forgetOthers(w http.ResponseWriter, r *http.Request, g gate) {
+	for name, value := range cookiesOf(r.Header.Values("Cookie")) {
+		if !ofPopcan(name) && !d.own.gave(browserOf(g), name, value) {
+			g.end(w, name, "/")
+		}
+	}
 }
 
 func (d *Door) signIn(ctx context.Context, r *http.Request, g *gate, once bool) serverapps.Entry {
@@ -256,9 +273,11 @@ func (d *Door) begin(ctx context.Context, w http.ResponseWriter, g gate) error {
 // enterScript empties what another person left in the storage of this address before it stores anything.
 const enterScript = `(() => {
   const own = document.currentScript, give = JSON.parse(own.dataset.give), who = "popcan.who"
-  let to = self === top ? give.to : "` + enterPath + "?" + keptQuery + `=" + encodeURIComponent(give.to)
+  const step = "` + enterPath + "?" + keptQuery + `=" + encodeURIComponent(give.to)
+  let to = self === top ? give.to : step
   try {
     if (localStorage.getItem(who) !== give.who) {
+      to = step + "&` + othersQuery + `"
       localStorage.clear()
       sessionStorage.clear()
       localStorage.setItem(who, give.who)
