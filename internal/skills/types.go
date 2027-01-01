@@ -710,7 +710,7 @@ const Declarations = `declare module "popcan" {
   }
   interface MessageHook { /** Any of these senders: a mail address or "@domain", a phone number or sender name; or the setting that has them. */ from?: string | string[] | SettingRef; /** Any of these words, 3 characters or more, in the title or text; or the setting that has them. */ words?: string | string[] | SettingRef }
   interface NotificationFilter extends MessageFilter { app: string }
-  interface HookSpec { /** The function of index.ts that runs. */ run: string; title?: string }
+  interface HookSpec { /** The function of index.ts that runs. */ run: string; title?: string; /** Keep the apps the run opens open when it ends. Off by default. */ leaveOpen?: boolean }
   interface WaitOptions { /** 2 minutes by default, at most 10, and 3 with keepPhone. The function's own timeoutMs has to be longer. */ timeoutMs?: number; keepPhone?: boolean }
   /**
    * tasks.ts: export const paid = hooks.onMail({ run: "onReceipt", from: "@shop.example", words: "receipt" }) runs the

@@ -132,6 +132,8 @@ type DeclaredHook struct {
 	// the value may change at any time.
 	FromSetting  string `json:"fromSetting,omitempty"`
 	WordsSetting string `json:"wordsSetting,omitempty"`
+	// LeaveOpen is how the task of the hook begins; after that it is the owner's choice.
+	LeaveOpen bool `json:"leaveOpen,omitempty"`
 }
 
 // Settings are the names of the settings the hook takes.
@@ -490,13 +492,14 @@ func (g given) sample(v string) []string {
 
 func (p parser) hook(fn, on string, raw json.RawMessage) (DeclaredHook, error) {
 	var in struct {
-		Run   string `json:"run"`
-		Title string `json:"title"`
-		App   string `json:"app"`
-		From  given  `json:"from"`
-		Words given  `json:"words"`
-		Kind  string `json:"kind"`
-		Type  string `json:"type"`
+		Run       string `json:"run"`
+		Title     string `json:"title"`
+		LeaveOpen bool   `json:"leaveOpen"`
+		App       string `json:"app"`
+		From      given  `json:"from"`
+		Words     given  `json:"words"`
+		Kind      string `json:"kind"`
+		Type      string `json:"type"`
 	}
 	if err := strict(raw, &in); err != nil {
 		return DeclaredHook{}, err
@@ -522,7 +525,7 @@ func (p parser) hook(fn, on string, raw json.RawMessage) (DeclaredHook, error) {
 	if err != nil {
 		return DeclaredHook{}, bad("%s for %s: %s", fn, in.Run, strings.TrimPrefix(err.Error(), hooks.ErrFilter.Error()+": "))
 	}
-	h := DeclaredHook{Run: in.Run, Title: in.Title, Filter: f, FromSetting: in.From.setting, WordsSetting: in.Words.setting}
+	h := DeclaredHook{Run: in.Run, Title: in.Title, Filter: f, FromSetting: in.From.setting, WordsSetting: in.Words.setting, LeaveOpen: in.LeaveOpen}
 	return h.With(func(string) []string { return nil }), nil
 }
 

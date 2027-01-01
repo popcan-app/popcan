@@ -60,7 +60,7 @@ func (t Task) maker() saver {
 }
 
 func (t Task) input() Input {
-	return Input{Name: t.Name, Kind: t.Kind, Enabled: t.Enabled, Cron: t.Cron, Every: t.Every, Event: t.Event, Hook: t.Hook, Ref: t.Ref, Params: t.Params, Prompt: t.Prompt, Model: t.Model, Profile: t.Profile, Display: t.Display}
+	return Input{Name: t.Name, Kind: t.Kind, Enabled: t.Enabled, Cron: t.Cron, Every: t.Every, Event: t.Event, Hook: t.Hook, Ref: t.Ref, Params: t.Params, Prompt: t.Prompt, Model: t.Model, Profile: t.Profile, Display: t.Display, LeaveOpen: t.LeaveOpen}
 }
 
 func (t Task) slug() string {
@@ -98,7 +98,7 @@ func slugOf(title string, taken map[string]string) string {
 }
 
 func fileText(in *Input, by saver) (string, error) {
-	pt := workspace.PromptTask{Title: in.Name, Cron: in.Cron, Every: in.Every, Event: in.Event, Hook: in.Hook, Enabled: in.Enabled, Model: in.Model, Profile: in.Profile, Prompt: in.Prompt}
+	pt := workspace.PromptTask{Title: in.Name, Cron: in.Cron, Every: in.Every, Event: in.Event, Hook: in.Hook, Enabled: in.Enabled, Model: in.Model, Profile: in.Profile, LeaveOpen: in.LeaveOpen, Prompt: in.Prompt}
 	text, err := pt.Encode()
 	if err != nil {
 		return "", ErrInvalid
@@ -249,7 +249,7 @@ func (s *Service) follow(ctx context.Context, slug, text string, old Task, by *A
 	}
 	in, err := s.Validate(Input{
 		Name: pt.Title, Kind: KindAgent, Enabled: pt.Enabled, Cron: pt.Cron, Every: pt.Every, Event: pt.Event, Hook: pt.Hook, Prompt: pt.Prompt,
-		Model: pt.Model, Profile: pt.Profile, Display: old.Display,
+		Model: pt.Model, Profile: pt.Profile, Display: old.Display, LeaveOpen: pt.LeaveOpen,
 	})
 	if err != nil {
 		return off(StatusBadFile)

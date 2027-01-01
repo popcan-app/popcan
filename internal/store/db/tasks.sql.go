@@ -163,7 +163,7 @@ func (q *Queries) DropTaskEvents(ctx context.Context, taskID string) error {
 }
 
 const dueEveryTasks = `-- name: DueEveryTasks :many
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside FROM tasks WHERE enabled = 1 AND every != '' AND next_at > ?1 AND next_at <= ?2 ORDER BY next_at, id LIMIT ?3
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside, leave_open FROM tasks WHERE enabled = 1 AND every != '' AND next_at > ?1 AND next_at <= ?2 ORDER BY next_at, id LIMIT ?3
 `
 
 type DueEveryTasksParams struct {
@@ -211,6 +211,7 @@ func (q *Queries) DueEveryTasks(ctx context.Context, arg DueEveryTasksParams) ([
 			&i.RestUntil,
 			&i.Every,
 			&i.Outside,
+			&i.LeaveOpen,
 		); err != nil {
 			return nil, err
 		}
@@ -226,7 +227,7 @@ func (q *Queries) DueEveryTasks(ctx context.Context, arg DueEveryTasksParams) ([
 }
 
 const dueTasks = `-- name: DueTasks :many
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside FROM tasks WHERE enabled = 1 AND cron != '' AND next_at > 0 AND next_at <= ? ORDER BY next_at, id LIMIT 100
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside, leave_open FROM tasks WHERE enabled = 1 AND cron != '' AND next_at > 0 AND next_at <= ? ORDER BY next_at, id LIMIT 100
 `
 
 func (q *Queries) DueTasks(ctx context.Context, nextAt int64) ([]Task, error) {
@@ -268,6 +269,7 @@ func (q *Queries) DueTasks(ctx context.Context, nextAt int64) ([]Task, error) {
 			&i.RestUntil,
 			&i.Every,
 			&i.Outside,
+			&i.LeaveOpen,
 		); err != nil {
 			return nil, err
 		}
@@ -292,7 +294,7 @@ func (q *Queries) EndTaskRepairs(ctx context.Context) error {
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside FROM tasks WHERE id = ?
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside, leave_open FROM tasks WHERE id = ?
 `
 
 func (q *Queries) GetTask(ctx context.Context, id string) (Task, error) {
@@ -328,13 +330,14 @@ func (q *Queries) GetTask(ctx context.Context, id string) (Task, error) {
 		&i.RestUntil,
 		&i.Every,
 		&i.Outside,
+		&i.LeaveOpen,
 	)
 	return i, err
 }
 
 const insertTask = `-- name: InsertTask :exec
-INSERT INTO tasks (id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, every, outside)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO tasks (id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, every, outside, leave_open)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertTaskParams struct {
@@ -363,6 +366,7 @@ type InsertTaskParams struct {
 	Model           string
 	Every           string
 	Outside         string
+	LeaveOpen       int64
 }
 
 func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) error {
@@ -392,6 +396,7 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) error {
 		arg.Model,
 		arg.Every,
 		arg.Outside,
+		arg.LeaveOpen,
 	)
 	return err
 }
@@ -455,7 +460,7 @@ func (q *Queries) LastTaskSnapshots(ctx context.Context, arg LastTaskSnapshotsPa
 }
 
 const listTasks = `-- name: ListTasks :many
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside FROM tasks ORDER BY created_at, id
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside, leave_open FROM tasks ORDER BY created_at, id
 `
 
 func (q *Queries) ListTasks(ctx context.Context) ([]Task, error) {
@@ -497,6 +502,7 @@ func (q *Queries) ListTasks(ctx context.Context) ([]Task, error) {
 			&i.RestUntil,
 			&i.Every,
 			&i.Outside,
+			&i.LeaveOpen,
 		); err != nil {
 			return nil, err
 		}
@@ -724,7 +730,7 @@ func (q *Queries) StartTaskEvent(ctx context.Context, arg StartTaskEventParams) 
 }
 
 const tasksByEvent = `-- name: TasksByEvent :many
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside FROM tasks WHERE enabled = 1 AND event = ? ORDER BY created_at, id LIMIT 100
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside, leave_open FROM tasks WHERE enabled = 1 AND event = ? ORDER BY created_at, id LIMIT 100
 `
 
 func (q *Queries) TasksByEvent(ctx context.Context, event string) ([]Task, error) {
@@ -766,6 +772,7 @@ func (q *Queries) TasksByEvent(ctx context.Context, event string) ([]Task, error
 			&i.RestUntil,
 			&i.Every,
 			&i.Outside,
+			&i.LeaveOpen,
 		); err != nil {
 			return nil, err
 		}
@@ -781,7 +788,7 @@ func (q *Queries) TasksByEvent(ctx context.Context, event string) ([]Task, error
 }
 
 const tasksBySkill = `-- name: TasksBySkill :many
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside FROM tasks WHERE instr(ref, '#') > 1 AND substr(ref, 1, instr(ref, '#') - 1) = ?1 ORDER BY name, id
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside, leave_open FROM tasks WHERE instr(ref, '#') > 1 AND substr(ref, 1, instr(ref, '#') - 1) = ?1 ORDER BY name, id
 `
 
 func (q *Queries) TasksBySkill(ctx context.Context, slug string) ([]Task, error) {
@@ -823,6 +830,7 @@ func (q *Queries) TasksBySkill(ctx context.Context, slug string) ([]Task, error)
 			&i.RestUntil,
 			&i.Every,
 			&i.Outside,
+			&i.LeaveOpen,
 		); err != nil {
 			return nil, err
 		}
@@ -838,7 +846,7 @@ func (q *Queries) TasksBySkill(ctx context.Context, slug string) ([]Task, error)
 }
 
 const tasksOfSource = `-- name: TasksOfSource :many
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside FROM tasks WHERE substr(source, 1, length(CAST(?1 AS TEXT))) = CAST(?1 AS TEXT) ORDER BY source, source_key
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside, leave_open FROM tasks WHERE substr(source, 1, length(CAST(?1 AS TEXT))) = CAST(?1 AS TEXT) ORDER BY source, source_key
 `
 
 func (q *Queries) TasksOfSource(ctx context.Context, prefix string) ([]Task, error) {
@@ -880,6 +888,7 @@ func (q *Queries) TasksOfSource(ctx context.Context, prefix string) ([]Task, err
 			&i.RestUntil,
 			&i.Every,
 			&i.Outside,
+			&i.LeaveOpen,
 		); err != nil {
 			return nil, err
 		}
@@ -895,7 +904,7 @@ func (q *Queries) TasksOfSource(ctx context.Context, prefix string) ([]Task, err
 }
 
 const tasksWithHook = `-- name: TasksWithHook :many
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside FROM tasks WHERE enabled = 1 AND hook != '' ORDER BY created_at, id
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside, leave_open FROM tasks WHERE enabled = 1 AND hook != '' ORDER BY created_at, id
 `
 
 func (q *Queries) TasksWithHook(ctx context.Context) ([]Task, error) {
@@ -937,6 +946,7 @@ func (q *Queries) TasksWithHook(ctx context.Context) ([]Task, error) {
 			&i.RestUntil,
 			&i.Every,
 			&i.Outside,
+			&i.LeaveOpen,
 		); err != nil {
 			return nil, err
 		}
@@ -952,7 +962,7 @@ func (q *Queries) TasksWithHook(ctx context.Context) ([]Task, error) {
 }
 
 const upcomingTasks = `-- name: UpcomingTasks :many
-SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside FROM tasks WHERE enabled = 1 AND next_at > 0 ORDER BY next_at, id LIMIT ?
+SELECT id, name, kind, enabled, cron, event, ref, params, prompt, device, display, next_at, last_at, last_status, last_run_id, created_at, updated_at, token_id, agent, agent_label, agent_connection, profile, hook, source, source_key, model, rest_until, every, outside, leave_open FROM tasks WHERE enabled = 1 AND next_at > 0 ORDER BY next_at, id LIMIT ?
 `
 
 func (q *Queries) UpcomingTasks(ctx context.Context, limit int64) ([]Task, error) {
@@ -994,6 +1004,7 @@ func (q *Queries) UpcomingTasks(ctx context.Context, limit int64) ([]Task, error
 			&i.RestUntil,
 			&i.Every,
 			&i.Outside,
+			&i.LeaveOpen,
 		); err != nil {
 			return nil, err
 		}
@@ -1009,7 +1020,7 @@ func (q *Queries) UpcomingTasks(ctx context.Context, limit int64) ([]Task, error
 }
 
 const updateTask = `-- name: UpdateTask :execrows
-UPDATE tasks SET name = ?, kind = ?, enabled = ?, cron = ?, event = ?, ref = ?, params = ?, prompt = ?, device = ?, display = ?, next_at = ?, updated_at = ?, token_id = ?, agent = ?, agent_label = ?, agent_connection = ?, profile = ?, hook = ?, model = ?, every = ?, outside = ?
+UPDATE tasks SET name = ?, kind = ?, enabled = ?, cron = ?, event = ?, ref = ?, params = ?, prompt = ?, device = ?, display = ?, next_at = ?, updated_at = ?, token_id = ?, agent = ?, agent_label = ?, agent_connection = ?, profile = ?, hook = ?, model = ?, every = ?, outside = ?, leave_open = ?
 WHERE id = ?
 `
 
@@ -1035,6 +1046,7 @@ type UpdateTaskParams struct {
 	Model           string
 	Every           string
 	Outside         string
+	LeaveOpen       int64
 	ID              string
 }
 
@@ -1061,6 +1073,7 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (int64, 
 		arg.Model,
 		arg.Every,
 		arg.Outside,
+		arg.LeaveOpen,
 		arg.ID,
 	)
 	if err != nil {

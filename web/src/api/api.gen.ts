@@ -2860,6 +2860,7 @@ export type DeclaredHook = {
   fromSetting?: string
   /** How a file came: printed, downloaded, or saved by an app. For files only */
   kind?: "print" | "download" | "saved"
+  leaveOpen?: boolean
   /** The kind of event */
   on: "notification" | "mail" | "sms" | "call" | "app-updated" | "file"
   run: string
@@ -4918,6 +4919,8 @@ export type Input = {
   every?: string
   hook?: Filter
   kind: "script" | "agent"
+  /** Keep the apps the task opens open when it is over, for a task whose purpose that is. Off by default: they are closed */
+  leaveOpen?: boolean
   model?: "agent" | "fast"
   name: string
   params?: unknown
@@ -11216,6 +11219,8 @@ export type Task = {
   lastAt?: number
   lastRunId?: string
   lastStatus?: string
+  /** The apps the task opened stay open when it is over */
+  leaveOpen?: boolean
   /** The model role of a prompt: empty for the agent's model, or fast */
   model?: string
   name: string

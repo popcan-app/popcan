@@ -114,6 +114,7 @@ type Task struct {
 	RestUntil  int64           `json:"restUntil,omitempty" doc:"The hook seemed to cause its own events and takes none until then"`
 	Profile    int             `json:"profile"`
 	Display    int             `json:"display"`
+	LeaveOpen  bool            `json:"leaveOpen,omitempty" doc:"The apps the task opened stay open when it is over"`
 	NextAt     int64           `json:"nextAt,omitempty"`
 	LastAt     int64           `json:"lastAt,omitempty"`
 	LastStatus string          `json:"lastStatus,omitempty"`
@@ -147,6 +148,8 @@ type Input struct {
 	Model   string          `json:"model,omitempty" enum:"agent,fast"`
 	Profile int             `json:"profile,omitempty" minimum:"0" maximum:"999"`
 	Display int             `json:"display,omitempty" minimum:"0" maximum:"64"`
+	// LeaveOpen keeps the apps the task opened; without it they are closed when it is over.
+	LeaveOpen bool `json:"leaveOpen,omitempty" doc:"Keep the apps the task opens open when it is over, for a task whose purpose that is. Off by default: they are closed"`
 
 	Limits *sendlimits.SendLimitSet `json:"sendLimits,omitempty" doc:"Left out, the limits stay as they are. Only the owner may change them, and raise them only soon after signing in"`
 }
@@ -512,7 +515,7 @@ func (s *Service) insert(ctx context.Context, by saver, in Input, source, key st
 		Params: string(in.Params), Prompt: in.Prompt, Profile: int64(in.Profile), Display: int64(in.Display),
 		NextAt: s.nextAt(in.Enabled, in.Cron, in.Every, id, now), CreatedAt: now.Unix(), UpdatedAt: now.Unix(), TokenID: by.token,
 		Agent: by.agent, AgentLabel: by.label, AgentConnection: by.connection, Hook: hookText(in.Hook), Model: in.Model, Source: source, SourceKey: key,
-		Every: in.Every, Outside: by.outside,
+		Every: in.Every, Outside: by.outside, LeaveOpen: b2i(in.LeaveOpen),
 	})
 	if err != nil {
 		if limits != nil {
@@ -597,7 +600,7 @@ func (s *Service) replace(ctx context.Context, by saver, old Task, in Input, sou
 		ID: id, Name: in.Name, Kind: in.Kind, Enabled: b2i(in.Enabled), Cron: in.Cron, Event: in.Event, Ref: in.Ref,
 		Params: string(in.Params), Prompt: in.Prompt, Profile: int64(in.Profile), Display: int64(in.Display),
 		NextAt: s.nextAt(in.Enabled, in.Cron, in.Every, id, now), UpdatedAt: now.Unix(), TokenID: by.token, Agent: by.agent, AgentLabel: by.label,
-		AgentConnection: by.connection, Hook: hookText(in.Hook), Model: in.Model, Every: in.Every, Outside: by.outside,
+		AgentConnection: by.connection, Hook: hookText(in.Hook), Model: in.Model, Every: in.Every, Outside: by.outside, LeaveOpen: b2i(in.LeaveOpen),
 	})
 	if err != nil {
 		return Task{}, ErrStorage
@@ -1030,6 +1033,7 @@ func fromRow(r db.Task) Task {
 		Profile: int(r.Profile), Display: int(r.Display), NextAt: r.NextAt, LastAt: r.LastAt, LastStatus: r.LastStatus, LastRunID: r.LastRunID, TokenID: r.TokenID,
 		Agent: r.Agent, AgentLabel: r.AgentLabel, Connection: r.AgentConnection,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Model: r.Model, Source: r.Source, RestUntil: r.RestUntil, key: r.SourceKey, Outside: r.Outside,
+		LeaveOpen: r.LeaveOpen != 0,
 	}
 	if r.Params != "" {
 		t.Params = json.RawMessage(r.Params)

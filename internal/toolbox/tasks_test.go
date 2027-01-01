@@ -149,6 +149,17 @@ func TestTaskTools(t *testing.T) {
 	if _, err := box.Call(ctx, toolbox.Caller{Kind: "agent", ID: "builtin", Can: scopes("tasks.read")}, "tasks_schedule", json.RawMessage(`{"name":"x","prompt":"x","event":"apk-installed"}`)); !errors.Is(err, toolbox.ErrDenied) {
 		t.Error("scheduled without tasks.write", err)
 	}
+
+	for _, step := range []struct {
+		args string
+		want bool
+	}{{"", false}, {`,"leaveOpen":true`, true}, {"", true}, {`,"leaveOpen":false`, false}} {
+		text, err := call(ag, "tasks_schedule", `{"id":"`+byExt.ID+`","name":"Offers","skill":"offers#refresh","cron":"0 8 * * *"`+step.args+`}`)
+		var got tasks.Task
+		if err != nil || json.Unmarshal([]byte(text), &got) != nil || got.LeaveOpen != step.want {
+			t.Fatalf("leaveOpen after %q: %v %s", step.args, err, text)
+		}
+	}
 }
 
 func TestToolsOfATask(t *testing.T) {

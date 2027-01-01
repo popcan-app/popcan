@@ -34,10 +34,12 @@ type taskArgs struct {
 	Profile int             `json:"profile"`
 	Display int             `json:"display"`
 	Enabled *bool           `json:"enabled"`
+	// LeaveOpen left out with an id stays as it is.
+	LeaveOpen *bool `json:"leaveOpen"`
 }
 
 func (a taskArgs) input() (tasks.Input, error) {
-	in := tasks.Input{Name: a.Name, Cron: a.Cron, Every: a.Every, Event: a.Event, Profile: a.Profile, Display: a.Display, Enabled: a.Enabled == nil || *a.Enabled}
+	in := tasks.Input{Name: a.Name, Cron: a.Cron, Every: a.Every, Event: a.Event, Profile: a.Profile, Display: a.Display, Enabled: a.Enabled == nil || *a.Enabled, LeaveOpen: a.LeaveOpen != nil && *a.LeaveOpen}
 	switch {
 	case a.Skill != "" && strings.TrimSpace(a.Prompt) == "":
 		in.Kind, in.Ref, in.Params = tasks.KindScript, a.Skill, a.Params
@@ -119,17 +121,18 @@ func taskTools(d Deps) []Tool {
 			Name: "tasks_schedule", Scope: "tasks.write", Mutates: true,
 			Description: "Schedule a run, or change one you made (id). Give exactly one of skill (an approved function, slug#function, never a draft; it runs with the needs approved on main and your scopes) or prompt (you get it in a new chat on the same agent at that time; use it only when the refresh needs judgment), and exactly one of every (preferred: a period the server spreads out so runs do not all start at once), cron (five fields in the server's time zone, at most every 15 minutes, only when an exact minute matters) or event. You keep at most 20 schedules. A skill function costs no tokens, so prefer it. The owner is told about each one and can change or remove it. Only they set sendLimits, the limits on the SMS and mail it sends without asking; your changes keep them.",
 			Schema: obj(map[string]prop{
-				"id":      str("A schedule you made, to change it", 40),
-				"name":    str("What the schedule does, one line", 120),
-				"cron":    str("Five-field cron expression or @hourly, @daily, @weekly, @monthly", tasks.MaxCronLen),
-				"every":   str(everyHelp, 40),
-				"event":   enum("Run on an event instead of a time", tasks.Events...),
-				"skill":   str("An approved skill function, slug#function", 130),
-				"params":  anyValue("Parameters for the skill function"),
-				"prompt":  str("What to do, for yourself in a new chat", tasks.MaxPrompt),
-				"profile": profile(),
-				"display": display(),
-				"enabled": {"type": "boolean", "description": "On by default for a new schedule; unchanged when left out with id"},
+				"id":        str("A schedule you made, to change it", 40),
+				"name":      str("What the schedule does, one line", 120),
+				"cron":      str("Five-field cron expression or @hourly, @daily, @weekly, @monthly", tasks.MaxCronLen),
+				"every":     str(everyHelp, 40),
+				"event":     enum("Run on an event instead of a time", tasks.Events...),
+				"skill":     str("An approved skill function, slug#function", 130),
+				"params":    anyValue("Parameters for the skill function"),
+				"prompt":    str("What to do, for yourself in a new chat", tasks.MaxPrompt),
+				"profile":   profile(),
+				"display":   display(),
+				"enabled":   {"type": "boolean", "description": "On by default for a new schedule; unchanged when left out with id"},
+				"leaveOpen": {"type": "boolean", "description": "Keep the apps this task opens open when it ends. Off by default"},
 			}, "name"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				if c.Kind != "owner" && c.Kind != "token" && c.Kind != "agent" {
@@ -154,6 +157,9 @@ func taskTools(d Deps) []Tool {
 					}
 					if a.Enabled == nil {
 						in.Enabled = old.Enabled
+					}
+					if a.LeaveOpen == nil {
+						in.LeaveOpen = old.LeaveOpen
 					}
 					if c.Kind == "agent" {
 						t, err = svc.AgentUpdate(ctx, taskMaker(ctx, c), a.ID, in)

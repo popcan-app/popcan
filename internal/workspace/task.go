@@ -39,7 +39,9 @@ type PromptTask struct {
 	Enabled bool
 	Model   string
 	Profile int
-	Prompt  string
+	// LeaveOpen keeps the apps the task opened when it is over.
+	LeaveOpen bool
+	Prompt    string
 }
 
 func taskErr(format string, args ...any) error {
@@ -75,7 +77,7 @@ func joined(v []string) string {
 	return s
 }
 
-// ParseTask reads a TASK.md. The header takes title, enabled, model, profile and one of cron, every with around or window, event and hook with app, from, words, kind and type, one a line.
+// ParseTask reads a TASK.md. The header takes title, enabled, model, profile, leave-open and one of cron, every with around or window, event and hook with app, from, words, kind and type, one a line.
 func ParseTask(src string) (PromptTask, error) {
 	if len(src) > MaxTaskBytes || !utf8.ValidString(src) {
 		return PromptTask{}, taskErr("must be UTF-8 text of at most %d bytes", MaxTaskBytes)
@@ -147,6 +149,11 @@ func ParseTask(src string) (PromptTask, error) {
 				return PromptTask{}, taskErr("enabled must be true or false")
 			}
 			t.Enabled = val == "true"
+		case "leave-open":
+			if val != "true" && val != "false" {
+				return PromptTask{}, taskErr("leave-open must be true or false")
+			}
+			t.LeaveOpen = val == "true"
 		case "model":
 			if !slices.Contains(TaskModels, val) {
 				return PromptTask{}, taskErr("model is a role: %s", strings.Join(TaskModels, " or "))
@@ -155,7 +162,7 @@ func ParseTask(src string) (PromptTask, error) {
 				t.Model = val
 			}
 		default:
-			return PromptTask{}, taskErr("the header takes title, cron, every, around, window, event, hook, app, from, words, kind, type, enabled, model and profile")
+			return PromptTask{}, taskErr("the header takes title, cron, every, around, window, event, hook, app, from, words, kind, type, enabled, model, profile and leave-open")
 		}
 	}
 	if f.On != "" {
@@ -238,6 +245,9 @@ func (t PromptTask) Encode() (string, error) {
 	line("model", t.Model)
 	if t.Profile > 0 {
 		line("profile", strconv.Itoa(t.Profile))
+	}
+	if t.LeaveOpen {
+		line("leave-open", "true")
 	}
 	b.WriteString("---\n\n" + strings.TrimSpace(t.Prompt) + "\n")
 	_, err := ParseTask(b.String())

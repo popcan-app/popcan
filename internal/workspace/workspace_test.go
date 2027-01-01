@@ -262,6 +262,13 @@ func TestParseTask(t *testing.T) {
 	if err != nil || got.Hook == nil || got.Profile != 10 || got.Model != "" || !slices.Equal(got.Hook.From, []string{"@shop.example", "bills@bank.example"}) || !slices.Equal(got.Hook.Words, []string{"invoice"}) {
 		t.Fatalf("%+v %v", got, err)
 	}
+	got, err = ParseTask("---\ntitle: Radio\nevent: server-started\nleave-open: true\n---\nOpen the radio")
+	if out, eerr := got.Encode(); err != nil || eerr != nil || !got.LeaveOpen || !strings.Contains(out, "leave-open: true\n") {
+		t.Fatalf("%+v %v %v\n%s", got, err, eerr, out)
+	}
+	if _, err := ParseTask("---\ntitle: Radio\nleave-open: yes\n---\nOpen the radio"); err == nil {
+		t.Fatal("leave-open: yes was taken")
+	}
 	got, err = ParseTask("---\ntitle: Weather\nevery: Daily\naround: 07:00\n---\nCheck it")
 	if err != nil || got.Every != "daily around 07:00" {
 		t.Fatalf("%+v %v", got, err)

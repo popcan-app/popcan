@@ -182,6 +182,14 @@ type AppAccessChoice struct {
 	At       int64
 }
 
+type AppChain struct {
+	Chain     string
+	Before    string
+	Displays  string
+	StartedAt int64
+	OverAt    int64
+}
+
 type AppEvent struct {
 	ID        int64
 	At        int64
@@ -1267,6 +1275,14 @@ type OidcKey struct {
 	MadeAt int64
 }
 
+type OpenedApp struct {
+	App      string
+	Chain    string
+	Display  int64
+	OpenedAt int64
+	OverAt   int64
+}
+
 type Owner struct {
 	ID           int64
 	Name         string
@@ -2277,6 +2293,7 @@ type Task struct {
 	RestUntil       int64
 	Every           string
 	Outside         string
+	LeaveOpen       int64
 }
 
 type TaskEvent struct {

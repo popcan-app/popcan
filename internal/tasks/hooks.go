@@ -330,7 +330,7 @@ func (s *Service) SyncHooks(ctx context.Context, all map[string]declare.Declared
 			if name == "" {
 				name = slug + " " + h.Run
 			}
-			in, err := s.Validate(Input{Name: name, Kind: KindScript, Enabled: true, Ref: slug + "#" + h.Run, Hook: &f})
+			in, err := s.Validate(Input{Name: name, Kind: KindScript, Enabled: true, Ref: slug + "#" + h.Run, Hook: &f, LeaveOpen: h.LeaveOpen})
 			if err != nil {
 				continue
 			}
