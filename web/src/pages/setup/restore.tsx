@@ -155,7 +155,7 @@ export function Restore({
     onDisk ? FAST : 0,
   )
   const disks = plugged.data?.items ?? []
-  const chosen = disks.find((d) => d.id === disk) ?? (disks.length === 1 ? disks[0] : undefined)
+  const plug = disks.find((d) => d.id === disk) ?? (disks.length === 1 ? disks[0] : undefined)
   const works = ["unpacking", "looking", "opening", "restoring"].includes(state)
   const live = useQuery("setup:restore", () => setupRestoreGet({ token }), works ? FAST : 0)
   const [taken, setTaken] = useState(live.data)
@@ -252,7 +252,7 @@ export function Restore({
       }
       const place = {
         ...inputOf(kind, { ...v, name: t(PLACE_KIND[kind]) }, false, host?.hostKey),
-        ...(kind === "disk" && chosen ? { disk: chosen.id } : {}),
+        ...(kind === "disk" && plug ? { disk: plug.id } : {}),
       }
       setSeen(await setupRestorePlace({ token, place }))
       setHost(undefined)
@@ -311,7 +311,7 @@ export function Restore({
     const fields = OF[kind].filter((id) => id !== "name")
     const ready =
       needed(kind, false, false).every((id) => id === "name" || v[id].trim() !== "") &&
-      (kind !== "disk" || chosen !== undefined)
+      (kind !== "disk" || plug !== undefined)
     const { error: why } = seen ?? {}
     return {
       id: "place",
@@ -404,7 +404,7 @@ export function Restore({
                     type="radio"
                     name="disk"
                     title={[d.model || t("disks.drive.nameless"), diskSize(d.size)].join(", ")}
-                    checked={chosen?.id === d.id}
+                    checked={plug?.id === d.id}
                     onChange={() => setDisk(d.id)}
                   >
                     {d.serial ? t("disks.drive.serial", { serial: d.serial }) : t("disks.drive.noSerial")}

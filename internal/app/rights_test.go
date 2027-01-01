@@ -17,7 +17,7 @@ import (
 // openOperations are all that work without a session or a token's scope. Everything else without a scope is the owner's.
 var openOperations = []string{
 	"help-claim", "help-visit", "machines-hello", "main-aside", "me-invite-begin", "me-invite-check", "me-invite-finish", "me-sign-in-begin", "me-sign-in-finish",
-	"passkey-sign-in-begin", "passkey-sign-in-finish", "recover", "recover-code", "session-state", "setup", "setup-check", "setup-restore-clouds", "setup-restore-file",
+	"passkey-sign-in-begin", "passkey-sign-in-finish", "recover", "recover-code", "session-state", "setup", "setup-check", "setup-restore-clouds", "setup-restore-disks", "setup-restore-file",
 	"setup-restore-get", "setup-restore-key", "setup-restore-look", "setup-restore-piece", "setup-restore-place", "setup-restore-restart",
 	"setup-restore-show", "setup-restore-sign-in", "setup-restore-sign-in-code", "setup-restore-sign-in-get", "setup-restore-start", "setup-restore-stop", "setup-restore-upload", "sign-in", "widgets-picture", "widgets-render",
 }
