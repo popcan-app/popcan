@@ -57,8 +57,8 @@ test("the example says what it holds, the name of the installation too", () => {
   const said = groups(EXAMPLE)
   expect(said.opened).toEqual(["Home, Phone, Tasks, Usage, in a wide window"])
   expect(said.alone).toContain("14 skill runs, 13 of them good")
-  expect(said.agents).toContain("Model claude-opus-5-6: up to 400,000 tokens")
-  expect(said.agents).toContain(`Model ${t("stats.agent.otherName")}: up to 20,000 tokens`)
+  expect(said.agents).toContain("Model claude-opus-5-6: up to 400K tokens")
+  expect(said.agents).toContain(`Model ${t("stats.agent.otherName")}: up to 20K tokens`)
 })
 
 test("a day without anything, and what is no batch, break nothing", () => {

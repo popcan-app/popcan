@@ -33,6 +33,8 @@ import { usageGet, usageModels, type Price, type UsageReport, type UsageRow } fr
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { attempt } from "../lib/act"
+import { Counted } from "../lib/counted"
+import { shortCount } from "../lib/format"
 import { OpenTable } from "../lib/open-table"
 import { useSettings, type Settings } from "../lib/settings"
 import { useQuery } from "../lib/use-query"
@@ -50,7 +52,6 @@ import {
   modelTotals,
   money,
   perRun,
-  tokens,
   valueOf,
   type Metric,
   type ModelTotal,
@@ -76,8 +77,7 @@ const barTones: Record<SpendTone, string> = {
   muted: "bg-muted-foreground",
 }
 
-const count = (v: number) => v.toLocaleString()
-const fmt = (metric: Metric) => (v: number) => (metric === "cost" ? money(v) : tokens(v))
+const fmt = (metric: Metric) => (v: number) => (metric === "cost" ? money(v) : shortCount(v))
 
 function SpendChart({ report, models, metric }: { report: UsageReport; models: ModelTotal[]; metric: Metric }) {
   const days = dayRange(report.from, report.today)
@@ -135,7 +135,11 @@ function whereColumns(group: Group, prices: readonly Price[]): DataTableColumn<U
     id: "runs",
     header: t("usage.where.column.runs"),
     align: "end",
-    cell: (r) => <span className="tabular-nums">{count(r.requests)}</span>,
+    cell: (r) => (
+      <span className="tabular-nums">
+        <Counted of={r.requests} />
+      </span>
+    ),
   }
   if (group === "skills") {
     return [
@@ -145,7 +149,11 @@ function whereColumns(group: Group, prices: readonly Price[]): DataTableColumn<U
         id: "failed",
         header: t("usage.where.column.failed"),
         align: "end",
-        cell: (r) => <span className="tabular-nums">{count(r.failed)}</span>,
+        cell: (r) => (
+          <span className="tabular-nums">
+            <Counted of={r.failed} />
+          </span>
+        ),
       },
       {
         id: "time",
@@ -172,7 +180,9 @@ function whereColumns(group: Group, prices: readonly Price[]): DataTableColumn<U
       id: "tokens",
       header: t("usage.where.column.tokens"),
       align: "end",
-      cell: (r) => <span className="tabular-nums">{r.input + r.output ? tokens(r.input + r.output) : "—"}</span>,
+      cell: (r) => (
+        <span className="tabular-nums">{r.input + r.output ? <Counted of={r.input + r.output} /> : "—"}</span>
+      ),
     },
     {
       id: "cache",
@@ -234,25 +244,37 @@ function modelColumns(total: number, metric: Metric): DataTableColumn<ModelTotal
       id: "requests",
       header: t("usage.models.column.requests"),
       align: "end",
-      cell: (m) => <span className="tabular-nums">{count(m.requests)}</span>,
+      cell: (m) => (
+        <span className="tabular-nums">
+          <Counted of={m.requests} />
+        </span>
+      ),
     },
     {
       id: "input",
       header: t("usage.models.column.input"),
       align: "end",
-      cell: (m) => <span className="tabular-nums">{tokens(m.input)}</span>,
+      cell: (m) => (
+        <span className="tabular-nums">
+          <Counted of={m.input} />
+        </span>
+      ),
     },
     {
       id: "cached",
       header: t("usage.models.column.cached"),
       align: "end",
-      cell: (m) => <span className="tabular-nums">{m.cached ? tokens(m.cached) : "—"}</span>,
+      cell: (m) => <span className="tabular-nums">{m.cached ? <Counted of={m.cached} /> : "—"}</span>,
     },
     {
       id: "output",
       header: t("usage.models.column.output"),
       align: "end",
-      cell: (m) => <span className="tabular-nums">{tokens(m.output)}</span>,
+      cell: (m) => (
+        <span className="tabular-nums">
+          <Counted of={m.output} />
+        </span>
+      ),
     },
     {
       id: "cost",
@@ -479,8 +501,10 @@ export default function UsagePage() {
               >
                 <WidgetStat
                   variant="tile"
-                  value={count(requests)}
-                  caption={t("usage.card.requests.caption", { tokens: tokens(input + output + cached) })}
+                  value={<Counted of={requests} />}
+                  caption={
+                    <Counted of={(n) => t("usage.card.requests.caption", { tokens: n(input + output + cached) })} />
+                  }
                 />
               </WidgetCard>
             </div>
@@ -530,9 +554,13 @@ export default function UsagePage() {
                 <div className="flex min-w-0 items-baseline justify-between gap-2">
                   <span className="min-w-0 truncate font-semibold">{t("usage.limits.tokensToday")}</span>
                   <span className="shrink-0 tabular-nums">
-                    {dayBudget > 0
-                      ? t("usage.card.budget.caption", { spent: tokens(today), budget: tokens(dayBudget) })
-                      : t("usage.tokens.todayCaption", { tokens: tokens(today) })}
+                    <Counted
+                      of={(n) =>
+                        dayBudget > 0
+                          ? t("usage.card.budget.caption", { spent: n(today), budget: n(dayBudget) })
+                          : t("usage.tokens.todayCaption", { tokens: n(today) })
+                      }
+                    />
                   </span>
                 </div>
                 {dayBudget > 0 && (
@@ -616,11 +644,16 @@ export default function UsagePage() {
               <KeyValueGrid
                 className="min-w-0 flex-1 basis-80"
                 items={[
-                  { id: "read", label: t("usage.cache.read"), value: tokens(cached), hint: t("usage.cache.readHint") },
+                  {
+                    id: "read",
+                    label: t("usage.cache.read"),
+                    value: <Counted of={cached} />,
+                    hint: t("usage.cache.readHint"),
+                  },
                   {
                     id: "written",
                     label: t("usage.cache.written"),
-                    value: tokens(written),
+                    value: <Counted of={written} />,
                     hint: t("usage.cache.writtenHint"),
                   },
                   {
@@ -635,7 +668,7 @@ export default function UsagePage() {
             <SettingsGroup>
               <SettingsRow label={t("usage.cache.biggest.label")} description={t("usage.cache.biggest.description")}>
                 <span className="text-xs text-muted-foreground tabular-nums">
-                  {t("usage.cache.biggest.value", { tokens: tokens(cachedPerRequest(models)) })}
+                  <Counted of={(n) => t("usage.cache.biggest.value", { tokens: n(cachedPerRequest(models)) })} />
                 </span>
               </SettingsRow>
               <SettingsRow label={t("usage.cache.keep.label")} description={t("usage.cache.keep.description")}>

@@ -2243,6 +2243,8 @@ export type CeremonyOutBody = {
 export type Chat = {
   /** The app on the server this chat sets up */
   app?: string
+  /** How many of inputTokens the provider only read again from its cache; absent when there were none or nobody told */
+  cachedTokens?: number
   /** The API client that opened the chat with its token and the only one that writes in it */
   client?: string
   connection?: string

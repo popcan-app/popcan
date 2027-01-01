@@ -1,11 +1,25 @@
 import { expect, test } from "bun:test"
-import { bytes, dayOf, preciseClock } from "./format"
+import { bytes, dayOf, exactCount, preciseClock, shortCount } from "./format"
 
 test("dayOf groups by local calendar day", () => {
   const now = new Date(2026, 11, 5, 14, 0).getTime()
   expect(dayOf(new Date(2026, 11, 5, 0, 1).getTime() / 1000, now)).toBe("today")
   expect(dayOf(new Date(2026, 11, 4, 23, 59).getTime() / 1000, now)).toBe("yesterday")
   expect(dayOf(new Date(2026, 11, 3, 12, 0).getTime() / 1000, now)).toBe("earlier")
+})
+
+test("large counts are short, and whole when asked", () => {
+  for (const [n, short, exact] of [
+    [-5, "0", "0"],
+    [950, "950", "950"],
+    [3500, "3.5K", "3,500"],
+    [45_120, "45K", "45,120"],
+    [999_999, "1M", "999,999"],
+    [3_278_465, "3.3M", "3,278,465"],
+  ] as const) {
+    expect(shortCount(n)).toBe(short)
+    expect(exactCount(n)).toBe(exact)
+  }
 })
 
 test("bytes scales units", () => {

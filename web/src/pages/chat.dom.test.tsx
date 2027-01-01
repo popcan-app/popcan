@@ -31,9 +31,9 @@ const chat = {
   inputTokens: 1200,
   outputTokens: 300,
 }
-const serveChat = () =>
+const serveChat = (over: object = {}) =>
   serve({
-    "/agent/chats/chat_1": { chat, items: [], pending: [], display: 0 },
+    "/agent/chats/chat_1": { chat: { ...chat, ...over }, items: [], pending: [], display: 0 },
     "/agent/status": { ready: true, running: 1, connectionName: "Model" },
     "/agent/connections": [],
     "POST /agent/chats/chat_1/cancel": {},
@@ -55,7 +55,20 @@ test("on a narrow screen the chat is alone and what is known about it opens from
   await pick(t("agent.inspector.chat.title"))
   const box = await until(() => document.querySelector('[role="dialog"]'), "the details")
   expect(box.textContent).toContain(t("agentp.chat.toolCalls"))
-  expect(box.textContent).toContain(t("agentp.chat.tokensValue", { input: 1200, output: 300 }))
+  expect(box.textContent).toContain("1.2K in · 300 out")
+  expect(box.textContent).not.toContain("from cache")
+})
+
+test("what a chat read again from the cache is said, short to see and whole to hear", async () => {
+  setNarrow(true)
+  serveChat({ inputTokens: 3_278_465, cachedTokens: 2_900_100, outputTokens: 45_120 })
+  app = await openPage("/agent/chat_1", Agent)
+  await until(() => heading() === chat.title, "the chat")
+  await pick(t("agent.inspector.chat.title"))
+  const exact = "3,278,465 in (2,900,100 from cache) · 45,120 out"
+  const words = await until(() => document.querySelector(`[title="${exact}"]`), "the counts")
+  expect(words.querySelector("[aria-hidden]")?.textContent).toBe("3.3M in (2.9M from cache) · 45K out")
+  expect(words.querySelector(".sr-only")?.textContent).toBe(exact)
 })
 
 test("a chat is deleted from the menu after a question, in a wide window too", async () => {

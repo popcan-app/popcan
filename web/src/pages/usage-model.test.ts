@@ -12,7 +12,6 @@ import {
   money,
   perRun,
   priceState,
-  tokens,
 } from "./usage-model"
 
 const row = (kind: UsageRow["kind"], subject: string, model: string, input: number, output: number): UsageRow => ({
@@ -40,18 +39,6 @@ const price = (model: string, input: number, name = ""): Price => ({
   cacheWrite5m: 0,
   cacheWrite1h: 0,
   custom: false,
-})
-
-test("tokens", () => {
-  for (const [v, want] of [
-    [0, "0"],
-    [-5, "0"],
-    [999, "999"],
-    [1500, "1.5K"],
-    [25_000, "25K"],
-    [2_400_000, "2.4M"],
-  ] as const)
-    expect(tokens(v)).toBe(want)
 })
 
 test("hit rate never divides by zero", () => {

@@ -8186,6 +8186,11 @@
             "description": "The app on the server this chat sets up",
             "type": "string"
           },
+          "cachedTokens": {
+            "description": "How many of inputTokens the provider only read again from its cache; absent when there were none or nobody told",
+            "format": "int64",
+            "type": "integer"
+          },
           "client": {
             "description": "The API client that opened the chat with its token and the only one that writes in it",
             "type": "string"

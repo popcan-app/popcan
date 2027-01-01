@@ -2,6 +2,7 @@ import { Panel, type DataTableColumn } from "@popcan/ui"
 import { useId, useState, type ReactNode } from "react"
 import type { UsageModel, UsageModels, UsageSource } from "../api/api.gen"
 import { t } from "../i18n"
+import { shortCount } from "../lib/format"
 import { OpenTable } from "../lib/open-table"
 import type { Query } from "../lib/use-query"
 import { dateText } from "./usage-advice-model"
@@ -42,10 +43,10 @@ const columns = (): DataTableColumn<Line>[] => [
         <bdi className="font-medium [overflow-wrap:anywhere]">{m.name ?? m.model}</bdi>
         <span className="text-xs text-muted-foreground">
           {m.above !== undefined
-            ? t("usage.modelList.above", { count: m.above })
+            ? t("usage.modelList.above", { count: shortCount(m.above) })
             : [
                 m.maker,
-                m.context ? t("usage.modelList.context", { count: m.context }) : undefined,
+                m.context ? t("usage.modelList.context", { count: shortCount(m.context) }) : undefined,
                 m.retired ? t("usage.modelList.retired") : undefined,
               ]
                 .filter(Boolean)

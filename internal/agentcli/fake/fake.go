@@ -91,6 +91,7 @@ type line struct {
 	Failed bool            `json:"failed,omitempty"`
 	In     int64           `json:"in,omitempty"`
 	Out    int64           `json:"out,omitempty"`
+	Cached int64           `json:"cached,omitempty"`
 	Reset  int64           `json:"reset,omitempty"`
 	File   string          `json:"file,omitempty"`
 	Writes bool            `json:"writes,omitempty"`
@@ -113,7 +114,7 @@ func (decoder) Line(raw []byte) []agentcli.Event {
 	case "result":
 		return []agentcli.Event{agentcli.ToolResult{ID: l.ID, Text: l.Text, Failed: l.Failed}}
 	case "usage":
-		return []agentcli.Event{agentcli.Usage{Model: l.Model, Calls: 1, Input: l.In, Output: l.Out}}
+		return []agentcli.Event{agentcli.Usage{Model: l.Model, Calls: 1, Input: l.In, Output: l.Out, Cached: l.Cached}}
 	case "limited":
 		e := agentcli.Limited{}
 		if l.Reset > 0 {
@@ -160,6 +161,11 @@ func (c *CLI) Session(id string) { c.emit(line{Type: "session", ID: id}) }
 func (c *CLI) Say(text string)   { c.emit(line{Type: "text", Text: text}) }
 func (c *CLI) Usage(in, out int64) {
 	c.emit(line{Type: "usage", Model: "fake-model", In: in, Out: out})
+}
+
+// Cached is Usage with tokens from a cache, which in does not count.
+func (c *CLI) Cached(in, cached, out int64) {
+	c.emit(line{Type: "usage", Model: "fake-model", In: in, Cached: cached, Out: out})
 }
 
 // End writes one of done, failed, signed-out, session-lost and limited.

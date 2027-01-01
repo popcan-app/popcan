@@ -38,6 +38,18 @@ export function currentHourCycle(): HourCycle {
   return hourCycle
 }
 
+const compact = new Intl.NumberFormat(locale, { notation: "compact" })
+const exact = new Intl.NumberFormat(locale)
+
+/** A count that may be large, as 950, 3.5K, 45K or 3.3M. `exactCount` is the whole of it. */
+export function shortCount(n: number): string {
+  return compact.format(Math.max(0, Math.round(n)))
+}
+
+export function exactCount(n: number): string {
+  return exact.format(Math.max(0, Math.round(n)))
+}
+
 export type Day = "today" | "yesterday" | "earlier"
 
 export function dayOf(unixSeconds: number, nowMs: number): Day {

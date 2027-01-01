@@ -69,6 +69,7 @@ type AgentChat struct {
 	App               string
 	GoesOn            int64
 	WentOnAt          int64
+	CachedTokens      int64
 }
 
 type AgentConnection struct {

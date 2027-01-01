@@ -6,12 +6,6 @@ const tones: readonly SpendTone[] = ["primary", "agent", "ok", "warn", "brand", 
 export type Metric = "cost" | "tokens"
 export type PriceState = "priced" | "free" | "unpriced" | "plan"
 
-export function tokens(v: number): string {
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`
-  if (v >= 1000) return `${(v / 1000).toFixed(v >= 10_000 ? 0 : 1)}K`
-  return String(Math.max(0, Math.round(v)))
-}
-
 export function money(micro: number): string {
   return formatMoney(micro / 1_000_000)
 }

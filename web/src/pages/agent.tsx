@@ -69,6 +69,7 @@ import {
 } from "./agent-model"
 import { FileChips, useFilePicker } from "./chat-files"
 import { ChatLog } from "./chat-log"
+import { ChatTokens } from "./chat-tokens"
 import { CutOff, RenameDialog, Replies, Waiting } from "./chat-next"
 import { askedNow, repliesFor, toldInChat } from "./chat-next-model"
 import { ScreenFrame } from "./screen-frame"
@@ -134,7 +135,11 @@ function ChatInspector({
           <KeyValueRow label={t("agentp.chat.toolCalls")} value={toolCalls.toLocaleString()} />
           <KeyValueRow
             label={t("agentp.chat.tokens")}
-            value={t("agentp.chat.tokensValue", { input: chat.inputTokens, output: chat.outputTokens })}
+            value={
+              <span className="whitespace-normal">
+                <ChatTokens input={chat.inputTokens} cached={chat.cachedTokens} output={chat.outputTokens} />
+              </span>
+            }
           />
           {chat.client && <KeyValueRow label={t("agentp.chat.source")} value={<bdi>{chat.client}</bdi>} />}
           {chat.source === "task" && <KeyValueRow label={t("agentp.chat.source")} value={t("agentp.chat.fromTask")} />}

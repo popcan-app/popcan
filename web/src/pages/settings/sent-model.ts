@@ -1,4 +1,5 @@
 import { has, locale, t, type MessageKey } from "../../i18n"
+import { shortCount } from "../../lib/format"
 import { humanize } from "../link-model"
 
 export const GROUPS = ["server", "opened", "phone", "agents", "alone", "backups", "inbox", "setup", "other"] as const
@@ -118,7 +119,10 @@ const FAMILIES: Readonly<Record<string, (rest: string, count: number) => readonl
     const key = AGENT_FAULTS[code]
     return key && ["agents", t("stats.agent.failed", { reason: t(key) })]
   },
-  "agent.tokens.": (id, count) => ["agents", t("stats.agent.tokens", { name: agentName(id), count })],
+  "agent.tokens.": (id, count) => [
+    "agents",
+    t("stats.agent.tokens", { name: agentName(id), count: shortCount(count) }),
+  ],
 }
 
 const WIDTHS = { "panel.wide": "stats.window.wide", "panel.small": "stats.window.small" } as const
@@ -158,9 +162,12 @@ function dayWords(v: unknown): DayWords {
   }
   lines.get("opened")?.unshift(...opened(sections, all))
   for (const [name, count] of Object.entries(numbers(day.models)))
-    lines
-      .get("agents")
-      ?.push(t("stats.agent.model", { name: name === "other" ? t("stats.agent.otherName") : name, count }))
+    lines.get("agents")?.push(
+      t("stats.agent.model", {
+        name: name === "other" ? t("stats.agent.otherName") : name,
+        count: shortCount(count),
+      }),
+    )
   return {
     date: text(day.date),
     groups: GROUPS.flatMap((group) => {

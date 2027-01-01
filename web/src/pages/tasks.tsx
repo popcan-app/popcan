@@ -39,7 +39,8 @@ import {
 import { t } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
 import { errorText as errText } from "../lib/act"
-import { when } from "../lib/format"
+import { Counted } from "../lib/counted"
+import { exactCount, when } from "../lib/format"
 import { DeleteQuestion, Dock, H2, Line, Lines } from "../lib/page-parts"
 import { navigate } from "../lib/router"
 import { useNarrow } from "../lib/use-narrow"
@@ -82,21 +83,25 @@ import {
   type TaskBudget,
 } from "./tasks-model"
 import { valuesText } from "./task-values-model"
-import { money, tokens } from "./usage-model"
+import { ChatTokens } from "./chat-tokens"
+import { money } from "./usage-model"
 
 function BudgetRow({ budget }: { budget: TaskBudget }) {
-  const text = t("tasks.budget.tokens", { used: tokens(budget.tokensToday), max: tokens(budget.dailyBudget) })
+  const text = (n: (count: number) => string) =>
+    t("tasks.budget.tokens", { used: n(budget.tokensToday), max: n(budget.dailyBudget) })
   return (
     <div className="grid min-w-0 gap-1.5 border-t border-border p-2.5 text-sm">
       <div className="flex min-w-0 justify-between gap-2.5">
         <span className="min-w-0 truncate">{t("tasks.budget.today")}</span>
-        <span className="min-w-0 truncate tabular-nums">{text}</span>
+        <span className="min-w-0 truncate tabular-nums">
+          <Counted of={text} />
+        </span>
       </div>
       <Meter
         label={t("tasks.budget.today")}
         value={Math.min(budget.tokensToday, budget.dailyBudget)}
         max={budget.dailyBudget}
-        valueText={text}
+        valueText={text(exactCount)}
         tone="agent"
       />
     </div>
@@ -136,7 +141,9 @@ function RunLine({ run, kind, now, onOpen }: { run: RunView; kind: Task["kind"];
       }
       end={
         kind === "agent" && spent > 0 ? (
-          <span className="text-muted-foreground">{t("tasks.runs.tokens", { count: tokens(spent) })}</span>
+          <span className="text-muted-foreground">
+            <ChatTokens input={run.input ?? 0} cached={run.cached} output={run.output ?? 0} />
+          </span>
         ) : undefined
       }
       onOpen={onOpen}
@@ -389,10 +396,16 @@ function TaskPage({ id }: { id: string }) {
                     {budget && (
                       <KeyValueRow
                         label={t("tasks.budget.task")}
-                        value={t("tasks.budget.taskValue", {
-                          cost: money(budget.taskCost),
-                          tokens: tokens(budget.taskTokens),
-                        })}
+                        value={
+                          <Counted
+                            of={(n) =>
+                              t("tasks.budget.taskValue", {
+                                cost: money(budget.taskCost),
+                                tokens: n(budget.taskTokens),
+                              })
+                            }
+                          />
+                        }
                       />
                     )}
                     {budget && budget.dailyBudget > 0 && <BudgetRow budget={budget} />}

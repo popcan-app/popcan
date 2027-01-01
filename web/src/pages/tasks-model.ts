@@ -429,6 +429,7 @@ export interface RunView {
   event?: string
   input?: number
   output?: number
+  cached?: number
   steps: RunStep[]
 }
 
@@ -463,6 +464,7 @@ export function runOfChat(c: Chat): RunView {
     event: c.event,
     input: c.inputTokens,
     output: c.outputTokens,
+    cached: c.cachedTokens,
     steps: [],
   }
 }

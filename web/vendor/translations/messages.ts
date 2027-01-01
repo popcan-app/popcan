@@ -455,6 +455,7 @@ export type MessageKey =
   | "agentp.chat.repliesHint"
   | "agentp.chat.source"
   | "agentp.chat.tokens"
+  | "agentp.chat.tokensCached"
   | "agentp.chat.tokensValue"
   | "agentp.chat.toolCalls"
   | "agentp.chat.waiting"
@@ -12130,7 +12131,6 @@ export type MessageKey =
   | "tasks.runs.last"
   | "tasks.runs.none"
   | "tasks.runs.title"
-  | "tasks.runs.tokens"
   | "tasks.schedule.daily"
   | "tasks.schedule.hand"
   | "tasks.schedule.hours"
@@ -13881,6 +13881,7 @@ export interface MessageArgs {
   "agentdata.used": { files: number; size: string | number }
   "agentp.add.appBy": { vendor: string | number }
   "agentp.chat.clientOnly": { name: string | number }
+  "agentp.chat.tokensCached": { cached: string | number; input: string | number; output: string | number }
   "agentp.chat.tokensValue": { input: string | number; output: string | number }
   "agentp.conn.about": { provider: string | number }
   "agentp.conn.aboutAt": { address: string | number; provider: string | number }
@@ -13893,8 +13894,8 @@ export interface MessageArgs {
   "agentp.conn.removeTitle": { name: string | number }
   "agentp.conn.testFailed": { error: string | number; time: string | number }
   "agentp.conn.testOk": { time: string | number }
-  "agentp.conn.used": { used: number }
-  "agentp.conn.usedOf": { budget: number; used: number }
+  "agentp.conn.used": { used: string | number }
+  "agentp.conn.usedOf": { budget: string | number; used: string | number }
   "agentp.ext.about.page": { vendor: string | number }
   "agentp.ext.addDescription": { name: string | number; vendor: string | number; version: string | number }
   "agentp.ext.addTitle": { name: string | number }
@@ -15790,8 +15791,8 @@ export interface MessageArgs {
   "stash.who.skill": { name: string | number }
   "stats.agent.chats": { count: number }
   "stats.agent.failed": { reason: string | number }
-  "stats.agent.model": { count: number; name: string | number }
-  "stats.agent.tokens": { count: number; name: string | number }
+  "stats.agent.model": { count: string | number; name: string | number }
+  "stats.agent.tokens": { count: string | number; name: string | number }
   "stats.alone.repairs": { count: number; fixed: string | number }
   "stats.alone.runs": { count: number; ok: string | number }
   "stats.alone.skills": { count: number }
@@ -16081,7 +16082,6 @@ export interface MessageArgs {
   "tasks.profile.item": { id: string | number }
   "tasks.runs.item": { number: string | number }
   "tasks.runs.last": { count: number }
-  "tasks.runs.tokens": { count: string | number }
   "tasks.schedule.daily": { time: string | number }
   "tasks.schedule.hours": { count: number }
   "tasks.schedule.minutes": { count: number }
@@ -16330,9 +16330,9 @@ export interface MessageArgs {
   "usage.card.cache.caption": { saved: string | number }
   "usage.card.requests.caption": { tokens: string | number }
   "usage.card.spent.caption": { period: "today" | "week" | (string & {}) }
-  "usage.modelList.above": { count: number }
+  "usage.modelList.above": { count: string | number }
   "usage.modelList.changed": { date: string | number }
-  "usage.modelList.context": { count: number }
+  "usage.modelList.context": { count: string | number }
   "usage.modelList.since": { date: string | number }
   "usage.models.shareLabel": { name: string | number }
   "usage.models.worth": { cost: string | number }

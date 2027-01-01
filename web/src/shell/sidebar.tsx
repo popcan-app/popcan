@@ -25,6 +25,7 @@ import { locale, t } from "../i18n"
 import { withWords } from "../i18n/load"
 import { kitProps } from "../i18n/kit.gen"
 import { attempt } from "../lib/act"
+import { shortCount } from "../lib/format"
 import { otherLook, syncLook } from "../lib/look"
 import type { Prefs } from "../lib/prefs"
 import { useQuery } from "../lib/use-query"
@@ -39,7 +40,7 @@ import {
   type Section,
   type SectionId,
 } from "./sections"
-import { money, tokens as tokenCount } from "../pages/usage-model"
+import { money } from "../pages/usage-model"
 import { agentPath, recentPath } from "../pages/addresses"
 import { HELP_PATH, helpShown, useHelp } from "./help"
 import { recentLook } from "./tasks"
@@ -204,7 +205,7 @@ export function spentNote(report: Pick<UsageReport, "today" | "daily" | "tokensT
   if (!report) return undefined
   const cost = report.daily.reduce((sum, d) => sum + (d.day === report.today ? d.cost : 0), 0)
   if (cost > 0) return t("shell.account.spentToday", { amount: money(cost) })
-  return report.tokensToday > 0 ? t("usage.tokens.todayCaption", { tokens: tokenCount(report.tokensToday) }) : undefined
+  return report.tokensToday > 0 ? t("usage.tokens.todayCaption", { tokens: shortCount(report.tokensToday) }) : undefined
 }
 
 export function earnedNote(list: Pick<LinkAchievements, "off" | "unlocked" | "items"> | undefined) {

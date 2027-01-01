@@ -267,9 +267,11 @@ func run(t *testing.T, e env, text string) (agent.Chat, agent.ChatView) {
 
 func TestToolLoop(t *testing.T) {
 	e := setup(t)
-	e.model.turns = []agent.Response{toolUse("tu_1", "device_ui_tree", `{}`)}
+	first := toolUse("tu_1", "device_ui_tree", `{}`)
+	first.Usage.CacheRead = 40
+	e.model.turns = []agent.Response{first}
 	c, v := run(t, e, "What is on the screen?")
-	if c.Status != agent.StatusIdle || c.InputTokens != 101 || c.OutputTokens != 11 {
+	if c.Status != agent.StatusIdle || c.InputTokens != 141 || c.CachedTokens != 40 || c.OutputTokens != 11 {
 		t.Fatalf("%+v", c)
 	}
 	roles := []string{}

@@ -33,7 +33,7 @@ DELETE FROM agent_chats WHERE id = ?;
 UPDATE agent_chats SET status = ?, error = ?, updated_at = ?, goes_on = 0 WHERE id = ?;
 
 -- name: AddAgentChatUsage :exec
-UPDATE agent_chats SET input_tokens = input_tokens + ?, output_tokens = output_tokens + ?, updated_at = ? WHERE id = ?;
+UPDATE agent_chats SET input_tokens = input_tokens + ?, output_tokens = output_tokens + ?, cached_tokens = cached_tokens + ?, updated_at = ? WHERE id = ?;
 
 -- name: CutRunningAgentChats :exec
 UPDATE agent_chats SET status = 'failed', error = 'interrupted by a restart', goes_on = 1 WHERE status = 'running';

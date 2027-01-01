@@ -24,6 +24,7 @@ import {
 import { keepDiffMode, readDiffMode } from "../cards/diff-mode"
 import { t, type MessageKey } from "../i18n"
 import { kitProps } from "../i18n/kit.gen"
+import { Counted } from "../lib/counted"
 import { useQuery } from "../lib/use-query"
 import { healthOf, patchLines, traceSteps } from "./automation-model"
 import { skillError } from "./skills-model"
@@ -124,7 +125,11 @@ const reportColumns = (): DataTableColumn<SkillWeek>[] => [
     id,
     header: t(header),
     align: "end",
-    cell: (row) => <span className="tabular-nums">{row[id].toLocaleString()}</span>,
+    cell: (row) => (
+      <span className="tabular-nums">
+        <Counted of={row[id]} />
+      </span>
+    ),
   })),
 ]
 

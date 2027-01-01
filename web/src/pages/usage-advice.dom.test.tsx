@@ -118,7 +118,7 @@ for (const narrow of [false, true])
     app = await openPage("/usage", Usage)
     await says("Prices from popcan.app, changed on December 3, 2026")
     await says("Worth about $6.00")
-    await says("Requests of more than 200,000 input tokens")
+    await says("Requests of more than 200K input tokens")
     await says("Thank you to everyone who keeps these lists.")
     if (!narrow) {
       await says("Since December 2, 2026")

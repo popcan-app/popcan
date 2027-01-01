@@ -20,7 +20,7 @@ import type {
 } from "../api/api.gen"
 import { locale, type MessageKey, t } from "../i18n"
 import type { Group, Level } from "../lib/app-settings"
-import { bytes, shortDate } from "../lib/format"
+import { bytes, shortCount, shortDate } from "../lib/format"
 import { appPath, failText, jobShare, jobText, lastFailure, listPath, updateStatus, type Show } from "./apps-model"
 import { phonePath } from "./phone-view"
 
@@ -266,14 +266,13 @@ export function androidName(sdk: number | undefined): string | undefined {
 }
 
 const stars = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
-const compact = new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 })
 
 export function storeFacts(app: StoreApp, kind: CatalogueInfo["kind"] | undefined): StoreFactValues {
   const size = app.size ?? suggested(app)?.size
   const android = androidName(suggested(app)?.minSdk)
   return {
     rating: app.ratings?.average ?? app.rating,
-    ratings: app.ratings && app.ratings.count > 0 ? compact.format(app.ratings.count) : undefined,
+    ratings: app.ratings && app.ratings.count > 0 ? shortCount(app.ratings.count) : undefined,
     downloads: app.downloads || undefined,
     size: size ? bytes(size) : undefined,
     updated: app.updated ? shortDate(app.updated) : undefined,

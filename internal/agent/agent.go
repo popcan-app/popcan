@@ -200,6 +200,7 @@ type Chat struct {
 	Cut          string `json:"cut,omitempty" enum:"goes-on,rests" doc:"A restart of Popcan cut the chat off: it goes on by itself in a moment, or rests until the next message"`
 	InputTokens  int64  `json:"inputTokens"`
 	OutputTokens int64  `json:"outputTokens"`
+	CachedTokens int64  `json:"cachedTokens,omitempty" doc:"How many of inputTokens the provider only read again from its cache; absent when there were none or nobody told"`
 	CreatedAt    int64  `json:"createdAt"`
 	UpdatedAt    int64  `json:"updatedAt"`
 	// Asked is when the owner wrote the message this run answers; zero when somebody or something else started it.
@@ -315,7 +316,7 @@ func (s *Service) forget(ctx context.Context, chat string) {
 }
 
 func fromRow(r db.AgentChat) Chat {
-	return Chat{ID: r.ID, Title: r.Title, TitleBy: r.TitleBy, Source: r.Source, App: r.App, TaskID: r.TaskID, Event: r.Event, Client: r.Client, Token: r.TokenID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, Cut: cutOf(r), InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, external: r.SessionConnection != ""}
+	return Chat{ID: r.ID, Title: r.Title, TitleBy: r.TitleBy, Source: r.Source, App: r.App, TaskID: r.TaskID, Event: r.Event, Client: r.Client, Token: r.TokenID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, Cut: cutOf(r), InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CachedTokens: r.CachedTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, external: r.SessionConnection != ""}
 }
 
 // OnAgentApp says that an agent app has worked in this chat, which only the owner may let go on.
@@ -1110,7 +1111,7 @@ func (j *job) used(ctx context.Context, t usage.Tokens) {
 			_ = s.d.Usage.NameChat(bg, t.SourceID, title)
 		}
 	}
-	_ = s.d.Q.AddAgentChatUsage(bg, db.AddAgentChatUsageParams{InputTokens: in, OutputTokens: t.Output, UpdatedAt: s.d.Now().Unix(), ID: j.l.chat.ID})
+	_ = s.d.Q.AddAgentChatUsage(bg, db.AddAgentChatUsageParams{InputTokens: in, OutputTokens: t.Output, CachedTokens: t.Cached, UpdatedAt: s.d.Now().Unix(), ID: j.l.chat.ID})
 }
 
 // perform is call with a reminder for an agent that only looks.

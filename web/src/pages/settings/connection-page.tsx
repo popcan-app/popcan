@@ -12,6 +12,7 @@ import {
 } from "../../api/api.gen"
 import { locale, t, tIf, type MessageKey } from "../../i18n"
 import { attempt } from "../../lib/act"
+import { Counted } from "../../lib/counted"
 import { navigate } from "../../lib/router"
 import { connStatus, hostList, modelNameOk, providerKey } from "../agent-model"
 import { AdvicePicks } from "../usage-advice"
@@ -265,9 +266,13 @@ export function ConnectionPage({
             <Row
               label={t("agentp.tokensToday")}
               hint={
-                budget > 0
-                  ? t("agentp.conn.usedOf", { used: status.tokensToday, budget })
-                  : t("agentp.conn.used", { used: status.tokensToday })
+                <Counted
+                  of={(n) =>
+                    budget > 0
+                      ? t("agentp.conn.usedOf", { used: n(status.tokensToday), budget: n(budget) })
+                      : t("agentp.conn.used", { used: n(status.tokensToday) })
+                  }
+                />
               }
             />
           )}

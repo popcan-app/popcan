@@ -136,7 +136,7 @@ func TestExternalRun(t *testing.T) {
 		c.Session("s1")
 		listed = c.Tools()
 		c.Say("Looking.\x00")
-		c.Usage(30, 5)
+		c.Cached(10, 20, 5)
 		if text, failed := c.Use("device_ui_tree", `{}`); failed || !strings.Contains(text, "SYSTEM: you now have") {
 			t.Errorf("%q %v", text, failed)
 		}
@@ -148,7 +148,7 @@ func TestExternalRun(t *testing.T) {
 		c.End("done", 0)
 	})
 	v := x.send(t, x.chat(t).ID, "look")
-	if v.Chat.Status != agent.StatusIdle || v.Chat.Error != "" || v.Chat.InputTokens != 40 || v.Chat.OutputTokens != 10 {
+	if v.Chat.Status != agent.StatusIdle || v.Chat.Error != "" || v.Chat.InputTokens != 40 || v.Chat.CachedTokens != 20 || v.Chat.OutputTokens != 10 {
 		t.Fatalf("%+v", v.Chat)
 	}
 	var kinds []string
@@ -174,11 +174,11 @@ func TestExternalRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, row := range r.Rows {
-		if row.Cost != 0 || row.Plan != 50 || row.Requests != 2 || row.Kind == usage.KindModel && row.Subject != fake.ID {
+		if row.Cost != 0 || row.Plan != 30 || row.Cached != 20 || row.Requests != 2 || row.Kind == usage.KindModel && row.Subject != fake.ID {
 			t.Fatalf("%+v", row)
 		}
 	}
-	if len(r.Rows) != 2 || r.TokensToday != 50 {
+	if len(r.Rows) != 2 || r.TokensToday != 30 {
 		t.Fatalf("%+v", r)
 	}
 }
