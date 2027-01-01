@@ -200,9 +200,15 @@ func (m *machine) ask(method, path string, in, out any) error {
 	return json.Unmarshal(b, out)
 }
 
+// call waits while Popcan still works on the app, as after a copy came back, when it sets up the sign-in again.
 func (m *machine) call(method, path string, in, out any) {
 	m.t.Helper()
-	if err := m.ask(method, path, in, out); err != nil {
+	err := m.ask(method, path, in, out)
+	for end := time.Now().Add(5 * time.Minute); err != nil && strings.Contains(err.Error(), `"code":"busy"`) && time.Now().Before(end); {
+		time.Sleep(time.Second)
+		err = m.ask(method, path, in, out)
+	}
+	if err != nil {
 		m.t.Fatal(err)
 	}
 }
