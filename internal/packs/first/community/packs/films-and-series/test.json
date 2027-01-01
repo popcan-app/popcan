@@ -1,0 +1,12 @@
+{
+  "write": [
+    {"at": "prowlarr", "method": "POST", "path": "/api/v1/tag", "heads": {"X-Api-Key": "{prowlarr_key}"}, "body": "{\"label\":\"popcan-shelf\"}", "status": 201},
+    {"at": "sonarr", "method": "POST", "path": "/api/v3/tag", "heads": {"X-Api-Key": "{sonarr_key}"}, "body": "{\"label\":\"popcan-shelf\"}", "status": 201},
+    {"at": "radarr", "method": "POST", "path": "/api/v3/tag", "heads": {"X-Api-Key": "{radarr_key}"}, "body": "{\"label\":\"popcan-shelf\"}", "status": 201}
+  ],
+  "read": [
+    {"at": "prowlarr", "method": "GET", "path": "/api/v1/tag", "heads": {"X-Api-Key": "{prowlarr_key}"}, "status": 200, "has": ["popcan-shelf"]},
+    {"at": "sonarr", "method": "GET", "path": "/api/v3/tag", "heads": {"X-Api-Key": "{sonarr_key}"}, "status": 200, "has": ["popcan-shelf"]},
+    {"at": "radarr", "method": "GET", "path": "/api/v3/tag", "heads": {"X-Api-Key": "{radarr_key}"}, "status": 200, "has": ["popcan-shelf"]}
+  ]
+}

@@ -1,0 +1,135 @@
+name: films-and-series
+services:
+  prowlarr:
+    image: ghcr.io/linuxserver/prowlarr:3.2.1@sha256:1e7ebf860496bf38d1fd2886a8589ec13b833f56f41e5a02f2ced826292673ae
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      PUID: $PUID
+      PGID: $PGID
+      TZ: $TZ
+      PROWLARR__AUTH__METHOD: External
+      PROWLARR__AUTH__REQUIRED: Enabled
+      PROWLARR__AUTH__APIKEY: $prowlarr_key
+      PROWLARR__LOG__ANALYTICSENABLED: "false"
+    volumes:
+      - ./prowlarr:/config
+
+  sonarr:
+    profiles: [series]
+    image: ghcr.io/linuxserver/sonarr:4.0.20@sha256:d6bac2bcea29983e4588289bfcea8264639a7f2fce5d2a71af2c4283c15e9293
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      PUID: $PUID
+      PGID: $PGID
+      UMASK: "002"
+      TZ: $TZ
+      SONARR__AUTH__METHOD: External
+      SONARR__AUTH__REQUIRED: Enabled
+      SONARR__AUTH__APIKEY: $sonarr_key
+      SONARR__LOG__ANALYTICSENABLED: "false"
+    volumes:
+      - ./sonarr:/config
+      # One folder for downloads and films: a finished file is then linked, not copied.
+      - /DATA/Media:/data
+
+  radarr:
+    profiles: [films]
+    image: ghcr.io/linuxserver/radarr:7.1.2@sha256:19c62708aa10459ab1a71261e0b3d4827f619a08a6b0d9b10deea854b587f25a
+    restart: unless-stopped
+    mem_limit: 768m
+    environment:
+      PUID: $PUID
+      PGID: $PGID
+      UMASK: "002"
+      TZ: $TZ
+      RADARR__AUTH__METHOD: External
+      RADARR__AUTH__REQUIRED: Enabled
+      RADARR__AUTH__APIKEY: $radarr_key
+      RADARR__LOG__ANALYTICSENABLED: "false"
+    volumes:
+      - ./radarr:/config
+      - /DATA/Media:/data
+
+  qbittorrent:
+    profiles: [torrents]
+    image: ghcr.io/linuxserver/qbittorrent:5.3.2@sha256:868760f6cfd3c2c5ecb759ddf95767f054cd2d04a4bae5bc5968274b171c6754
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      PUID: $PUID
+      PGID: $PGID
+      UMASK: "002"
+      TZ: $TZ
+      WEBUI_PORT: "8080"
+    volumes:
+      - ./qbittorrent:/config
+      - /DATA/Media/Downloads:/data/Downloads
+
+  sabnzbd:
+    profiles: [usenet]
+    image: ghcr.io/linuxserver/sabnzbd:5.2.1@sha256:dfadf85afbfbc13e93454e6f281cfdfc0ede61f91430274c095d35905862466b
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      PUID: $PUID
+      PGID: $PGID
+      UMASK: "002"
+      TZ: $TZ
+    volumes:
+      - ./sabnzbd:/config
+      - /DATA/Media/Downloads:/data/Downloads
+
+x-popcan:
+  version: 1
+  parts:
+    series:
+      name: Series
+      text: Looks for new episodes and puts them in order.
+      default: true
+      needs: [torrents, usenet]
+    films:
+      name: Films
+      text: Looks for films and puts them in order.
+      default: true
+      needs: [torrents, usenet]
+    torrents:
+      name: Torrents
+      text: Downloads for free from other people. They can see the internet address of your home.
+    usenet:
+      name: Usenet
+      text: Downloads from Usenet, a network of file servers. You need an account there, usually paid.
+  web:
+    service: prowlarr
+    port: 9696
+    title: Search sources
+  pages:
+    sonarr: {port: 8989, title: Series}
+    radarr: {port: 7878, title: Films}
+    qbittorrent: {port: 8080, title: Torrents}
+    sabnzbd: {port: 8080, title: Usenet, host: sabnzbd}
+  first: none
+  folders:
+    - /DATA/Media/Series
+    - /DATA/Media/Films
+    - /DATA/Media/Downloads/torrents
+    - /DATA/Media/Downloads/usenet/complete/series
+    - /DATA/Media/Downloads/usenet/complete/films
+  secrets:
+    prowlarr_key: {make: key}
+    sonarr_key: {make: key}
+    radarr_key: {make: key}
+    sabnzbd_key: {make: key}
+  start:
+    - from: ./files/qBittorrent.conf
+      to: ./qbittorrent/qBittorrent/qBittorrent.conf
+    - from: ./files/sabnzbd.ini
+      to: ./sabnzbd/sabnzbd.ini
+  fill:
+    - ./files/sabnzbd.ini
+  copies:
+    databases:
+      - {service: prowlarr, kind: sqlite}
+      - {service: sonarr, kind: sqlite}
+      - {service: radarr, kind: sqlite}

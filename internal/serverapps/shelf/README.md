@@ -41,8 +41,9 @@ A setup of an app of the packs in the binary needs no agent as long as everythin
 | filebrowser                    | the same                                                        | recipe                                    | folders, no database is named |
 | mealie                         | comes with one everybody knows (`enter.old`), which is replaced | recipe                                    | with its database             |
 | vaultwarden                    | the owner makes it                                              | none, the master password is theirs alone | with its database             |
+| films-and-series               | has none                                                        | the door of Popcan alone                  | with its databases            |
 
-`vaultwarden` needs a secure address first, and its report leaves the account to the owner. `filebrowser` names no database in `copies`. `audiobookshelf` alone asks Popcan who somebody is.
+`vaultwarden` needs a secure address first, and its report leaves the account to the owner. `filebrowser` names no database in `copies`. `audiobookshelf` alone asks Popcan who somebody is. `films-and-series` has nothing that downloads at first, so its setup begins once the owner chose Torrents or Usenet.
 
 ## The list
 

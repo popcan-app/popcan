@@ -1,0 +1,116 @@
+settings:
+  - name: series-folder
+    says: The folder Series
+    at: sonarr
+    heads: {X-Api-Key: "{sonarr_key}"}
+    do:
+      - path: /api/v3/rootfolder
+        body: '{"path":"/data/Series"}'
+        status: 201
+    check: {path: /api/v3/rootfolder, has: ['"/data/Series"']}
+
+  - name: series-torrents
+    says: Series fetches with Torrents
+    at: sonarr
+    with: [torrents]
+    heads: {X-Api-Key: "{sonarr_key}"}
+    do:
+      - path: /api/v3/downloadclient
+        body: >-
+          {"name":"qBittorrent","enable":true,"priority":1,"protocol":"torrent",
+           "removeCompletedDownloads":true,"removeFailedDownloads":true,
+           "implementation":"QBittorrent","configContract":"QBittorrentSettings",
+           "fields":[{"name":"host","value":"qbittorrent"},{"name":"port","value":8080},
+                     {"name":"tvCategory","value":"series"}]}
+        status: 201
+    check: {path: /api/v3/downloadclient, has: ['"QBittorrentSettings"']}
+
+  - name: series-usenet
+    says: Series fetches with Usenet
+    at: sonarr
+    with: [usenet]
+    heads: {X-Api-Key: "{sonarr_key}"}
+    do:
+      - path: /api/v3/downloadclient
+        body: >-
+          {"name":"SABnzbd","enable":true,"priority":1,"protocol":"usenet",
+           "removeCompletedDownloads":true,"removeFailedDownloads":true,
+           "implementation":"Sabnzbd","configContract":"SabnzbdSettings",
+           "fields":[{"name":"host","value":"sabnzbd"},{"name":"port","value":8080},
+                     {"name":"apiKey","value":"{sabnzbd_key}"},{"name":"tvCategory","value":"series"}]}
+        status: 201
+    check: {path: /api/v3/downloadclient, has: ['"SabnzbdSettings"']}
+
+  - name: series-search
+    says: Search sources are used for Series
+    at: prowlarr
+    with: [series]
+    heads: {X-Api-Key: "{prowlarr_key}"}
+    do:
+      - path: /api/v1/applications
+        body: >-
+          {"name":"Sonarr","syncLevel":"fullSync",
+           "implementation":"Sonarr","configContract":"SonarrSettings",
+           "fields":[{"name":"prowlarrUrl","value":"http://prowlarr:9696"},
+                     {"name":"baseUrl","value":"http://sonarr:8989"},
+                     {"name":"apiKey","value":"{sonarr_key}"}]}
+        status: 201
+    check: {path: /api/v1/applications, has: ['"SonarrSettings"']}
+
+  - name: films-folder
+    says: The folder Films
+    at: radarr
+    heads: {X-Api-Key: "{radarr_key}"}
+    do:
+      - path: /api/v3/rootfolder
+        body: '{"path":"/data/Films"}'
+        status: 201
+    check: {path: /api/v3/rootfolder, has: ['"/data/Films"']}
+
+  - name: films-torrents
+    says: Films fetches with Torrents
+    at: radarr
+    with: [torrents]
+    heads: {X-Api-Key: "{radarr_key}"}
+    do:
+      - path: /api/v3/downloadclient
+        body: >-
+          {"name":"qBittorrent","enable":true,"priority":1,"protocol":"torrent",
+           "removeCompletedDownloads":true,"removeFailedDownloads":true,
+           "implementation":"QBittorrent","configContract":"QBittorrentSettings",
+           "fields":[{"name":"host","value":"qbittorrent"},{"name":"port","value":8080},
+                     {"name":"movieCategory","value":"films"}]}
+        status: 201
+    check: {path: /api/v3/downloadclient, has: ['"QBittorrentSettings"']}
+
+  - name: films-usenet
+    says: Films fetches with Usenet
+    at: radarr
+    with: [usenet]
+    heads: {X-Api-Key: "{radarr_key}"}
+    do:
+      - path: /api/v3/downloadclient
+        body: >-
+          {"name":"SABnzbd","enable":true,"priority":1,"protocol":"usenet",
+           "removeCompletedDownloads":true,"removeFailedDownloads":true,
+           "implementation":"Sabnzbd","configContract":"SabnzbdSettings",
+           "fields":[{"name":"host","value":"sabnzbd"},{"name":"port","value":8080},
+                     {"name":"apiKey","value":"{sabnzbd_key}"},{"name":"movieCategory","value":"films"}]}
+        status: 201
+    check: {path: /api/v3/downloadclient, has: ['"SabnzbdSettings"']}
+
+  - name: films-search
+    says: Search sources are used for Films
+    at: prowlarr
+    with: [films]
+    heads: {X-Api-Key: "{prowlarr_key}"}
+    do:
+      - path: /api/v1/applications
+        body: >-
+          {"name":"Radarr","syncLevel":"fullSync",
+           "implementation":"Radarr","configContract":"RadarrSettings",
+           "fields":[{"name":"prowlarrUrl","value":"http://prowlarr:9696"},
+                     {"name":"baseUrl","value":"http://radarr:7878"},
+                     {"name":"apiKey","value":"{radarr_key}"}]}
+        status: 201
+    check: {path: /api/v1/applications, has: ['"RadarrSettings"']}

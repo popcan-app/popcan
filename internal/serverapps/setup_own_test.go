@@ -1,12 +1,13 @@
 package serverapps_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
 	"github.com/popcan-app/popcan/internal/serverapps"
-	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
+	"github.com/popcan-app/popcan/internal/serverapps/shelf/shelftest"
 )
 
 // TestWhichCheckedAppsNeedNoAgent is the table in the README of this package. A new app has to be put into it.
@@ -19,9 +20,10 @@ func TestWhichCheckedAppsNeedNoAgent(t *testing.T) {
 	want := map[string]way{
 		"audiobookshelf": usual, "freshrss": usual, "immich": usual, "jellyfin": usual, "karakeep": usual, "memos": usual,
 		"navidrome": usual, "nextcloud": usual, "paperless": usual,
-		"filebrowser": {signsIn: true},
-		"mealie":      {signsIn: true, replaces: true, databases: true},
-		"vaultwarden": {secure: true, databases: true},
+		"films-and-series": {databases: true},
+		"filebrowser":      {signsIn: true},
+		"mealie":           {signsIn: true, replaces: true, databases: true},
+		"vaultwarden":      {secure: true, databases: true},
 	}
 	packs := realPacks(t)
 	names := []string{}
@@ -36,6 +38,17 @@ func TestWhichCheckedAppsNeedNoAgent(t *testing.T) {
 			r.serve()
 			before := did[serverapps.ServerAppSetup](t)(r.m.Setup(t.Context(), a.Name))
 			r.secure = true
+			if whole := shelftest.Whole(a); a.Name == "films-and-series" {
+				if _, err := r.m.BeginSetup(t.Context(), a.Name, serverapps.ServerAppSetupStart{}); !errors.Is(err, serverapps.ErrParts) {
+					t.Errorf("nothing that fetches was chosen, and it began: %v", err)
+				}
+				f := did[serverapps.ServerAppOffered](t)(r.m.Offered(t.Context(), a.Name)).Files
+				f.Wish = map[string]bool{}
+				for _, x := range whole.Parts {
+					f.Wish[x.ID] = true
+				}
+				did[serverapps.ServerAppCheck](t)(r.m.PutDraft(t.Context(), a.Name, f, owner))
+			}
 			is := did[serverapps.ServerAppSetup](t)(r.m.BeginSetup(t.Context(), a.Name, serverapps.ServerAppSetupStart{}))
 			if !is.Own || is.State != serverapps.SetupWaits || is.Plan == "" || !slices.Equal(c.noted(), []serverapps.SetupWord{serverapps.SayPlan}) || len(c.words()) != 0 {
 				t.Fatalf("%+v %v %v", is, c.noted(), c.words())
@@ -69,7 +82,4 @@ func TestAWishOrAnAppNobodyCheckedNeedsAnAgent(t *testing.T) {
 	}
 }
 
-func databasesOf(a shelf.App) int {
-	plan, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{App: a.Name, TZ: "UTC", PUID: "1000", PGID: "1000"})
-	return len(plan.Copies.Databases)
-}
+func databasesOf(a shelf.App) int { return len(shelftest.Whole(a).Copies.Databases) }

@@ -6,8 +6,8 @@ import (
 
 	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/serverapps"
-	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
+	"github.com/popcan-app/popcan/internal/serverapps/shelf/shelftest"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
@@ -44,7 +44,7 @@ func TestEveryCheckedAppSaysWhatItDoesWithWhatItReaches(t *testing.T) {
 	t.Parallel()
 	for _, k := range realPacks(t) {
 		app := k.App
-		p, _ := compose.Read(compose.Files{Compose: []byte(app.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
+		p := shelftest.Whole(app)
 		a, said := serverapps.About(app.Title, p, app.About, shelf.Facts{}), 0
 		if len(a.Does) == 0 || a.Version == "" || len(a.MadeBy) == 0 || a.MadeBy[0].Code == "" || a.MadeBy[0].Licence == "" {
 			t.Errorf("%s: %+v", app.Name, a)

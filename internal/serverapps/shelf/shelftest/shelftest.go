@@ -10,7 +10,10 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/popcan-app/popcan/internal/packs/packfile"
+	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 )
 
 // Album is the file of the public list that has a mend.
@@ -93,4 +96,19 @@ func Files(t testing.TB, listed map[string]string) fstest.MapFS {
 	}
 	out[shelf.ListedFile] = &fstest.MapFile{Data: b.Bytes()}
 	return out
+}
+
+// Whole is the plan of an app of a pack with all of its parts on.
+func Whole(a shelf.App) spec.Plan {
+	f := compose.Files{Compose: []byte(a.Compose), Own: map[string]compose.Own{}}
+	for name, b := range a.Files {
+		f.Own[name] = packfile.OwnFile(b)
+	}
+	on := compose.Defaults(f.Compose)
+	for id := range on {
+		on[id] = true
+	}
+	f.Override, _ = compose.SetChoices(nil, on, nil)
+	p, _ := compose.Read(f, compose.Vars{App: a.Name, PUID: "1000", PGID: "1000", TZ: "UTC"})
+	return p
 }

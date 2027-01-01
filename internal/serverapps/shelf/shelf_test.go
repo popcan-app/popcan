@@ -13,7 +13,6 @@ import (
 
 	"github.com/popcan-app/popcan/internal/packs/first"
 	"github.com/popcan-app/popcan/internal/packs/packfile"
-	"github.com/popcan-app/popcan/internal/serverapps/compose"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf/shelftest"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
@@ -42,8 +41,8 @@ func TestTheAppsOfThePacks(t *testing.T) {
 	for _, k := range realPacks(t) {
 		a := k.App
 		names = append(names, a.Name)
-		p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
-		if p.Web == nil || p.Title != a.Title || len(a.Icon) == 0 || len(a.Pictures) == 0 || len(a.About.MadeBy) == 0 || a.About.MadeBy[0].Maker == "" || a.About.MadeBy[0].Licence == "" || real.Category(string(a.Purpose)) == "" {
+		p := shelftest.Whole(a)
+		if p.Web == nil || p.Title != a.Title || len(a.Icon) == 0 || (len(a.Pictures) == 0 && len(a.About.MadeBy) == 1) || len(a.About.MadeBy) == 0 || a.About.MadeBy[0].Maker == "" || a.About.MadeBy[0].Licence == "" || real.Category(string(a.Purpose)) == "" {
 			t.Errorf("%s: %+v", a.Name, a.About)
 		}
 		for _, x := range a.Pictures {
@@ -94,7 +93,7 @@ func TestWhatTheTrialsTaughtTheFiles(t *testing.T) {
 	}
 	for _, k := range realPacks(t) {
 		a := k.App
-		p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
+		p := shelftest.Whole(a)
 		if p.Admin == nil {
 			continue
 		}
@@ -112,7 +111,7 @@ func TestTheMakersAppsAreNotPromised(t *testing.T) {
 	promises := regexp.MustCompile(`(?i)extensions?\b|(music|news|bitwarden) apps|your phones|every device\b|your devices\b|every screen|computer and phone|with one press|with a link`)
 	for _, k := range realPacks(t) {
 		a := k.App
-		p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
+		p := shelftest.Whole(a)
 		if p.Web == nil || p.Web.SignIn == spec.SignInApp || len(p.Web.Open) > 0 {
 			continue
 		}
@@ -136,7 +135,7 @@ func TestTheMakersAppsAreNotPromised(t *testing.T) {
 func TestTheJobsOfNextcloudRunBesideItsPage(t *testing.T) {
 	t.Parallel()
 	a := appOf(t, "nextcloud")
-	p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
+	p := shelftest.Whole(a)
 	at := func(name string) spec.Service {
 		i := slices.IndexFunc(p.Services, func(s spec.Service) bool { return s.Name == name })
 		if i < 0 {

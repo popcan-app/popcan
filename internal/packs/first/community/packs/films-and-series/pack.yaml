@@ -1,0 +1,77 @@
+format: 1
+version: 1
+name: Films and series
+text: Looks for the films and series you want, fetches them and puts them in order.
+authors:
+  - github: popcan-app
+    name: Popcan
+popcan: 0.1.0
+steps:
+  - Open Search sources and add the places where it should look. None come with it, so nothing is found before you do.
+  - If you chose Usenet, open Usenet and enter the account you have with a Usenet provider.
+  - Open Series or Films, look for a title and add it.
+know:
+  - You answer for what you fetch. Fetch only what you may have.
+  - A VPN, which would hide the address of your home, is not possible for this app yet.
+  - The programs come packed by LinuxServer.io, not by their makers.
+goes_with:
+  jellyfin: Plays what has arrived, on every screen.
+server:
+  purpose: films
+  words:
+    - sonarr
+    - radarr
+    - prowlarr
+    - qbittorrent
+    - sabnzbd
+    - arr
+    - movies
+    - tv
+    - torrent
+    - usenet
+  download:
+    prowlarr: 85
+    sonarr: 88
+    radarr: 97
+    qbittorrent: 104
+    sabnzbd: 68
+  disk: 2048
+  processors:
+    - amd64
+    - arm64
+  does:
+    - You add a series, and new episodes come by themselves.
+    - You add a film, and it comes once there is a good copy.
+    - Everything lands in a folder of its own, by series and by film.
+    - Popcan joins the programs with each other, so you enter no keys.
+  made_by:
+    - name: Prowlarr
+      site: https://prowlarr.com
+      code: https://github.com/Prowlarr/Prowlarr
+      maker: Servarr
+      licence: GPL-3.0
+    - name: Sonarr
+      site: https://sonarr.tv
+      code: https://github.com/Sonarr/Sonarr
+      maker: Sonarr
+      licence: GPL-3.0
+    - name: Radarr
+      site: https://radarr.video
+      code: https://github.com/Radarr/Radarr
+      maker: Servarr
+      licence: GPL-3.0
+    - name: qBittorrent
+      site: https://www.qbittorrent.org
+      code: https://github.com/qbittorrent/qBittorrent
+      maker: qBittorrent
+      licence: GPL-3.0-or-later
+    - name: SABnzbd
+      site: https://sabnzbd.org
+      code: https://github.com/sabnzbd/sabnzbd
+      maker: SABnzbd
+      licence: GPL-2.0-or-later
+  reach:
+    internet: It asks the search sources you add, gets pictures and descriptions, and fetches what you chose. Torrents also sends what you fetched to others.
+    own: Its settings, its keys and the list of what you want.
+    shared:Media: Films land in its folder Films, series in Series. It could change everything else in Media too.
+    shared:Media/Downloads: Downloads arrive here. Torrents stay while you share them with others, and take no room twice.
