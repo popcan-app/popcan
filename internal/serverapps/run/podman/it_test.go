@@ -190,6 +190,9 @@ func (b *bench) saying(t *testing.T, app, last string) string {
 	return b.words(t, app)
 }
 
+// asksOutside is true for any answer: the site refuses the machines of some clouds with 403.
+const asksOutside = `! wget -q -T 10 -O /dev/null http://example.com 2>&1 | grep -v "server returned error: HTTP/" | grep -q .`
+
 func TestITServerAppsReachNothingAtHome(t *testing.T) {
 	b := itRuntime(t)
 	l, err := net.Listen("tcp4", "0.0.0.0:18099")
@@ -225,7 +228,7 @@ func TestITServerAppsReachNothingAtHome(t *testing.T) {
 		host, port, _ := net.SplitHostPort(p)
 		fmt.Fprintf(&script, "nc -w 2 %s %s </dev/null && echo open %s || echo closed; ", host, port, p)
 	}
-	script.WriteString("wget -q -T 10 -O /dev/null http://example.com && echo internet; echo end; sleep 1000")
+	script.WriteString(asksOutside + " && echo internet; echo end; sleep 1000")
 	if err := b.start(t, b.shell("one", script.String(), nil)); err != nil {
 		t.Fatal(err)
 	}
@@ -616,7 +619,7 @@ func TestITServerAppsAreConnected(t *testing.T) {
 	asks := func(connect bool) run.Slot {
 		script := "n=0; until " + get("http://web.two.internal:8080") + "; do n=$((n+1)); [ $n -lt 15 ] || { echo closed; break; }; sleep 1; done; " +
 			"nslookup web 2>/dev/null | grep '^Address' | grep -v ':53$' | sort -u | wc -l; " + get("http://db:8080") + " || echo no db; " +
-			"for i in 1 2 3 4 5; do wget -q -T 5 -O /dev/null http://example.com && echo internet; done; echo end; sleep 1000"
+			"for i in 1 2 3 4 5; do " + asksOutside + " && echo internet; done; echo end; sleep 1000"
 		return b.shell("one", script, func(p *spec.Plan) {
 			if connect {
 				p.Connect = []spec.Connection{{From: "web", App: "two", Service: "web"}}
