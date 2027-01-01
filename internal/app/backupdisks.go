@@ -84,11 +84,11 @@ func unplugged(ctx context.Context, d diskCloser, id string, every time.Duration
 }
 
 func (a *App) openDisk(ctx context.Context, id string) error {
-	return opened(ctx, a.Disks, id, orderLook)
+	return openedDisk(ctx, a.Disks, id, orderLook)
 }
 
-// opened begins to use a disk another Popcan left backups on.
-func opened(ctx context.Context, d diskOpener, id string, every time.Duration) error {
+// openedDisk begins to use a disk another Popcan left backups on.
+func openedDisk(ctx context.Context, d diskOpener, id string, every time.Duration) error {
 	o, err := d.Use(ctx, id, disks.DiskUseInput{UsedFor: "backups"})
 	if errors.Is(err, disks.ErrNotFound) {
 		return errors.Join(engine.ErrPlaceGone, err)

@@ -79,7 +79,7 @@ func TestADiskOfAnotherPopcanIsOpenedForItsBackups(t *testing.T) {
 		"two of it":      {fakeCloser{err: disks.ErrDouble}, disks.ErrDouble},
 		"broken":         {fakeCloser{ends: "broken"}, engine.ErrFailed},
 	} {
-		if err := opened(t.Context(), &x.f, "d", time.Microsecond); !errors.Is(err, x.want) {
+		if err := openedDisk(t.Context(), &x.f, "d", time.Microsecond); !errors.Is(err, x.want) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
