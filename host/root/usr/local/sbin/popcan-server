@@ -106,7 +106,7 @@ trap 'exit 1' HUP INT TERM
 if [ -n "$own" ]; then
 	"$sbin/popcan-apps" ground "$conf" "$root" || say "the ground for server apps is not whole"
 	tell
-	! grep -q '^setup ' "$root/run/popcan-host/system" 2>/dev/null ||
+	! grep -qE '^setup (parts|settings)$' "$root/run/popcan-host/system" 2>/dev/null ||
 		say "something here counts only after setup.sh of a new copy of host/; the panel has the command, under Settings, System"
 fi
 

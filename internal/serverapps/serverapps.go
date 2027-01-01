@@ -170,6 +170,8 @@ type ServerJob struct {
 	Steps  []Step    `json:"steps" doc:"All steps of this kind in their order"`
 	Status JobStatus `json:"status" enum:"running,done,failed,back" doc:"back undid what it had begun"`
 	Code   string    `json:"code" doc:"Why it failed or went back; while it runs, what it waits for or why it goes back"`
+	// WaitsSince goes with a code that says what it waits for.
+	WaitsSince int64 `json:"waitsSince,omitempty" doc:"Since when it waits for what code says; absent while it does not wait"`
 	// Missing goes with the code memory.
 	Missing  int64  `json:"missing" doc:"How many bytes of memory are missing, 0 when that is not known"`
 	Stopping bool   `json:"stopping"`

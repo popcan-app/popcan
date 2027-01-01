@@ -7,6 +7,7 @@ import { control, openPage, Refusal, says, there } from "../../testing/settings-
 import { kernel, LOOKED, machine, update } from "../../testing/system-updates"
 import { useFailure } from "../../lib/act"
 import { OneServer, Servers } from "../machines"
+import { PREPARE, SETUP } from "../machines/model"
 import type { BodyProps } from "./body"
 import { System } from "./system"
 import { updateHead } from "./system-updates-model"
@@ -189,7 +190,29 @@ for (const [code, word] of Object.entries(ERRORS))
 test("a server nobody takes care of says what to run", async () => {
   open({ state: "unknown" })
   await says(t(`${W}.unknown`))
+  await says(SETUP)
 })
+
+for (const setup of ["files", "parts", "settings"] as const)
+  test(`a setup that is due says why and has its command: ${setup}`, async () => {
+    open({ setup })
+    await says(t(`${W}.setup.title`))
+    await says(t(`${W}.setup.${setup}`))
+    await says(SETUP)
+    expect(document.body.textContent).not.toContain("--helper")
+    expect(document.body.textContent?.includes(t(`${W}.restart`))).toBe(setup === "settings")
+    page?.close()
+    page = openPage(
+      OneServer,
+      {
+        "GET /api/v1/machines/m_attic": detail(),
+        ...updates(machine({ machine: "m_living" }), joined({ updates: [], restart: undefined, setup })),
+      },
+      { item: "m_attic" },
+    )
+    await says(t(`${W}.setup.${setup}`))
+    await says(PREPARE)
+  })
 
 const release = (over: Partial<ReleaseStatus>) => ({
   "GET /api/v1/release": { kind: "release", version: "1.12.0", checkedAt: LOOKED, tested: {}, ...over },

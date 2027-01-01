@@ -403,6 +403,10 @@ func sharedCode(err error) string {
 	switch {
 	case errors.Is(err, run.ErrDisk):
 		return CodeDisk
+	case errors.Is(err, run.ErrHost):
+		return CodeHost
+	case errors.Is(err, run.ErrRefused):
+		return CodeRefuses
 	case errors.Is(err, run.ErrUnavailable), errors.Is(err, ErrUnavailable):
 		return CodeAway
 	case errors.Is(err, ErrNotBuilt):

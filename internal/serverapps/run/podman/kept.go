@@ -90,7 +90,7 @@ func (r *Runtime) fill(ctx context.Context, p spec.Plan, x record, there map[str
 					return r.mapErr("volume", err)
 				}
 				if v.Mountpoint == "" {
-					return run.ErrUnavailable
+					return run.ErrRefused
 				}
 				s.From = folders.Place{In: "volume-" + strconv.Itoa(len(mounts)), Path: "/"}
 				// Its folder and not the volume itself: a nameless one goes with the last container that has it.

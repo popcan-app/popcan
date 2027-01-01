@@ -122,6 +122,14 @@ func isAway(err error) bool {
 	return errors.Is(err, run.ErrUnavailable) || errors.Is(err, ErrUnavailable) || errors.Is(err, devices.ErrUnavailable)
 }
 
+// awayCode is what a job says that waits for a machine because of err.
+func awayCode(err error) string {
+	if errors.Is(err, run.ErrRefused) {
+		return CodeRefuses
+	}
+	return CodeAway
+}
+
 func (w *work) copyJob(p spec.Plan) carry.Job {
 	j := carry.Job{ID: w.id, App: w.app, From: w.d.Move.From, To: w.d.Move.To}
 	for _, x := range run.Parts(p) {
@@ -172,7 +180,7 @@ func (w *work) carrying(ctx context.Context, by int64, f func(ctx context.Contex
 		case !isAway(err):
 			return err
 		}
-		if err := w.waits(ctx, CodeAway); err != nil {
+		if err := w.waits(ctx, awayCode(err)); err != nil {
 			return err
 		}
 		if err := w.m.wait(inner, retryEvery); err != nil && ctx.Err() == nil {
@@ -448,7 +456,7 @@ func (w *work) confirm(ctx context.Context) error {
 				return nil
 			}
 		}
-		if !errors.Is(err, errAway) {
+		if !errors.Is(err, errAway) && !errors.Is(err, run.ErrRefused) {
 			return err
 		}
 	}
@@ -526,7 +534,7 @@ func (w *work) givenUp(ctx context.Context) error {
 		case w.m.o.Now().Unix() >= v.Trial:
 			return w.waits(ctx, "")
 		}
-		if err := w.waits(ctx, CodeAway); err != nil {
+		if err := w.waits(ctx, awayCode(err)); err != nil {
 			return err
 		}
 		if err := w.m.wait(ctx, retryEvery); err != nil {

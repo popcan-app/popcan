@@ -4,6 +4,9 @@ import "slices"
 
 const maxPackages = 500
 
+// SetupCommand brings what only root and the setup can. A machine that helps another one needs --helper at its end.
+const SetupCommand = "wget -qO- https://github.com/popcan-app/popcan/archive/refs/heads/main.tar.gz | tar -xz popcan-main/host && sh popcan-main/host/setup.sh"
+
 type SystemDo string
 
 const (
@@ -20,8 +23,10 @@ type System struct {
 	Checked int64 `json:"checked"`
 	Failed  int64 `json:"failed,omitempty"`
 	// Restart is kernel when the running one has lost its modules, programs when some still run with replaced files.
-	Restart  string          `json:"restart,omitempty"`
-	Doing    string          `json:"doing,omitempty"`
+	Restart string `json:"restart,omitempty"`
+	Doing   string `json:"doing,omitempty"`
+	// Setup is what only setup.sh brings here, one of the SetupX, and empty from a machine whose scripts do not say.
+	Setup    string          `json:"setup,omitempty"`
 	Did      SystemDo        `json:"did,omitempty"`
 	Number   int64           `json:"number,omitempty"`
 	Ended    string          `json:"ended,omitempty"`
@@ -30,6 +35,15 @@ type System struct {
 	BackAt   int64           `json:"backAt,omitempty"`
 	Packages []SystemPackage `json:"packages"`
 }
+
+const (
+	// SetupNone: an update brings all there is.
+	SetupNone = "none"
+	// SetupParts: a package or a service is missing.
+	SetupParts = "parts"
+	// SetupSettings: some came with an update and count after the setup or a restart.
+	SetupSettings = "settings"
+)
 
 type SystemPackage struct {
 	Name string `json:"name"`
@@ -43,7 +57,7 @@ func (s *System) ok() bool {
 	if s == nil {
 		return true
 	}
-	for _, w := range []string{s.Alpine, s.Kernel, s.Restart, s.Doing, string(s.Did), s.Ended, s.Back} {
+	for _, w := range []string{s.Alpine, s.Kernel, s.Restart, s.Doing, s.Setup, string(s.Did), s.Ended, s.Back} {
 		if !word(w, 100) {
 			return false
 		}

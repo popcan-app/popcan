@@ -373,20 +373,24 @@ func TestTheImageHasTheFilesOfTheMachine(t *testing.T) {
 func TestSystemSaysWhatSetupIsNeededFor(t *testing.T) {
 	t.Parallel()
 	m := systemMachine(t)
-	for dir, want := range map[string]string{"none": "", "packages": "setup packages\n", "settings": "setup settings\n"} {
-		lib := filepath.Join(m.root, dir)
-		copyTree(t, "root/usr", filepath.Join(lib, "usr"))
-		if dir == "packages" {
-			write(t, filepath.Join(lib, "usr/local/lib/popcan/packages"), "podman\n", 0o644)
-		}
-		if dir == "settings" {
-			write(t, filepath.Join(m.root, "run/popcan-setup"), "etc/sysctl.d/popcan.conf\n", 0o644)
-		} else if err := os.RemoveAll(filepath.Join(m.root, "run/popcan-setup")); err != nil {
-			t.Fatal(err)
-		}
-		report := m.tellsFrom(t, filepath.Join(lib, "usr/local/sbin/popcan-system"))
-		if contains(t, report, "files\n", "alpine 3.25.1\n", want); want == "" && strings.Contains(report, "setup ") {
-			t.Error(report)
+	lib := filepath.Join(m.root, "usr/local/lib/popcan")
+	for _, x := range []struct {
+		want   string
+		change func()
+	}{
+		{"parts", func() { copyTree(t, "root/usr", filepath.Join(m.root, "usr")) }},
+		{"parts", func() { write(t, filepath.Join(lib, "packages"), "busybox\n", 0o644) }},
+		{"none", func() {
+			for s := range strings.Lines(read(t, filepath.Join(lib, "services"))) {
+				write(t, filepath.Join(m.root, "etc/runlevels/default", strings.TrimSpace(s)), "", 0o755)
+			}
+		}},
+		{"settings", func() { write(t, filepath.Join(m.root, "run/popcan-setup"), "etc/sysctl.d/popcan.conf\n", 0o644) }},
+		{"parts", func() { write(t, filepath.Join(lib, "packages"), "busybox\npodman\n", 0o644) }},
+	} {
+		x.change()
+		if report := m.tellsFrom(t, filepath.Join(m.root, "usr/local/sbin/popcan-system")); !strings.Contains(report, "\nsetup "+x.want+"\n") {
+			t.Errorf("no %s in\n%s", x.want, report)
 		}
 	}
 }

@@ -12,7 +12,9 @@ import {
 import { t } from "../../i18n"
 import { attempt } from "../../lib/act"
 import { useQuery } from "../../lib/use-query"
-import { said } from "../machines/model"
+import { ServerCommand } from "../../auth/frame"
+import { Command } from "../backups/bits"
+import { PREPARE, said, SETUP } from "../machines/model"
 import { Fold } from "./fold"
 import { Act, Ask, Dlg, Group, Row } from "./quiet"
 import { saidWhen } from "./said"
@@ -33,6 +35,9 @@ export function useUpdates(now: number) {
 
 export const machineOf = (machines: readonly SystemMachine[] | undefined, id?: string) =>
   machines?.find((m) => (id === undefined ? m.main : m.machine === id))
+
+export const SetupCommand = ({ helper }: { helper: boolean }) =>
+  helper ? <Command text={PREPARE} /> : <ServerCommand>{SETUP}</ServerCommand>
 
 const LABEL = {
   install: "settings.system.updates.install",
@@ -127,6 +132,7 @@ export function UpdateRows({
     return (
       <Group title={t("settings.system.updates.title")}>
         <Row label={t("settings.system.updates.alpine")} hint={t("settings.system.updates.unknown")} />
+        <SetupCommand helper={!m.main} />
       </Group>
     )
   if (!m.alpine) return null

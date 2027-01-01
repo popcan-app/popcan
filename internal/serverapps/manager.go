@@ -37,6 +37,7 @@ const (
 	pollEvery   = 2 * time.Second
 	retryEvery  = 10 * time.Second
 	patience    = 15 * time.Minute
+	refusedFor  = time.Minute
 	healthyIn   = 5 * time.Minute
 	awayShown   = 30 * time.Second
 	tellAfter   = 10 * time.Minute
@@ -826,7 +827,7 @@ func (m *Manager) job(j db.ServerJob) ServerJob {
 		out.Steps = []Step{}
 	}
 	if out.Status == JobRunning {
-		out.Code = d.Waits
+		out.Code, out.WaitsSince = d.Waits, d.WaitsSince
 		if out.Code == "" {
 			out.Code = d.Back
 		}

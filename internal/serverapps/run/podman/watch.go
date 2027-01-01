@@ -633,7 +633,7 @@ func (r *Runtime) startOne(ctx context.Context, a *app, p spec.Plan, mark string
 			return r.mapErr("startone", err)
 		}
 		if c.State.Pid <= 1 {
-			return run.ErrUnavailable
+			return run.ErrRefused
 		}
 		if _, err := r.foldersWith(ctx, folders.Job{Mounted: want}, nil, c.State.Pid, helperTime, func(c *container) { c.Mounts = append(c.Mounts, also...) }); err != nil {
 			_ = r.act(context.WithoutCancel(ctx), name, "stop", url.Values{"timeout": {"0"}})

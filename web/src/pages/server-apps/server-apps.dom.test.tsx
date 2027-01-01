@@ -29,6 +29,8 @@ import {
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { default: Apps } = await import("../apps")
 const { tried } = await import("./bits")
+const { whyText } = await import("./model")
+const { PREPARE, SETUP } = await import("../machines/model")
 
 let page: Mounted | undefined
 afterEach(async () => {
@@ -1040,6 +1042,26 @@ test("a part that still starts is not called silent", async () => {
   serve({ ...starting, "POST /server-apps/notes/restart": away })
   await tried(() => serverAppsRestart({ app: "notes" }))
   await says("is still starting")
+})
+
+test("a job that waits says for what and since when", async () => {
+  const waitsSince = Math.floor(Date.now() / 1000) - 60
+  for (const code of ["away", "refuses", "queued"]) {
+    await app({ state: "installing", plan: "", job: job({ code, waitsSince }) })
+    await says(whyText(code))
+    await says("Popcan has been waiting for this since")
+    page?.unmount()
+  }
+})
+
+test("what only the setup brings comes with its command", async () => {
+  await app({ state: "draft", job: job({ status: "back", code: "host" }) })
+  await says("so waiting does not help")
+  await says(SETUP)
+  expect(document.body.textContent).not.toContain("--helper")
+  page?.unmount()
+  await app({ state: "draft", server: "Attic", machine: "attic", job: job({ status: "back", code: "host" }) })
+  await says(PREPARE)
 })
 
 test("a job on a slow disk says so, that it goes on and how far it is", async () => {

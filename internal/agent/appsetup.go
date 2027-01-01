@@ -70,13 +70,22 @@ func SetupFirst(title string, further bool, wish string) string {
 	return text
 }
 
+// ofServer keeps the agent from looking for a fault of the server in the app.
+func ofServer(code string) string {
+	why := serverapps.Trouble(code)
+	if why == "" {
+		return ""
+	}
+	return " " + why + " This is a fault of the server, not of the app or its file, and you cannot mend it: tell the owner exactly this with server_app_report."
+}
+
 // SetupSays is what Popcan tells the agent of a setup when something happened without it. code is one of a job.
 func SetupSays(word serverapps.SetupWord, code string) string {
 	switch word {
 	case serverapps.SayRuns:
 		return "The app runs now. Go on with what is still open."
 	case serverapps.SayFailed:
-		return "The job went back or failed: " + textcap.Line(code, 40) + "."
+		return "The job went back or failed: " + textcap.Line(code, 40) + "." + ofServer(code)
 	case serverapps.SayCopied:
 		return "The copy is made and Popcan tried it."
 	case serverapps.SayRefused:
@@ -90,7 +99,7 @@ func SetupSays(word serverapps.SetupWord, code string) string {
 	case serverapps.SayInstalled:
 		return "The app is installed and runs."
 	case serverapps.SayNotInstalled:
-		return "The app could not be installed: " + textcap.Line(code, 40) + ". Nothing of it is left."
+		return "The app could not be installed: " + textcap.Line(code, 40) + ". Nothing of it is left." + ofServer(code)
 	case serverapps.SaySignedIn:
 		return "Popcan signed the owner in."
 	case serverapps.SayReplaced:

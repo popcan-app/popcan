@@ -31,7 +31,7 @@ func comesFrom(c *net.UnixConn, owner uint32) bool {
 func open(ctx context.Context, dir, name string, owner uint32) (net.Conn, error) {
 	d, err := unix.Open(dir, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, run.ErrUnavailable
+		return nil, wayErr(err)
 	}
 	defer func() { _ = unix.Close(d) }()
 	fd, err := unix.Openat2(d, name, &unix.OpenHow{

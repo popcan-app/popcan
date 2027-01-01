@@ -7338,6 +7338,7 @@ export type MessageKey =
   | "serverapps.job.leaveInstall"
   | "serverapps.job.long"
   | "serverapps.job.open"
+  | "serverapps.job.since"
   | "serverapps.job.slowDisk"
   | "serverapps.job.stop"
   | "serverapps.job.stopping"
@@ -7852,6 +7853,8 @@ export type MessageKey =
   | "serverapps.shared.fails.away"
   | "serverapps.shared.fails.copy"
   | "serverapps.shared.fails.disk"
+  | "serverapps.shared.fails.host"
+  | "serverapps.shared.fails.refuses"
   | "serverapps.shared.fails.restore"
   | "serverapps.shared.free"
   | "serverapps.shared.gone"
@@ -8004,6 +8007,7 @@ export type MessageKey =
   | "serverapps.why.ended"
   | "serverapps.why.engine"
   | "serverapps.why.gone"
+  | "serverapps.why.host"
   | "serverapps.why.interrupted"
   | "serverapps.why.known"
   | "serverapps.why.lost"
@@ -8021,6 +8025,7 @@ export type MessageKey =
   | "serverapps.why.placement"
   | "serverapps.why.pull"
   | "serverapps.why.queued"
+  | "serverapps.why.refuses"
   | "serverapps.why.registry"
   | "serverapps.why.registryLimit"
   | "serverapps.why.secure"
@@ -9719,6 +9724,10 @@ export type MessageKey =
   | "settings.system.updates.restarting.title"
   | "settings.system.updates.settling.text"
   | "settings.system.updates.settling.title"
+  | "settings.system.updates.setup.files"
+  | "settings.system.updates.setup.parts"
+  | "settings.system.updates.setup.settings"
+  | "settings.system.updates.setup.title"
   | "settings.system.updates.title"
   | "settings.system.updates.unknown"
   | "settings.system.updates.updating.text"
@@ -15087,6 +15096,7 @@ export interface MessageArgs {
   "serverapps.include.wishOff": { ids: string | number }
   "serverapps.include.wishOn": { ids: string | number }
   "serverapps.job.long": { minutes: number; step: string | number; steps: string | number }
+  "serverapps.job.since": { when: string | number }
   "serverapps.known.both": { login: string | number; password: string | number }
   "serverapps.known.password": { password: string | number }
   "serverapps.line.addressHere": { name: string | number }

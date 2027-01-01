@@ -63,3 +63,15 @@ func TestTheChatOfAnAppHasRulesOfItsOwn(t *testing.T) {
 		}
 	}
 }
+
+func TestTheAgentHearsThatTheServerIsAtFault(t *testing.T) {
+	t.Parallel()
+	for _, w := range []serverapps.SetupWord{serverapps.SayFailed, serverapps.SayNotInstalled} {
+		if x := agent.SetupSays(w, serverapps.CodeHost); !strings.Contains(x, serverapps.Troubles[serverapps.CodeHost]) || !strings.Contains(x, "server_app_report") {
+			t.Errorf("%q", x)
+		}
+		if x := agent.SetupSays(w, serverapps.CodeUnhealthy); strings.Contains(x, "fault of the server") {
+			t.Errorf("%q", x)
+		}
+	}
+}

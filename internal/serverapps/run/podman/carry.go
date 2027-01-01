@@ -122,7 +122,7 @@ func (r *Runtime) StartCarry(ctx context.Context, app string, placement int64, c
 			return nil, err
 		} else if !there[name].runs() {
 			_ = r.drop(ctx, name)
-			return nil, run.ErrUnavailable
+			return nil, run.ErrRefused
 		}
 	}
 }
@@ -151,7 +151,7 @@ func (r *Runtime) beginCarry(ctx context.Context, name string, m folders.Mounted
 		return r.mapErr("carry", err)
 	}
 	if c.State.Pid <= 1 {
-		return run.ErrUnavailable
+		return run.ErrRefused
 	}
 	if _, err := r.folders(ctx, folders.Job{Mounted: []folders.Mounted{m}}, nil, c.State.Pid); err != nil {
 		return folderErr(err)

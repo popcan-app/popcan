@@ -62,6 +62,7 @@ func TestWhatTheOwnerReadsAboutAnApp(t *testing.T) {
 		"a silent page":    {serverapps.Notice{Kind: trouble, Title: "Films", Code: serverapps.CodeUnhealthy, Pages: []string{"Series"}}, "“Films” needs a look", "“Series” does not answer. Most likely the fault is in that program"},
 		"silent pages":     {serverapps.Notice{Kind: trouble, Title: "Films", Code: serverapps.CodeUnhealthy, Pages: []string{"Series", "Find"}}, "“Films” needs a look", "“Series”, “Find” do not answer."},
 		"engine":           {serverapps.Notice{Kind: serverapps.NoticeEngine}, "cannot start", "refuses to start anything"},
+		"no setup":         {serverapps.Notice{Kind: serverapps.NoticeJob, Job: serverapps.Install, Title: "Notes", Code: serverapps.CodeHost, Back: true}, "“Notes” was not installed", "popcan-main/host/setup.sh"},
 		"installed":        {serverapps.Notice{Kind: serverapps.NoticeReady, Title: "Notes"}, "“Notes” is ready", "You find it in Apps"},
 		"no sign-in":       {serverapps.Notice{Kind: serverapps.NoticeReady, Title: "Notes", Refused: true}, "own try of its sign-in did not work", "when the app lets you in, all is well"},
 		"another address":  {serverapps.Notice{Kind: serverapps.NoticeMoved, Apps: []string{"Notes"}}, "address of your server apps changed", "“Notes”"},
@@ -93,7 +94,7 @@ func TestTheInboxAndThePanelSayTheSame(t *testing.T) {
 			t.Errorf("the panel has other words for %s than %q", key, says)
 		}
 	}
-	for code, says := range serverAppTroubles {
+	for code, says := range serverapps.Troubles {
 		same("why."+regexp.MustCompile(`-.`).ReplaceAllStringFunc(code, func(s string) string { return strings.ToUpper(s[1:]) }), says)
 	}
 	same("card.refusedText", serverAppRefused)

@@ -21,7 +21,7 @@ import { phonePath } from "../phone-view"
 import { serverAppPath } from "../server-apps/paths"
 import { Act, Ask, Flip, Group, NoRows, OpenRow, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
-import { machineOf, UpdateActs, UpdateRows, useUpdates } from "../settings/system-updates"
+import { machineOf, SetupCommand, UpdateActs, UpdateRows, useUpdates } from "../settings/system-updates"
 import { updateHead } from "../settings/system-updates-model"
 import { Headline, Mark, useServer, useServerHead } from "./bits"
 import { goingOut, inUse, listed, oneHead, said, usedName } from "./model"
@@ -243,6 +243,11 @@ export function OneServer({ item = "", now }: BodyProps) {
       </Headline>
       {system && waits && (
         <Headline status={waits.status} title={waits.title} text={waits.text}>
+          {waits.setup && (
+            <div className="w-full min-w-0">
+              <SetupCommand helper />
+            </div>
+          )}
           {waits.acts.length > 0 && <UpdateActs m={system} head={waits} reload={updates.reload} />}
         </Headline>
       )}

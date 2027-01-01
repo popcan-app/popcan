@@ -89,7 +89,7 @@ func (m *Manager) outdated(ctx context.Context, row db.ServerApp, ended bool) (c
 		return nil, false
 	}
 	// One that waits for its machine is started by that first. A restart would fail, and for want of memory end the waiting.
-	if slices.Contains([]string{CodeMemory, CodeEngine, CodeDisk}, row.Code) {
+	if slices.Contains([]string{CodeMemory, CodeEngine, CodeHost, CodeDisk}, row.Code) {
 		return nil, false
 	}
 	r, err := m.record(ctx, row)

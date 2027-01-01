@@ -23,6 +23,10 @@ const (
 	CodeInterrupted = "interrupted"
 	CodeStopped     = "stopped"
 	CodeAway        = "away"
+	// CodeRefuses is a job whose machine answers and does not do what it is asked for. Popcan tries again for a while.
+	CodeRefuses = "refuses"
+	// CodeHost is a machine without something its setup brings.
+	CodeHost = "host"
 	// CodeQueued is a job that waits for others to end, two at a time work on a machine.
 	CodeQueued = "queued"
 	// CodeTurn is a job that waits for another backup before it stops the app.
@@ -71,9 +75,11 @@ type jobData struct {
 	Setup   bool              `json:"setup,omitempty"`
 	Begun   bool              `json:"begun,omitempty"`
 	// Back is why the job goes back. It is written before anything is undone.
-	Back    string `json:"back,omitempty"`
-	Waits   string `json:"waits,omitempty"`
-	Missing int64  `json:"missing,omitempty"`
+	Back  string `json:"back,omitempty"`
+	Waits string `json:"waits,omitempty"`
+	// WaitsSince is when it began to wait for that.
+	WaitsSince int64 `json:"waitsSince,omitempty"`
+	Missing    int64 `json:"missing,omitempty"`
 	// Claim is the room the job found and keeps for its app until it ends or goes back.
 	Claim *claim `json:"claim,omitempty"`
 	// Moved is a restart because the address of the app changed.
@@ -368,7 +374,10 @@ func (w *work) waits(ctx context.Context, code string) error {
 	if w.d.Waits == code {
 		return nil
 	}
-	w.d.Waits = code
+	w.d.Waits, w.d.WaitsSince = code, 0
+	if code != "" {
+		w.d.WaitsSince = w.m.o.Now().Unix()
+	}
 	return w.save(ctx)
 }
 
@@ -473,9 +482,10 @@ func (w *work) plan(ctx context.Context, hash string) (spec.Plan, error) {
 }
 
 // call repeats f while the machine does not answer: for a quarter of an hour, and without an end when the job goes back,
-// since only then the old state can be had again.
+// since only then the old state can be had again. What the machine refuses it is asked for a minute, or a quarter of an hour
+// on the way back.
 func (w *work) call(ctx context.Context, f func(rt run.Runtime) error) error {
-	since := w.m.o.Now()
+	since, first := w.m.o.Now(), time.Time{}
 	for {
 		if !w.m.o.On(ctx) {
 			return firstOf(ctx.Err(), errOff)
@@ -484,13 +494,29 @@ func (w *work) call(ctx context.Context, f func(rt run.Runtime) error) error {
 		if err == nil {
 			err = f(rt)
 		}
-		gone := errors.Is(err, run.ErrUnavailable) || errors.Is(err, ErrUnavailable)
+		gone, refused := errors.Is(err, run.ErrUnavailable) || errors.Is(err, ErrUnavailable), errors.Is(err, run.ErrRefused)
 		if ctx.Err() == nil {
-			if err := w.waits(ctx, map[bool]string{true: CodeAway}[gone]); err != nil {
+			code := ""
+			if gone {
+				code = awayCode(err)
+			}
+			if err := w.waits(ctx, code); err != nil {
 				return err
 			}
 		}
 		if !gone {
+			return err
+		}
+		if !refused {
+			first = time.Time{}
+		} else if first.IsZero() {
+			first = w.m.o.Now()
+		}
+		most := refusedFor
+		if w.d.Back != "" || w.step == StepSweep {
+			most = patience
+		}
+		if refused && w.m.o.Now().Sub(first) >= most {
 			return err
 		}
 		if w.d.Back == "" && w.step != StepSweep && w.m.o.Now().Sub(since) >= patience {
@@ -810,6 +836,8 @@ func why(st *run.AppState) error {
 		return errPlan
 	case run.WhyEngine:
 		return run.ErrEngine
+	case run.WhyHost:
+		return run.ErrHost
 	}
 	out := errUnhealthy
 	if st.State == run.Stopped || st.Why == run.WhyEnded {

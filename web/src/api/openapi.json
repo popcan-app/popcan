@@ -31238,6 +31238,11 @@
           "total": {
             "format": "int64",
             "type": "integer"
+          },
+          "waitsSince": {
+            "description": "Since when it waits for what code says; absent while it does not wait",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -38098,6 +38103,15 @@
               "kernel",
               "modules",
               "programs"
+            ],
+            "type": "string"
+          },
+          "setup": {
+            "description": "Why setup.sh has to run there once more. files: Popcan's own files on the machine do not come with an update yet, so they may be older than Popcan; parts: a package or a service is missing that Popcan needs; settings: new ones came with an update and count only after the setup or a restart",
+            "enum": [
+              "files",
+              "parts",
+              "settings"
             ],
             "type": "string"
           },

@@ -32,7 +32,7 @@ func (r *Runtime) Data(ctx context.Context, app string, placement int64, o run.D
 		}
 	}
 	if err == nil && (out.Data == nil || out.Data.Check() != nil) {
-		err = run.ErrUnavailable
+		err = run.ErrRefused
 	}
 	if err != nil {
 		return run.DataAnswer{}, err

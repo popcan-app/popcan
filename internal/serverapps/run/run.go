@@ -4,6 +4,7 @@ package run
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
 	"strings"
 	"time"
@@ -44,6 +45,10 @@ var (
 	ErrDatabase = errors.New("run: a database of the app did not do it")
 	// ErrEngine is an engine that answers and refuses to run anything. Only its restart helps.
 	ErrEngine = errors.New("run: the apps' engine refuses to run anything")
+	// ErrRefused is an engine or a helper that answered and did not do it. It may be busy, so a few more tries are fair.
+	ErrRefused = fmt.Errorf("%w: it refused", ErrUnavailable)
+	// ErrHost is a machine without something its setup brings. No waiting helps, only the setup.
+	ErrHost = errors.New("run: the machine lacks what its setup brings")
 	// ErrRegistry is a registry that did not give an image, ErrRegistryLimit one that gives no more for a while.
 	ErrRegistry      = errors.New("run: the registry of an image did not answer as it should")
 	ErrRegistryLimit = errors.New("run: the registry gives no more images for a while")
@@ -145,10 +150,12 @@ const (
 	WhyPlan Why = "plan"
 	// WhyEngine: the engine refuses to run anything, whatever the app.
 	WhyEngine Why = "engine"
+	// WhyHost: the machine lacks what its setup brings.
+	WhyHost Why = "host"
 )
 
 // Whys are all reasons there are.
-var Whys = []Why{"", WhyDisk, WhyRoom, WhyEnded, WhyPlan, WhyEngine}
+var Whys = []Why{"", WhyDisk, WhyRoom, WhyEnded, WhyPlan, WhyEngine, WhyHost}
 
 type AppState struct {
 	App       string `json:"app"`

@@ -69,12 +69,23 @@ func (o own) Save(ctx context.Context) (io.ReadCloser, error) {
 	return res.Body, nil
 }
 
+// ownErr is an error about the image of Popcan itself. One that is not there is no app that is not there.
+func (r *Runtime) ownErr(err error) error {
+	if _, ok := errors.AsType[*engine.Error](err); !ok && !errors.Is(err, engine.ErrMissing) {
+		return run.ErrUnavailable
+	}
+	if err = r.mapErr("ownimage", err); errors.Is(err, run.ErrNotFound) {
+		return run.ErrRefused
+	}
+	return err
+}
+
 func (r *Runtime) helperImage(ctx context.Context) (string, error) {
 	r.carry.Lock()
 	defer r.carry.Unlock()
 	id, err := r.c.Image.ID(ctx)
 	if err != nil {
-		return "", run.ErrUnavailable
+		return "", r.ownErr(err)
 	}
 	err = r.e.Do(ctx, http.MethodGet, "/libpod/images/"+url.PathEscape(id)+"/json", nil, nil, nil)
 	if err == nil {
@@ -85,7 +96,7 @@ func (r *Runtime) helperImage(ctx context.Context) (string, error) {
 	}
 	b, err := r.c.Image.Save(ctx)
 	if err != nil {
-		return "", run.ErrUnavailable
+		return "", r.ownErr(err)
 	}
 	defer b.Close()
 	res, err := r.e.Request(ctx, http.MethodPost, "/libpod/images/load", nil, b, "application/x-tar")
@@ -94,7 +105,7 @@ func (r *Runtime) helperImage(ctx context.Context) (string, error) {
 	}
 	_ = res.Body.Close()
 	if err := r.e.Do(ctx, http.MethodGet, "/libpod/images/"+url.PathEscape(id)+"/json", nil, nil, nil); err != nil {
-		return "", run.ErrUnavailable
+		return "", r.ownErr(err)
 	}
 	return id, nil
 }
@@ -162,7 +173,7 @@ func (r *Runtime) foldersWith(ctx context.Context, j folders.Job, images []strin
 	said = engine.Unframe(said)
 	if json.Unmarshal(bytes.TrimSpace(said), &out) != nil {
 		r.log.Warn("the work on the folders of server apps said nothing useful", "said", string(said[:min(len(said), 500)]))
-		return out, run.ErrUnavailable
+		return out, run.ErrRefused
 	}
 	return out, out.Fault()
 }

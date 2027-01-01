@@ -373,6 +373,8 @@ var shelfCodes = []struct {
 	code string
 }{
 	{run.ErrEngine, CodeEngine},
+	{run.ErrHost, CodeHost},
+	{run.ErrRefused, CodeRefuses},
 	{run.ErrRegistry, CodeRegistry},
 	{run.ErrRegistryLimit, CodeRegistryLimit},
 	{errAddress, CodeAddress},

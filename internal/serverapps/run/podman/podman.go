@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"fmt"
 	"log/slog"
 	"maps"
 	"net"
@@ -219,15 +218,12 @@ func New(c Config) (*Runtime, error) {
 	return r, nil
 }
 
-// errRefused is an engine that answered and did not do it.
-var errRefused = fmt.Errorf("%w: it refused", run.ErrUnavailable)
-
 // blame finds out whether the engine refuses everything: then it starts nothing of ours either.
 func (r *Runtime) blame(ctx context.Context, err error) error {
-	if !errors.Is(err, errRefused) {
+	if !errors.Is(err, run.ErrRefused) {
 		return err
 	}
-	if _, own := r.folders(ctx, folders.Job{}, nil, 0); errors.Is(own, errRefused) {
+	if _, own := r.folders(ctx, folders.Job{}, nil, 0); errors.Is(own, run.ErrRefused) {
 		return run.ErrEngine
 	}
 	return err
@@ -245,8 +241,8 @@ func (r *Runtime) mapErr(what string, err error) error {
 		return run.ErrDisk
 	case errors.Is(err, engine.ErrMissing):
 		return run.ErrNotFound
-	case e != nil && e.Status >= http.StatusInternalServerError:
-		return errRefused
+	case e != nil:
+		return run.ErrRefused
 	}
 	return run.ErrUnavailable
 }
@@ -1076,6 +1072,8 @@ func (r *Runtime) state(name string, x record, there map[string]found) run.AppSt
 		s.Why = run.WhyDisk
 	case x.Wanted && s.State == run.Failing && errors.Is(fault, run.ErrEngine):
 		s.Why = run.WhyEngine
+	case x.Wanted && s.State == run.Failing && errors.Is(fault, run.ErrHost):
+		s.Why = run.WhyHost
 	}
 	return s
 }

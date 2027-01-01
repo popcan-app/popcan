@@ -14,6 +14,8 @@ echo "apk $*" >>"$CALLS"
 tool="$(cat "$WORLD/tool")" kernel="$(cat "$WORLD/kernel")"
 case "$*" in
 update) [ ! -e "$WORLD/offline" ] ;;
+"info -e busybox") ;;
+"info -e podman") exit 1 ;;
 "list --upgradeable")
 	[ "$tool" = 2 ] || echo "tool-1.2.0-r1 x86_64 {tools} (MIT AND BSD-2-Clause) [upgradable from: tool-1.1.0-r9]"
 	[ "$kernel" = 2 ] || echo "linux-lts-7.3.12-r0 x86_64 {linux-lts} (GPL-2.0-only) [upgradable from: linux-lts-7.3.11-r0]"

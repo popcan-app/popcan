@@ -340,6 +340,54 @@ func TestAMachineThatDoesNotAnswer(t *testing.T) {
 	}
 }
 
+func TestAFaultThatWaitingCannotMendIsNotAway(t *testing.T) {
+	t.Parallel()
+	for name, x := range map[string]struct {
+		fault error
+		code  string
+		least time.Duration
+		most  time.Duration
+	}{
+		"something of the setup is missing": {run.ErrHost, serverapps.CodeHost, 0, 30 * time.Second},
+		"the engine refuses":                {run.ErrRefused, serverapps.CodeRefuses, 30 * time.Second, 3 * time.Minute},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := started(t)
+			r.box.fail("prepare", x.fault)
+			var seen serverapps.ServerJob
+			r.server()
+			r.m.Wait(func(ctx context.Context, d time.Duration) error {
+				if last, err := r.st.Q.ServerJobLast(ctx, "app:"+app); err == nil {
+					if j, err := r.m.Job(ctx, last.ID); err == nil && j.WaitsSince > 0 {
+						seen = j
+					}
+				}
+				r.advance(d)
+				return ctx.Err()
+			})
+			r.serve()
+			began := r.clock()
+			j := r.ended(r.apply(version("1")).ID)
+			r.sound()
+			took := r.clock().Sub(began)
+			if j.Status != serverapps.JobBack || j.Code != x.code || took < x.least || took > x.most {
+				t.Fatalf("%+v after %s", j, took)
+			}
+			if j.WaitsSince != 0 {
+				t.Error("it waits although it ended")
+			}
+			if waits := x.least > 0; waits != (seen.ID != "") || waits && (seen.Code != x.code || seen.WaitsSince < began.Unix() || seen.WaitsSince > began.Add(time.Minute).Unix()) {
+				t.Errorf("while it waited: %+v", seen)
+			}
+			told := r.notices()
+			if len(told) == 0 || told[len(told)-1].Code != x.code {
+				t.Errorf("%+v", told)
+			}
+		})
+	}
+}
+
 func TestAnAppThatEndsAgainAndAgain(t *testing.T) {
 	t.Parallel()
 	for name, x := range map[string]struct {

@@ -5,13 +5,16 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/engine"
 	"github.com/popcan-app/popcan/internal/objects/objectstest"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
 	"github.com/popcan-app/popcan/internal/serverapps/runtest"
@@ -196,5 +199,40 @@ func TestTheAppsOfPopcanComeFirstAndAreNotStoppedForTheDisk(t *testing.T) {
 	})
 	if !slices.Equal(all, []string{"popcan-storage-1", "a", "b"}) || !slices.Equal(owners(all), []string{"a", "b"}) {
 		t.Error(all)
+	}
+}
+
+func TestAMachineWithoutTheFolderForWaysIsNotAway(t *testing.T) {
+	t.Parallel()
+	r, _ := leading(t)
+	r.c.Ways = filepath.Join(r.c.Ways, "gone")
+	for what, err := range map[string]error{"prepare": r.makeWays(storing("photos")), "start": r.openWays(storing("photos"))} {
+		if !errors.Is(err, run.ErrHost) || errors.Is(err, run.ErrUnavailable) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	for err, want := range map[error]error{syscall.EACCES: run.ErrHost, syscall.ENOSPC: run.ErrDisk, syscall.EMFILE: run.ErrUnavailable} {
+		if got := wayErr(&os.PathError{Op: "mkdir", Err: err}); !errors.Is(got, want) {
+			t.Errorf("%v: %v", err, got)
+		}
+	}
+}
+
+func TestAnEngineThatAnswersIsNotAway(t *testing.T) {
+	t.Parallel()
+	r := offline(t, t.TempDir())
+	for _, status := range []int{http.StatusBadRequest, http.StatusConflict, http.StatusInternalServerError} {
+		if err := r.mapErr("x", &engine.Error{Status: status, Message: "no"}); !errors.Is(err, run.ErrRefused) {
+			t.Errorf("%d: %v", status, err)
+		}
+	}
+	if err := r.mapErr("x", errors.New("connection refused")); errors.Is(err, run.ErrRefused) || !errors.Is(err, run.ErrUnavailable) {
+		t.Error(err)
+	}
+	if err := r.ownErr(&engine.Error{Status: http.StatusNotFound, Message: "no such image"}); !errors.Is(err, run.ErrRefused) {
+		t.Error("an app is called missing for want of Popcan's own image:", err)
+	}
+	if err := r.ownErr(errors.New("connection refused")); errors.Is(err, run.ErrRefused) || !errors.Is(err, run.ErrUnavailable) {
+		t.Error(err)
 	}
 }

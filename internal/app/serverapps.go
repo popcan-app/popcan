@@ -177,39 +177,6 @@ const serverAppNoCopy = "No copy was made. The app and its data are as they were
 // serverAppAddress is the advice the panel gives with the first app.
 const serverAppAddress = "To keep the address, open the page of your router on a computer at home, look for the list of devices or for “DHCP”, choose this server and tell the router to always give it the same address."
 
-// serverAppTroubles are the sentences the panel has for the same codes, "other" the one for every other code.
-var serverAppTroubles = map[string]string{
-	serverapps.CodeLimit:         "The app needed more memory than it may take, so it was ended. Give it more.",
-	serverapps.CodeEnded:         "A program of the app ended by itself and is left off. Most likely the fault is in the app, not in anything you did. Try again. If it happens again, remove the app and take another one.",
-	serverapps.CodeUnhealthy:     "It started, but its page does not answer. Most likely the fault is in the app, not in anything you did. Try again. If it happens again, remove the app and take another one.",
-	serverapps.CodeGone:          "A program of the app is no longer there. Start the app again, and Popcan makes it anew.",
-	serverapps.CodeNoData:        "Its data is not on this server. Bring it back from a copy. Popcan does not start it empty by itself.",
-	serverapps.CodePlacement:     "The server has another copy of this app than the one Popcan knows. Try again in a few minutes. If it stays so, restart the server.",
-	serverapps.CodeOtherPlan:     "The app runs with other settings than the ones Popcan keeps. Restart it, and it runs with those.",
-	serverapps.CodeMemory:        "There is not enough memory for it beside your other apps. Stop another app or give this one less.",
-	serverapps.CodeUnreadable:    "Popcan cannot read what it kept of the app. Send its file again, or remove the app.",
-	serverapps.CodeDisk:          "The server's disk is nearly full. Make room, then try again.",
-	serverapps.CodeValue:         "A password of this app is no longer in Stash, and the app does not start without it. Enter it if you still have it. If not, remove the app with its data and install it again.",
-	serverapps.CodeLost:          "The server this app was on is gone from Popcan, and its data with it. Bring the app back from a copy, on a server you have.",
-	serverapps.CodeElsewhere:     "The app wants something of an app on another server. Shared folders and connections work only between apps on one server. Move one of the two first.",
-	serverapps.CodeBefore:        "An app of this name has data on that server already. Delete that first, or choose another server.",
-	serverapps.CodeTaken:         "A shared folder of this app has files in it on the other server already. Popcan does not mix the two. Move those files away, or choose another server.",
-	serverapps.CodeDiffers:       "What arrived on the other server is not the same as here, so the app stayed where it was. Try again.",
-	serverapps.CodeAway:          "The part of the server that runs apps does not answer. Wait a minute and look again. If it stays so, restart the server.",
-	serverapps.CodeInterrupted:   "Popcan was restarted in the middle of it. Try again.",
-	serverapps.CodeCopy:          "A copy of its data could not be made or read. Try again. If the app stays off, bring back another copy.",
-	serverapps.CodeEngine:        "The part of the server that runs apps refuses to start anything. Turn apps off and on, and restart the server if that does not help.",
-	serverapps.CodeRegistry:      "The place its programs come from did not answer as it should. Try again later.",
-	serverapps.CodeRegistryLimit: "Too many downloads from the place its programs come from. Try again in an hour.",
-	serverapps.CodePart:          "The app works, but one of its programs stopped and is left off. If you miss something in the app, restart it.",
-	serverapps.CodeAddress:       "The app needs an address of its own before it can start, and there is none yet. Set one up first.",
-	serverapps.CodeSecure:        "This app needs a secure address, one that begins with https. Your browser does not let it work at any other. Set one up first.",
-	serverapps.CodeBroken:        "This app does not work at the moment. Popcan tests it every night and offers it again once it works. Until then, take another one.",
-	serverapps.CodeNotBuilt:      "This version of Popcan cannot do this yet. Nothing was changed.",
-	string(serverapps.StepPull):  "The download did not work. Check that the server reaches the internet, then try again.",
-	"other":                      "This did not work, and Popcan does not know why. Most likely the fault is in the app, not in anything you did. Try again. If it happens again, remove the app and take another one.",
-}
-
 // serverAppSilent names the pages of an app with several that do not answer.
 func serverAppSilent(pages []string) string {
 	names, do, that := []string{}, " does", "that program"
@@ -225,11 +192,13 @@ func serverAppSilent(pages []string) string {
 // serverAppNotice goes with the address of the panel when that is one of the home network.
 func serverAppNotice(n serverapps.Notice, home string) (title, body string) {
 	name := textcap.Quote(n.Title, 80)
-	why := cmp.Or(serverAppTroubles[n.Code], serverAppTroubles["other"])
+	why := cmp.Or(serverapps.Troubles[n.Code], serverapps.Troubles["other"])
 	if n.Kind == serverapps.NoticeJob && n.Job == serverapps.Copy && n.Code == serverapps.CodeCopy {
 		why = serverAppNoCopy
 	}
 	switch {
+	case n.Code == serverapps.CodeHost:
+		why += serverapps.SetupHint
 	case len(n.Pages) > 0:
 		why = serverAppSilent(n.Pages)
 	case len(n.Log) > 0:
@@ -253,7 +222,7 @@ func serverAppNotice(n serverapps.Notice, home string) (title, body string) {
 	case serverapps.NoticeHere:
 		return "The machine of your server apps is back", ""
 	case serverapps.NoticeEngine:
-		return "Server apps cannot start", serverAppTroubles[serverapps.CodeEngine]
+		return "Server apps cannot start", serverapps.Troubles[serverapps.CodeEngine]
 	case serverapps.NoticeReady:
 		if n.Refused {
 			return "Server app " + name + " is ready, but Popcan’s own try of its sign-in did not work", serverAppRefused

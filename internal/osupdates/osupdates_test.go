@@ -59,6 +59,7 @@ func TestVersionsAreOrderedAsApkDoes(t *testing.T) {
 const reportText = `alpine 3.25.1
 kernel 7.3.11-0-lts
 checked 1000
+setup none
 wish update 7
 ended ok 1100
 package busybox 1.38.0-r9 1.38.0-r13 busybox
@@ -72,7 +73,7 @@ unknown word
 func TestTheReportIsReadLineByLine(t *testing.T) {
 	t.Parallel()
 	s := Parse([]byte(reportText))
-	if s == nil || s.Alpine != "3.25.1" || s.Checked != 1000 || s.Did != wire.SystemUpdate || s.Number != 7 || s.Ended != "ok" || s.EndedAt != 1100 || len(s.Packages) != 3 || s.Packages[1].Origin != "busybox" {
+	if s == nil || s.Alpine != "3.25.1" || s.Checked != 1000 || s.Setup != wire.SetupNone || s.Did != wire.SystemUpdate || s.Number != 7 || s.Ended != "ok" || s.EndedAt != 1100 || len(s.Packages) != 3 || s.Packages[1].Origin != "busybox" {
 		t.Fatalf("%+v", s)
 	}
 	for _, bad := range []string{"", "alpine 3.25.1\n", strings.Repeat("x", maxReport+1)} {
@@ -322,4 +323,32 @@ func FuzzParse(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestTheOwnerHearsOnceThatASetupIsDue(t *testing.T) {
+	t.Parallel()
+	w := aWorld(t)
+	w.here.Packages = nil
+	var bodies []string
+	w.o.Notice = func(_ context.Context, title, body string) error {
+		w.told, bodies = append(w.told, title), append(bodies, body)
+		return nil
+	}
+	for _, x := range []struct{ says, want string }{{"", "files"}, {wire.SetupNone, ""}, {wire.SetupSettings, "settings"}, {wire.SetupParts, "parts"}, {wire.SetupNone, ""}, {wire.SetupParts, "parts"}, {"word-of-tomorrow", "files"}} {
+		w.here.Setup, w.told, bodies = x.says, nil, nil
+		w.once(t.Context())
+		w.once(t.Context())
+		if got := w.only(t).Setup; got != x.want || len(w.told) != map[bool]int{true: 1}[x.want != ""] {
+			t.Errorf("%q: %q, told %v", x.says, got, w.told)
+		}
+		if x.want != "" && (len(bodies) == 0 || !strings.HasSuffix(bodies[0], "machine: "+wire.SetupCommand)) {
+			t.Error(bodies)
+		}
+	}
+	w.others = []Machine{{ID: "here", Main: true}, {ID: "attic", Name: "Attic", System: &wire.System{Alpine: "3.25.1", Kernel: "x"}}}
+	w.here.Setup, bodies = wire.SetupNone, nil
+	w.once(t.Context())
+	if len(bodies) != 1 || !strings.HasSuffix(bodies[0], "on Attic: "+wire.SetupCommand+" --helper") {
+		t.Error(bodies)
+	}
 }

@@ -8,6 +8,7 @@ import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { Phases } from "../machines/progress"
 import { Act, Ask } from "../settings/quiet"
+import { saidWhen } from "../settings/said"
 import { Away, tried } from "./bits"
 import { percentOf } from "./shop-model"
 import { canCancel, openText, phasesOf, placeIn, waitsText } from "./model"
@@ -92,13 +93,17 @@ export function JobSteps({
   const waits = waitsText(job)
   const moves = job.kind === "move"
   const installs = job.kind === "install"
-  const minutes = Math.floor((useNow(MINUTE / 4) - job.started * 1000) / MINUTE)
+  const now = useNow(MINUTE / 4)
+  const minutes = Math.floor((now - job.started * 1000) / MINUTE)
   const phases = phasesOf(job, to)
   const place = placeIn(phases, job)
   const rest = (
     <>
       {waits && (
-        <p className="max-w-[62ch] text-sm">{job.code === "away" && here && !moves ? <Away>{waits}</Away> : waits}</p>
+        <p className="max-w-[62ch] text-sm">
+          {job.code === "away" && here && !moves ? <Away>{waits}</Away> : waits}
+          {job.waitsSince && ` ${t("serverapps.job.since", { when: saidWhen(job.waitsSince, now) })}`}
+        </p>
       )}
       {!waits && !job.stopping && minutes >= LONG && place.step > 0 && (
         <Long minutes={minutes} {...place} here={here} />

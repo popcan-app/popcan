@@ -275,7 +275,7 @@ func (m *Manager) startReturned(ctx context.Context, machine string, rows []db.S
 }
 
 // passing are the troubles of an app that are over when its machine says that it starts.
-var passing = []string{CodeMemory, CodeUnhealthy, CodeEngine}
+var passing = []string{CodeMemory, CodeUnhealthy, CodeEngine, CodeHost}
 
 // givenUp is a part of an app that ended and is left off. One that did its work ended with 0.
 func givenUp(s run.ServiceState) bool {
@@ -333,6 +333,8 @@ func seen(r db.ServerApp, st *run.AppState, data bool) (state State, code string
 		code = CodeUnreadable
 	case errors.Is(err, run.ErrEngine):
 		code = CodeEngine
+	case errors.Is(err, run.ErrHost):
+		code = CodeHost
 	case errors.Is(err, errEnded), st.State == run.Prepared:
 		code = CodeEnded
 	default:

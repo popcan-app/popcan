@@ -207,9 +207,12 @@ export async function said<T>(run: () => Promise<T>, own: Readonly<Record<string
   }
 }
 
+/** What root runs on the server of Popcan for all an update does not bring. */
+export const SETUP =
+  "wget -qO- https://github.com/popcan-app/popcan/archive/refs/heads/main.tar.gz | tar -xz popcan-main/host && sh popcan-main/host/setup.sh"
+
 /** What a fresh machine needs once before it can join. */
-export const PREPARE =
-  "wget -qO- https://github.com/popcan-app/popcan/archive/refs/heads/main.tar.gz | tar -xz popcan-main/host && sh popcan-main/host/setup.sh --helper"
+export const PREPARE = `${SETUP} --helper`
 
 export type Away = NonNullable<Device["away"]>
 

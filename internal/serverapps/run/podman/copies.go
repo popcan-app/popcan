@@ -95,9 +95,12 @@ func (r *Runtime) workWith(ctx context.Context, j folders.Job, mounts []mount, f
 	if ctx.Err() != nil {
 		return out, ctx.Err()
 	}
-	if err != nil || json.Unmarshal(said, &out) != nil {
-		r.log.Warn("the work on the folders of server apps said nothing useful", "said", string(said[:min(len(said), 500)]))
+	if err != nil {
 		return out, run.ErrUnavailable
+	}
+	if json.Unmarshal(said, &out) != nil {
+		r.log.Warn("the work on the folders of server apps said nothing useful", "said", string(said[:min(len(said), 500)]))
+		return out, run.ErrRefused
 	}
 	return out, folderErr(out.Fault())
 }

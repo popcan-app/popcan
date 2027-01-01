@@ -57,6 +57,8 @@ func Parse(b []byte) *wire.System {
 			s.Restart = f[1]
 		case "doing":
 			s.Doing = f[1]
+		case "setup":
+			s.Setup = f[1]
 		case "wish":
 			s.Did, s.Number = wire.SystemDo(f[1]), at(2)
 		case "ended":

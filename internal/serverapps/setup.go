@@ -92,18 +92,20 @@ const (
 
 // ServerAppLook is all an agent needs to know before its next step. Guide, Notes, Says and Links are of others.
 type ServerAppLook struct {
-	App       string          `json:"app"`
-	Title     string          `json:"title"`
-	Checked   Checked         `json:"checked,omitempty"`
-	Installed bool            `json:"installed"`
-	State     State           `json:"state,omitempty"`
-	Code      string          `json:"code,omitempty"`
-	File      string          `json:"file" enum:"kept,list,none"`
-	Job       *ServerJob      `json:"job,omitempty"`
-	Draft     *ServerAppPlan  `json:"draft,omitempty"`
-	Facts     []ServerAppFact `json:"facts"`
-	Links     []ServerAppLink `json:"links"`
-	Recipe    bool            `json:"recipe"`
+	App       string  `json:"app"`
+	Title     string  `json:"title"`
+	Checked   Checked `json:"checked,omitempty"`
+	Installed bool    `json:"installed"`
+	State     State   `json:"state,omitempty"`
+	Code      string  `json:"code,omitempty"`
+	// Trouble says it in words when it lies with the server.
+	Trouble string          `json:"trouble,omitempty"`
+	File    string          `json:"file" enum:"kept,list,none"`
+	Job     *ServerJob      `json:"job,omitempty"`
+	Draft   *ServerAppPlan  `json:"draft,omitempty"`
+	Facts   []ServerAppFact `json:"facts"`
+	Links   []ServerAppLink `json:"links"`
+	Recipe  bool            `json:"recipe"`
 	// Known is a password that is no secret: the image brings it.
 	Known  *ServerAppKnown  `json:"known,omitempty"`
 	Report *ServerAppReport `json:"report,omitempty"`
@@ -480,6 +482,9 @@ func (m *Manager) SetupLook(ctx context.Context, app string) (ServerAppLook, err
 			return out, err
 		}
 		out.Checked, out.Installed, out.State, out.Code, out.Job = a.Checked, x.r.runs != nil && a.State != Removed, a.State, a.Code, a.Job
+		if out.Trouble = Trouble(out.Code); out.Trouble == "" && a.Job != nil {
+			out.Trouble = Trouble(a.Job.Code)
+		}
 		if out.Facts, err = m.facts(ctx, *x.r); err != nil {
 			return out, err
 		}

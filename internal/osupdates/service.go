@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -92,6 +93,7 @@ type SystemMachine struct {
 	Updates   []SystemUpdate `json:"updates"`
 	Holes     int            `json:"holes" doc:"Known holes that the updates close"`
 	Restart   string         `json:"restart,omitempty" enum:"kernel,modules,programs" doc:"Why a restart is due: a new kernel waits; the kernel that runs can load no more modules; some programs still run with files of before"`
+	Setup     string         `json:"setup,omitempty" enum:"files,parts,settings" doc:"Why setup.sh has to run there once more. files: Popcan's own files on the machine do not come with an update yet, so they may be older than Popcan; parts: a package or a service is missing that Popcan needs; settings: new ones came with an update and count only after the setup or a restart"`
 	Quiet     bool           `json:"quiet" doc:"A restart waits until nobody uses the machine"`
 	Doing     string         `json:"doing,omitempty" enum:"look,update,restart,settle" doc:"settle is the look whether the machine works after a restart, at most ten minutes"`
 	Last      *SystemWork    `json:"last,omitempty"`
@@ -298,6 +300,13 @@ func (s *Service) view(ctx context.Context, m Machine) (v SystemMachine, listed 
 		v.Restart = "kernel"
 	case y.Restart != "":
 		v.Restart = "programs"
+	}
+	switch y.Setup {
+	case wire.SetupNone:
+	case wire.SetupParts, wire.SetupSettings:
+		v.Setup = y.Setup
+	default:
+		v.Setup = "files"
 	}
 	if y.BackAt > 0 {
 		v.Back = &SystemBack{What: y.Back, At: y.BackAt}
@@ -607,6 +616,26 @@ func (s *Service) news(m Machine, v SystemMachine) (holes, kernel, back []string
 	return holes, kernel, back
 }
 
+// setupWhy is what the owner reads for a Setup.
+var setupWhy = map[string]string{
+	"files":            "Popcan's own files there may be older than Popcan, so some things may not work, such as installing an app. After this once every update brings them along.",
+	wire.SetupParts:    "This version needs a program that is not there yet, so some things may not work.",
+	wire.SetupSettings: "New settings came with an update. They count after this or after a restart.",
+}
+
+func command(m Machine) string {
+	if m.Main {
+		return wire.SetupCommand
+	}
+	return wire.SetupCommand + " --helper"
+}
+
+func (s *Service) heard(key string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Contains(s.kept.Told, key)
+}
+
 func (s *Service) tell(ctx context.Context, m Machine) {
 	if m.System == nil || m.Away {
 		return
@@ -628,6 +657,15 @@ func (s *Service) tell(ctx context.Context, m Machine) {
 		s.mu.Unlock()
 		s.save()
 	}
+	if key := m.ID + " setup " + v.Setup; v.Setup != "" && v.Doing == "" && !s.heard(key) {
+		say([]string{key}, "Popcan needs its setup once more", setupWhy[v.Setup]+" Run this as root on "+where+": "+command(m))
+	}
+	s.mu.Lock()
+	s.kept.Told = slices.DeleteFunc(s.kept.Told, func(k string) bool {
+		what, ok := strings.CutPrefix(k, m.ID+" setup ")
+		return ok && what != v.Setup
+	})
+	s.mu.Unlock()
 	if len(back) > 0 {
 		what := "the updated packages"
 		if v.Back.What != "packages" {

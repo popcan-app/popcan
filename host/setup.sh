@@ -137,7 +137,7 @@ main() {
 	rc-update -q add cgroups boot
 	rc-update -q add modules boot
 	rc-update -q add sysctl boot
-	for s in podman podman-sock crond local popcan-apps-ground popcan-wishes; do rc-update -q add "$s" default; done
+	while read -r s; do rc-update -q add "$s" default; done <"$here/root/usr/local/lib/popcan/services"
 	boot_options ""
 	if ! kernel_ready /proc || [ ! -d "/lib/modules/$(uname -r)" ]; then
 		cp "$here/first.start" /etc/local.d/popcan-first.start

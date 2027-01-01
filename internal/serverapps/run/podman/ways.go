@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
+	"syscall"
 
 	"github.com/popcan-app/popcan/internal/serverapps/pipe"
 	"github.com/popcan-app/popcan/internal/serverapps/run"
@@ -59,9 +60,20 @@ func (r *Runtime) makeWays(p spec.Plan) error {
 	}
 	if err := os.Mkdir(r.waysOf(p.App), 0o750); err != nil && !errors.Is(err, fs.ErrExist) {
 		r.log.Error("a server app gets no way to Popcan", "app", p.App, "err", err)
-		return run.ErrUnavailable
+		return wayErr(err)
 	}
 	return nil
+}
+
+// wayErr tells what passes from what only the setup of the machine mends.
+func wayErr(err error) error {
+	switch {
+	case errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EDQUOT):
+		return run.ErrDisk
+	case errors.Is(err, syscall.EMFILE), errors.Is(err, syscall.ENFILE), errors.Is(err, syscall.ENOBUFS), errors.Is(err, syscall.ENOMEM):
+		return run.ErrUnavailable
+	}
+	return run.ErrHost
 }
 
 // openWays listens for what the app of the plan opens to Popcan. It can be repeated.
@@ -90,7 +102,7 @@ func (r *Runtime) openWays(p spec.Plan) error {
 	l, err := listenWays(at)
 	if err != nil {
 		r.log.Error("a server app cannot reach Popcan", "app", p.App, "err", err)
-		return run.ErrUnavailable
+		return wayErr(err)
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	w := &way{l: l, stop: stop}

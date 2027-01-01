@@ -153,11 +153,13 @@ function Restore({
   )
 }
 
+const CODES = ["disk", "away", "host", "refuses"] as const
+
 function Last({ s }: { s: ServerShared }) {
   const { job } = s
   if (!job) return null
   if (job.status === "failed") {
-    const why = job.code === "disk" || job.code === "away" ? job.code : job.kind
+    const why = CODES.find((c) => c === job.code) ?? job.kind
     return <Notice title={t(`serverapps.shared.fails.${why}`)} />
   }
   if (job.kind !== "restore") return null

@@ -8670,6 +8670,8 @@ export type ServerJob = {
   /** The machine a move goes to; empty is the one of the server */
   to?: string
   total: number
+  /** Since when it waits for what code says; absent while it does not wait */
+  waitsSince?: number
 }
 
 export type ServerShared = {
@@ -10584,6 +10586,8 @@ export type SystemMachine = {
   quiet: boolean
   /** Why a restart is due: a new kernel waits; the kernel that runs can load no more modules; some programs still run with files of before */
   restart?: "kernel" | "modules" | "programs"
+  /** Why setup.sh has to run there once more. files: Popcan's own files on the machine do not come with an update yet, so they may be older than Popcan; parts: a package or a service is missing that Popcan needs; settings: new ones came with an update and count only after the setup or a restart */
+  setup?: "files" | "parts" | "settings"
   /** unknown: nothing on the machine tells about its system, for example because it was set up by an older version */
   state: "works" | "away" | "unknown"
   updates: SystemUpdate[]

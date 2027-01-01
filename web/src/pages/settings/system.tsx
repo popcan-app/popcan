@@ -34,6 +34,7 @@ import {
   releaseHead,
   ReleaseLook,
   releaseText,
+  SetupCommand,
   UpdateActs,
   UpdateRows,
   useRelease,
@@ -171,7 +172,16 @@ export function System({ s, now }: BodyProps) {
           status: update.status,
           title: update.title,
           text: update.text,
-          action: update.acts.length > 0 && <UpdateActs m={machine} head={update} reload={updates.reload} />,
+          action: (update.setup || update.acts.length > 0) && (
+            <>
+              {update.setup && (
+                <div className="w-full min-w-0">
+                  <SetupCommand helper={false} />
+                </div>
+              )}
+              <UpdateActs m={machine} head={update} reload={updates.reload} />
+            </>
+          ),
         }
       : undefined
   const working = updating("work")

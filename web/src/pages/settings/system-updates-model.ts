@@ -13,6 +13,8 @@ export interface UpdateHead {
   title: string
   text?: string
   acts: readonly UpdateAct[]
+  /** The command of the setup goes with it */
+  setup?: true
   /** The first act is a second try */
   again?: boolean
 }
@@ -68,7 +70,7 @@ const smallWait = (m: SystemMachine) => m.updates.some((u) => !u.kernel)
 
 /** How many things the owner is told about beside the server's name. */
 export const waitingCount = (m: SystemMachine | undefined): number =>
-  !m || m.state !== "works" ? 0 : m.updates.length || (m.restart ? 1 : 0)
+  !m || m.state !== "works" ? 0 : m.updates.length || (m.restart || m.setup ? 1 : 0)
 
 const RESTART = ["restart", "quiet"] as const
 
@@ -138,6 +140,15 @@ export function updateHead(m: SystemMachine, now: number, goneMs = 0): UpdateHea
       title: t("settings.system.updates.hole.title", { count: m.holes }),
       text: small ? more : t("settings.system.updates.kernelReady.text"),
       acts: small ? ["install"] : RESTART,
+    }
+  if (m.setup)
+    return {
+      weight: "bad",
+      status: "warn",
+      title: t("settings.system.updates.setup.title"),
+      text: t(`settings.system.updates.setup.${m.setup}`),
+      acts: m.setup === "settings" ? RESTART : [],
+      setup: true,
     }
   if (m.failedAt && now / 1000 - m.checkedAt > BLIND_SECONDS)
     return {

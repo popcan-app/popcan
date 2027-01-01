@@ -30,6 +30,7 @@ import { shareIt, usePackOf } from "../packs/links"
 import { packPath } from "../packs/paths"
 import { Act, Ask, Dlg, DlgActions, Flip, Group, OpenRow, Quiet, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
+import { SetupCommand } from "../settings/system-updates"
 import { Away, Checked, Notice, StateLine, tried } from "./bits"
 import { WayBack } from "./back"
 import { FirstSignIn, Password, Says } from "./card"
@@ -247,6 +248,7 @@ function Trouble({
           ? t("serverapps.why.lostBack", { name: nameOf(way.machine), when: saidWhen(way.since, now) })
           : why}
       </p>
+      {code === "host" && <SetupCommand helper={!!detail.machine} />}
       {undone && <p>{t("serverapps.job.backHint")}</p>}
       {asking === "remove" && (
         <RemoveDialog detail={detail} then={SERVER_PATH} reload={reload} onClose={() => setAsking(undefined)} />

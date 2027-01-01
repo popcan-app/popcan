@@ -29,7 +29,7 @@ func (r *Runtime) Sweep(ctx context.Context, keep []spec.Image) error {
 	defer r.images.Unlock()
 	own, err := r.c.Image.ID(ctx)
 	if err != nil {
-		return run.ErrUnavailable
+		return r.ownErr(err)
 	}
 	ids := map[string]bool{plainID(own): true}
 	for name, x := range r.records() {
