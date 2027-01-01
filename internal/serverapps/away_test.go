@@ -314,8 +314,18 @@ func TestABrokenAppIsPutAwayOnlyAsItIs(t *testing.T) {
 	if _, err := r.m.PutAway(t.Context(), app, serverapps.ServerAppPutAway{}, owner); !errors.Is(err, serverapps.ErrState) {
 		t.Fatal(err)
 	}
-	r.copier.FailBring(errors.New("torn"))
 	forEver := int64(0)
+	for fault, code := range map[error]string{run.ErrRefused: serverapps.CodeRefuses, run.ErrHost: serverapps.CodeHost} {
+		r.copier.FailBring(fault)
+		j := r.ended(did[serverapps.ServerJob](t)(r.m.PutAway(t.Context(), app, serverapps.ServerAppPutAway{AsIs: true, Days: &forEver}, owner)).ID)
+		if j.Status == serverapps.JobDone || j.Code != code || len(r.aways()) != 0 {
+			t.Fatalf("a fault of the machine passed for a torn copy: %+v", j)
+		}
+		if _, err := r.st.Q.ServerAppStateSet(t.Context(), db.ServerAppStateSetParams{State: string(serverapps.Stopped), Code: serverapps.CodeCopy, Now: 1, ID: app}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.copier.FailBring(errors.New("torn"))
 	j := r.ended(did[serverapps.ServerJob](t)(r.m.PutAway(t.Context(), app, serverapps.ServerAppPutAway{AsIs: true, Days: &forEver}, owner)).ID)
 	r.isGone()
 	a := r.aways()[0]

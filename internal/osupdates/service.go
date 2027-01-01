@@ -661,11 +661,16 @@ func (s *Service) tell(ctx context.Context, m Machine) {
 		say([]string{key}, "Popcan needs its setup once more", setupWhy[v.Setup]+" Run this as root on "+where+": "+command(m))
 	}
 	s.mu.Lock()
+	before := len(s.kept.Told)
 	s.kept.Told = slices.DeleteFunc(s.kept.Told, func(k string) bool {
 		what, ok := strings.CutPrefix(k, m.ID+" setup ")
 		return ok && what != v.Setup
 	})
+	done := len(s.kept.Told) != before
 	s.mu.Unlock()
+	if done {
+		s.save()
+	}
 	if len(back) > 0 {
 		what := "the updated packages"
 		if v.Back.What != "packages" {

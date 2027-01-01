@@ -417,7 +417,7 @@ func (w *work) saveOld(ctx context.Context, mode CopyMode) error {
 func (w *work) data(ctx context.Context, f func(rt run.Runtime) error) error {
 	err := w.call(ctx, f)
 	switch {
-	case err == nil, ctx.Err() != nil, errors.Is(err, errOff), errors.Is(err, errAway), errors.Is(err, run.ErrDisk), errors.Is(err, run.ErrPlacement):
+	case err == nil, ctx.Err() != nil, ofMachine(err), errors.Is(err, run.ErrDisk):
 		return err
 	}
 	return fmt.Errorf("%w: %w", ErrCopy, err)

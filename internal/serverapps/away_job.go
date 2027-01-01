@@ -174,7 +174,7 @@ func (w *work) proveLast(ctx context.Context) error {
 		return err
 	}
 	if err != nil {
-		if !w.d.Away.AsIs || errors.Is(err, errOff) || errors.Is(err, errAway) || errors.Is(err, run.ErrPlacement) {
+		if !w.d.Away.AsIs || ofMachine(err) {
 			return err
 		}
 		w.m.warn(ctx, "a server app is put away with a copy that did not come back whole", w.app, err)

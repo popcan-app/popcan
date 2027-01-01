@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -344,6 +345,11 @@ func TestTheOwnerHearsOnceThatASetupIsDue(t *testing.T) {
 		if x.want != "" && (len(bodies) == 0 || !strings.HasSuffix(bodies[0], "machine: "+wire.SetupCommand)) {
 			t.Error(bodies)
 		}
+	}
+	w.here.Setup = wire.SetupNone
+	w.once(t.Context())
+	if b, err := os.ReadFile(w.o.File); err != nil || strings.Contains(string(b), " setup ") {
+		t.Errorf("after a restart of Popcan it would not be told again: %s %v", b, err)
 	}
 	w.others = []Machine{{ID: "here", Main: true}, {ID: "attic", Name: "Attic", System: &wire.System{Alpine: "3.25.1", Kernel: "x"}}}
 	w.here.Setup, bodies = wire.SetupNone, nil

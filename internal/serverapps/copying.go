@@ -77,7 +77,7 @@ func (w *work) dumps(ctx context.Context, p spec.Plan) (bool, error) {
 			known = true
 		case ctx.Err() != nil:
 			return false, ctx.Err()
-		case errors.Is(err, errOff), errors.Is(err, errAway), errors.Is(err, run.ErrPlacement):
+		case ofMachine(err):
 			return false, err
 		case i < len(named) || !errors.Is(err, errors.ErrUnsupported):
 			w.m.warn(ctx, "a database could not be written out, so the app stands still for its copy", w.app, err)
@@ -163,7 +163,7 @@ func (w *work) copied(ctx context.Context, o CopyOrder) error {
 }
 
 func copyErr(ctx context.Context, err error) error {
-	if err == nil || ctx.Err() != nil || errors.Is(err, errOff) || errors.Is(err, errAway) || errors.Is(err, run.ErrDisk) || errors.Is(err, run.ErrPlacement) {
+	if err == nil || ctx.Err() != nil || ofMachine(err) || errors.Is(err, run.ErrDisk) {
 		return err
 	}
 	return errors.Join(ErrCopy, err)

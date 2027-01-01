@@ -122,6 +122,11 @@ func isAway(err error) bool {
 	return errors.Is(err, run.ErrUnavailable) || errors.Is(err, ErrUnavailable) || errors.Is(err, devices.ErrUnavailable)
 }
 
+// ofMachine is an error that says nothing about the app or its data: the machine is away, refuses or lacks its setup.
+func ofMachine(err error) bool {
+	return errors.Is(err, errOff) || errors.Is(err, errAway) || errors.Is(err, run.ErrRefused) || errors.Is(err, run.ErrHost) || errors.Is(err, run.ErrPlacement)
+}
+
 // awayCode is what a job says that waits for a machine because of err.
 func awayCode(err error) string {
 	if errors.Is(err, run.ErrRefused) {
@@ -173,7 +178,10 @@ func (w *work) carrying(ctx context.Context, by int64, f func(ctx context.Contex
 		case errors.Is(err, errors.ErrUnsupported):
 			return ErrNotBuilt
 		case inner.Err() != nil || isAway(err) && w.m.o.Now().Unix() >= by:
-			if isAway(err) {
+			switch {
+			case errors.Is(err, run.ErrRefused):
+				return err
+			case isAway(err):
 				return errAway
 			}
 			return errSlow

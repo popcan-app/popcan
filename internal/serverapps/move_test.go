@@ -284,6 +284,7 @@ func TestAMoveThatFailsLeavesTheAppWhereItWas(t *testing.T) {
 		{"a taken folder", func(_ *rig, _ *machine, l *wire) { l.To.Taken = true }, serverapps.CodeTaken, false},
 		{"the last pass", func(_ *rig, _ *machine, l *wire) { l.Fail("last", carry.ErrRoom) }, serverapps.CodeDisk, true},
 		{"the comparison", func(_ *rig, _ *machine, l *wire) { l.Fail("compare", carry.ErrDiffers) }, serverapps.CodeDiffers, true},
+		{"a line that refuses", func(_ *rig, _ *machine, l *wire) { l.Fail("last", run.ErrRefused) }, serverapps.CodeRefuses, true},
 		{"a line that stays away", func(_ *rig, _ *machine, l *wire) { l.Fail("last", run.ErrUnavailable) }, serverapps.CodeAway, true},
 		{"an app that ends there", func(r *rig, far *machine, _ *wire) {
 			far.ill(r.row().Plan, run.ServiceState{State: run.Failing, Exit: 1})
