@@ -3,9 +3,11 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/disks"
 )
 
@@ -24,6 +26,10 @@ func (f *fakeCloser) UsedBy(context.Context, string) ([]disks.DiskThing, error) 
 func (f *fakeCloser) Close(context.Context, string, bool) (disks.DiskOrder, error) {
 	f.closed++
 	return disks.DiskOrder{Number: 7}, nil
+}
+
+func (f *fakeCloser) Use(context.Context, string, disks.DiskUseInput) (disks.DiskOrder, error) {
+	return disks.DiskOrder{Number: 7}, f.err
 }
 
 func (f *fakeCloser) Orders(context.Context, string) ([]disks.DiskOrder, error) {
@@ -58,5 +64,45 @@ func TestADiskIsTakenOutOnlyWhenNothingButBackupsLiesThere(t *testing.T) {
 	stop()
 	if out, err := unplugged(ctx, &fakeCloser{}, "d", time.Hour); out || !errors.Is(err, context.Canceled) {
 		t.Error(out, err)
+	}
+}
+
+func TestADiskOfAnotherPopcanIsOpenedForItsBackups(t *testing.T) {
+	t.Parallel()
+	for name, x := range map[string]struct {
+		f    fakeCloser
+		want error
+	}{
+		"it works":       {fakeCloser{ends: "ok"}, nil},
+		"just unplugged": {fakeCloser{ends: "away"}, engine.ErrPlaceGone},
+		"never there":    {fakeCloser{err: disks.ErrNotFound}, engine.ErrPlaceGone},
+		"two of it":      {fakeCloser{err: disks.ErrDouble}, disks.ErrDouble},
+		"broken":         {fakeCloser{ends: "broken"}, engine.ErrFailed},
+	} {
+		if err := opened(t.Context(), &x.f, "d", time.Microsecond); !errors.Is(err, x.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestOnlyConnectedDisksOfAPopcanAreOffered(t *testing.T) {
+	t.Parallel()
+	drive := func(print, contents, disk string) disks.DiskDrive {
+		return disks.DiskDrive{Print: print, Contents: contents, Maker: "Seagate", Model: "One", Serial: "S" + disk, Size: 5, Parts: []disks.DiskDrivePart{{}, {Disk: disk}}}
+	}
+	got := onesOfPopcan(disks.DiskList{Servers: []disks.DiskServer{
+		{Main: true, New: []disks.DiskDrive{drive("a", "popcan", "new"), drive("b", "popcan", "new"), drive("c", "files", ""), drive("d", "popcan", "")}, Disks: []disks.Disk{
+			{Main: true, Drives: []disks.DiskDrive{drive("e", "popcan", "main")}},
+			{Drives: []disks.DiskDrive{drive("f", "popcan", "known")}},
+			{Drives: []disks.DiskDrive{drive("", "popcan", "away")}},
+		}},
+		{New: []disks.DiskDrive{drive("g", "popcan", "far")}},
+	}})
+	ids := []string{}
+	for _, d := range got {
+		ids = append(ids, d.ID)
+	}
+	if !slices.Equal(ids, []string{"new", "known"}) || got[0].Model != "Seagate One" || got[0].Serial != "Snew" || got[0].Size != 5 {
+		t.Errorf("%+v", got)
 	}
 }

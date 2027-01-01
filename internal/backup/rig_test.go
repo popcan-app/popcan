@@ -55,6 +55,8 @@ type rig struct {
 	space  int64
 	comes  map[string]bool
 	unplug func(disk string) (bool, error)
+	// open begins to use a disk of another server.
+	open func(disk string) error
 	// sky are the clouds this server knows.
 	sky *sky
 }
@@ -95,7 +97,12 @@ func (r *rig) wire() {
 	if r.real != nil {
 		eng = r.real
 	}
-	r.Popcan = r.svc.Own(Options{Log: slog.New(slog.NewTextHandler(r.t.Output(), nil)), Engine: eng, Places: book, Clouds: known, Clients: skyClients, Version: "test", Came: filepath.Join(r.data, "came"), Comes: func(_ context.Context, disk string) bool { return r.comes[disk] }, Unplug: func(_ context.Context, disk string) (bool, error) {
+	r.Popcan = r.svc.Own(Options{Log: slog.New(slog.NewTextHandler(r.t.Output(), nil)), Engine: eng, Places: book, Clouds: known, Clients: skyClients, Version: "test", Came: filepath.Join(r.data, "came"), Comes: func(_ context.Context, disk string) bool { return r.comes[disk] }, OpenDisk: func(_ context.Context, disk string) error {
+		if r.open == nil {
+			return engine.ErrPlaceGone
+		}
+		return r.open(disk)
+	}, Unplug: func(_ context.Context, disk string) (bool, error) {
 		if r.unplug == nil {
 			return false, nil
 		}

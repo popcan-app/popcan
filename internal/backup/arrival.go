@@ -384,6 +384,11 @@ func (p *Popcan) UsePlace(ctx context.Context, in BackupPlaceInput) (BackupArriv
 		return BackupArrival{}, err
 	}
 	err := p.arrive("looking", "none", func(a *arrival) { a.at.From = "place" }, func(ctx context.Context, set func(func(*arrival))) error {
+		if pl.Kind == places.KindDisk && p.o.OpenDisk != nil && p.book.Gone(ctx, pl) {
+			if err := p.o.OpenDisk(ctx, pl.Disk); err != nil {
+				return err
+			}
+		}
 		left, err := p.book.Browse(ctx, pl)
 		if err != nil {
 			return err

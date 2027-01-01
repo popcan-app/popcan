@@ -88,6 +88,8 @@ type Options struct {
 	Comes func(ctx context.Context, disk string) bool
 	// Unplug takes a disk out. It answers false when more than backups lies there, and leaves it alone.
 	Unplug func(ctx context.Context, disk string) (bool, error)
+	// OpenDisk begins to use a connected disk of another Popcan and waits until it is open. It erases nothing.
+	OpenDisk func(ctx context.Context, disk string) error
 	// Clouds are where the owner can sign in, Clients the registrations of this build there.
 	Clouds  map[clouds.Cloud]clouds.Provider
 	Clients map[clouds.Cloud]clouds.Client

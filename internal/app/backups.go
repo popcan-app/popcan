@@ -150,7 +150,7 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 	}
 	a.serverSide.comes = make(chan struct{}, 1)
 	own := svc.Own(backup.Options{
-		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, KeyBack: a.backupKeyBack, Late: a.tellLate, Failed: failed, Finished: finished, Coming: a.appsCome, About: a.aboutServer, Phone: a.machinesOn, Comes: a.diskComes, Unplug: a.unplugDisk, Clouds: providers(), Clients: clouds.Clients(), Settled: a.phoneIsUp, Came: handover.CameFile(machineDir(a.Config)),
+		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, KeyBack: a.backupKeyBack, Late: a.tellLate, Failed: failed, Finished: finished, Coming: a.appsCome, About: a.aboutServer, Phone: a.machinesOn, Comes: a.diskComes, Unplug: a.unplugDisk, OpenDisk: a.openDisk, Clouds: providers(), Clients: clouds.Clients(), Settled: a.phoneIsUp, Came: handover.CameFile(machineDir(a.Config)),
 		Packed: func() { a.Stats.Mark(stats.BackupMovedOut) }, Dropped: func() { a.Stats.Mark(stats.RestoreDropped) },
 	})
 	a.Surfaces.Own = own
@@ -175,7 +175,7 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 		Check: func(ctx context.Context, token string) error {
 			return a.Auth.CheckSetupToken(ctx, auth.PurposeSetup, token)
 		},
-		CanRestart: a.restartable, Restart: a.restart, Opened: a.movedTo,
+		CanRestart: a.restartable, Restart: a.restart, Opened: a.movedTo, Disks: a.popcanDisks,
 	})
 	a.stopArrival = func(ctx context.Context) error { return own.StopArrival(ctx, false) }
 	return nil

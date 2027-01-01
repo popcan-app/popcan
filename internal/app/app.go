@@ -142,6 +142,8 @@ type App struct {
 	System     *osupdates.Service
 	systemFile string
 	Disks      *disks.Service
+	// disksKnow is set once the disks can ask for the machines.
+	disksKnow atomic.Bool
 	// diskFiles reads what root says of the disks, in tests from elsewhere.
 	diskFiles func(path string) ([]byte, error)
 	// Capacity is how many jobs run at once.
@@ -269,6 +271,7 @@ func Build(ctx context.Context, cfg config.Config, dbPath string, log *slog.Logg
 		_ = a.Close()
 		return nil, err
 	}
+	a.makeDisks()
 	if err := a.wire(ctx); err != nil {
 		_ = a.Close()
 		return nil, err

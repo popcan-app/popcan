@@ -44,6 +44,8 @@ type ArrivalOptions struct {
 	// CanRestart says whether something starts the server again after Restart.
 	CanRestart func(ctx context.Context) bool
 	Restart    func()
+	// Disks are the connected disks of a Popcan.
+	Disks func(ctx context.Context) ([]ArrivalDisk, error)
 	// Opened is told where the page is open once a backup began to come in, so that it still opens after the restart.
 	Opened func(page string)
 }
@@ -57,6 +59,18 @@ func (t ArrivalToken) token() string { return t.Token }
 type ArrivalView struct {
 	BackupArrival
 	CanRestart bool `json:"canRestart" doc:"The server can restart itself; otherwise somebody restarts it by hand"`
+}
+
+// ArrivalDisk is a connected disk on which a Popcan kept something.
+type ArrivalDisk struct {
+	ID     string `json:"id"`
+	Model  string `json:"model" doc:"The maker and the model in the words of the drive"`
+	Serial string `json:"serial"`
+	Size   int64  `json:"size"`
+}
+
+type ArrivalDisks struct {
+	Items []ArrivalDisk `json:"items"`
 }
 
 type ArrivalFile struct {
@@ -128,6 +142,15 @@ func RegisterArrival(s *api.Server, own Arrivals, o ArrivalOptions) {
 	arrivalRoute(s, o, "setup-restore-place", "/place", "Look for backups in a place, writing nothing there (setup link)", func(ctx context.Context, in ArrivalPlace) (*ownBody[ArrivalView], error) {
 		x, err := own.UsePlace(ctx, in.Place)
 		return view(ctx, x, err)
+	})
+	arrivalRoute(s, o, "setup-restore-disks", "/disks", "The connected disks of a Popcan, on which backups may lie (setup link)", func(ctx context.Context, _ ArrivalToken) (*ownBody[ArrivalDisks], error) {
+		out := ArrivalDisks{Items: []ArrivalDisk{}}
+		if o.Disks == nil {
+			return answer(out, nil)
+		}
+		all, err := o.Disks(ctx)
+		out.Items = append(out.Items, all...)
+		return answer(out, err)
 	})
 	arrivalRoute(s, o, "setup-restore-clouds", "/clouds", "The clouds the owner can sign in to (setup link)", func(ctx context.Context, _ ArrivalToken) (*ownBody[BackupClouds], error) {
 		return answer(own.Clouds(ctx))

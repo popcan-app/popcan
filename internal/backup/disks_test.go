@@ -323,3 +323,34 @@ func TestADiskThatIsNotPluggedInForLongIsToldOnce(t *testing.T) {
 	r.wire()
 	unseen(0)
 }
+
+func TestANewServerOpensTheDiskOfTheOldOne(t *testing.T) {
+	t.Parallel()
+	r := rigged(t)
+	r.disk("usb")
+	r.made()
+	r.pumped()
+	r.pull("usb")
+	n := rigged(t)
+	n.fake, n.disks = r.fake, r.disks
+	n.wire()
+	if _, err := n.UsePlace(t.Context(), onDisk("usb")); err != nil {
+		t.Fatal(err)
+	}
+	if x := n.wants("none"); x.Error != TroubleAway {
+		t.Fatalf("%+v", x)
+	}
+	asked := ""
+	n.open = func(disk string) error {
+		asked = disk
+		r.plugAgain("usb")
+		return nil
+	}
+	if _, err := n.UsePlace(t.Context(), onDisk("usb")); err != nil {
+		t.Fatal(err)
+	}
+	if n.wants("locked"); asked != enginetest.DiskID("usb") {
+		t.Fatalf("opened %q", asked)
+	}
+	n.opened(r.keyText())
+}

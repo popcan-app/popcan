@@ -799,6 +799,18 @@ export type ArrivalCode = {
   token: string
 }
 
+export type ArrivalDisk = {
+  id: string
+  /** The maker and the model in the words of the drive */
+  model: string
+  serial: string
+  size: number
+}
+
+export type ArrivalDisks = {
+  items: ArrivalDisk[]
+}
+
 export type ArrivalFile = {
   name: string
   /** Only to upload it */
@@ -3437,7 +3449,7 @@ export type Disk = {
   /** Since when it is in this state, in Unix seconds */
   since: number
   size: number
-  /** read-only: it takes no more changes; broken: it is connected and cannot be opened; older: it has older files than it had last time and was not opened; double: two connected disks are copies of each other; closed: it was taken out and can be unplugged; held: it was unplugged while in use, and the server has to be restarted to use it again */
+  /** read-only: it takes no more changes; broken: it is connected and cannot be opened; older: it has older files than it had last time and was not opened; double: two connected disks are copies of each other; closed: Popcan does not use it, since it was taken out or belongs to this Popcan and was not opened here yet. While its drive has no print it is unplugged already; held: it was unplugged while in use, and the server has to be restarted to use it again */
   state: "here" | "read-only" | "away" | "broken" | "older" | "double" | "closed" | "held" | "unknown"
   /** What lies there, the largest first */
   things: DiskThing[]
@@ -3534,7 +3546,6 @@ export type DiskEraseAnswer = {
 }
 
 export type DiskEraseInput = {
-  comes?: boolean
   /** empty only when the drive was shown as empty */
   expect: "empty" | "files"
   /** The id of the server; empty for the one Popcan runs on */
@@ -15456,6 +15467,11 @@ export function setupProgress(options?: RequestOptions): Promise<SetupProgress> 
 /** The clouds the owner can sign in to (setup link) */
 export function setupRestoreClouds(body: ArrivalToken, options?: RequestOptions): Promise<BackupClouds> {
   return request<BackupClouds>("POST", `/api/v1/session/setup/restore/clouds`, undefined, body, options)
+}
+
+/** The connected disks of a Popcan, on which backups may lie (setup link) */
+export function setupRestoreDisks(body: ArrivalToken, options?: RequestOptions): Promise<ArrivalDisks> {
+  return request<ArrivalDisks>("POST", `/api/v1/session/setup/restore/disks`, undefined, body, options)
 }
 
 /** Use a file somebody put into the folder backups by hand (setup link) */

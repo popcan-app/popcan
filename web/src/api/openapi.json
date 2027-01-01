@@ -2858,6 +2858,47 @@
         ],
         "type": "object"
       },
+      "ArrivalDisk": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "model": {
+            "description": "The maker and the model in the words of the drive",
+            "type": "string"
+          },
+          "serial": {
+            "type": "string"
+          },
+          "size": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "serial",
+          "size"
+        ],
+        "type": "object"
+      },
+      "ArrivalDisks": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ArrivalDisk"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "ArrivalFile": {
         "additionalProperties": false,
         "properties": {
@@ -12560,7 +12601,7 @@
             "type": "integer"
           },
           "state": {
-            "description": "read-only: it takes no more changes; broken: it is connected and cannot be opened; older: it has older files than it had last time and was not opened; double: two connected disks are copies of each other; closed: it was taken out and can be unplugged; held: it was unplugged while in use, and the server has to be restarted to use it again",
+            "description": "read-only: it takes no more changes; broken: it is connected and cannot be opened; older: it has older files than it had last time and was not opened; double: two connected disks are copies of each other; closed: Popcan does not use it, since it was taken out or belongs to this Popcan and was not opened here yet. While its drive has no print it is unplugged already; held: it was unplugged while in use, and the server has to be restarted to use it again",
             "enum": [
               "here",
               "read-only",
@@ -12906,9 +12947,6 @@
       "DiskEraseInput": {
         "additionalProperties": false,
         "properties": {
-          "comes": {
-            "type": "boolean"
-          },
           "expect": {
             "description": "empty only when the drive was shown as empty",
             "enum": [
@@ -12946,9 +12984,9 @@
           }
         },
         "required": [
+          "name",
           "print",
-          "expect",
-          "name"
+          "expect"
         ],
         "type": "object"
       },
@@ -76785,6 +76823,57 @@
           }
         ],
         "summary": "The clouds the owner can sign in to (setup link)",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/api/v1/session/setup/restore/disks": {
+      "post": {
+        "operationId": "setup-restore-disks",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArrivalToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArrivalDisks"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              ""
+            ]
+          }
+        ],
+        "summary": "The connected disks of a Popcan, on which backups may lie (setup link)",
         "tags": [
           "Backups"
         ]

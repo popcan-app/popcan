@@ -27,7 +27,8 @@ func readDiskFile(path string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, maxDiskFile))
 }
 
-func (a *App) wireDisks(ctx context.Context) {
+// makeDisks comes before everything that keeps something on a disk.
+func (a *App) makeDisks() {
 	read := a.diskFiles
 	if read == nil {
 		read = readDiskFile
@@ -64,6 +65,11 @@ func (a *App) wireDisks(ctx context.Context) {
 		},
 		ReadFile: read,
 	})
+}
+
+// wireDisks comes once the machines are known.
+func (a *App) wireDisks(ctx context.Context) {
+	a.disksKnow.Store(true)
 	disks.Register(a.API, a.Disks, a.recentOwner)
 	if scheduledUpkeep {
 		a.background(ctx, a.Disks.Run)
@@ -71,6 +77,9 @@ func (a *App) wireDisks(ctx context.Context) {
 }
 
 func (a *App) diskMachines(ctx context.Context) ([]disks.Machine, error) {
+	if !a.disksKnow.Load() {
+		return nil, disks.ErrNotReady
+	}
 	list, err := a.machines.service.Systems(ctx)
 	if err != nil {
 		return nil, err
