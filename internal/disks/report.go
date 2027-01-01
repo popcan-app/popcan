@@ -24,12 +24,12 @@ const (
 var (
 	token   = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
 	escaped = regexp.MustCompile(`^([A-Za-z0-9._~-]|%[0-9A-F]{2})+$`)
-	states = []wire.DiskState{wire.DiskHere, wire.DiskReadOnly, wire.DiskAway, wire.DiskBroken, wire.DiskOlder, wire.DiskDouble, wire.DiskClosed, wire.DiskHeld}
-	buses  = []string{"sata", "nvme", "usb", "virtio"}
-	fills  = []wire.DriveContents{wire.DriveSystem, wire.DriveOther, wire.DriveEmpty, wire.DriveFiles, wire.DriveLocked, wire.DriveMember, wire.DrivePopcan, wire.DriveUnfinished}
-	orders = []wire.DiskDo{wire.DiskLook, wire.DiskUse, wire.DiskGuests, wire.DiskClose, wire.DiskForget, wire.DiskCheck, wire.DiskErase}
-	kinds  = []string{"pc", "server", "mac"}
-	codes  = []string{"ok", "changed", "used", "double", "busy", "working", "away", "broken", "older", "foreign", "unreadable", "old", "cut-off", "failed"}
+	states  = []wire.DiskState{wire.DiskHere, wire.DiskReadOnly, wire.DiskAway, wire.DiskBroken, wire.DiskOlder, wire.DiskDouble, wire.DiskClosed, wire.DiskHeld}
+	buses   = []string{"sata", "nvme", "usb", "virtio"}
+	fills   = []wire.DriveContents{wire.DriveSystem, wire.DriveOther, wire.DriveEmpty, wire.DriveFiles, wire.DriveLocked, wire.DriveMember, wire.DrivePopcan, wire.DriveUnfinished}
+	orders  = []wire.DiskDo{wire.DiskLook, wire.DiskUse, wire.DiskGuests, wire.DiskClose, wire.DiskForget, wire.DiskCheck, wire.DiskErase}
+	kinds   = []string{"pc", "server", "mac"}
+	codes   = []string{"ok", "changed", "used", "double", "busy", "working", "away", "broken", "older", "foreign", "unreadable", "old", "cut-off", "failed"}
 )
 
 // Read is what root says of the disks of this machine and what its drives say of themselves, nil while root says nothing.

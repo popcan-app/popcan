@@ -187,9 +187,9 @@ type DiskEraseInput struct {
 	DiskWhich
 	Name    string `json:"name" minLength:"1" maxLength:"60"`
 	UsedFor string `json:"usedFor,omitempty" enum:"large,backups"`
-	Print  string `json:"print" pattern:"^[0-9a-f]{64}$" doc:"Of the drive the owner saw"`
-	Expect string `json:"expect" enum:"empty,files" doc:"empty only when the drive was shown as empty"`
-	Typed  string `json:"typed,omitempty" maxLength:"32" doc:"What the owner typed to confirm; an empty drive needs none"`
+	Print   string `json:"print" pattern:"^[0-9a-f]{64}$" doc:"Of the drive the owner saw"`
+	Expect  string `json:"expect" enum:"empty,files" doc:"empty only when the drive was shown as empty"`
+	Typed   string `json:"typed,omitempty" maxLength:"32" doc:"What the owner typed to confirm; an empty drive needs none"`
 }
 
 // Lying is a thing and the disk it lies on, empty for the main one.
