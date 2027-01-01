@@ -12,6 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/backup/places"
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 func (r *rig) pull(name string) {
@@ -69,6 +70,8 @@ func TestWhereTheFirstCopyGoes(t *testing.T) {
 		here  bool
 		slice bool
 		away  bool
+		// lies says that the app is on that other disk.
+		lies  bool
 		space int64
 		want  string
 		err   error
@@ -80,6 +83,8 @@ func TestWhereTheFirstCopyGoes(t *testing.T) {
 		"away and nothing else":           {away: true, err: engine.ErrPlaceGone},
 		"the disk is nearly full":         {here: true, space: diskSpare - 1, want: places.Here},
 		"nearly full and nothing else":    {space: diskSpare - 1, err: errNoRoom},
+		"the app is on that disk":         {here: true, lies: true, want: places.Here},
+		"on that disk and nothing else":   {lies: true, want: "far"},
 		"just enough room":                {here: true, space: diskSpare, want: "far"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -96,7 +101,15 @@ func TestWhereTheFirstCopyGoes(t *testing.T) {
 			if x.here {
 				plan.Places = []string{places.Here, far}
 			}
-			pl, err := r.firstPlace(t.Context(), plan)
+			if x.lies {
+				if err := errors.Join(r.st.Q.ServerAppCreate(t.Context(), db.ServerAppCreateParams{ID: "films", State: "running"}), func() error {
+					_, err := r.st.Q.ServerAppSeatSet(t.Context(), db.ServerAppSeatSetParams{ID: "films", Seat: enginetest.DiskID("far")})
+					return err
+				}()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pl, err := r.firstPlace(t.Context(), ThingOfApp("films"), plan)
 			if want := map[string]string{"far": far, places.Here: places.Here}[x.want]; pl.ID != want || !errors.Is(err, x.err) {
 				t.Errorf("%q, want %q: %v", pl.ID, want, err)
 			}

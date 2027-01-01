@@ -2,7 +2,10 @@ package backup
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"slices"
+	"strings"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
 	"github.com/popcan-app/popcan/internal/backup/places"
@@ -51,9 +54,26 @@ func (p *Popcan) roomAt(ctx context.Context, place string) error {
 	return p.roomIn(ctx, pl)
 }
 
-// firstPlace is where a copy of an app is made: on another disk if it can, so that the files are not written to their own
-// disk first and do not fill it. All other places get it from there.
-func (p *Popcan) firstPlace(ctx context.Context, plan BackupPlan) (places.Place, error) {
+// liesOn is the disk of this server an app lies on, empty for the main one and for whatever is no app here.
+func (p *Popcan) liesOn(ctx context.Context, thing string) (string, error) {
+	app, ok := strings.CutPrefix(thing, appThing)
+	if !ok {
+		return "", nil
+	}
+	row, err := p.q.ServerAppGet(ctx, app)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && row.Machine != "" {
+		return "", nil
+	}
+	return row.Seat, err
+}
+
+// firstPlace is where a copy of an app is made: on another disk than its own if it can, so that the files are not written to
+// their own disk first and do not fill it. All other places get it from there.
+func (p *Popcan) firstPlace(ctx context.Context, thing string, plan BackupPlan) (places.Place, error) {
+	own, err := p.liesOn(ctx, thing)
+	if err != nil {
+		return places.Place{}, err
+	}
 	var same *places.Place
 	var full error
 	disks := 0
@@ -70,7 +90,7 @@ func (p *Popcan) firstPlace(ctx context.Context, plan BackupPlan) (places.Place,
 			full = err
 			continue
 		}
-		if !p.book.OnThisDisk(ctx, pl) {
+		if !p.book.OnDisk(ctx, pl, own) {
 			return pl, nil
 		}
 		if same == nil {
@@ -94,7 +114,7 @@ func (p *Popcan) firstPlace(ctx context.Context, plan BackupPlan) (places.Place,
 
 // firstArea is the area a copy of an app is made in, with the turn of its place.
 func (p *Popcan) firstArea(ctx context.Context, thing string, plan BackupPlan) (context.Context, db.BackupArea, func(), error) {
-	pl, err := p.firstPlace(ctx, plan)
+	pl, err := p.firstPlace(ctx, thing, plan)
 	if err != nil {
 		return ctx, db.BackupArea{}, nil, err
 	}

@@ -644,7 +644,7 @@ func (p *Popcan) AppCopies(ctx context.Context, app string) (AppState, error) {
 	p.mu.Unlock()
 	if _, err := p.keys.read(); err != nil || cannot {
 		out.Problem = presetOff
-	} else if _, err := p.firstPlace(ctx, plan); errors.Is(err, errNoRoom) {
+	} else if _, err := p.firstPlace(ctx, thing, plan); errors.Is(err, errNoRoom) {
 		out.Problem = "room"
 	} else if errors.Is(err, engine.ErrPlaceGone) {
 		out.Problem = "place"
@@ -887,7 +887,7 @@ func (p *Popcan) RoomFor(ctx context.Context, app string) int64 {
 	if err != nil {
 		return p.s.freeBytes()
 	}
-	pl, err := p.firstPlace(ctx, plan)
+	pl, err := p.firstPlace(ctx, appThing+app, plan)
 	if err != nil || pl.Kind != places.KindDisk {
 		return p.s.freeBytes()
 	}
