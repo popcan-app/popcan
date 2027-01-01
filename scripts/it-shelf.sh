@@ -148,6 +148,12 @@ CGO_ENABLED=0 "$go" test -tags it -c -o "$work/shelf.test" ./internal/serverapps
 : >"$work/versitygw"
 [ "$kind" != Storage ] || install -m 0755 "$(command -v versitygw)" "$work/versitygw"
 cp -R host/root host/packages host/popcan.conf "$work/"
+# After five minutes the server would take the packs of today from the internet in place of the ones to test.
+case "$kind" in More | Setup) ;; *)
+	sed -i 's/--name popcan-new /&--add-host github.com:127.0.0.1 /' "$work/root/usr/local/sbin/popcan-server"
+	grep -q -- '--add-host github.com' "$work/root/usr/local/sbin/popcan-server"
+	;;
+esac
 scripts/build-again.sh "${root[@]}" docker build -q --target restic -t "$name-server" -f images/popcan/Dockerfile images/popcan >/dev/null
 "${root[@]}" docker create --name "$name-server" "$name-server" true >/dev/null
 "${root[@]}" docker cp "$name-server:/out/restic" - | tar -xf - -C "$work"
