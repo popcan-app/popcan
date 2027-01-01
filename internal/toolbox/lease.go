@@ -14,7 +14,7 @@ import (
 const maxLeaseWait = 60 * time.Second
 
 func workProp() prop {
-	return str("Work id from lease_request; without it the call takes a lease for itself only", 80)
+	return str("Work id from lease_request", 80)
 }
 
 func (c Caller) key() string { return c.Kind + ":" + c.ID }

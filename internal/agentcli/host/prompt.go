@@ -7,7 +7,7 @@ const (
 
 	draftPrompt = `
 
-Your draft of the workspace is in ` + agentcli.WorkspaceDir + `. A greeting or a task on the phone alone needs nothing from it. Before you write or change files there, read ` + agentcli.WorkspaceDir + `/AGENTS.md, then AGENTS.local.md and .agents/rules/ there and in the folder you work in. Read types by topic from .popcan/types/index.md, never .popcan/popcan.d.ts whole.`
+Your draft of the workspace is in ` + agentcli.WorkspaceDir + `. A greeting or a task on the phone alone needs nothing from it. Before you write or change files there, read ` + agentcli.WorkspaceDir + `/AGENTS.md: it names the one guide for your task. Then AGENTS.local.md and .agents/rules/ there and in the folder you work in, where they exist. Do not read back what you or a tool just wrote.`
 
 	ownToolsPrompt = ` Read, search and edit these files with your own file tools, with absolute paths. They are the same draft skills_save and workspace_edit change: what you write is in it before the next skills_ or workspace_ tool runs, and what those change is in the files after they answer. You can write only below ` + agentcli.WorkspaceDir + `.`
 

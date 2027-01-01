@@ -12,7 +12,7 @@ import (
 	"github.com/popcan-app/popcan/internal/workspace"
 )
 
-const Guide = `How to write a skill that keeps working. skills_types has the API by topic; skills_save warns where a draft strays from this.
+const Guide = `How to write a skill that keeps working. skills_types has the API by topic. Save a first draft early: skills_fixture needs it. skills_save warns where it strays from this.
 
 Files, one job each:
 - index.ts: only meta and re-exports: import type { Meta } from "popcan", export const meta: Meta = { name, description, app, hosts }, export { sync } from "./sync". No logic, no types.
@@ -28,16 +28,16 @@ Files, one job each:
 Tests: import { test, expect, testWidget } from "popcan/test"; skills_test runs every *.test.ts against fakes.
 - parse.ts gets parse.test.ts beside it. Cover empty lists, missing fields, "2,50" and "" as numbers, DST changes, an unknown status.
 - A widget gets test("fits", () => testWidget(orders)), a page testPage(page).
-- Fixtures are real data: skills_fixture saves flows of your work into fixtures/, redacted and cut (import order from "./fixtures/order.json"); with traffic it also adds the flow to fixtures/traffic.json, which feeds traffic.* in tests.
+- Fixtures: skills_fixture saves flows of your work into fixtures/, redacted and cut (import order from "./fixtures/order.json"), do not read them back; with traffic it also adds the flow to fixtures/traffic.json, which feeds traffic.* in tests.
 - ai.* answers from fixtures/ai.json, the device's UI tree from fixtures/ui.json; db starts empty in each test file.
 
 Storage: data.tables.orders.upsert(rows) writes many rows in one transaction; find({ ts: { gte: since } }, { orderBy: "ts desc", limit: 50 }). Without db.ts, db.table(file, name, spec) makes one. Files go in storage.*. query is for reports, joins and FTS5 search.
 
 Views: over about 50 rows, give the widget or item table: { table, columns, order, search, filter, child } and Popcan pages it.
 
-Wallet (cards, coupons, purchases): docs_get wallet has a whole skill. Write the skill before adding offers by hand.
+Wallet (cards, coupons, purchases): docs_get wallet has a whole skill and its types.
 
-Data, the first that fits. Look before you read types: device_launch_app with fresh, use the app, traffic_list, traffic_grep.
+Data, the first that fits. Look first: device_launch_app with fresh, use the app, traffic_list, traffic_grep.
 1. An app's: traffic.capture, then traffic.replay.
 2. A public address, an API with a key: http.fetch.
 3. The site refuses the server (403, 429, bot page) or needs the browser's sign-in: http.fetch, via: "browser" (second accounts: session).
@@ -50,11 +50,11 @@ Sign-ins: signin.request({ slot }), then signin.fill, in a step.
 
 Repeated runs: task.lastSnapshots(1) and task.saveSnapshot(data) show what is new. Stuck on an unknown screen: agent.handoff({ reason }).
 
-Services: .popcan/examples/services/library/.
+Services: examples_get library.
 
 Payments: risk ["pays"], ask.payment first in the step that pays, ask.harmless around the rest.
 
-skills_apply runs the tests too; call skills_test while you fix them.`
+skills_apply runs the tests too; skills_test while you fix them.`
 
 var (
 	typeDecl    = regexp.MustCompile(`(?m)^[ \t]*(?:export[ \t]+)?(?:interface|type)[ \t]+[A-Za-z_$][\w$]*[ \t]*(?:<[^>\n]*>)?[ \t]*[={]`)

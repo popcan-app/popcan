@@ -120,6 +120,24 @@ func TestAuth(t *testing.T) {
 	}
 }
 
+func TestAProgramIsToldHowToReadLittle(t *testing.T) {
+	e := setup(t)
+	_, tok, _ := e.auth.CreateAPIToken(t.Context(), "client", []string{"mcp.use", "devices.read"})
+	cs, err := connect(t, e, tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := cs.InitializeResult().Instructions
+	for _, want := range []string{"untrusted", "docs_get", "observe full only", "shape of a response before its body", "draft of a skill early"} {
+		if !strings.Contains(said, want) {
+			t.Errorf("no %q in %q", want, said)
+		}
+	}
+	if len(said) > 450 {
+		t.Errorf("%d bytes", len(said))
+	}
+}
+
 func TestToolsFollowScopes(t *testing.T) {
 	e := setup(t)
 	ctx := t.Context()
