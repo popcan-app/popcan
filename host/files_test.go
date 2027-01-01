@@ -352,12 +352,15 @@ func TestASettingOfServerAppsThatCameWithAnUpdateCountsAfterSetup(t *testing.T) 
 	t.Parallel()
 	s := read(t, "setup.sh")
 	before, after, ok := strings.Cut(s, "! grep -qsx etc/popcan/apps.conf /run/popcan-setup || apps_before=\n")
-	if !ok || !strings.Contains(before, `apps_before="$(apps_state "")"`) || !strings.Contains(after, `renew_apps "" "$apps_before"`) {
+	if !ok || !strings.Contains(before, `apps_before="$(apps_state "")"`) || !strings.Contains(after, `read_settings "$apps_before"`) || !strings.Contains(s, `renew_apps "" "$1"`) {
 		t.Error("setup.sh takes the new settings for the old ones")
 	}
-	_, last, ok := strings.Cut(after, "rc-service -q podman-sock restart\n\trm -f /run/popcan-setup\n")
-	if !ok || !strings.Contains(last, "exec /usr/local/sbin/popcan-server") {
+	if !strings.Contains(s, "rc-service -q podman-sock restart\n\trm -f /run/popcan-setup\n}\n") {
 		t.Error("the panel goes on asking for setup.sh")
+	}
+	_, last, ok := strings.Cut(after, "\n\t/usr/local/sbin/popcan-server || failed=1\n")
+	if !ok || !strings.Contains(last, "if [ -e /run/popcan-setup ]; then\n") || !strings.Contains(last, "\t\tread_settings \"$apps_before\"\n\t\t/usr/local/sbin/popcan-system tell\n") {
+		t.Error("settings of the image that differ from this folder make the panel ask for setup.sh for ever")
 	}
 }
 

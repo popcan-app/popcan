@@ -108,6 +108,23 @@ check_role() {
 	[ "$is" = "$2" ] || die "this machine is set up as a $([ "$is" = helper ] && echo "helper; run setup.sh --helper" || echo "server; a helper needs a machine of its own")"
 }
 
+# read_settings lets everything read its settings again. $1 is what the engine of server apps began with.
+read_settings() {
+	! rc-service -q sshd status >/dev/null 2>&1 || rc-service -q sshd reload
+	rc-service -q modules restart
+	rc-service -q sysctl restart
+	/usr/local/sbin/popcan-memory
+	renew_apps "" "$1"
+	rc-service -q crond start
+	rc-service -q syslog restart # and crond with it
+	if engine_changed "" || ! rc-service -q podman status >/dev/null 2>&1; then
+		rc-service -q podman restart
+		engine_state "" >/run/popcan-engine
+	fi
+	rc-service -q podman-sock restart
+	rm -f /run/popcan-setup
+}
+
 main() {
 	[ "$(id -u)" = 0 ] || die "run as root"
 	role=popcan
@@ -152,30 +169,25 @@ main() {
 		nohup sh -c 'sleep 3; reboot' >/dev/null 2>&1 &
 		exit 0
 	fi
-	! rc-service -q sshd status >/dev/null 2>&1 || rc-service -q sshd reload
-	rc-service -q modules restart
-	rc-service -q sysctl restart
-	/usr/local/sbin/popcan-memory
-	renew_apps "" "$apps_before"
-	rc-service -q crond start
-	rc-service -q syslog restart # and crond with it
-	if engine_changed "" || ! rc-service -q podman status >/dev/null 2>&1; then
-		rc-service -q podman restart
-		engine_state "" >/run/popcan-engine
-	fi
-	rc-service -q podman-sock restart
-	rm -f /run/popcan-setup
+	read_settings "$apps_before"
 	if [ "$role" != helper ]; then
 		rc-service -q popcan-wishes restart
 		say "step 3 of 3: downloading and starting the server"
 		kill "$still" 2>/dev/null || true
-		exec /usr/local/sbin/popcan-server
+	else
+		# popcan-wishes runs popcan-server too, and two at once would mix up the containers.
+		rc-service -q popcan-wishes stop || true
 	fi
-	# popcan-wishes runs popcan-server too, and two at once would mix up the containers.
-	rc-service -q popcan-wishes stop || true
 	failed=0
 	/usr/local/sbin/popcan-server || failed=1
-	rc-service -q popcan-wishes start
+	# The image can have other settings than this folder, and those count.
+	if [ -e /run/popcan-setup ]; then
+		apps_before="$(apps_state "")"
+		! grep -qx etc/popcan/apps.conf /run/popcan-setup || apps_before=
+		read_settings "$apps_before"
+		/usr/local/sbin/popcan-system tell
+	fi
+	[ "$role" != helper ] || rc-service -q popcan-wishes start
 	exit "$failed"
 }
 
