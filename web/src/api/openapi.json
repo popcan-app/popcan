@@ -24843,11 +24843,12 @@
             "type": "string"
           },
           "state": {
-            "description": "itself: made for them without the owner. joined: the owner gave the sign-in, and the person gets in with Popcan. apart: the owner gave the sign-in and it is not joined, so they get in only from their list of apps. given: the owner gave the sign-in",
+            "description": "itself: made for them without the owner. joined: the owner gave the sign-in, and the person gets in with Popcan. apart: the owner gave the sign-in and it is not joined, so they get in only from their list of apps. taken: Popcan could not make it, because somebody else has the name in the app, and the person does not get in. given: the owner gave the sign-in",
             "enum": [
               "itself",
               "joined",
               "apart",
+              "taken",
               "given"
             ],
             "type": "string"
@@ -29854,7 +29855,7 @@
             "type": "boolean"
           },
           "notJoined": {
-            "description": "The names of people who have an account in the app that Popcan could not join with them",
+            "description": "The names of people who have an account in the app that Popcan could not join with them, or whose name somebody else has in an app where Popcan makes the accounts",
             "items": {
               "type": "string"
             },

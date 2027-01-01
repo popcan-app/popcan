@@ -6407,8 +6407,8 @@ Decided by the agent and may be revisited. Some apps make accounts and settings 
 
 Decided by the agent and may be revisited.
 
-- **A document is read, changed and sent back whole** (`merge`), since some apps take their settings in no other way. With `when` it stays as it is unless it has one of the texts. That is how an address of the owner is not written over.
-- **A program never gets a secret or a kept word among the words it is started with**, because the engine keeps those. They go to it as a text it reads. A word that would begin like an option is refused when the step runs: a name can be anything.
+- **A document is read, changed and sent back whole** (`merge`), since some apps take their settings in no other way. With `when` it stays as it is unless it has one of the texts. That is how an address of the owner is not written over. A text whose word is empty is in no document, and a document that cannot be read is an error and not one without the texts.
+- **A program never gets a secret or a kept word among the words it is started with**, because the engine keeps those. They go to it as a text it reads. No word at all stands inside a script (`sh -c`, `php -r`), where a name could become a part of the program: the script takes it as `$1`. A word that would begin like an option is refused when the step runs: a name can be anything.
 - **A question to a program has three answers.** One of the named codes is looked at, another code is no, and a program that could not run, was ended or printed too much has said nothing.
 - **A program that was late may have done its work**, so `check` is asked before the setting counts as failed, and again before any further try.
 - **A program that is new or started in another way needs the owner at an update**, like another command of a service. It can do whatever the container can.
@@ -6419,11 +6419,13 @@ Decided by the agent and may be revisited.
 Decided by the agent and may be revisited.
 
 - **Login and password are kept before the app hears of them**, so a try that was cut off goes on with the same. When the app says that the login is there, its password decides: if it opens the account, the account is ours.
+- **Only the step that makes the account may be refused**, the first that changes anything. Those behind it may take rights away from the new account, so all of them have to work, also in a later try, before the person gets in. A pack writes them so that they can be repeated and need nothing of the answer to the first.
 - **An account of that name that somebody made by hand stays theirs.** The panel names the person. Each further opening tries again, so renaming or deleting the other account is enough. Rejected: another login with a number, since then one person has two accounts and nobody sees why.
 - **No account without the right to open the app.** It is asked again in the same statement that keeps the login.
 - **A login the owner typed is used as it is**, and no account is made beside it.
 - **When the app refuses the owner's password, the panel asks for it.** The person is not to blame.
 - **A copy from before an account makes it again** at the next opening, with the same login and password.
+- **An account is linked with a person only after the app took their password** (`link`). Who is linked gets in without one from then on, and the owner may have typed the login of somebody else.
 
 ## 558. Popcan deletes no account in an app (2027-01-01)
 
@@ -6443,7 +6445,7 @@ Decided by the agent and may be revisited.
 Decided by the agent and may be revisited.
 
 - **"Has an account by itself" where the app or Popcan makes one**, and only while that works. The form for a sign-in stays behind "has an account there already", for somebody the app knew before.
-- **A sign-in that is not joined is named with what it means for the person**: they get in only by opening the app in Popcan.
+- **A sign-in that is not joined is named with what it means for the person**: they get in only by opening the app in Popcan. Where somebody else has the name in the app, they do not get in at all, and the page says what the owner can do.
 - **An app that shows all shared folders says so before somebody is let in.** This is read from the folders in its file and not from a list of apps.
 
 ## 562. Nobody forgets the sign-in of an account Popcan made (2027-01-01)

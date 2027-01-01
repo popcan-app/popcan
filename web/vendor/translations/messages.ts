@@ -6469,6 +6469,7 @@ export type MessageKey =
   | "people.login.name"
   | "people.login.none"
   | "people.login.password"
+  | "people.login.taken"
   | "people.login.title"
   | "people.one.about"
   | "people.one.apps"
@@ -6777,6 +6778,7 @@ export type MessageKey =
   | "serverapps.arranged.formText"
   | "serverapps.arranged.later"
   | "serverapps.arranged.learns"
+  | "serverapps.arranged.nameTaken"
   | "serverapps.arranged.needsLogin"
   | "serverapps.arranged.notJoined"
   | "serverapps.arranged.own"
@@ -15013,6 +15015,7 @@ export interface MessageArgs {
   "people.login.joined": { name: string | number }
   "people.login.name": { app: string | number }
   "people.login.password": { app: string | number }
+  "people.login.taken": { name: string | number }
   "people.one.about": { name: string | number }
   "people.one.apps": { name: string | number }
   "people.one.passkeys": { count: number }

@@ -267,6 +267,8 @@ func TestEachRuleOfTheNewStepsIsHeld(t *testing.T) {
 		"too many words":                                {"[occ, get, domain]", "[" + strings.Repeat("a, ", spec.MaxRunArgs) + "a]", spec.TooMuch, "x-popcan-pack.setup.settings[0].check.run.args"},
 		"a service nobody has":                          {"service: web, user", "service: wob, user", spec.UnknownService, person + "[0].run.service"},
 		"a user that is none":                           {"user: www-data", `user: "www data"`, spec.BadName, person + "[0].run.user"},
+		"a name inside a script":                        {`[./cli/create-user, --user, "{login}"`, `[sh, -ec, "add {login}"`, spec.BadValue, person + "[0].run.args[2]"},
+		"a name inside a script of another language":    {`[./cli/create-user, --user, "{login}"`, `[/usr/bin/php8.4, -r, "add('{login}');"`, spec.BadValue, person + "[0].run.args[2]"},
 		"a code that is none":                           {"exit: [0, 3]", "exit: [0, 300]", spec.AboveLimit, person + "[0].run.exit[1]"},
 		"a program with a path":                         {"lacks: [Error]", "path: /x", spec.WrongForm, person + "[0]"},
 		"a program with heads":                          {"lacks: [Error]", "heads: {A: b}", spec.WrongForm, person + "[0]"},

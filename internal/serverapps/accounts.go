@@ -6,20 +6,16 @@ import (
 	"crypto/rand"
 	"errors"
 	"maps"
+	"net/http"
+	"slices"
 
 	"github.com/popcan-app/popcan/internal/oidc"
 	"github.com/popcan-app/popcan/internal/secrets"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
+	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 	"github.com/popcan-app/popcan/internal/textcap"
-)
-
-// What good_at says of a login Popcan gave somebody whose account in the app is not there.
-const (
-	loginToMake = -1
-	// loginTaken: the app did not make it, and lets nobody in with its password. Somebody made one of this name by hand.
-	loginTaken = -2
 )
 
 var errNoAccount = errors.New("serverapps: the app makes no account for this person")
@@ -113,7 +109,7 @@ func (x *arranging) newLogin(ctx context.Context, who db.Person, password string
 	if err != nil {
 		return nil, errors.Join(err, x.m.o.Secrets.Delete(ctx, id))
 	}
-	return &db.PeopleLogin{Person: who.ID, App: x.w.app, Login: login, Secret: id, GoodAt: loginToMake}, nil
+	return &db.PeopleLogin{Person: who.ID, App: x.w.app, Login: login, Secret: id, GoodAt: store.LoginToMake}, nil
 }
 
 // makesAs asks the app for the account. good is what becomes of the login, 0 when nobody can say yet.
@@ -129,23 +125,42 @@ func (x *arranging) makesAs(ctx context.Context, v Visit, name string, l db.Peop
 	o.words = x.wordsOf(ctx, o.words, v.Address, l)
 	o.words["ownerpassword"], o.words["password"], o.words["name"] = o.words["password"], password, name
 	o.given = append(o.given, "ownerpassword", "name")
-	made := o.run(ctx, x.p.OneSignIn.Person)
-	if made == nil {
-		return x.now(), nil
-	}
-	if ctx.Err() != nil || errors.Is(made, errSilent) {
-		return 0, made
-	}
-	// It may be there from a try that was cut off. Only then the app takes this password.
-	s, err := x.m.byRecipe(ctx, x.r, x.t, Visit{Person: v.Person, Address: v.Address}, l.Login, password, nil)
-	switch {
-	case err == nil:
-		s.leave()
-		return x.now(), nil
-	case ctx.Err() != nil || errors.Is(err, errSilent):
+	before, after := aroundMaking(x.p.OneSignIn.Person)
+	words := maps.Clone(o.words)
+	if err := o.goes(ctx, before[:len(before)-1], words); err != nil {
 		return 0, err
 	}
-	return loginTaken, errors.Join(errNoAccount, made)
+	if made := o.goes(ctx, before[len(before)-1:], words); made != nil {
+		if ctx.Err() != nil || errors.Is(made, errSilent) {
+			return 0, made
+		}
+		// It may be there from a try that was cut off. Only then the app takes this password.
+		s, err := x.m.byRecipe(ctx, x.r, x.t, Visit{Person: v.Person, Address: v.Address}, l.Login, password, nil)
+		switch {
+		case err == nil:
+			s.leave()
+		case ctx.Err() != nil || errors.Is(err, errSilent):
+			return 0, err
+		default:
+			return store.LoginTaken, errors.Join(errNoAccount, made)
+		}
+	}
+	// These may take rights from the new account, so it counts only once all of them are done.
+	if err := o.goes(ctx, after, words); err != nil {
+		return 0, err
+	}
+	return x.now(), nil
+}
+
+// aroundMaking parts the steps behind the one that makes the account, the first that changes anything.
+func aroundMaking(steps []spec.Step) (before, after []spec.Step) {
+	i := slices.IndexFunc(steps, func(q spec.Step) bool {
+		return q.Run != nil || q.Merge != nil || q.Path != "" && q.Method != http.MethodGet && q.Method != http.MethodHead
+	})
+	if i < 0 {
+		i = len(steps) - 1
+	}
+	return steps[:i+1], steps[i+1:]
 }
 
 // wordsOf are the words of a session of the owner for the account of somebody else.
@@ -170,7 +185,7 @@ func (a arrangement) account(ctx context.Context, r record, t shelf.Test, row db
 
 func countsAsUnjoined(way spec.SignInWay, l db.PeopleLogin) bool {
 	if way == spec.WayAccounts {
-		return l.GoodAt == loginTaken
+		return l.GoodAt == store.LoginTaken
 	}
 	return l.GoodAt <= 0
 }

@@ -191,6 +191,18 @@ test("somebody who is not joined is named with what that means", async () => {
   expect(document.body.textContent).not.toContain("Not joined")
 })
 
+test("a name somebody else has in the app is no account", async () => {
+  const h = household([{ ...mara, accounts: [{ app: "films", state: "taken" }] }])
+  page = openPage(OnePerson, h.answers, { settings, item: "p1" })
+  await says("Somebody else has this name in the app, so Mara does not get in")
+  expect(document.body.textContent).not.toContain("Has an account by itself")
+  expect(control("Forget the sign-in for Films")).toBeFalsy()
+  await there("Mara has an account in Films already")
+  page.close()
+  page = openPage(AppPeople, h.answers, { settings, item: "films" })
+  await says("Somebody else has this name in the app, so Mara does not get in")
+})
+
 test("before somebody is let in, an app says that they get an account and see all shared folders", async () => {
   const h = household([mara])
   h.answers["GET /api/v1/server-apps"] = () => [

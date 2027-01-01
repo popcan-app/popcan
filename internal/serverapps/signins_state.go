@@ -55,7 +55,7 @@ type ServerAppOneSignIn struct {
 	Form      string             `json:"form" doc:"The address where the owner signs in with the password, empty while there is none"`
 	Members   bool               `json:"members" doc:"Other people may open the app too"`
 	Open      bool               `json:"open" doc:"People get in with their Popcan now, also when the last try to set it up failed"`
-	NotJoined []string           `json:"notJoined" doc:"The names of people who have an account in the app that Popcan could not join with them"`
+	NotJoined []string           `json:"notJoined" doc:"The names of people who have an account in the app that Popcan could not join with them, or whose name somebody else has in an app where Popcan makes the accounts"`
 	Settings  []ServerAppSetting `json:"settings"`
 	At        int64              `json:"at" doc:"When this changed last"`
 }

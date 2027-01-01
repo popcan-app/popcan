@@ -38,6 +38,9 @@ var (
 	settingForm = regexp.MustCompile(`^[a-z][a-z0-9-]{0,30}$`)
 	pathForm    = regexp.MustCompile(`^/[^\s\\{}#]{0,300}$`)
 	headForm    = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$")
+	shellFlag   = regexp.MustCompile(`^-[a-zA-Z]*c$`)
+	scriptFlag  = regexp.MustCompile(`^(-[a-zA-Z]*[eEpr]|--eval|--print|--run)$`)
+	scripted    = regexp.MustCompile(`(^|/)(php|node|bun|perl|ruby|lua)[0-9.]*$`)
 	stepMethods = []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
 	sendMethods = []string{http.MethodPost, http.MethodPut, http.MethodPatch}
 
@@ -482,7 +485,12 @@ func (r *signInRules) run(at string, x Run, in *space) {
 		r.say(at+".args[0]", BadValue, x.Args[0])
 	}
 	for i, a := range x.Args {
-		r.text(fmt.Sprintf("%s.args[%d]", at, i), a, in, inArgs)
+		where := fmt.Sprintf("%s.args[%d]", at, i)
+		if i > 0 && isScript(x.Args[0], x.Args[i-1]) && wordForm.MatchString(a) {
+			r.say(where, BadValue, a)
+			continue
+		}
+		r.text(where, a, in, inArgs)
 	}
 	r.text(at+".input", x.Input, in, inside)
 	for i, code := range x.Exit {
@@ -490,6 +498,12 @@ func (r *signInRules) run(at string, x Run, in *space) {
 			r.say(fmt.Sprintf("%s.exit[%d]", at, i), BadValue, strconv.Itoa(code))
 		}
 	}
+}
+
+// isScript says that what follows this word is read as a program, where the name of somebody could be a part of it. A pack
+// gives such a name as a word behind the script.
+func isScript(program, before string) bool {
+	return shellFlag.MatchString(before) || scriptFlag.MatchString(before) && scripted.MatchString(program)
 }
 
 // IsObject says that a text is a JSON object once its words are filled in.

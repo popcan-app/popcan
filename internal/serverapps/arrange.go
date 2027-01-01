@@ -518,10 +518,7 @@ func (x *arranging) join(ctx context.Context, address string) error {
 		return err
 	}
 	for _, l := range all {
-		err := x.links(ctx, address, l)
-		if err == nil {
-			err = x.joins(ctx, address, l)
-		}
+		err := x.joins(ctx, address, l)
 		if x.outer.Err() != nil {
 			return x.outer.Err()
 		}
@@ -562,6 +559,10 @@ func (x *arranging) joins(ctx context.Context, address string, l db.PeopleLogin)
 		return err
 	}
 	defer s.leave()
+	// Only now: whoever is linked to an account gets into it without a password from then on.
+	if err := x.links(ctx, address, l); err != nil {
+		return err
+	}
 	return x.same(ctx, s, address, w)
 }
 

@@ -14,6 +14,8 @@ function accountText(state: AccountState | undefined, name: string): string {
       return t("people.login.joined", { name })
     case "apart":
       return t("people.login.apart", { name })
+    case "taken":
+      return t("people.login.taken", { name })
     case "given":
       return t("people.login.given", { name })
     default:
@@ -106,7 +108,7 @@ export function Logins({ person, apps, reload }: { person: Person; apps: readonl
     >
       {shown.map((app) => {
         const state = accountOf(person, app.id)
-        if (state === "itself")
+        if (state === "itself" || state === "taken")
           return (
             <Row key={app.id} label={<bdi>{app.title}</bdi>} hint={accountText(state, name)}>
               <Act

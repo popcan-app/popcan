@@ -10,7 +10,7 @@ import { useQuery } from "../../lib/use-query"
 import { serverAppsGet, type ServerApp } from "../../api/api.gen"
 import { listed } from "../machines/model"
 import { setApp, useHousehold } from "./data"
-import { accountOf, lettingIn, stateLine } from "./model"
+import { accountOf, lettingIn, loginTrouble, stateLine } from "./model"
 import { INVITE } from "./paths"
 
 /** Whoever gets into an app without accounts has all of it, and the shared folders it sees. */
@@ -54,10 +54,10 @@ export function AppPeople({ now, item }: BodyProps) {
                   key={p.id}
                   label={<bdi>{p.name}</bdi>}
                   hint={
-                    accountOf(p, app.id) === "apart" ? (
+                    loginTrouble(accountOf(p, app.id), p.name) ? (
                       <>
                         <span className="block">{stateLine(p, now)}</span>
-                        <span className="block">{t("people.login.apart", { name: p.name })}</span>
+                        <span className="block">{loginTrouble(accountOf(p, app.id), p.name)}</span>
                       </>
                     ) : (
                       stateLine(p, now)

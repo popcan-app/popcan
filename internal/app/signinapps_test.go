@@ -3,12 +3,17 @@ package app
 import (
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/auth"
+	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/oidc"
 	"github.com/popcan-app/popcan/internal/people"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -60,5 +65,47 @@ func TestWhatAnAppHearsOfAPerson(t *testing.T) {
 	}
 	if res := d.ask(http.MethodGet, homePanel+"/api/v1/server-apps", "", map[string]string{"Authorization": "Bearer " + c.Sub}); res.StatusCode != http.StatusUnauthorized {
 		t.Error("what an app knows opens the panel", res.StatusCode)
+	}
+}
+
+func TestAnAppWithOneWayBackIsOpenedAtItsKnownAddress(t *testing.T) {
+	t.Parallel()
+	d := withApp(t, withAppPorts(ports("0.0.0.0:8080", "0.0.0.0:8081")), "192.168.1.20:8080")
+	d.turn(t, "true")
+	d.setUp(homePanel, nil)
+	ctx, q := t.Context(), d.a.Store.Q
+	b, err := spec.Encode(spec.Plan{App: "notes", Title: "Notes", Web: &spec.Web{Service: "web", Port: 80, Path: "/", SignIn: spec.SignInPopcan}, OneSignIn: &spec.OneSignIn{Way: spec.WayOIDC, Back: []string{"/back"}, Form: "/signin", Fixed: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.a.Store.DB.ExecContext(ctx, "UPDATE server_app_plans SET plan = ? WHERE app = 'notes'", string(b)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.a.Store.DB.ExecContext(ctx, "UPDATE server_apps SET port = ? WHERE id = 'notes'", config.FirstAppPort); err != nil {
+		t.Fatal(err)
+	}
+	port := ":" + strconv.Itoa(config.FirstAppPort)
+	leads := func(host string) string {
+		r := httptest.NewRequest(http.MethodGet, "http://"+host+port+"/list?a=b", nil)
+		r.Header.Set("Accept", "text/html")
+		r.RemoteAddr = "192.168.1.7:50000"
+		w := httptest.NewRecorder()
+		d.a.theDoor().AtPort(config.FirstAppPort).ServeHTTP(w, r)
+		return w.Result().Header.Get("Location")
+	}
+	if err := q.ServerAppSignInShut(ctx, db.ServerAppSignInShutParams{App: "notes", Now: 1, Form: "/signin"}); err != nil {
+		t.Fatal(err)
+	}
+	if at := leads("popcan.local"); !strings.HasPrefix(at, "http://popcan.local:8080/open/notes?n=") {
+		t.Error("moved while nobody is signed in by Popcan", at)
+	}
+	if _, err := q.ServerAppSignInOpen(ctx, db.ServerAppSignInOpenParams{App: "notes", Address: "http://192.168.1.20" + port, Now: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if at := leads("popcan.local"); at != "http://192.168.1.20"+port+"/list?a=b" {
+		t.Error(at)
+	}
+	if at := leads("192.168.1.20"); !strings.HasPrefix(at, homePanel+"/open/notes?n=") {
+		t.Error("a circle", at)
 	}
 }

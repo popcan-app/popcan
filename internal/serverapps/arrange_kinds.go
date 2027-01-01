@@ -63,6 +63,9 @@ func (s *session) merges(ctx context.Context, q spec.Step, words map[string]stri
 	if err != nil || was.status != get.Status {
 		return was, false, err
 	}
+	if _, err := object(was.body); err != nil {
+		return answered{}, false, fmt.Errorf("GET %s: %w", m.Path, err)
+	}
 	if len(m.When) > 0 && !slices.ContainsFunc(m.When, func(x string) bool { return answersTo(spec.Step{Has: []string{x}}, was, words) == nil }) {
 		return was, true, nil
 	}

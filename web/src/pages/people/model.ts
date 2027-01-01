@@ -44,6 +44,13 @@ export type AccountState = PersonAccount["state"]
 export const accountOf = (p: Person, app: string): AccountState | undefined =>
   p.accounts.find((a) => a.app === app)?.state
 
+/** Why somebody who may open an app does not get in as the others do. */
+export function loginTrouble(state: AccountState | undefined, name: string): string | undefined {
+  if (state === "apart") return t("people.login.apart", { name })
+  if (state === "taken") return t("people.login.taken", { name })
+  return undefined
+}
+
 /** What the owner has to know before letting somebody into an app that has accounts. */
 export function lettingIn(app: ServerApp): string | undefined {
   const said = [

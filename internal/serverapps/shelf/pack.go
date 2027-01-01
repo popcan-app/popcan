@@ -76,7 +76,7 @@ func megabytes(mega int64) int64 { return mega * 1_000_000 }
 var (
 	stepWord = regexp.MustCompile(`\{([a-z][a-z0-9_]*)\}`)
 	// stepWords are those Popcan gives to the steps of a file beside what the sign-in keeps.
-	stepWords = []string{"address", "lastaddress", "issuer", "client", "secret", "sub", "login", "password", "mail", "tz"}
+	stepWords = []string{"address", "lastaddress", "issuer", "client", "secret", "sub", "login", "password", "mail", "tz", "name", "ownerpassword"}
 )
 
 // fits holds the test against the pages, the accounts and the secrets of the file.
@@ -181,7 +181,7 @@ func (t Test) serves(p spec.Plan) error {
 		steps = append(steps, o.Enable...)
 		one(o.Filled)
 		one(o.Still)
-		steps = slices.Concat(steps, o.Renew, o.After)
+		steps = slices.Concat(steps, o.Renew, o.Link, o.Person, o.After)
 	}
 	for _, s := range p.Settings {
 		one(s.There)
@@ -190,6 +190,12 @@ func (t Test) serves(p spec.Plan) error {
 	}
 	for _, s := range steps {
 		texts := append([]string{s.Path, s.Body}, slices.Concat(s.Has, s.Lacks, slices.Collect(maps.Values(s.Heads)), slices.Collect(maps.Values(s.Form)))...)
+		if m := s.Merge; m != nil {
+			texts = append(append(texts, m.Path, m.Put, m.With), m.When...)
+		}
+		if x := s.Run; x != nil {
+			texts = append(append(texts, x.Input), x.Args...)
+		}
 		if s.From != "" {
 			texts = append(texts, "{"+s.From+"}")
 		}

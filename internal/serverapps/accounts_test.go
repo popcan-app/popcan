@@ -292,3 +292,38 @@ func TestTheLogOfAnAppHasNoPasswordOfItsPeople(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+const inTwoSteps = `
+  signin:
+    way: accounts
+    person:
+      - {path: /users, heads: {Authorization: "Bearer {token}", X-Password: "{ownerpassword}"}, body: '{"name":"{login}","password":"{password}"}', status: 201}
+      - {run: {service: web, args: [limit, "{login}"]}}
+`
+
+func TestAnAccountCountsOnlyOnceAllItsStepsAreDone(t *testing.T) {
+	t.Parallel()
+	a := arranges(t, inTwoSteps)
+	a.arrange(true)
+	a.invited("ben", "Ben")
+	limited := 0
+	a.box.Programs("demo", func(run.Command) (run.Result, error) { return run.Result{Exit: 1}, nil })
+	for range 2 {
+		if e, err := a.comes("ben"); err == nil {
+			t.Fatalf("in with the rights of a new account: %+v", e)
+		}
+		if l, _ := a.loginOf("ben"); l.GoodAt != -1 || len(a.now().NotJoined) != 0 {
+			t.Errorf("%+v", l)
+		}
+	}
+	a.box.Programs("demo", func(run.Command) (run.Result, error) { limited++; return run.Result{}, nil })
+	a.cookie("ben", "pw-u2")
+	if limited != 1 || len(a.l.accounts) != 2 {
+		t.Error(limited, len(a.l.accounts))
+	}
+	a.invited("eva", "Eva")
+	a.l.change(func() { a.l.add("eva", "by hand", "") })
+	if _, err := a.comes("eva"); err == nil || limited != 1 {
+		t.Error("the account of somebody else was changed", err, limited)
+	}
+}

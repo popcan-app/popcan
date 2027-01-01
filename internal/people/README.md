@@ -21,7 +21,7 @@ What it guarantees:
 - The last passkey of a member is not deleted by themselves (`ErrLast`). Removing another one signs out every other browser.
 - `Login` answers the login of the person who asks, for an app that is open to them now. Every look is in the history of the entry.
 - `LoginOf` is the login name of a person for apps that ask Popcan who somebody is. It is made once from the name, is never given to somebody else and stays when the name changes.
-- `Person.Accounts` says what account somebody has in an app (DECISIONS 561): `itself` comes without the owner, `joined`, `apart` and `given` have a sign-in the owner gave. `apart` is one the app and Popcan could not put together, so only an opening from Popcan gets in. How an app comes to accounts is asked of `Apps.Accounts`.
+- `Person.Accounts` says what account somebody has in an app (DECISIONS 561): `itself` comes without the owner, `joined`, `apart` and `given` have a sign-in the owner gave. `apart` is one the app and Popcan could not put together, so only an opening from Popcan gets in. `taken` is a name somebody else has in an app where Popcan makes the accounts, and nobody gets in by it. How an app comes to accounts is asked of `Apps.Accounts`.
 - The sign-in of an account Popcan made is not deleted (`ErrMade`, DECISIONS 562), since nobody else knows its password; it goes with the person. Until the account is there, the person sees no password of it.
 - `LastSeen` is exact to a minute. Nothing here knows which app somebody opened.
 

@@ -49,13 +49,15 @@ const (
 	AccountJoined AccountState = "joined"
 	// AccountApart is one the owner gave the sign-in of, which Popcan could not join: only an opening from Popcan gets in there.
 	AccountApart AccountState = "apart"
+	// AccountTaken is one Popcan could not make, since somebody else has the name in the app. Nobody gets in by it.
+	AccountTaken AccountState = "taken"
 	// AccountGiven is one the owner gave the sign-in of, and nobody else has to know of it.
 	AccountGiven AccountState = "given"
 )
 
 type PersonAccount struct {
 	App   string       `json:"app"`
-	State AccountState `json:"state" enum:"itself,joined,apart,given" doc:"itself: made for them without the owner. joined: the owner gave the sign-in, and the person gets in with Popcan. apart: the owner gave the sign-in and it is not joined, so they get in only from their list of apps. given: the owner gave the sign-in"`
+	State AccountState `json:"state" enum:"itself,joined,apart,taken,given" doc:"itself: made for them without the owner. joined: the owner gave the sign-in, and the person gets in with Popcan. apart: the owner gave the sign-in and it is not joined, so they get in only from their list of apps. taken: Popcan could not make it, because somebody else has the name in the app, and the person does not get in. given: the owner gave the sign-in"`
 }
 
 type PersonInput struct {

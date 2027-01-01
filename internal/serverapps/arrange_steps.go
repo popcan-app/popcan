@@ -158,7 +158,10 @@ func fillWith(words map[string]string) func(string) string {
 
 // run goes through steps. What they keep is known to the later ones of the same list alone.
 func (s *session) run(ctx context.Context, steps []spec.Step) error {
-	words := maps.Clone(s.words)
+	return s.goes(ctx, steps, maps.Clone(s.words))
+}
+
+func (s *session) goes(ctx context.Context, steps []spec.Step, words map[string]string) error {
 	for _, q := range steps {
 		if err := s.step(ctx, q, words); err != nil {
 			return err
@@ -252,7 +255,8 @@ func answersTo(q spec.Step, a answered, words map[string]string) error {
 	}
 	plain, coded := fillWith(words), fillWith(coding)
 	has := func(x string) bool {
-		return strings.Contains(a.body, plain(x)) || strings.Contains(a.body, coded(x))
+		p := plain(x)
+		return p != "" && (strings.Contains(a.body, p) || strings.Contains(a.body, coded(x)))
 	}
 	if a.more && len(q.Lacks) > 0 {
 		return fmt.Errorf("it printed too much to say what is missing: %w", errUnlike)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
 
@@ -38,9 +39,11 @@ func (p *People) accounts(ctx context.Context, all []Person, logins []db.PersonL
 	return nil
 }
 
-// stateOf reads when a kept sign-in turned out good: 0 is one the owner typed that is not joined, less is one Popcan is to make.
+// stateOf reads when a kept sign-in turned out good: 0 is one the owner typed that is not joined, less is one Popcan has not made.
 func stateOf(how Accounts, good int64, has, may bool) AccountState {
 	switch {
+	case has && how.Make && good == store.LoginTaken:
+		return AccountTaken
 	case !has && may && how.On, has && how.Make && good != 0:
 		return AccountItself
 	case !has:

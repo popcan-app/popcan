@@ -44,6 +44,15 @@ func TestTheSignInKeepsWhatTheStepsAskWith(t *testing.T) {
 		"a part of a lost answer": {plan: plan(func(p *spec.Plan) {
 			p.OneSignIn.After = []spec.Step{{From: "page", Keep: map[string]string{"x": "(.)"}}}
 		}), test: Test{SignIn: signIn, Enter: &Enter{}}, says: "{page}"},
+		"a word of a link": {plan: plan(func(p *spec.Plan) {
+			p.OneSignIn.Link = []spec.Step{{Method: "POST", Path: "/{tokn}"}}
+		}), test: Test{SignIn: signIn, Enter: &Enter{}}, says: "{tokn}"},
+		"a word of a document": {plan: plan(func(p *spec.Plan) {
+			p.Settings[0].Do = []spec.Step{{Merge: &spec.Merge{Path: "/x", With: `{"a":"{tokn}"}`}}}
+		}), test: Test{SignIn: signIn, Enter: &Enter{}}, says: "{tokn}"},
+		"what a program reads": {plan: plan(func(p *spec.Plan) {
+			p.OneSignIn = &spec.OneSignIn{Way: spec.WayAccounts, Person: []spec.Step{{Run: &spec.Run{Service: "web", Args: []string{"add"}, Input: "{name} {ownerpassword} {tokn}"}}}}
+		}), test: Test{SignIn: signIn, Enter: &Enter{}}, says: "{tokn}"},
 		"only settings": {plan: plan(func(p *spec.Plan) { p.OneSignIn = nil }), test: Test{SignIn: signIn, Enter: &Enter{}}},
 	} {
 		err := x.test.serves(x.plan)

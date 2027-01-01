@@ -6787,8 +6787,8 @@ export type Person = {
 
 export type PersonAccount = {
   app: string
-  /** itself: made for them without the owner. joined: the owner gave the sign-in, and the person gets in with Popcan. apart: the owner gave the sign-in and it is not joined, so they get in only from their list of apps. given: the owner gave the sign-in */
-  state: "itself" | "joined" | "apart" | "given"
+  /** itself: made for them without the owner. joined: the owner gave the sign-in, and the person gets in with Popcan. apart: the owner gave the sign-in and it is not joined, so they get in only from their list of apps. taken: Popcan could not make it, because somebody else has the name in the app, and the person does not get in. given: the owner gave the sign-in */
+  state: "itself" | "joined" | "apart" | "taken" | "given"
 }
 
 export type PersonCeremony = {
@@ -8274,7 +8274,7 @@ export type ServerAppOneSignIn = {
   form: string
   /** Other people may open the app too */
   members: boolean
-  /** The names of people who have an account in the app that Popcan could not join with them */
+  /** The names of people who have an account in the app that Popcan could not join with them, or whose name somebody else has in an app where Popcan makes the accounts */
   notJoined: string[]
   /** People get in with their Popcan now, also when the last try to set it up failed */
   open: boolean

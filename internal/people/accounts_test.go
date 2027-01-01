@@ -53,6 +53,7 @@ func TestWhatAccountSomebodyHasInAnApp(t *testing.T) {
 		"not joined":                   {how: asks, good: []int64{0}, want: people.AccountApart},
 		"not joined, and nobody is":    {how: people.Accounts{Ask: true}, good: []int64{0}, want: people.AccountGiven},
 		"still to be made":             {how: makes, good: []int64{-1}, want: people.AccountItself},
+		"the name is somebody else's":  {how: makes, good: []int64{-2}, want: people.AccountTaken},
 		"made":                         {how: makes, good: []int64{5}, want: people.AccountItself},
 		"made, and no more are":        {how: people.Accounts{Make: true}, good: []int64{5}, want: people.AccountItself},
 		"the owner gave one instead":   {how: makes, good: []int64{0}, want: people.AccountGiven},

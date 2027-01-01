@@ -185,3 +185,45 @@ func TestALinkThatFailsKeepsTheDoorShut(t *testing.T) {
 	a.is(serverapps.OneSignInFails, serverapps.CodeOneRefused)
 	a.isOpen(false)
 }
+
+func TestNobodyIsJoinedWithAnAccountWhosePasswordTheyDoNotHave(t *testing.T) {
+	t.Parallel()
+	a := arranges(t, strings.Replace(oneSignIn, "    round:\n", "    link: [{run: {service: web, args: [link, \"{login}\", \"{sub}\"]}}]\n    round:\n", 1))
+	a.l.change(func() {
+		a.l.open = false
+		a.l.add("owner", "mine", "")
+		a.l.add("boss", "of the boss", "")
+	})
+	did[serverapps.ServerAppSignIn](t)(a.m.ChangeSignIn(t.Context(), "demo", "s", serverapps.ServerAppSignInChange{Login: "owner", Password: "mine"}))
+	a.member("anna", "boss", "a guess")
+	a.box.Programs("demo", func(c run.Command) (run.Result, error) {
+		a.l.change(func() { a.l.first(func(x *account) bool { return x.name == c.Args[1] }).sub = c.Args[2] })
+		return run.Result{}, nil
+	})
+	a.arrange(false)
+	a.is(serverapps.OneSignInOn, "")
+	if s := a.now(); a.l.accounts[1].sub != "" || !slices.Equal(s.NotJoined, []string{"anna"}) {
+		t.Errorf("%+v %+v", s, a.l.accounts[1])
+	}
+}
+
+func TestAnEmptyWordIsInNoDocument(t *testing.T) {
+	t.Parallel()
+	a := arranges(t, strings.Replace(document, `when: ['"domain":""', '"domain":"{lastaddress}"']`, `when: ["{lastaddress}"]`, 1))
+	const his = `{"server":{"domain":"https://mine.example"}}`
+	a.l.change(func() { a.l.conf = his })
+	a.arrange(true)
+	if a.l.conf != his {
+		t.Error(a.l.conf)
+	}
+}
+
+func TestADocumentThatIsNoneIsNotLeftAsItIs(t *testing.T) {
+	t.Parallel()
+	a := arranges(t, strings.Replace(document, `has: ['"domain":"']}`+"\n", `has: [x]}`+"\n", 1))
+	a.l.change(func() { a.l.conf = `{"x":"cut of` })
+	if _, err := a.m.ArrangeFrom(t.Context(), "demo", serverapps.StepAccount, true); err == nil {
+		t.Error("a document that was cut off passed")
+	}
+	a.is("", "", failed)
+}

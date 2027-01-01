@@ -66,6 +66,7 @@ test("the page of an app says how its sign-in with Popcan is", async () => {
     [{ settings: [{ ...LIBRARY, state: "yours" }] }, ["Set up by Popcan", "You had your own"], "Try again"],
     [{ state: "elsewhere" }, ["only you are signed in by Popcan"], "Each person has"],
     [{ notJoined: ["bob", "eve"] }, ["with the password you gave", "bob, eve"], "Try again"],
+    [{ way: "accounts", notJoined: ["bob"] }, ["somebody else has their name", "bob"], "with the password you gave"],
   ] as const) {
     await shown(one(is as Partial<ServerAppOneSignIn>))
     for (const w of words) await says(w)

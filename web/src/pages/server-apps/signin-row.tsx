@@ -130,7 +130,10 @@ export function SignInRow({ detail, reload }: { detail: ServerAppDetail; reload:
             <Row key={s.name} label={<bdi>{s.says}</bdi>} value={t(SETTING[s.state])} />
           ))}
           {is.notJoined.length > 0 && (
-            <Row label={t("serverapps.arranged.notJoined")} value={<bdi>{is.notJoined.join(", ")}</bdi>} />
+            <Row
+              label={t(is.way === "accounts" ? "serverapps.arranged.nameTaken" : "serverapps.arranged.notJoined")}
+              value={<bdi>{is.notJoined.join(", ")}</bdi>}
+            />
           )}
           {is.form && <IfItFails app={app.id} form={is.form} />}
         </Group>
