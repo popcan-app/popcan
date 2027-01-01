@@ -2,6 +2,7 @@ import {
   AppIcon,
   Button,
   cn,
+  IconTile,
   RadioGroup,
   RadioGroupItem,
   TextButton,
@@ -65,17 +66,23 @@ function iconOf(item: InboxItem): LucideIcon {
   return kinds[kindOf(item)]
 }
 
-export function Mark({ item, size = "md" }: { item: InboxItem; size?: "sm" | "md" }) {
-  if (item.source === "app") return <AppIcon name={item.sender} color={colorOf(item.color)} size={size} />
+export function Mark({ item, size = "md" }: { item: InboxItem; size?: "md" | "lg" }) {
+  if (item.source === "app")
+    return <AppIcon name={item.sender} src={item.posts?.iconPath} color={colorOf(item.color)} size={size} />
+  const icon = createElement(iconOf(item))
+  if (size === "lg")
+    return (
+      <IconTile
+        icon={icon}
+        variant="solid"
+        tone={item.source === "agent" ? "agent" : "brand"}
+        size="lg"
+        className="size-10 rounded-xl [&_svg]:size-5"
+      />
+    )
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "grid shrink-0 place-items-center text-muted-foreground",
-        size === "sm" ? "size-5 [&_svg]:size-4" : "size-7 [&_svg]:size-4.5",
-      )}
-    >
-      {createElement(iconOf(item))}
+    <span aria-hidden className="grid size-7 shrink-0 place-items-center text-muted-foreground [&_svg]:size-4.5">
+      {icon}
     </span>
   )
 }

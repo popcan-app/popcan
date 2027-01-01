@@ -819,6 +819,122 @@ export type MessageKey =
   | "app.when.day"
   | "app.when.today"
   | "app.when.yesterday"
+  | "appposts.at.earlier"
+  | "appposts.at.today"
+  | "appposts.at.yesterday"
+  | "appposts.code.text"
+  | "appposts.copy.code"
+  | "appposts.copy.copied"
+  | "appposts.copy.link"
+  | "appposts.day.more"
+  | "appposts.day.moreThen"
+  | "appposts.day.none"
+  | "appposts.day.noneText"
+  | "appposts.day.see"
+  | "appposts.day.title"
+  | "appposts.day.titleAt"
+  | "appposts.day.today"
+  | "appposts.day.yesterday"
+  | "appposts.delete.do"
+  | "appposts.delete.text"
+  | "appposts.delete.title"
+  | "appposts.earlier"
+  | "appposts.for.hiddenPerson"
+  | "appposts.for.hiddenUnknown"
+  | "appposts.for.look"
+  | "appposts.for.mailTo"
+  | "appposts.for.name"
+  | "appposts.for.notSent"
+  | "appposts.for.ownPage"
+  | "appposts.for.stays"
+  | "appposts.for.stranger"
+  | "appposts.for.you"
+  | "appposts.kept"
+  | "appposts.leftOut"
+  | "appposts.link.foreign"
+  | "appposts.link.openIn"
+  | "appposts.link.opens"
+  | "appposts.link.toApp"
+  | "appposts.list.empty"
+  | "appposts.list.emptyText"
+  | "appposts.list.failed"
+  | "appposts.list.label"
+  | "appposts.list.older"
+  | "appposts.list.tab"
+  | "appposts.mine.empty"
+  | "appposts.mine.emptyText"
+  | "appposts.mine.older"
+  | "appposts.mine.opened"
+  | "appposts.mine.title"
+  | "appposts.mine.unread"
+  | "appposts.often"
+  | "appposts.onPhone"
+  | "appposts.post.important"
+  | "appposts.post.mail"
+  | "appposts.post.mailYou"
+  | "appposts.post.message"
+  | "appposts.risk.device"
+  | "appposts.risk.email"
+  | "appposts.risk.payment"
+  | "appposts.risk.reset"
+  | "appposts.row.code"
+  | "appposts.row.link"
+  | "appposts.setup.begun"
+  | "appposts.setup.both"
+  | "appposts.setup.elsewhere"
+  | "appposts.setup.hand.choose"
+  | "appposts.setup.hand.fold"
+  | "appposts.setup.hand.lead"
+  | "appposts.setup.hand.mail"
+  | "appposts.setup.hand.new"
+  | "appposts.setup.hand.open"
+  | "appposts.setup.hand.priority"
+  | "appposts.setup.hand.start"
+  | "appposts.setup.hand.test"
+  | "appposts.setup.hand.token"
+  | "appposts.setup.hand.url"
+  | "appposts.setup.hand.waits"
+  | "appposts.setup.mail"
+  | "appposts.setup.mailFailed"
+  | "appposts.setup.mailText"
+  | "appposts.setup.mailWaits"
+  | "appposts.setup.messages"
+  | "appposts.setup.messagesFailed"
+  | "appposts.setup.messagesWait"
+  | "appposts.setup.new"
+  | "appposts.setup.newDo"
+  | "appposts.setup.none"
+  | "appposts.setup.refused"
+  | "appposts.setup.silentMail"
+  | "appposts.setup.silentMessage"
+  | "appposts.setup.test"
+  | "appposts.setup.testing"
+  | "appposts.setup.who"
+  | "appposts.setup.whoText"
+  | "appposts.setup.working"
+  | "appposts.setup.you"
+  | "appposts.setup.yours"
+  | "appposts.show.do"
+  | "appposts.show.done"
+  | "appposts.show.donePerson"
+  | "appposts.show.hint"
+  | "appposts.show.question"
+  | "appposts.show.textPerson"
+  | "appposts.show.textUnknown"
+  | "appposts.where.change"
+  | "appposts.where.choice.inbox"
+  | "appposts.where.choice.off"
+  | "appposts.where.choice.phone"
+  | "appposts.where.inbox"
+  | "appposts.where.many"
+  | "appposts.where.off"
+  | "appposts.where.offHint"
+  | "appposts.where.phone"
+  | "appposts.where.title"
+  | "appposts.whose.do"
+  | "appposts.whose.save"
+  | "appposts.whose.text"
+  | "appposts.whose.title"
   | "approvals.answer.ask"
   | "approvals.answer.never"
   | "approvals.answer.yes"
@@ -14436,6 +14552,52 @@ export interface MessageArgs {
   "app.when.day": { date: string | number; time: string | number }
   "app.when.today": { time: string | number }
   "app.when.yesterday": { time: string | number }
+  "appposts.at.earlier": { date: string | number; time: string | number }
+  "appposts.at.today": { time: string | number }
+  "appposts.at.yesterday": { time: string | number }
+  "appposts.day.more": { count: number }
+  "appposts.day.moreThen": { count: number }
+  "appposts.day.see": { count: number }
+  "appposts.day.title": { count: number }
+  "appposts.day.titleAt": { count: number; day: string | number }
+  "appposts.earlier": { app: string | number }
+  "appposts.for.hiddenPerson": { name: string | number }
+  "appposts.for.mailTo": { address: string | number }
+  "appposts.for.name": { name: string | number }
+  "appposts.for.ownPage": { name: string | number }
+  "appposts.for.stays": { app: string | number }
+  "appposts.kept": { days: number }
+  "appposts.leftOut": { count: number }
+  "appposts.link.foreign": { app: string | number }
+  "appposts.link.openIn": { app: string | number }
+  "appposts.link.opens": { address: string | number }
+  "appposts.link.toApp": { app: string | number }
+  "appposts.mine.opened": { host: string | number }
+  "appposts.mine.unread": { count: number }
+  "appposts.often": { count: number }
+  "appposts.post.mail": { when: string | number }
+  "appposts.post.mailYou": { when: string | number }
+  "appposts.post.message": { when: string | number }
+  "appposts.setup.elsewhere": { app: string | number }
+  "appposts.setup.hand.fold": { app: string | number }
+  "appposts.setup.hand.lead": { app: string | number }
+  "appposts.setup.hand.mail": { app: string | number; host: string | number; port: string | number; to: string | number }
+  "appposts.setup.hand.new": { app: string | number }
+  "appposts.setup.hand.open": { app: string | number }
+  "appposts.setup.hand.waits": { app: string | number }
+  "appposts.setup.new": { app: string | number }
+  "appposts.setup.none": { app: string | number }
+  "appposts.setup.refused": { app: string | number }
+  "appposts.setup.silentMail": { app: string | number }
+  "appposts.setup.silentMessage": { app: string | number }
+  "appposts.setup.testing": { app: string | number }
+  "appposts.setup.whoText": { app: string | number }
+  "appposts.setup.working": { when: string | number }
+  "appposts.show.donePerson": { name: string | number }
+  "appposts.show.textPerson": { name: string | number }
+  "appposts.show.textUnknown": { address: string | number }
+  "appposts.where.change": { app: string | number }
+  "appposts.whose.text": { address: string | number; app: string | number }
   "approvals.expire.description": { minutes: number }
   "approvals.send.count": { count: number }
   "approvals.send.mail.alwaysTask": { name: string | number }

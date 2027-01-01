@@ -10,10 +10,20 @@ import {
   PhoneLayout,
   ScrollArea,
   Skeleton,
+  Tag,
 } from "@popcan/ui"
 import { Check, CheckCheck, Ellipsis, Settings } from "lucide-react"
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react"
-import { inboxDone, inboxGet, inboxList, inboxMute, inboxRead, inboxReadAll, type InboxItem } from "../../api/api.gen"
+import {
+  inboxDone,
+  inboxGet,
+  inboxList,
+  inboxMute,
+  inboxRead,
+  inboxReadAll,
+  type InboxItem,
+  type InboxPosts,
+} from "../../api/api.gen"
 import { ApiError } from "../../api/request"
 import type { RouteProps } from "../../routes"
 import { type MessageKey, t } from "../../i18n"
@@ -26,6 +36,8 @@ import { useNow } from "../../lib/use-now"
 import { useQuery } from "../../lib/use-query"
 import { PageShell } from "../../shell/page-shell"
 import { useShellStatus } from "../../shell/status"
+import { PostLines, PostsNote } from "./app-note"
+import { onlyPost, singleOf } from "./app-post-model"
 import { Mark, OutcomeIcon } from "./bits"
 import { dayLabel } from "./inbox-model"
 import { NoteView } from "./note"
@@ -48,8 +60,13 @@ const DAYS: readonly Day[] = ["today", "yesterday", "earlier"]
 const NOW_MS = 5_000
 const column = "mx-auto grid w-full max-w-170 min-w-0 px-6 pt-10 pb-8 max-md:px-4 max-md:pt-5 max-md:pb-4"
 
+function singlePost({ posts }: InboxItem) {
+  const [post] = posts?.last ?? []
+  return posts && post && onlyPost(posts) ? singleOf(post) : undefined
+}
+
 function Line({ item, now }: { item: InboxItem; now: number }) {
-  if (!isAsk(item)) return item.body
+  if (!isAsk(item)) return singlePost(item)?.text ?? item.body
   const settled = settledOf(item, now)
   if (!settled) return item.expiresAt ? waitsUntil(item.expiresAt, now) : item.body
   return (
@@ -60,7 +77,26 @@ function Line({ item, now }: { item: InboxItem; now: number }) {
   )
 }
 
+function Marks({ posts }: { posts: InboxPosts }) {
+  return (
+    <>
+      {posts.important && (
+        <Tag tone="danger" className="self-center">
+          {t("appposts.post.important")}
+        </Tag>
+      )}
+      {posts.has && (
+        <Tag tone="primary" className="self-center">
+          {t(`appposts.row.${posts.has}`)}
+        </Tag>
+      )}
+    </>
+  )
+}
+
 function Row({ item, now, selected, onOpen }: { item: InboxItem; now: number; selected: boolean; onOpen: () => void }) {
+  const gathers = item.posts && !onlyPost(item.posts) ? item.posts : undefined
+  const single = singlePost(item)
   return (
     <li className="min-w-0">
       <button
@@ -68,18 +104,20 @@ function Row({ item, now, selected, onOpen }: { item: InboxItem; now: number; se
         aria-current={selected || undefined}
         onClick={onOpen}
         className={cn(
-          "grid w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2.5 rounded-lg-plus px-2.5 py-2.5 text-start hover:bg-hover",
+          "grid w-full min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 rounded-lg-plus px-2.5 py-2.5 text-start hover:bg-hover",
           selected && "bg-selected hover:bg-selected",
         )}
       >
         <span className="pt-0.5">
-          <Mark item={item} size="sm" />
+          <Mark item={item} size="lg" />
         </span>
         <span className="grid min-w-0 gap-0.5">
           <span className="flex min-w-0 items-baseline gap-2 text-xs text-muted-foreground">
             <span dir="auto" className="min-w-0 flex-1 truncate">
               {item.sender}
+              {item.source === "app" && !item.posts && ` ${t("appposts.onPhone")}`}
             </span>
+            {item.posts && <Marks posts={item.posts} />}
             {item.unread && (
               <span className="size-1.75 shrink-0 self-center rounded-full bg-primary">
                 <span className="sr-only">{t("requests.inbox.unread")}</span>
@@ -91,11 +129,15 @@ function Row({ item, now, selected, onOpen }: { item: InboxItem; now: number; se
             dir="auto"
             className={cn("line-clamp-2 min-w-0 text-sm [overflow-wrap:anywhere]", item.unread && "font-medium")}
           >
-            {item.title}
+            {gathers ? t("appposts.day.title", { count: gathers.count }) : (single?.title ?? item.title)}
           </span>
-          <span dir="auto" className="min-w-0 truncate text-xs text-muted-foreground">
-            <Line item={item} now={now} />
-          </span>
+          {gathers ? (
+            <PostLines posts={gathers} now={now} />
+          ) : (
+            <span dir="auto" className="min-w-0 truncate text-xs text-muted-foreground">
+              <Line item={item} now={now} />
+            </span>
+          )}
         </span>
       </button>
     </li>
@@ -185,22 +227,40 @@ function Detail({
         </div>
       </Closing>
     )
+  const mute = !item.ticket && (
+    <Mute
+      item={item}
+      onMute={() =>
+        void attempt(() => inboxMute({ id: item.id })).then((ok) => {
+          if (ok) onGone()
+          onChanged()
+        })
+      }
+    />
+  )
+  if (item.posts)
+    return (
+      <div className={column}>
+        <PostsNote
+          item={item}
+          posts={item.posts}
+          now={now}
+          onChanged={onChanged}
+          acts={
+            <>
+              {done}
+              {mute}
+            </>
+          }
+        />
+      </div>
+    )
   return (
     <div className={column}>
       <NoteView item={item} now={now} onChanged={onChanged} />
       <div className="mt-8 flex flex-wrap items-center gap-1 border-t border-border pt-3 *:first:-ms-2.75">
         {done}
-        {!item.ticket && (
-          <Mute
-            item={item}
-            onMute={() =>
-              void attempt(() => inboxMute({ id: item.id })).then((ok) => {
-                if (ok) onGone()
-                onChanged()
-              })
-            }
-          />
-        )}
+        {mute}
       </div>
     </div>
   )

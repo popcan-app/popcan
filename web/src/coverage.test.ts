@@ -6,7 +6,7 @@ import { ROUTES } from "./routes"
 
 const md = await Bun.file(new URL("../../docs/COVERAGE.md", import.meta.url)).text()
 const rows = parseCoverage(md)
-const MEMBER = ["/invite", "/my-apps", "/my-apps/account", "/open/:app"]
+const MEMBER = ["/invite", "/my-apps", "/my-apps/account", "/my-apps/messages", "/open/:app"]
 const ops = new Set<string>()
 for (const methods of Object.values(spec.paths as Record<string, Record<string, { operationId?: string }>>)) {
   for (const op of Object.values(methods)) if (op.operationId) ops.add(op.operationId)

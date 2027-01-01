@@ -5,7 +5,9 @@ import { t } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { useOnePane } from "../../lib/use-media"
 import { useQuery } from "../../lib/use-query"
+import type { RouteProps } from "../../routes"
 import { PageShell } from "../../shell/page-shell"
+import { FromApps, useAppMail } from "./from-apps"
 import { MailList, OtherCodes, useMails } from "./list"
 import { senderName } from "./mail-model"
 import { MailboxDialog } from "./mailbox-dialog"
@@ -13,7 +15,7 @@ import { tap } from "./parts"
 import { Reader } from "./reader"
 import { SetUp } from "./setup"
 
-type Tab = "mail" | "setup"
+type Tab = "mail" | "apps" | "setup"
 
 function First({ codes, onConnect }: { codes: readonly Code[]; onConnect: () => void }) {
   return (
@@ -106,23 +108,37 @@ function Inbox({
   )
 }
 
-export default function Page() {
-  const [tab, setTab] = useState<Tab>("mail")
+export default function Page({ match }: Partial<RouteProps>) {
+  const asked = match?.query.get("post") ?? undefined
+  const [tab, setTab] = useState<Tab>(asked ? "apps" : "mail")
   const [open, setOpen] = useState<Opened>()
+  const [post, setPost] = useState(asked)
   const [connecting, setConnecting] = useState(false)
   const onePane = useOnePane()
   const accounts = useQuery("mail:accounts", () => mailAccountsList(), 60_000)
   const codes = useQuery("codes", () => codesList(), 15_000)
+  const posts = useAppMail()
   const boxes = accounts.data?.items
   const live = codes.data?.items ?? []
   const reload = () => {
     accounts.reload()
     codes.reload()
   }
-  const back = () => setOpen(undefined)
-  const inside = tab === "mail" && onePane && Boolean(boxes?.length) ? open : undefined
+  const back = () => {
+    setOpen(undefined)
+    setPost(undefined)
+  }
+  const inside =
+    tab === "apps"
+      ? onePane && post
+        ? { from: posts.items.find((p) => p.id === post)?.appTitle ?? t("appposts.list.tab") }
+        : undefined
+      : tab === "mail" && onePane && Boolean(boxes?.length)
+        ? open
+        : undefined
   let body: ReactNode = null
-  if (accounts.error && !boxes)
+  if (tab === "apps") body = <FromApps posts={posts} onePane={onePane} open={post} onOpen={setPost} />
+  else if (accounts.error && !boxes)
     body = (
       <div className="mx-auto w-full max-w-140 px-6 pt-24 max-md:px-4 max-md:pt-10">
         <LoadError {...kitProps.loadError} title={t("mailp.list.failed.title")} onRetry={accounts.reload} />
@@ -154,9 +170,10 @@ export default function Page() {
           : {
               label: t("mailp.tabs.label"),
               value: tab,
-              onChange: (v: string) => setTab(v === "setup" ? "setup" : "mail"),
+              onChange: (v: string) => setTab(v === "setup" || v === "apps" ? v : "mail"),
               items: [
                 { id: "mail", label: t("mailp.tabs.mail") },
+                ...(posts.items.length > 0 || tab === "apps" ? [{ id: "apps", label: t("appposts.list.tab") }] : []),
                 { id: "setup", label: t("mailp.tabs.setup") },
               ],
             }

@@ -2,6 +2,7 @@ import { PopcanMark } from "@popcan/brand"
 import {
   AccountMenu,
   AppShell,
+  CountBadge,
   IconButton,
   PageHeader,
   Sidebar,
@@ -10,7 +11,7 @@ import {
   SourceListItem,
   StatusDot,
 } from "@popcan/ui"
-import { CircleUserRound, House, LogOut, Moon, Sun } from "lucide-react"
+import { CircleUserRound, House, LogOut, Mail, Moon, Sun } from "lucide-react"
 import { useState, type ReactNode } from "react"
 import { findLook } from "@popcan/tokens/looks"
 import type { Me, MyApp } from "../../api/api.gen"
@@ -19,7 +20,7 @@ import { kitProps } from "../../i18n/kit.gen"
 import { otherLook, syncLook } from "../../lib/look"
 import { followLink, navigate } from "../../lib/router"
 import { AppMark } from "./mark"
-import { MY_ACCOUNT, MY_APPS, openPath } from "./paths"
+import { MY_ACCOUNT, MY_APPS, MY_MESSAGES, openPath } from "./paths"
 
 export const outside = { target: "_blank", rel: "noopener" } as const
 
@@ -39,17 +40,26 @@ function Look() {
   )
 }
 
+const TITLES = {
+  home: "member.home.title",
+  messages: "appposts.mine.title",
+  account: "member.account.title",
+} as const
+
 /** The window of an invited person: their apps, their account and nothing of the panel. */
 export function MemberFrame({
   me,
   apps,
   at,
+  unread,
   onOut,
   children,
 }: {
   me: Me
   apps: readonly MyApp[]
-  at: "home" | "account"
+  at: "home" | "messages" | "account"
+  /** How many messages of apps were not read yet */
+  unread: number
   onOut: () => void
   children: ReactNode
 }) {
@@ -106,6 +116,18 @@ export function MemberFrame({
                   href={MY_APPS}
                   selected={at === "home"}
                 />
+                <SourceListItem
+                  size="nav"
+                  icon={<Mail />}
+                  label={t("appposts.mine.title")}
+                  href={MY_MESSAGES}
+                  selected={at === "messages"}
+                  badge={
+                    unread > 0 ? (
+                      <CountBadge count={unread} label={t("appposts.mine.unread", { count: unread })} />
+                    ) : undefined
+                  }
+                />
                 {apps
                   .filter((a) => a.address !== "")
                   .map((a) => (
@@ -127,13 +149,7 @@ export function MemberFrame({
             </SourceList>
           </Sidebar>
         }
-        header={
-          <PageHeader
-            {...kitProps.pageHeader}
-            pageKey={at}
-            title={t(at === "home" ? "member.home.title" : "member.account.title")}
-          />
-        }
+        header={<PageHeader {...kitProps.pageHeader} pageKey={at} title={t(TITLES[at])} />}
       >
         {children}
       </AppShell>

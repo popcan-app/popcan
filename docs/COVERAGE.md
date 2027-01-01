@@ -238,6 +238,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: The limit that stopped an SMS or mail, with a link to where it is changed (not in the design, DECISIONS 148) | /inbox/:id | inbox-list, inbox-decide | done |
 | panel: Notifications gone from the device, "Open on the device" or "Open the app", and replies and actions that start a stopped device first (not in the design) | /inbox/:id | inbox-list, inbox-open, inbox-reply, inbox-action | done |
 | panel: More time for a pending approval or question (not in the design, DECISIONS 185) | /inbox/:id | inbox-extend | done |
+| panel: What an app on the server wrote: one row for a day with the last three, one opened message with its link or code, all of a day, and the way to change where they come (not in the design, DECISIONS 613) | /inbox/:id | inbox-list, app-posts-list, app-posts-get, server-apps-messages | done |
 
 ## Mail
 
@@ -252,6 +253,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Open the link of a mail on the phone (not in the design, DECISIONS 307) | /mail | mail-messages-open-link | done |
 | panel: Mailboxes agents may see, answered for every mailbox there is now and asked at a new one (DECISIONS 342) | /mail | mail-accounts-agents, mail-accounts-create | done |
 | panel: Codes from texts and apps above the list (DECISIONS 342) | /mail | codes-list | done |
+| panel: Mail apps on the server wrote, without the words of mail for others, "Show anyway" and "Choose whose it is" (not in the design, DECISIONS 612) | /mail | app-posts-list, app-posts-get, app-posts-read, app-posts-delete, app-posts-show, app-posts-whose, server-apps-messages | done |
 
 ## Internet
 
@@ -313,6 +315,7 @@ Features of the panel by screen, not a full list of what a screen does: the rout
 | panel: Invite somebody: the name, the apps they may open and a link shown once (not in the design) | /settings/:tab/:part | people-invite | done |
 | panel: An invited person accepts the link with a passkey (not in the design) | /invite | me-invite-check, me-invite-begin, me-invite-finish | done |
 | panel: Home of an invited person: the apps opened for them, the sign-in kept for one and the keys of their devices (not in the design) | /my-apps | me-get, me-apps, me-login-show, me-keys-list, me-keys-create, me-keys-end, me-sign-in-begin, me-sign-in-finish | done |
+| panel: Messages and mail apps wrote to an invited person, and whether the owner opened one (not in the design, DECISIONS 612) | /my-apps/messages | me-messages-list, me-messages-read, me-messages-delete | done |
 | panel: Account of an invited person: their passkeys and browsers (not in the design) | /my-apps/account | me-passkeys-list, me-passkeys-begin, me-passkeys-finish, me-passkeys-rename, me-passkeys-delete, me-sessions-list, me-sessions-end, me-sign-out | done |
 | panel: The way into an app from its own address, for the owner and for invited people (not in the design) | /open/:app | door-enter, door-open | done |
 | panel: An app on the server inside the panel: the question before the first sign-in, signed in, what to do when that failed, and a new tab where it works in no frame | /apps/server/app/:server/:part | door-open, server-apps-signin, server-apps-signin-put | partial |

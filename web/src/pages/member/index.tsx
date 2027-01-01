@@ -13,12 +13,15 @@ import { MemberSignIn, NoAnswer, NotHere } from "./bits"
 import { MemberFrame } from "./frame"
 import { MemberHome } from "./home"
 import { Invitation } from "./invite"
+import { MemberMessages, unreadOf, useMine } from "./messages"
 import { Open } from "./open"
 import type { MemberPlace } from "./paths"
 
 const LOOK_MS = 30_000
 
 const nothing = () => undefined
+
+type Place = "home" | "messages" | "account"
 
 function Inside({
   at,
@@ -27,7 +30,7 @@ function Inside({
   onSwitched,
   onGone,
 }: {
-  at: "home" | "account"
+  at: Place
   onIn: () => void
   onOut: () => void
   onSwitched: () => void
@@ -41,6 +44,7 @@ function Inside({
     },
     LOOK_MS,
   )
+  const posts = useMine()
   const { error, act } = useAct(nothing)
   const { data, reload } = q
   useEffect(() => {
@@ -63,10 +67,12 @@ function Inside({
   const { me, apps } = data
   const out = () => act("out", () => meSignOut().then(onOut))
   return (
-    <MemberFrame key={me.person} me={me} apps={apps} at={at} onOut={out}>
+    <MemberFrame key={me.person} me={me} apps={apps} at={at} unread={unreadOf(posts)} onOut={out}>
       <ErrorLine text={error} />
       {at === "home" ? (
         <MemberHome me={me} apps={apps} />
+      ) : at === "messages" ? (
+        <MemberMessages me={me} posts={posts} />
       ) : (
         <MemberAccount me={me} onOut={out} onSwitched={onSwitched} />
       )}
@@ -82,7 +88,7 @@ const GATES = {
   out: ["member.sign.outTitle", "member.sign.out"],
 } as const
 
-function Mine({ at }: { at: "home" | "account" }) {
+function Mine({ at }: { at: Place }) {
   const [gate, setGate] = useState<Gate>()
   const [wasIn, setWasIn] = useState(false)
   const [turn, setTurn] = useState(0)
@@ -101,6 +107,7 @@ function Mine({ at }: { at: "home" | "account" }) {
 const TITLES = {
   home: "member.home.title",
   account: "member.account.title",
+  messages: "appposts.mine.title",
   invite: "member.link.checking",
   open: "member.open.opening",
 } as const
