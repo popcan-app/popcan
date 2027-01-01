@@ -148,7 +148,7 @@ What this does not cover:
 - Codes: `ok changed used double busy working away broken older foreign unreadable old cut-off failed`.
 - Maker, model, serial number, type, label, the id of a part, paths and names are words of strangers: blanks at the ends are cut, then at most 64 bytes (a path 512), then every byte but `A-Z a-z 0-9 . _ ~ -` as `%` and two capital hex digits. A word that is `-` itself is `%2D`.
 
-What a drive said of its health stands in `/run/popcan-host/disk-health/<print>.json`, as `smartctl` wrote it. Root does not read it. The time of the file is when the drive answered.
+What a drive said of its health stands in `/run/popcan-host/disk-health/<print>.json`, as `smartctl` wrote it. Root does not read it. When the drive answered is in the file itself, as `local_time`. A drive that sleeps is not woken for it, and the file of before stays.
 
 ## The engine for server apps
 

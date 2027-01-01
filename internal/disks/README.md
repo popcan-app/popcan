@@ -4,7 +4,7 @@ The disks of the machines Popcan runs on: which there are, how they are, what li
 
 The main disk is the one the server starts from, and its id is empty. Every other disk stands alone with a file system of its own, whose id is the id of the disk.
 
-**Not built yet:** `Service` answers `ErrNotBuilt`. What is here is the contract: the types of the API, the reading of the report, what the owner types before an erase, and who may call what.
+**Not built yet:** `Service` answers `ErrNotBuilt`, and nothing reads the health files yet. What is here is the contract: the types of the API, the reading of the report, what the owner types before an erase, and who may call what.
 
 ## Guarantees
 
