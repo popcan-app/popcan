@@ -120,7 +120,7 @@ func authoringTools(d Deps) []Tool {
 	return []Tool{
 		{
 			Name: "skills_save", Scope: draftScope, Mutates: true,
-			Description: "Write files to your draft of a skill (a new skill too). Main and the approved functions keep running until skills_apply. Starts from your draft, or from main when you have none or pass fresh; files you do not send stay as they are, and edits change a few lines without resending a file. Answers the problems of the draft, the same as skills_check, the files this save changed, and how many files the draft changes against main (skills_diff has them all). A skill for an app is named after the app's package: pass app, never invent a slug; an app has one skill, so extend it (paused ones too) instead of making another, and set meta.app in index.ts. Only a skill that drives no app takes a slug of your choice.",
+			Description: "Write files to your draft of a skill (a new skill too). Main and the approved functions keep running until skills_apply. Starts from your draft, or from main when you have none or pass fresh; files you do not send stay as they are, and edits change a few lines without resending a file. Answers its problems, as skills_check does, and the files this save changed (skills_diff: the whole draft). A skill for an app is named after the app's package: pass app, never invent a slug; an app has one skill, so extend it (paused ones too) instead of making another, and set meta.app in index.ts. Only a skill that drives no app takes a slug of your choice.",
 			Schema: obj(map[string]prop{
 				"slug": slugProp(),
 				"app":  str("The package of the app the skill is for, e.g. lt.iki.app; the server names the skill after it", 255),
@@ -451,7 +451,7 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "skills_test", Scope: draftScope, Group: GroupSkill,
-			Description: "Run the tests of your draft of a skill (main when you have no draft) against fakes and fixtures. Answers how many passed, and of each that failed what went wrong, the line of your code and the last step and checkpoint.",
+			Description: "Run the tests of your draft of a skill (main when you have no draft) against fakes and fixtures. Names only what failed.",
 			Schema:      obj(map[string]prop{"slug": slugProp()}, "slug"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
