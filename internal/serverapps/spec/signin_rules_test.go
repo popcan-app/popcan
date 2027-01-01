@@ -124,3 +124,25 @@ func TestAProgramThatChangesNeedsTheOwner(t *testing.T) {
 		}
 	}
 }
+
+func TestANameStandsBehindAScriptAndNotInIt(t *testing.T) {
+	t.Parallel()
+	for _, x := range []struct {
+		args []string
+		good bool
+	}{
+		{[]string{"sh", "-c", `add "$1"`, "sh", "{login}"}, true},
+		{[]string{"sh", "-euc", `add "$1"`, "--", "{login}"}, true},
+		{[]string{"occ", "-c", "--user", "{login}"}, true},
+		{[]string{"./create", "-cache", "{login}"}, true},
+		{[]string{"su", "-s", "/bin/sh", "www-data", "-c", "add {login}"}, false},
+		{[]string{"/bin/bash", "-xce", "add {login}"}, false},
+		{[]string{"python3", "manage.py", "shell", "-c", "add('{login}')"}, false},
+	} {
+		p := ruled()
+		p.OneSignIn.Link = []spec.Step{{Run: &spec.Run{Service: "web", Args: x.args, Exit: []int{0}}}}
+		if got := p.SignInFaults(); (len(got) == 0) != x.good {
+			t.Error(x.args, got)
+		}
+	}
+}

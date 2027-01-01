@@ -183,6 +183,41 @@ func (a arrangement) account(ctx context.Context, r record, t shelf.Test, row db
 	return ErrNoSignIn
 }
 
+// makesAgain is for an account Popcan made before this opening began and the app does not know any more, as after the owner
+// deleted it there. The app refuses a second one where somebody only has another password now, and then all stays as it is.
+func (m *Manager) makesAgain(ctx context.Context, r record, t shelf.Test, v Visit, began int64) error {
+	if s := r.runs.plan.OneSignIn; v.Person == "" || s == nil || s.Way != spec.WayAccounts {
+		return ErrNoSignIn
+	}
+	row, err := m.signInRow(ctx, r.ID)
+	if err != nil {
+		return err
+	}
+	l, err := found(m.o.Store.Q.PersonLoginGet(ctx, db.PersonLoginGetParams{Person: v.Person, App: r.ID}))
+	if err != nil {
+		return err
+	}
+	if l.GoodAt <= 0 || l.GoodAt >= began || OneSignInState(row.State) != OneSignInOn {
+		return ErrNoSignIn
+	}
+	who, err := m.o.Store.Q.PersonGet(ctx, v.Person)
+	if err != nil {
+		return err
+	}
+	leave, err := m.locks.take(ctx, "account "+r.ID)
+	if err != nil {
+		return err
+	}
+	defer leave()
+	password, err := m.o.Secrets.Value(ctx, l.Secret, reader)
+	if err != nil {
+		return err
+	}
+	x := &arranging{m: m, w: &work{m: m, app: r.ID}, r: r, t: t, p: r.runs.plan, row: row, outer: context.WithoutCancel(ctx)}
+	_, err = x.makesAs(ctx, v, who.Name, l, password)
+	return err
+}
+
 func countsAsUnjoined(way spec.SignInWay, l db.PeopleLogin) bool {
 	if way == spec.WayAccounts {
 		return l.GoodAt == store.LoginTaken

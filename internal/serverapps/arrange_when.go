@@ -352,6 +352,13 @@ func (m *Manager) accountKnown(ctx context.Context, app string) {
 	}
 }
 
+// ownerGotIn ends the wait for the account of the owner: an app that shuts a sign-in for a while takes the same one later.
+func (m *Manager) ownerGotIn(ctx context.Context, app string) {
+	if now, err := m.signInRow(ctx, app); err == nil && OneSignInState(now.State) == OneSignInWaits && now.Code == CodeOneAccount {
+		m.accountKnown(ctx, app)
+	}
+}
+
 // olderData says that the job put older data in place, and from when that is. 0 is not known.
 func (w *work) olderData(ctx context.Context) (from int64, is bool, err error) {
 	switch w.kind {

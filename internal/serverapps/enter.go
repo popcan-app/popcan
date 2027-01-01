@@ -205,6 +205,7 @@ func (m *Manager) signIn(ctx context.Context, app string, v Visit) (Entry, error
 	if !on {
 		return m.entersByRecipe(ctx, app, r, t, v)
 	}
+	began := m.o.Now().Unix()
 	within, done := context.WithTimeout(ctx, enterFor/2)
 	defer done()
 	out, failed := m.arranger.open(within, app, v)
@@ -213,6 +214,9 @@ func (m *Manager) signIn(ctx context.Context, app string, v Visit) (Entry, error
 	}
 	v.Once = true
 	out, err = m.entersByRecipe(ctx, app, r, t, v)
+	if errors.Is(err, errRefused) && m.makesAgain(ctx, r, t, v, began) == nil {
+		out, err = m.entersByRecipe(ctx, app, r, t, v)
+	}
 	if errors.Is(failed, ErrNoSignIn) {
 		return out, err
 	}
@@ -271,6 +275,9 @@ func (m *Manager) entersByRecipe(ctx context.Context, app string, r record, t sh
 	}
 	if out.tells(password) {
 		return Entry{}, errTells
+	}
+	if v.Person == "" {
+		m.ownerGotIn(ctx, app)
 	}
 	return out, nil
 }

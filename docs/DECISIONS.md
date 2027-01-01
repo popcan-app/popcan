@@ -6423,7 +6423,8 @@ Decided by the agent and may be revisited.
 - **An account of that name that somebody made by hand stays theirs.** The panel names the person. Each further opening tries again, so renaming or deleting the other account is enough. Rejected: another login with a number, since then one person has two accounts and nobody sees why.
 - **No account without the right to open the app.** It is asked again in the same statement that keeps the login.
 - **A login the owner typed is used as it is**, and no account is made beside it.
-- **When the app refuses the owner's password, the panel asks for it.** The person is not to blame.
+- **An account the owner deleted in the app is made again** when the person comes back, with the same login and password. Whoever only changed their password there keeps the account and signs in by themselves: the app refuses a second one of that name.
+- **When the app refuses the owner's password, the panel asks for it.** The person is not to blame. Some apps shut a sign-in for a while, so the wait also ends when the owner gets in with the password Popcan has.
 - **A copy from before an account makes it again** at the next opening, with the same login and password.
 - **An account is linked with a person only after the app took their password** (`link`). Who is linked gets in without one from then on, and the owner may have typed the login of somebody else.
 

@@ -327,3 +327,53 @@ func TestAnAccountCountsOnlyOnceAllItsStepsAreDone(t *testing.T) {
 		t.Error("the account of somebody else was changed", err, limited)
 	}
 }
+
+func TestAnAppThatRefusedTheOwnerOnceTakesNewPeopleAfterTheyGetIn(t *testing.T) {
+	t.Parallel()
+	a := arrangesWith(t, forEach)
+	on := func() bool { return a.now().State == serverapps.OneSignInOn && !a.m.Works() }
+	a.until("the first arrangement", on)
+	a.invited("ben", "Ben")
+	kept := a.l.accounts[0].password
+	a.l.change(func() { a.l.accounts[0].password = "shut for a while" })
+	if _, err := a.comes("ben"); err == nil {
+		t.Fatal("it went well")
+	}
+	a.is(serverapps.OneSignInWaits, serverapps.CodeOneAccount)
+	a.l.change(func() { a.l.accounts[0].password = kept })
+	did[serverapps.Entry](t)(a.m.Enter(t.Context(), "demo", serverapps.Visit{Session: "s", Address: demoAt, Once: true}))
+	a.until("another arrangement", on)
+	a.cookie("ben", "pw-u2")
+}
+
+func TestAnAccountTheOwnerDeletedInTheAppIsMadeAgain(t *testing.T) {
+	t.Parallel()
+	a := arranges(t, forEach)
+	a.arrange(true)
+	a.invited("ben", "Ben")
+	a.cookie("ben", "pw-u2")
+	was, password := a.loginOf("ben")
+	a.advance(time.Hour)
+	a.l.change(func() { a.l.accounts = a.l.accounts[:1] })
+	a.cookie("ben", "pw-u2")
+	if l, same := a.loginOf("ben"); same != password || l.GoodAt != was.GoodAt || a.l.accounts[1].password != password {
+		t.Errorf("%+v", l)
+	}
+}
+
+func TestWhoeverChangedTheirPasswordInTheAppKeepsTheirAccount(t *testing.T) {
+	t.Parallel()
+	a := arranges(t, forEach)
+	a.arrange(true)
+	a.invited("ben", "Ben")
+	a.cookie("ben", "pw-u2")
+	was, _ := a.loginOf("ben")
+	a.advance(time.Hour)
+	a.l.change(func() { a.l.accounts[1].password = "his own" })
+	if e, err := a.comes("ben"); err == nil {
+		t.Errorf("%+v", e)
+	}
+	if l, _ := a.loginOf("ben"); l != was || len(a.l.accounts) != 2 || a.l.accounts[1].password != "his own" || len(a.now().NotJoined) != 0 {
+		t.Errorf("%+v, %d accounts", l, len(a.l.accounts))
+	}
+}

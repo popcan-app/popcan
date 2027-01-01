@@ -39,6 +39,8 @@ var (
 	pathForm    = regexp.MustCompile(`^/[^\s\\{}#]{0,300}$`)
 	headForm    = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$")
 	shellFlag   = regexp.MustCompile(`^-[a-zA-Z]*c$`)
+	shellFlags  = regexp.MustCompile(`^-[a-zA-Z]*c[a-zA-Z]*$`)
+	shells      = regexp.MustCompile(`(^|/)(ba|da|a|z|k)?sh$`)
 	scriptFlag  = regexp.MustCompile(`^(-[a-zA-Z]*[eEpr]|--eval|--print|--run)$`)
 	scripted    = regexp.MustCompile(`(^|/)(php|node|bun|perl|ruby|lua)[0-9.]*$`)
 	stepMethods = []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
@@ -486,7 +488,7 @@ func (r *signInRules) run(at string, x Run, in *space) {
 	}
 	for i, a := range x.Args {
 		where := fmt.Sprintf("%s.args[%d]", at, i)
-		if i > 0 && isScript(x.Args[0], x.Args[i-1]) && wordForm.MatchString(a) {
+		if i > 0 && isScript(x.Args[:i]) && wordForm.MatchString(a) {
 			r.say(where, BadValue, a)
 			continue
 		}
@@ -500,10 +502,19 @@ func (r *signInRules) run(at string, x Run, in *space) {
 	}
 }
 
-// isScript says that what follows this word is read as a program, where the name of somebody could be a part of it. A pack
+// isScript says that what follows these words is read as a program, where the name of somebody could be a part of it. A pack
 // gives such a name as a word behind the script.
-func isScript(program, before string) bool {
-	return shellFlag.MatchString(before) || scriptFlag.MatchString(before) && scripted.MatchString(program)
+func isScript(before []string) bool {
+	last := len(before) - 1
+	if shellFlag.MatchString(before[last]) || scriptFlag.MatchString(before[last]) && scripted.MatchString(before[0]) {
+		return true
+	}
+	for ; last > 0 && strings.HasPrefix(before[last], "-"); last-- {
+		if shellFlags.MatchString(before[last]) && slices.ContainsFunc(before[:last], shells.MatchString) {
+			return true
+		}
+	}
+	return false
 }
 
 // IsObject says that a text is a JSON object once its words are filled in.
