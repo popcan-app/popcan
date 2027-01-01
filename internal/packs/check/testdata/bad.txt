@@ -47,6 +47,10 @@ test-fails
 at parse.test.ts:10
 unknown-pack
   pack.yaml:9 unknown-pack: goes_with names "letters", which is no other pack here.
+unknown-pack.itself
+  pack.yaml:9 unknown-pack: similar names "parcels", which is no other pack here.
+unknown-pack.similar
+  pack.yaml:9 unknown-pack: similar names "letters", which is no other pack here.
 untested.scene
   workflows/parcels/index.ts:0 untested: parcels#count has neither a take nor a test that calls it.
 untested.take

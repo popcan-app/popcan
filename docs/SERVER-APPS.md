@@ -8,6 +8,8 @@ These are programs that run on your server beside the phone and open in the brow
 
 Apps → On the server has the list. Popcan shows before an installation what an app takes and what it may do, and asks. The page of the app then has its address, the QR code for the phone and the name and password of the first sign-in.
 
+"Similar apps" on the page of an app in the shop names others that do the same job and says how they differ. When you have one of them already, Popcan tells you so before the installation. You can have both.
+
 How the addresses work at home, outside and with a domain is in [ACCESS.md](ACCESS.md#the-apps-on-your-server). They come from the ports `APP_PORTS` and `APPS_PORT` in `/etc/conf.d/popcan`.
 
 “Set up” does more than install. For an app Popcan checked it shows the plan at once, and after your yes it installs the app, signs you in, replaces a first password everybody knows, tries a backup and writes in the chat what came of it. That needs no agent. With a wish, or for an app nobody checked, an agent makes the plan; it is also asked when a step fails.

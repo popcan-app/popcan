@@ -6859,3 +6859,16 @@ Decided by the agent and may be revisited. At the first start of this version Po
 ## 645. A foreground service keeps an app running for 30 minutes (2027-01-02)
 
 Decided by the agent and may be revisited. The phone cannot tell a download or navigation from the service a messenger never ends. An app with nothing else to keep it is left alone for 30 minutes. After that it is frozen on a display of its own, which may then go, as before 640; on the main screen it stays as it is. Popcan asks about it every ten minutes instead of every 15 seconds. Rejected: taking the display earlier when another run waits for one, because that would cut off a real download.
+
+## 660. Apps that do the same job name each other (2027-01-02, ordered by the owner)
+
+The owner asked that alternatives such as Papra and Paperless-ngx name each other in the shop, for every pack. How it works was decided by the agent and may be revisited.
+
+- **`similar` in `pack.yaml` has the ids of at most four other packs, each with one sentence of 140 characters** that says how this app differs. It names both apps, because it is read on the page of this app beside the name of the other.
+- **One side is enough.** Popcan shows the pair on both pages. The sentence stands only on the page of the app whose pack has it: turned around it would be the word of one maker about the other.
+- **An id no source has is left out without a word.** Only the check of Community refuses it, and a pack that names itself.
+- **A page shows six at most**: first those its own pack names, then apps Popcan checked, then those of other sources, which can name any app and are marked as not checked. Nothing else of what they wrote is shown there.
+- **Only the shop shows it**, before an installation. The page of an installed app does not advertise others.
+- **Who has a similar app already reads one quiet line before the installation.** It asks nothing and stops nothing: both may run.
+- **An agent reads the same in `packs_find`**, inside the frame for words of strangers.
+- **The README of a pack has only what its own pack says.** Otherwise a change of one pack would make the README of another old.

@@ -195,7 +195,7 @@ func (x *Sharer) header(ctx context.Context, st shareState, c *collected, before
 		if o.Name != "" {
 			h.Name, h.Text = o.Name, o.Text
 			h.Authors, h.Licence, h.From, h.Setup, h.Server = o.Authors, o.Licence, o.From, o.Setup, o.Server
-			h.Steps, h.Know, h.GoesWith = o.Steps, o.Know, o.GoesWith
+			h.Steps, h.Know, h.GoesWith, h.Similar = o.Steps, o.Know, o.GoesWith, o.Similar
 		}
 		h.News = o.News
 	}

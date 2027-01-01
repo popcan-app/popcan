@@ -289,6 +289,8 @@ func badPacks() map[string]bad {
 		"folder":                  comp("./data:/data", "/DATA/Media:/data", "x-popcan:\n", "x-popcan:\n  folders: [/DATA/Media/Movies]\n"),
 		"too-many.steps":          head("popcan: 0.1.0", "popcan: 0.1.0\nsteps: [a, b, c, d, e, f]"),
 		"too-many.with":           head("popcan: 0.1.0", "popcan: 0.1.0\ngoes_with: {a: x, b: x, c: x, d: x, e: x}"),
+		"too-many.similar":        head("popcan: 0.1.0", "popcan: 0.1.0\nsimilar: {a: x, b: x, c: x, d: x, e: x}"),
+		"too-long.similar":        head("popcan: 0.1.0", "popcan: 0.1.0\nsimilar:\n  letters: "+strings.Repeat("a", maxText+1)),
 		"bad-icon":                a(add(serverPack(), IconFile, "<svg xmlns=\"http://www.w3.org/2000/svg\"/>")),
 		"bad-test":                a(add(serverPack(), TestFile, "[]\n")),
 		"compose":                 comp("    volumes:", "    privileged: true\n    volumes:"),

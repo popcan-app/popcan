@@ -8393,6 +8393,8 @@ const messages: Messages = {
   "serverapps.shop.update": "Update {title}",
   "serverapps.signin.always": "Sign me in every time without asking",
   "serverapps.signin.as": "As {login}",
+  "serverapps.similar.have": "{count, plural, one {You already have {names}, which does much the same.} other {You already have {names}, which do much the same.}}",
+  "serverapps.similar.title": "Similar apps",
   "serverapps.state.diskAway": "Its disk is not connected",
   "serverapps.state.diskTrouble": "Its disk cannot be used right now",
   "serverapps.state.draft": "Not installed",

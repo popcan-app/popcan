@@ -96,19 +96,24 @@ func Readme(h Header, files map[string][]byte, names map[string]string) []byte {
 		w.section("Good to know", know)
 	}
 	w.section("What it needs", needs(h, s))
-	var with []string
-	for _, id := range slices.Sorted(maps.Keys(h.GoesWith)) {
-		name := id
-		if names[id] != "" {
-			name = to(md(names[id]), "../"+id+"/"+ReadmeFile)
-		}
-		with = append(with, fmt.Sprintf("- %s: %s", name, md(h.GoesWith[id])))
-	}
-	w.section("Goes well with", with)
+	w.section("Goes well with", beside(h.GoesWith, names))
+	w.section("Similar apps", beside(h.Similar, names))
 	w.makers(h)
 	w.inside(files, s)
 	w.line("\nVersion %d.", h.Version)
 	return []byte(w.String())
+}
+
+// beside are other packs with a sentence about each. names has those that are there.
+func beside(packs, names map[string]string) (out []string) {
+	for _, id := range slices.Sorted(maps.Keys(packs)) {
+		name := id
+		if names[id] != "" {
+			name = to(md(names[id]), "../"+id+"/"+ReadmeFile)
+		}
+		out = append(out, fmt.Sprintf("- %s: %s", name, md(packs[id])))
+	}
+	return out
 }
 
 func listed(texts []string) (out []string) {

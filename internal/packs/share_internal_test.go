@@ -258,6 +258,7 @@ func TestAServerAppIsShared(t *testing.T) {
 	}
 	own := h
 	own.Text, own.GoesWith = "Notes of Marta Vogel.", map[string]string{"letters": "Reads letters."}
+	own.Similar = map[string]string{"papers": "Tool is small; Papers does more."}
 	w.edits("server/tool/old/notes.md", "of before")
 	s, err = x.Set(ctx, s.ID, ShareEdit{Header: &own})
 	if s = settled(t, x, s, err); len(s.Finds) != 4 || !problem(s, "place") || !problem(s, "unknown-pack") {

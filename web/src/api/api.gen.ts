@@ -6656,6 +6656,7 @@ export type PackHeader = {
   popcan: string
   server?: PackServerApp
   setup?: PackSetup
+  similar?: Record<string, string>
   steps?: string[]
   text: string
   version: number
@@ -8686,6 +8687,8 @@ export type ServerAppOffered = {
   secure: boolean
   /** The shared folders it wants */
   shared: string[]
+  /** Other apps of the sources here that do the same job, whichever of the two says so */
+  similar: ServerAppSimilar[]
   /** Only when the pack brings more than the app and is not added yet: it has to be added as a whole then, by this source and the name of the app. A draft of its file is 409 with the code pack */
   source?: string
   /** What to do first, in order */
@@ -8958,6 +8961,18 @@ export type ServerAppSignInChange = {
   login?: string
   /** Kept in the Stash in place of the one Popcan knows. The app is not told */
   password?: string
+}
+
+export type ServerAppSimilar = {
+  /** Popcan checked it. Any other is from a source the owner added */
+  checked: boolean
+  /** It is installed */
+  here: boolean
+  iconPath?: string
+  pack: string
+  /** How the app asked about differs from this one, in the words of its own pack; absent when that says nothing */
+  text?: string
+  title: string
 }
 
 export type ServerAppStorage = {

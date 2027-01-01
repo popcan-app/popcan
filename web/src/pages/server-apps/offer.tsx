@@ -37,6 +37,7 @@ import { SeatChoice, seatOf } from "./seats"
 import { Cannot, useAgentWay, useSetup } from "./setup"
 import { agentFirst, isGoing, pressText, setupWords } from "./setup-model"
 import { asksNothing, lackOf, type Lack } from "./shop-model"
+import { HaveSimilar, SimilarApps } from "./similar"
 import { firstStorage, StorageChoiceForm, storageFits, type StorageChoice } from "./storage-choice"
 
 type Offered = ServerAppOffered | ServerAppMoreOffered
@@ -225,6 +226,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
           </Act>
         )}
       </Head>
+      {extra && <HaveSimilar apps={extra.similar} />}
       {agent && way.below}
       {!agent && setup.data?.cannot === "agent" && <Cannot s={setup.data} />}
       {!agent && waits && (
@@ -300,6 +302,7 @@ export function Offer({ offer, detail }: { offer: Offered; detail?: ServerAppDet
               <Know know={extra.know} />
               <FirstSteps steps={extra.steps} />
               <GoesWith apps={extra.goesWith} />
+              <SimilarApps apps={extra.similar} />
             </>
           )
         }
@@ -355,6 +358,7 @@ function WholePack({ offer, source }: { offer: ServerAppOffered; source: string 
           </a>
         </Act>
       </Head>
+      <HaveSimilar apps={offer.similar} />
       <Notice title={t("serverapps.offer.wholeTitle")}>{t("serverapps.offer.wholeText")}</Notice>
       <Pictures title={offer.title} pictures={offer.pictures} />
       <Include include={offer.include} title={t("serverapps.include.title")} />
@@ -366,6 +370,7 @@ function WholePack({ offer, source }: { offer: ServerAppOffered; source: string 
             <Know know={offer.know} />
             <FirstSteps steps={offer.steps} />
             <GoesWith apps={offer.goesWith} />
+            <SimilarApps apps={offer.similar} />
           </>
         }
         needs={{ memory: offer.memory, disk: offer.disk, download: offer.download }}

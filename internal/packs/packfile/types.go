@@ -118,6 +118,7 @@ type Header struct {
 	Steps    []string          `yaml:"steps,omitempty" json:"steps,omitempty"`
 	Know     []string          `yaml:"know,omitempty" json:"know,omitempty"`
 	GoesWith map[string]string `yaml:"goes_with,omitempty" json:"goesWith,omitempty"`
+	Similar  map[string]string `yaml:"similar,omitempty" json:"similar,omitempty"`
 	Server   *ServerApp        `yaml:"server,omitempty" json:"server,omitempty"`
 	Setup    *Setup            `yaml:"setup,omitempty" json:"setup,omitempty"`
 	Broken   *Broken           `yaml:"broken,omitempty" json:"broken,omitempty"`

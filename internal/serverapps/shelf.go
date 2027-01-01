@@ -156,6 +156,7 @@ type ServerAppOffered struct {
 	Steps    []string            `json:"steps" doc:"What to do first, in order"`
 	Know     []string            `json:"know" doc:"What is good to know before choosing it"`
 	GoesWith []ServerAppGoesWith `json:"goesWith"`
+	Similar  []ServerAppSimilar  `json:"similar" doc:"Other apps of the sources here that do the same job, whichever of the two says so"`
 }
 
 // ServerAppAbout is what the page of an app says beside its sentence. What is not known is empty.
@@ -280,10 +281,11 @@ func (m *Manager) Offered(ctx context.Context, app string) (ServerAppOffered, er
 	f := offeredFiles(a)
 	p, all := m.guessed(ctx, a.Name, f), m.whole(ctx, a.Name, f)
 	with, err := m.goesWith(ctx, a)
+	similar, bad := m.similarTo(ctx, a)
 	return ServerAppOffered{
 		ServerAppOffer: o, Files: f, About: about(o.Title, all, a.About, m.factsOf(ctx, a.Name)), Include: includes(p, all, f, a, false),
-		Pages: pagesOf(a.Name, p, a, func(string) bool { return false }), Steps: append([]string{}, a.Steps...), Know: append([]string{}, a.Know...), GoesWith: with,
-	}, err
+		Pages: pagesOf(a.Name, p, a, func(string) bool { return false }), Steps: append([]string{}, a.Steps...), Know: append([]string{}, a.Know...), GoesWith: with, Similar: similar,
+	}, errors.Join(err, bad)
 }
 
 // PhonesOf is what the pack an app came from says about apps for phones, or nothing.

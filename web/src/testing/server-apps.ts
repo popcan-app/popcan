@@ -224,6 +224,7 @@ export const offered = (more: Partial<ServerAppOffered> = {}): ServerAppOffered 
   replaces: ["Google Photos"],
   secure: false,
   shared: ["Gallery"],
+  similar: [],
   steps: [],
   text: "Keeps your photos and shows them on every device.",
   title: "Album",

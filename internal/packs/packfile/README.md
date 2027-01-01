@@ -43,6 +43,7 @@ Refused are `shared/`, tasks, files that agents follow, the root `package.json`,
 - `Compare` wants a version exactly one higher when any byte changed, and the same app as before. Migrations of databases are compared by `packs/check`, which can read code.
 - `Fits` says whether a Popcan is new enough. One without a version number, built from `main`, counts as the newest.
 - `Alike` says whether people can take one name for another, `Clashes` refuses such a pack beside others, `Near` finds names one or two letters apart for a person to look at.
+- `Alternatives` are the packs that do the same job as one: those it names in `similar`, then those that name it. The shop (`serverapps`) and `packs_find` both ask it.
 
 ## Writing
 

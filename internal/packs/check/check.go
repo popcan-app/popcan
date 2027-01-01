@@ -97,15 +97,20 @@ func Pack(ctx context.Context, s Skills, before *packfile.Pack, p packfile.Pack,
 	return c.rep, nil
 }
 
-// Community are its own rules for a pack beside the others there: the packs it goes well with exist, and its README is made.
+// Community are its own rules for a pack beside the others there: the packs it names exist, and its README is made.
 func Community(p packfile.Pack, others []packfile.Header) []packfile.Problem {
 	out, names := []packfile.Problem{}, map[string]string{}
 	for _, o := range others {
 		names[o.ID] = o.Name
 	}
-	for _, id := range slices.Sorted(maps.Keys(p.GoesWith)) {
-		if _, ok := names[id]; !ok || id == p.ID {
-			out = append(out, packfile.Problem{File: packfile.File, Line: packfile.LineOf(p.Files[packfile.File], "goes_with."+id), Code: codeWith, Text: fmt.Sprintf("goes_with names %q, which is no other pack here.", id)})
+	for _, by := range []struct {
+		field string
+		packs map[string]string
+	}{{"goes_with", p.GoesWith}, {"similar", p.Similar}} {
+		for _, id := range slices.Sorted(maps.Keys(by.packs)) {
+			if _, ok := names[id]; !ok || id == p.ID {
+				out = append(out, packfile.Problem{File: packfile.File, Line: packfile.LineOf(p.Files[packfile.File], by.field+"."+id), Code: codeWith, Text: fmt.Sprintf("%s names %q, which is no other pack here.", by.field, id)})
+			}
 		}
 	}
 	if !bytes.Equal(p.Files[packfile.ReadmeFile], packfile.Readme(p.Header, p.Files, names)) {

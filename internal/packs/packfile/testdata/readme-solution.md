@@ -47,6 +47,10 @@ Always there: Shelves, Clock.
 - [Notes example](../notes-example/README.md): Keeps what you thought of a book.
 - unknown-example: Is not here.
 
+## Similar apps
+
+- [Notes example](../notes-example/README.md): Town library counts books; Notes example only \*writes\* about them.
+
 ## Who makes it
 
 | Program | Made by | Licence | |

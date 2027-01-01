@@ -84,9 +84,10 @@ type App struct {
 	// Broken is an app that does not work now. It is neither installed nor updated until it is mended.
 	Broken bool
 	About  About
-	// Steps say what to do first, Know what is good to know before. GoesWith says why another pack goes well with it.
-	Steps, Know []string
-	GoesWith    map[string]string
+	// Steps say what to do first, Know what is good to know before. GoesWith says why another pack goes well with it,
+	// Similar how this one differs from another that does the same job.
+	Steps, Know       []string
+	GoesWith, Similar map[string]string
 	// Icon is a picture in WebP. Pictures are fetched when somebody looks at the app.
 	Icon     []byte
 	Pictures []Picture

@@ -30,7 +30,7 @@ func FromPack(p packfile.Pack) (App, Test, error) {
 		Name: p.ID, Title: p.Name, Compose: string(files[packfile.ComposeAt(p.ID)]), Purpose: Purpose(h.Purpose), Text: p.Text, Words: h.Words, Replaces: h.Replaces,
 		Download: map[string]int64{}, Files: map[string][]byte{}, Disk: megabytes(h.Disk), Processors: h.Processors, Person: h.Person, Broken: p.Broken != nil, Icon: p.Files[packfile.IconFile],
 		About: About{Does: h.Does, Phones: h.Phones, Reach: h.Reach, MadeBy: h.MadeBy},
-		Steps: p.Steps, Know: p.Know, GoesWith: p.GoesWith,
+		Steps: p.Steps, Know: p.Know, GoesWith: p.GoesWith, Similar: p.Similar,
 	}
 	for service, mega := range h.Download {
 		a.Download[service] = megabytes(mega)

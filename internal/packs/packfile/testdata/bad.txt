@@ -206,11 +206,15 @@ too-large.download
   pack.yaml:11 too-large: server.download.notes must be 1000000 or less.
 too-long
   pack.yaml:3 too-long: name has 54 characters, at most 40 fit. Make it shorter.
+too-long.similar
+  pack.yaml:11 too-long: similar.letters has 141 characters, at most 140 fit. Make it shorter.
 too-many
   pack.yaml:7 too-many: authors has 11 entries, at most 10 are read.
 too-many-takes
   takes/com-greenleaf-example/promos.81500.json:0 too-many-takes: com-greenleaf-example#promos has more than 2 takes. Keep the oldest version that counts and the newest.
   pack.yaml:14 tried-differs: app.tried has to say what the takes say: [{ version: "8.15.0", code: 81500, language: en, on: 2026-12-30 }, { version: "8.15.0", code: 81450, language: en, on: 2026-12-30 }, { version: "8.15.0", code: 81400, language: en, on: 2026-12-30 }].
+too-many.similar
+  pack.yaml:10 too-many: similar has 5 entries, at most 4 are read.
 too-many.steps
   pack.yaml:10 too-many: steps has 6 entries, at most 5 are read.
 too-many.with
@@ -225,7 +229,7 @@ two-apps
   pack.yaml:9 wrong-folder: The folder of a pack for com.greenleaf.example must be called com-greenleaf-example.
   pack.yaml:14 two-apps: A pack is about one app: keep app or server and make a second pack of the other.
 unknown-field
-  pack.yaml:10 unknown-field: "rights" is not a field of pack.yaml. It has format, version, name, text, news, authors, popcan, licence, from, app, steps, know, goes_with, server, setup, broken.
+  pack.yaml:10 unknown-field: "rights" is not a field of pack.yaml. It has format, version, name, text, news, authors, popcan, licence, from, app, steps, know, goes_with, similar, server, setup, broken.
 unknown-field.reach
   pack.yaml:14 unknown-field: "everything" does not belong in server.reach. Use own, internet, outside, shared:<folder> or app:<name>.
 unknown-file

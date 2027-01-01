@@ -30,6 +30,8 @@ type Found struct {
 	Waiting int              `json:"waiting,omitempty"`
 	Fits    string           `json:"fits"`
 	Can     []skills.CanLine `json:"can,omitempty"`
+	// Similar are packs that do the same job.
+	Similar []FoundSimilar `json:"similar,omitempty"`
 }
 
 // Ref names a pack of a source in one word.
@@ -37,14 +39,16 @@ func Ref(source, pack string) string { return source + "/" + pack }
 
 // Find are packs for an agent, with what each can do.
 func (s *Service) Find(ctx context.Context, query string) ([]Found, error) {
-	rows, err := s.List(ctx, Query{Query: query})
+	all, err := s.List(ctx, Query{})
 	if err != nil {
 		return nil, err
 	}
+	q, beside := Query{Query: query}, alternatives(all)
+	rows := slices.DeleteFunc(slices.Clone(all), func(r Row) bool { return !q.wants(r.Header) })
 	rows = slices.DeleteFunc(rows, func(r Row) bool { return r.Fits == fitsRefused || r.Fits == fitsWithdrawn && r.State == Free })
 	out := []Found{}
 	for _, r := range rows[:min(len(rows), maxFound)] {
-		f := Found{Pack: Ref(r.Source, r.Header.ID), Name: r.Header.Name, Text: r.Header.Text, From: r.SourceName, Version: r.Header.Version, State: r.State, Waiting: r.Waiting, Fits: "yes"}
+		f := Found{Pack: Ref(r.Source, r.Header.ID), Name: r.Header.Name, Text: r.Header.Text, From: r.SourceName, Version: r.Header.Version, State: r.State, Waiting: r.Waiting, Fits: "yes", Similar: beside(r)}
 		if r.Fits != "" {
 			f.Fits = "no: " + r.Fits
 		}

@@ -24249,6 +24249,12 @@
           "setup": {
             "$ref": "#/components/schemas/PackSetup"
           },
+          "similar": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
           "steps": {
             "items": {
               "type": "string"
@@ -31196,6 +31202,13 @@
             },
             "type": "array"
           },
+          "similar": {
+            "description": "Other apps of the sources here that do the same job, whichever of the two says so",
+            "items": {
+              "$ref": "#/components/schemas/ServerAppSimilar"
+            },
+            "type": "array"
+          },
           "source": {
             "description": "Only when the pack brings more than the app and is not added yet: it has to be added as a whole then, by this source and the name of the app. A draft of its file is 409 with the code pack",
             "type": "string"
@@ -31230,6 +31243,7 @@
           "steps",
           "know",
           "goesWith",
+          "similar",
           "app",
           "title",
           "icon",
@@ -32161,6 +32175,39 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ServerAppSimilar": {
+        "additionalProperties": false,
+        "properties": {
+          "checked": {
+            "description": "Popcan checked it. Any other is from a source the owner added",
+            "type": "boolean"
+          },
+          "here": {
+            "description": "It is installed",
+            "type": "boolean"
+          },
+          "iconPath": {
+            "type": "string"
+          },
+          "pack": {
+            "type": "string"
+          },
+          "text": {
+            "description": "How the app asked about differs from this one, in the words of its own pack; absent when that says nothing",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pack",
+          "title",
+          "here",
+          "checked"
+        ],
         "type": "object"
       },
       "ServerAppStorage": {

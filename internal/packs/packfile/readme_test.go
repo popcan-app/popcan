@@ -25,6 +25,8 @@ know:
 goes_with:
   notes-example: Keeps what you thought of a book.
   unknown-example: Is not here.
+similar:
+  notes-example: Town library counts books; Notes example only *writes* about them.
 server:
   purpose: documents
   download:

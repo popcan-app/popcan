@@ -168,6 +168,8 @@ func badPacks() map[string]bad {
 	out["old-readme"] = bad{pack: edit(made(good()), packfile.File, "name: Parcels", "name: Parcels now")}
 	out["old-readme.edited"] = bad{pack: edit(made(good()), packfile.ReadmeFile, "Version 1.", "Version 1. More of it.")}
 	out["unknown-pack"] = bad{pack: edit(good(), packfile.File, "popcan: 0.1.0", "popcan: 0.1.0\ngoes_with:\n  letters: Reads the letters.")}
+	out["unknown-pack.similar"] = bad{pack: edit(good(), packfile.File, "popcan: 0.1.0", "popcan: 0.1.0\nsimilar:\n  letters: Parcels reads the shop; Letters reads the mail.")}
+	out["unknown-pack.itself"] = bad{pack: edit(good(), packfile.File, "popcan: 0.1.0", "popcan: 0.1.0\nsimilar:\n  "+parcels+": Parcels is Parcels.")}
 	for _, b := range out {
 		made(b.pack)
 		for _, f := range b.main {
@@ -442,14 +444,18 @@ export const find = fn({ why: "Finds", needs: ["net"], returns: s.array(s.string
 
 func TestThePacksBesideOneAreKnown(t *testing.T) {
 	t.Parallel()
-	f := edit(good(), packfile.File, "popcan: 0.1.0", "popcan: 0.1.0\ngoes_with:\n  letters: Reads the letters.")
+	f := edit(good(), packfile.File, "popcan: 0.1.0", "popcan: 0.1.0\ngoes_with:\n  letters: Reads the letters.\nsimilar:\n  letters: Parcels reads the shop; Letters reads the mail.")
 	others := []packfile.Header{{ID: "letters", Name: "Letters of the day"}}
 	h, _ := packfile.Parse(parcels, f[packfile.File])
 	f[packfile.ReadmeFile] = packfile.Readme(h, f, map[string]string{"letters": "Letters of the day"})
 	if got := Community(read(t, f), others); len(got) > 0 {
 		t.Error(got)
 	}
-	if got := Community(read(t, f), nil); len(got) != 2 {
+	if got := Community(read(t, f), nil); len(got) != 3 {
+		t.Error(got)
+	}
+	itself := read(t, edit(good(), packfile.File, "popcan: 0.1.0", "popcan: 0.1.0\nsimilar:\n  "+parcels+": Parcels is Parcels."))
+	if got := Community(itself, append(others, itself.Header)); len(got) != 2 || got[0].Code != codeWith || got[0].Line == 0 {
 		t.Error(got)
 	}
 }

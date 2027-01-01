@@ -8408,6 +8408,8 @@ export type MessageKey =
   | "serverapps.shop.update"
   | "serverapps.signin.always"
   | "serverapps.signin.as"
+  | "serverapps.similar.have"
+  | "serverapps.similar.title"
   | "serverapps.state.diskAway"
   | "serverapps.state.diskTrouble"
   | "serverapps.state.draft"
@@ -15982,6 +15984,7 @@ export interface MessageArgs {
   "serverapps.shop.source": { licence: string | number; name: string | number }
   "serverapps.shop.update": { title: string | number }
   "serverapps.signin.as": { login: string | number }
+  "serverapps.similar.have": { count: number; names: string | number }
   "serverapps.update.title": { version: string | number }
   "serverapps.use.title": { name: string | number }
   "serverapps.version.big": { after: string | number; before: string | number }

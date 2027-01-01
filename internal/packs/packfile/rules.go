@@ -37,6 +37,7 @@ const (
 	maxKey      = 80
 	maxSteps    = 5
 	maxGoesWith = 4
+	maxSimilar  = 4
 	maxMadeBy   = 12
 	maxMega     = 1_000_000
 )
@@ -98,6 +99,8 @@ var headerRules = map[string]rule{
 	"know[]":            {need: true, max: maxSentence, about: "one sentence."},
 	"goes_with":         {max: maxGoesWith, keys: idForm, say: "Write the folder of the other pack.", about: "other packs it goes well with, at most four. It installs none of them."},
 	"goes_with.*":       {need: true, max: maxSentence, about: "why, in one sentence."},
+	"similar":           {max: maxSimilar, keys: idForm, say: "Write the folder of the other pack.", about: "other packs that do the same job, at most four. Popcan shows each beside the other, also when only one of them names it."},
+	"similar.*":         {need: true, max: maxText, about: "how this app differs from that one, in one sentence of at most 140 characters that names both and is fair to both."},
 	"server":            {about: "the app on the server this pack sets up."},
 	"server.purpose":    {need: true, form: purposeForm, say: "Write one of " + strings.Join(Purposes, ", ") + ".", about: "what somebody looks for: " + strings.Join(Purposes[:len(Purposes)-1], ", ") + " or " + Purposes[len(Purposes)-1] + "."},
 	"server.words":      {max: 12, about: "words that find it."},
