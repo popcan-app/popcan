@@ -41,10 +41,6 @@ compose.folder-outside
 compose.name
   compose.yaml:1 compose: Popcan does not run an app with this line: other-name, "other-notes".
 compose.none-signin
-  setup.yaml:1 compose: Popcan does not run an app with this line: missing, "back".
-  setup.yaml:1 compose: Popcan does not run an app with this line: missing, "form".
-  setup.yaml:1 compose: Popcan does not run an app with this line: missing, "round".
-  setup.yaml:1 compose: Popcan does not run an app with this line: missing, "who".
   setup.yaml:1 compose: Popcan does not run an app with this line: no-accounts, "signin".
   setup.yaml:1 compose: Popcan does not run an app with this line: bad-value, "account".
 compose.pages

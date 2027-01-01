@@ -479,8 +479,14 @@ func signIns(old, new Plan, steers Weight, add func(Change)) {
 	if len(new.SecretWords()) > 0 {
 		sends = steers
 	}
+	weight := func(before, after []Step) Weight {
+		if startsOther(before, after) {
+			return steers
+		}
+		return sends
+	}
 	if !equal(o, n) {
-		w := sends
+		w := weight(o.steps(), n.steps())
 		if n.Way != "" && o.Way != n.Way {
 			w = More
 		}
@@ -497,8 +503,36 @@ func signIns(old, new Plan, steers Weight, add func(Change)) {
 		}
 	}
 	if !equal(old.Settings, new.Settings) {
-		add(Change{What: SettingsChanged, Weight: sends})
+		add(Change{What: SettingsChanged, Weight: weight(settingSteps(old), settingSteps(new))})
 	}
+}
+
+// startsOther says that a program runs that did not before, or with other words.
+func startsOther(before, after []Step) bool {
+	return slices.ContainsFunc(after, func(n Step) bool {
+		return n.Run != nil && !slices.ContainsFunc(before, func(o Step) bool { return equal(o.Run, n.Run) })
+	})
+}
+
+func (s OneSignIn) steps() []Step {
+	out := slices.Concat(s.Enable, s.Renew, s.Link, s.Person, s.Round, s.After)
+	return addSteps(out, s.Own, s.Filled, s.Still, s.Who)
+}
+
+func settingSteps(p Plan) (out []Step) {
+	for _, s := range p.Settings {
+		out = addSteps(append(out, s.Do...), s.There, s.Check)
+	}
+	return out
+}
+
+func addSteps(to []Step, more ...*Step) []Step {
+	for _, q := range more {
+		if q != nil {
+			to = append(to, *q)
+		}
+	}
+	return to
 }
 
 func services(p Plan) map[string]Service {

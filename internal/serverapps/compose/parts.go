@@ -310,7 +310,7 @@ func (r *reader) cut(root *node, off map[string]bool) {
 	}
 	settings.leaveItems(func(n *node) bool {
 		with := n.get("with")
-		return off[n.get("at").plain()] || with != nil && slices.ContainsFunc(with.items, func(id *node) bool { return r.away[id.plain()] })
+		return off[n.get("at").plain()] || runsIn(n, off) || with != nil && slices.ContainsFunc(with.items, func(id *node) bool { return r.away[id.plain()] })
 	})
 	if settings.empty() {
 		setup.leave(map[string]bool{"settings": true})
@@ -318,6 +318,15 @@ func (r *reader) cut(root *node, off map[string]bool) {
 			root.get(packBlock).leave(map[string]bool{"setup": true})
 		}
 	}
+}
+
+// runsIn says that a setting runs a program in a service that is off.
+func runsIn(setting *node, off map[string]bool) bool {
+	steps := []*node{setting.get("there"), setting.get("check")}
+	if do := setting.get("do"); do != nil {
+		steps = append(steps, do.items...)
+	}
+	return slices.ContainsFunc(steps, func(n *node) bool { return off[n.get("run").get("service").plain()] })
 }
 
 // withKnown refuses an unknown part here, where also the settings of parts that are off still stand.

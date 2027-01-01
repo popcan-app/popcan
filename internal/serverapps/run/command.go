@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	MaxCommandArgs  = 64
+	MaxCommandArgs  = spec.MaxRunArgs
 	MaxCommandSize  = 16 << 10
 	MaxCommandInput = 64 << 10
 	MaxCommandOut   = 64 << 10

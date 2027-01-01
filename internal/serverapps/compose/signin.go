@@ -47,12 +47,15 @@ func (r *reader) signIn(n *node) {
 			"way":     func(n *node) { v, _ := r.word(n); s.Way = spec.SignInWay(v) },
 			"back":    func(n *node) { s.Back = r.plainList(n) },
 			"form":    text(&s.Form),
+			"fixed":   func(n *node) { s.Fixed, _ = r.flag(n) },
 			"set":     func(n *node) { s.Set = r.signInSet(n) },
 			"own":     r.stepInto(&s.Own),
 			"filled":  r.stepInto(&s.Filled),
 			"enable":  r.stepsInto(&s.Enable),
 			"still":   r.stepInto(&s.Still),
 			"renew":   r.stepsInto(&s.Renew),
+			"link":    r.stepsInto(&s.Link),
+			"person":  r.stepsInto(&s.Person),
 			"round":   r.stepsInto(&s.Round),
 			"who":     r.stepInto(&s.Who),
 			"after":   r.stepsInto(&s.After),
@@ -161,14 +164,45 @@ func (r *reader) signInStep(n *node) spec.Step {
 		"from":   text(&s.From),
 		"leads":  text(&s.Leads),
 		"popcan": text(&s.Popcan),
+		"merge":  func(n *node) { s.Merge = r.merge(n) },
+		"run":    func(n *node) { s.Run = r.runs(n) },
 	})
 	return s.WithDefaults()
+}
+
+func (r *reader) merge(n *node) *spec.Merge {
+	m := &spec.Merge{}
+	text := func(to *string) func(*node) {
+		return func(n *node) { *to, _ = r.word(n) }
+	}
+	r.strict(n, map[string]func(*node){
+		"path": text(&m.Path), "put": text(&m.Put), "with": text(&m.With), "when": func(n *node) { m.When = r.plainList(n) },
+	})
+	return m
+}
+
+func (r *reader) runs(n *node) *spec.Run {
+	x := &spec.Run{}
+	text := func(to *string) func(*node) {
+		return func(n *node) { *to, _ = r.word(n) }
+	}
+	r.strict(n, map[string]func(*node){
+		"service": text(&x.Service), "user": text(&x.User), "args": func(n *node) { x.Args = r.plainList(n) }, "input": text(&x.Input),
+		"exit": func(n *node) {
+			for _, item := range r.items(n) {
+				if v, ok := r.number(item, 0, 255); ok {
+					x.Exit = append(x.Exit, int(v))
+				}
+			}
+		},
+	})
+	return x
 }
 
 // withHeads gives every request of a setting its heads. One a step sets itself stays.
 func withHeads(s *spec.Setting, heads map[string]string) {
 	give := func(q *spec.Step) {
-		if q == nil || q.Path == "" {
+		if q == nil || q.Path == "" && q.Merge == nil {
 			return
 		}
 		own := map[string]bool{}

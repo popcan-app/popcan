@@ -87,3 +87,40 @@ func TestHowAFamilyGetsInNeverChangesAtNight(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestAProgramThatChangesNeedsTheOwner(t *testing.T) {
+	t.Parallel()
+	runs := func(args ...string) *spec.Step {
+		return &spec.Step{Run: &spec.Run{Service: "web", Args: args, Exit: []int{0}}}
+	}
+	base := func(change func(p *spec.Plan)) spec.Plan {
+		p := ruled()
+		p.OneSignIn.After, p.Settings[0].There = []spec.Step{*runs("occ", "one")}, runs("occ", "two")
+		if change != nil {
+			change(&p)
+		}
+		if err := spec.Check(p); err != nil {
+			t.Fatal(err, p.SignInFaults())
+		}
+		return p
+	}
+	for name, x := range map[string]struct {
+		change func(p *spec.Plan)
+		what   spec.What
+		want   spec.Weight
+	}{
+		"another program of the sign-in": {func(p *spec.Plan) { p.OneSignIn.After[0] = *runs("occ", "three") }, spec.OneSignInChanged, spec.More},
+		"one more":                       {func(p *spec.Plan) { p.OneSignIn.After = append(p.OneSignIn.After, *runs("sh")) }, spec.OneSignInChanged, spec.More},
+		"another user":                   {func(p *spec.Plan) { p.OneSignIn.After[0].Run.User = "root" }, spec.OneSignInChanged, spec.More},
+		"another text it reads":          {func(p *spec.Plan) { p.OneSignIn.After[0].Run.Input = "rm" }, spec.OneSignInChanged, spec.More},
+		"another program that is asked":  {func(p *spec.Plan) { p.Settings[0].There = runs("occ", "three") }, spec.SettingsChanged, spec.More},
+		"one less":                       {func(p *spec.Plan) { p.OneSignIn.After = nil }, spec.OneSignInChanged, spec.Same},
+		"another request beside it":      {func(p *spec.Plan) { p.Settings[0].Do[0].Path = "/y" }, spec.SettingsChanged, spec.Same},
+	} {
+		changes := spec.Diff(base(nil), base(x.change))
+		i := slices.IndexFunc(changes, func(c spec.Change) bool { return c.What == x.what })
+		if i < 0 || changes[i].Weight != x.want || spec.NeedsOwner(changes) != (x.want == spec.More) {
+			t.Errorf("%s: %+v", name, changes)
+		}
+	}
+}

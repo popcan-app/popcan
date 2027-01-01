@@ -18,6 +18,8 @@ const (
 	MaxSettingSays = 200
 	// MaxSignIn is how many bytes the sign-in and the settings of a plan take together.
 	MaxSignIn = 16 << 10
+	// MaxRunArgs is how many words a program may be started with, itself among them.
+	MaxRunArgs = 64
 )
 
 // SignInFault is what is wrong with the sign-in or the settings of a plan. Path begins with
@@ -37,12 +39,19 @@ var (
 	pathForm    = regexp.MustCompile(`^/[^\s\\{}#]{0,300}$`)
 	headForm    = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$")
 	stepMethods = []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete}
+	sendMethods = []string{http.MethodPost, http.MethodPut, http.MethodPatch}
 
 	// ownerWords are known in the session of the owner, roundWords in the new browser of a round, answerWords once Popcan
 	// answered in it.
 	ownerWords  = []string{"address", "lastaddress", "issuer", "client", "secret", "sub", "login", "password", "mail", "tz"}
 	roundWords  = []string{"address", "lastaddress", "issuer", "client", "sub", "mail", "tz"}
 	answerWords = []string{"back", "backpath", "query", "code", "state"}
+	// linkWords are those of the person whose account is joined, whose password no step gets. personWords are those of
+	// somebody new, beside the password of the owner.
+	linkWords   = []string{"address", "lastaddress", "issuer", "client", "secret", "sub", "login", "mail", "tz"}
+	personWords = slices.Concat(ownerWords, []string{"name", "ownerpassword"})
+	// openWords may be seen by others on the machine, as the words a program is started with are.
+	openWords = []string{"address", "lastaddress", "issuer", "client", "sub", "login", "mail", "tz", "name"}
 	// hiddenWords stand only in what is sent to the app.
 	hiddenWords = []string{"password", "ownerpassword", "secret"}
 	// bareWords are known in an app without accounts.
@@ -90,8 +99,9 @@ type signInRules struct {
 	secrets map[string]bool
 	words   []string
 	// others are secrets whose names are no words.
-	others []string
-	steps  int
+	others   []string
+	services []string
+	steps    int
 }
 
 // space is what is known where a step stands. The words of the recipe are known to the pack alone, so in the owner's session
@@ -103,13 +113,50 @@ type space struct {
 	round   bool
 }
 
+// fields are the lines of a sign-in beside way and form, and whether it has them.
+func (s OneSignIn) fields() (names []string, has map[string]bool) {
+	return []string{"back", "fixed", "set", "own", "filled", "enable", "still", "renew", "link", "person", "round", "who", "after", "store", "cookies"}, map[string]bool{
+		"back": len(s.Back) > 0, "form": s.Form != "", "fixed": s.Fixed, "set": len(s.Set) > 0, "own": s.Own != nil, "filled": s.Filled != nil,
+		"enable": len(s.Enable) > 0, "still": s.Still != nil, "renew": len(s.Renew) > 0, "link": len(s.Link) > 0, "person": len(s.Person) > 0,
+		"round": len(s.Round) > 0, "who": s.Who != nil, "after": len(s.After) > 0, "store": len(s.Store) > 0, "cookies": len(s.Cookies) > 0,
+	}
+}
+
+// way wants what the way of a sign-in needs, and nothing that only the other one does.
+func (r *signInRules) way(s OneSignIn) {
+	names, has := s.fields()
+	needs, never := []string{}, func(string) bool { return false }
+	switch s.Way {
+	case WayOIDC:
+		needs, never = []string{"back", "form", "round", "who"}, func(name string) bool { return name == "person" }
+		if has["enable"] {
+			needs = append(needs, "still", "renew")
+		}
+	case WayAccounts:
+		needs, never = []string{"person"}, func(name string) bool { return name != "person" }
+	default:
+		r.say("signin.way", BadValue, string(s.Way))
+	}
+	for _, name := range needs {
+		if !has[name] {
+			r.say("signin", Missing, name)
+		}
+	}
+	for _, name := range names {
+		if has[name] && never(name) {
+			r.say("signin."+name, WrongForm, string(s.Way))
+		}
+	}
+}
+
 // place is where a text goes. Only what is sent to the app may carry a secret, and one of the file never in a path, which
-// apps write into their logs.
+// apps write into their logs. What a program is started with is kept by the engine, so no kept word goes there either.
 type place int
 
 const (
 	shown place = iota
 	inPath
+	inArgs
 	inside
 )
 
@@ -130,6 +177,9 @@ func (r *signInRules) all(p Plan) {
 		default:
 			r.others = append(r.others, s.Name)
 		}
+	}
+	for _, s := range p.Services {
+		r.services = append(r.services, s.Name)
 	}
 	if p.OneSignIn != nil {
 		r.signIn(p, *p.OneSignIn)
@@ -163,24 +213,7 @@ func (r *signInRules) all(p Plan) {
 }
 
 func (r *signInRules) signIn(p Plan, s OneSignIn) {
-	if s.Way != WayOIDC {
-		r.say("signin.way", BadValue, string(s.Way))
-	}
-	for _, x := range []struct {
-		name  string
-		there bool
-	}{
-		{"back", len(s.Back) > 0},
-		{"form", s.Form != ""},
-		{"round", len(s.Round) > 0},
-		{"who", s.Who != nil},
-		{"still", s.Still != nil || len(s.Enable) == 0},
-		{"renew", len(s.Renew) > 0 || len(s.Enable) == 0},
-	} {
-		if !x.there {
-			r.say("signin", Missing, x.name)
-		}
-	}
+	r.way(s)
 	for i, b := range s.Back {
 		if !pathForm.MatchString(b) || strings.Contains(b, "?") {
 			r.say(fmt.Sprintf("signin.back[%d]", i), BadValue, b)
@@ -200,6 +233,8 @@ func (r *signInRules) signIn(p Plan, s OneSignIn) {
 	r.list("signin.enable", s.Enable, owner())
 	r.one("signin.still", s.Still, owner())
 	r.list("signin.renew", s.Renew, owner())
+	r.list("signin.link", s.Link, &space{known: slices.Clone(linkWords), secrets: r.words, owner: true})
+	r.list("signin.person", s.Person, &space{known: slices.Clone(personWords), secrets: r.words, owner: true})
 	round := &space{known: slices.Clone(roundWords), round: true}
 	r.list("signin.round", s.Round, round)
 	answers := 0
@@ -227,6 +262,10 @@ func (r *signInRules) signIn(p Plan, s OneSignIn) {
 // who is asked in the session of the recipe and in that of a round, so both have to know its words.
 func (r *signInRules) who(q *Step, round *space) {
 	if q == nil {
+		return
+	}
+	if q.Path == "" {
+		r.say("signin.who", WrongForm, "")
 		return
 	}
 	if len(q.Keep) != 1 || q.Keep[wordWho] == "" {
@@ -302,12 +341,12 @@ func (r *signInRules) list(at string, all []Step, in *space) {
 func (r *signInRules) step(at string, q Step, in *space, asks bool) {
 	r.steps++
 	kinds := 0
-	for _, is := range []bool{q.Method != "" || q.Path != "", q.From != "", q.Popcan != ""} {
+	for _, is := range []bool{q.Merge == nil && (q.Method != "" || q.Path != ""), q.From != "", q.Popcan != "", q.Merge != nil, q.Run != nil} {
 		if is {
 			kinds++
 		}
 	}
-	if kinds != 1 || asks && q.Path == "" {
+	if kinds != 1 || asks && q.Path == "" && q.Run == nil || in.round && (q.Merge != nil || q.Run != nil) {
 		r.say(at, WrongForm, "")
 		return
 	}
@@ -331,6 +370,21 @@ func (r *signInRules) step(at string, q Step, in *space, asks bool) {
 		} else {
 			r.word(at+".from", q.From, in)
 		}
+	case q.Merge != nil:
+		if !equal(q, Step{Merge: q.Merge, Method: q.Method, Heads: q.Heads, Status: q.Status, Has: q.Has, Lacks: q.Lacks, Keep: q.Keep}) {
+			r.say(at, WrongForm, "merge")
+			return
+		}
+		r.merge(at+".merge", *q.Merge, in)
+		r.sent(at, q, in, sendMethods)
+		r.answer(at, q, in)
+	case q.Run != nil:
+		if !equal(q, Step{Run: q.Run, Has: q.Has, Lacks: q.Lacks, Keep: q.Keep}) {
+			r.say(at, WrongForm, "run")
+			return
+		}
+		r.run(at+".run", *q.Run, in)
+		r.answer(at, q, in)
 	default:
 		r.request(at, q, in)
 	}
@@ -347,40 +401,101 @@ func (r *signInRules) step(at string, q Step, in *space, asks bool) {
 }
 
 func (r *signInRules) request(at string, q Step, in *space) {
-	if !slices.Contains(stepMethods, q.Method) {
+	r.sent(at, q, in, stepMethods)
+	r.path(at+".path", q.Path, in)
+	if q.Body != "" && q.Form != nil {
+		r.say(at, WrongForm, "form")
+	}
+	r.text(at+".body", q.Body, in, inside)
+	for _, key := range slices.Sorted(maps.Keys(q.Form)) {
+		r.text(at+".form."+key, q.Form[key], in, inside)
+	}
+	r.answer(at, q, in)
+}
+
+// sent is what every request has.
+func (r *signInRules) sent(at string, q Step, in *space, methods []string) {
+	if !slices.Contains(methods, q.Method) {
 		r.say(at, BadValue, "method")
 	}
 	if q.Status < 200 || q.Status > 599 {
 		r.say(at, BadValue, "status")
 	}
-	rest, begins := strings.CutPrefix(q.Path, backPath)
-	begins = begins && slices.Contains(in.known, "backpath")
-	if !begins && !strings.HasPrefix(q.Path, "/") || strings.ContainsAny(wordForm.ReplaceAllString(rest, ""), " \t\r\n\\#") {
-		r.say(at+".path", BadValue, q.Path)
-	}
-	if q.Body != "" && q.Form != nil {
-		r.say(at, WrongForm, "form")
-	}
-	r.text(at+".path", q.Path, in, inPath)
-	r.text(at+".body", q.Body, in, inside)
 	for _, key := range slices.Sorted(maps.Keys(q.Heads)) {
 		if !headForm.MatchString(key) {
 			r.say(at+".heads."+key, BadName, key)
 		}
 		r.text(at+".heads."+key, q.Heads[key], in, inside)
 	}
-	for _, key := range slices.Sorted(maps.Keys(q.Form)) {
-		r.text(at+".form."+key, q.Form[key], in, inside)
+}
+
+func (r *signInRules) path(at, path string, in *space) {
+	rest, begins := strings.CutPrefix(path, backPath)
+	begins = begins && slices.Contains(in.known, "backpath")
+	if !begins && !strings.HasPrefix(path, "/") || strings.ContainsAny(wordForm.ReplaceAllString(rest, ""), " \t\r\n\\#") {
+		r.say(at, BadValue, path)
 	}
+	r.text(at, path, in, inPath)
+}
+
+func (r *signInRules) answer(at string, q Step, in *space) {
 	for name, all := range map[string][]string{"has": q.Has, "lacks": q.Lacks} {
-		for i, x := range all {
-			where := fmt.Sprintf("%s.%s[%d]", at, name, i)
-			if x == "" {
-				r.say(where, BadValue, "")
-			}
-			r.text(where, x, in, shown)
+		r.seen(at+"."+name, all, in)
+	}
+}
+
+func (r *signInRules) seen(at string, all []string, in *space) {
+	for i, x := range all {
+		where := fmt.Sprintf("%s[%d]", at, i)
+		if x == "" {
+			r.say(where, BadValue, "")
+		}
+		r.text(where, x, in, shown)
+	}
+}
+
+func (r *signInRules) merge(at string, m Merge, in *space) {
+	r.path(at+".path", m.Path, in)
+	if m.Put != "" {
+		r.path(at+".put", m.Put, in)
+	}
+	if !IsObject(m.With) {
+		r.say(at+".with", BadValue, "")
+	}
+	r.text(at+".with", m.With, in, inside)
+	r.seen(at+".when", m.When, in)
+}
+
+func (r *signInRules) run(at string, x Run, in *space) {
+	if !slices.Contains(r.services, x.Service) {
+		r.say(at+".service", UnknownService, x.Service)
+	}
+	if x.User != "" && !ValidUser(x.User) {
+		r.say(at+".user", BadName, x.User)
+	}
+	switch {
+	case len(x.Args) == 0 || x.Args[0] == "":
+		r.say(at, Missing, "args")
+	case len(x.Args) > MaxRunArgs:
+		r.say(at+".args", TooMuch, strconv.Itoa(MaxRunArgs))
+	case secretForm.MatchString(x.Args[0]):
+		r.say(at+".args[0]", BadValue, x.Args[0])
+	}
+	for i, a := range x.Args {
+		r.text(fmt.Sprintf("%s.args[%d]", at, i), a, in, inArgs)
+	}
+	r.text(at+".input", x.Input, in, inside)
+	for i, code := range x.Exit {
+		if code < 0 || code > 255 {
+			r.say(fmt.Sprintf("%s.exit[%d]", at, i), BadValue, strconv.Itoa(code))
 		}
 	}
+}
+
+// IsObject says that a text is a JSON object once its words are filled in.
+func IsObject(text string) bool {
+	var o map[string]any
+	return json.Unmarshal([]byte(wordForm.ReplaceAllString(text, "x")), &o) == nil && o != nil
 }
 
 // text holds each word of a text against the place it stands in.
@@ -393,7 +508,7 @@ func (r *signInRules) text(at, s string, in *space, to place) {
 	for _, m := range wordForm.FindAllStringSubmatch(s, -1) {
 		own := slices.Contains(in.secrets, m[1])
 		switch {
-		case to == shown && slices.Contains(hiddenWords, m[1]), to != inside && own:
+		case to == shown && slices.Contains(hiddenWords, m[1]), to != inside && own, to == inArgs && !slices.Contains(openWords, m[1]):
 			r.say(at, SecretHere, m[1])
 		case own:
 			r.secrets[m[1]] = true
