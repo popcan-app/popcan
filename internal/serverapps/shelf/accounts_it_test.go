@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -64,8 +65,8 @@ func init() {
 		mineIs:  "Mine",
 		hand:    "Maria",
 		admin:   sends(shelf.Request{Method: http.MethodPost, Path: "/api/admin/users", Heads: bearer, Body: `{"username":"{login}","fullName":"By hand","email":"by-hand@example.com","password":"{password}","admin":true}`, Status: 201}),
-		remove:  shelf.Request{Method: http.MethodDelete, Path: "/api/admin/users/{who}", Heads: bearer, Status: 200},
-		changes: shelf.Request{Method: http.MethodPut, Path: "/api/users/password", Heads: bearer, Body: `{"currentPassword":"{password}","newPassword":"{new}"}`, Status: 200},
+		remove:  sends(shelf.Request{Method: http.MethodDelete, Path: "/api/admin/users/{who}", Heads: bearer, Status: 200}),
+		changes: sends(shelf.Request{Method: http.MethodPut, Path: "/api/users/password", Heads: bearer, Body: `{"currentPassword":"{password}","newPassword":"{new}"}`, Status: 200}),
 		renames: shelf.Request{Method: http.MethodPut, Path: "/api/users/{who}", Heads: bearer, Body: `{"username":"{owner}","fullName":"Ben","email":"ben@example.com","group":"Home","household":"Family"}`, Status: 200},
 		may: []shelf.Request{
 			{Method: http.MethodPost, Path: "/api/recipes", Heads: bearer, Body: `{"name":"Soup of the family"}`, Status: 201},
@@ -90,8 +91,8 @@ func init() {
 		},
 		hand:    "maria",
 		admin:   sends(shelf.Request{Method: http.MethodPost, Path: "/api/users", Heads: bearer, Body: `{"username":"{login}","password":"{password}","role":"ADMIN"}`, Status: 200}),
-		remove:  shelf.Request{Method: http.MethodDelete, Path: "/api/users/{who}", Heads: bearer, Status: 200},
-		changes: shelf.Request{Method: http.MethodPatch, Path: "/api/users/{who}?updateMask=password", Heads: bearer, Body: `{"password":"{new}"}`, Status: 200},
+		remove:  sends(shelf.Request{Method: http.MethodDelete, Path: "/api/users/{who}", Heads: bearer, Status: 200}),
+		changes: sends(shelf.Request{Method: http.MethodPatch, Path: "/api/users/{who}?updateMask=password", Heads: bearer, Body: `{"password":"{new}"}`, Status: 200}),
 		stream:  shelf.Request{Method: http.MethodGet, Path: "/api/sse", Heads: bearer, Status: 200},
 		may:     []shelf.Request{{Method: http.MethodPost, Path: "/api/memos", Heads: bearer, Body: `{"content":"of the family","visibility":"PRIVATE"}`, Status: 200}},
 		mayNot:  []shelf.Request{{Method: http.MethodGet, Path: "/api/users", Heads: bearer, Status: 403}},
@@ -115,8 +116,8 @@ func init() {
 		},
 		hand:    "Maria",
 		admin:   sends(shelf.Request{Method: http.MethodPost, Path: "/api/user", Heads: navidrome, Body: `{"userName":"{login}","name":"By hand","password":"{password}","isAdmin":true}`, Status: 200}),
-		remove:  shelf.Request{Method: http.MethodDelete, Path: "/api/user/{who}", Heads: navidrome, Status: 200},
-		changes: shelf.Request{Method: http.MethodPut, Path: "/api/user/{who}", Heads: navidrome, Body: `{"id":"{who}","userName":"{login}","name":"Owner","isAdmin":true,"currentPassword":"{password}","password":"{new}"}`, Status: 200},
+		remove:  sends(shelf.Request{Method: http.MethodDelete, Path: "/api/user/{who}", Heads: navidrome, Status: 200}),
+		changes: sends(shelf.Request{Method: http.MethodPut, Path: "/api/user/{who}", Heads: navidrome, Body: `{"id":"{who}","userName":"{login}","name":"Owner","isAdmin":true,"currentPassword":"{password}","password":"{new}"}`, Status: 200}),
 		stream:  shelf.Request{Method: http.MethodGet, Path: "/api/events", Heads: navidrome, Status: 200},
 		may:     []shelf.Request{{Method: http.MethodPost, Path: "/api/playlist", Heads: navidrome, Body: `{"name":"of the family"}`, Status: 200}},
 		mayNot:  []shelf.Request{{Method: http.MethodGet, Path: "/api/user", Heads: navidrome, Status: 403}},
@@ -144,7 +145,7 @@ func init() {
 			Method: http.MethodPost, Path: "/api/users", Heads: map[string]string{"X-Password": "{password}"}, Status: 201,
 			Body: `{"which":[],"data":{"username":"{login}","password":"{password}","loginMethod":"password","permissions":{"admin":true},"scopes":[{"name":"srv","scope":"/"}]}}`,
 		}),
-		remove: shelf.Request{Method: http.MethodDelete, Path: "/api/users?username={who}", Heads: map[string]string{"X-Password": "{password}"}, Status: 200},
+		remove: sends(shelf.Request{Method: http.MethodDelete, Path: "/api/users?username={who}", Heads: map[string]string{"X-Password": "{password}"}, Status: 200}),
 		may: []shelf.Request{
 			{Method: http.MethodPost, Path: "/api/resources?path=/Media/{now}.txt&source=srv", Body: "of the family", Status: 200},
 			{Method: http.MethodGet, Path: "/api/resources?path=/Media/&source=srv", Status: 200, Has: []string{".txt"}},
@@ -154,6 +155,108 @@ func init() {
 			{Method: http.MethodPost, Path: "/api/resources?path=/Media/{now}.txt&source=srv&override=true", Body: "something else", Status: 403},
 			{Method: http.MethodGet, Path: "/api/settings", Status: 403},
 		},
+	}
+}
+
+func init() {
+	inApps["jellyfin"] = inJellyfin()
+	inApps["freshrss"] = inFreshRSS()
+}
+
+func inJellyfin() insides {
+	heads := map[string]string{"Authorization": `MediaBrowser Client="Test", Device="Test", DeviceId="test", Version="1", Token="{token}"`}
+	who := shelf.Request{Method: http.MethodGet, Path: "/Users/Me", Heads: heads, Status: 200, Keep: map[string]string{"who": `"Id":"([^"]+)"`}}
+	return insides{
+		who: who, token: "jellyfin_credentials", tokenIs: `"AccessToken":"([^"]+)"`,
+		users: shelf.Request{Method: http.MethodGet, Path: "/Users", Heads: heads, Status: 200},
+		people: func(body string) ([]inside, error) {
+			var in []struct {
+				ID, Name string
+				Policy   struct{ IsAdministrator bool }
+			}
+			err := json.Unmarshal([]byte(body), &in)
+			out := []inside{}
+			for _, u := range in {
+				out = append(out, inside{u.ID, u.Name, u.Policy.IsAdministrator})
+			}
+			return out, err
+		},
+		things: func(s *scene, v *visit) ([]string, error) {
+			s.t.Helper()
+			v.must("who is signed in", []shelf.Request{who})
+			var in struct{ Items []struct{ Name string } }
+			err := json.Unmarshal([]byte(v.body(shelf.Request{Method: http.MethodGet, Path: "/UserViews?userId={who}", Heads: heads, Status: 200})), &in)
+			out := []string{}
+			for _, x := range in.Items {
+				out = append(out, x.Name)
+			}
+			slices.Sort(out)
+			return out, err
+		},
+		wanted: []string{"Films", "Series"},
+		admin: func(s *scene, v *visit) {
+			s.t.Helper()
+			var made struct {
+				ID     string
+				Policy map[string]any
+			}
+			if err := json.Unmarshal([]byte(v.body(shelf.Request{Method: http.MethodPost, Path: "/Users/New", Heads: heads, Body: `{"Name":"{login}","Password":"{password}"}`, Status: 200})), &made); err != nil {
+				s.t.Fatal(err)
+			}
+			made.Policy["IsAdministrator"] = true
+			policy, err := json.Marshal(made.Policy)
+			if err != nil {
+				s.t.Fatal(err)
+			}
+			v.body(shelf.Request{Method: http.MethodPost, Path: "/Users/" + made.ID + "/Policy", Heads: heads, Body: string(policy), Status: 204})
+		},
+		remove:  sends(shelf.Request{Method: http.MethodDelete, Path: "/Users/{who}", Heads: heads, Status: 204}),
+		changes: sends(shelf.Request{Method: http.MethodPost, Path: "/Users/Password?userId={who}", Heads: heads, Body: `{"CurrentPw":"{password}","NewPw":"{new}"}`, Status: 204}),
+		mayNot:  []shelf.Request{{Method: http.MethodGet, Path: "/Library/VirtualFolders", Heads: heads, Status: 403}},
+	}
+}
+
+func inFreshRSS() insides {
+	// A page goes on with what it read before for up to two seconds.
+	program := func(s *scene, input string, args ...string) {
+		s.t.Helper()
+		s.insideWith(input, "web", "www-data", args...)
+		time.Sleep(3 * time.Second)
+	}
+	return insides{
+		who:   shelf.Request{Method: http.MethodGet, Path: "/i/?c=user&a=profile", Status: 200, Keep: map[string]string{"who": `id="current_user"[^>]* value="([^"]+)"`}},
+		pages: true,
+		roll: func(s *scene) string {
+			s.t.Helper()
+			_, out, _ := strings.Cut(s.inside("web", "www-data", "./cli/user-info.php", "--json", "--no-db-size", "--no-db-counts"), "[")
+			return "[" + out
+		},
+		people: func(body string) ([]inside, error) {
+			var in []struct {
+				User           string
+				Default, Admin bool
+			}
+			err := json.Unmarshal([]byte(body), &in)
+			out := []inside{}
+			for _, u := range in {
+				out = append(out, inside{u.User, u.User, u.Default || u.Admin})
+			}
+			return out, err
+		},
+		admin: func(s *scene, v *visit) {
+			s.t.Helper()
+			program(s, v.words["password"], "./cli/create-user.php", "--user", v.words["login"], "--password-file", "-")
+		},
+		remove: func(s *scene, v *visit) {
+			s.t.Helper()
+			program(s, "", "./cli/delete-user.php", "--user", v.words["who"])
+		},
+		changes: func(s *scene, v *visit) {
+			s.t.Helper()
+			program(s, v.words["new"], "./cli/update-user.php", "--user", v.words["who"], "--password-file", "-")
+		},
+		private:   shelf.Request{Method: http.MethodGet, Path: "/i/?c=subscription", Status: 200},
+		privateIs: "popcan-shelf.xml",
 	}
 }
 
@@ -175,7 +278,7 @@ func (s *scene) comesAs(when string, g *guest) *visit {
 		name, who, renew = g.name, g.panel, s.renews(g)
 	}
 	err := error(nil)
-	for range 4 {
+	for range 8 {
 		renew()
 		v := (*visit)(nil)
 		if v, _, err = s.opensAs(who, nil); err == nil {
@@ -192,7 +295,11 @@ func (s *scene) comesAs(when string, g *guest) *visit {
 func (s *scene) family(when string, others ...*guest) {
 	s.t.Helper()
 	before := len(s.accounts())
-	is := s.is(s.comesAs(when, nil))
+	mine := s.comesAs(when, nil)
+	is := s.is(mine)
+	if s.in.privateIs != "" && !strings.Contains(mine.body(s.in.private), s.in.privateIs) {
+		s.t.Errorf("%s: the owner does not see what they wrote", when)
+	}
 	if s.owner == "" {
 		s.owner = is
 	}
@@ -213,6 +320,9 @@ func (s *scene) family(when string, others ...*guest) {
 			s.t.Fatalf("%s: %q is %q and was %q, the owner %q", when, g.name, is, was, s.owner)
 		}
 		v.must(when+": "+g.name+" is an ordinary person", s.in.mayNot)
+		if s.in.privateIs != "" && strings.Contains(v.body(s.in.private), s.in.privateIs) {
+			s.t.Errorf("%s: %q sees what the owner keeps", when, g.name)
+		}
 		if s.in.things != nil && !holdsAll(s.things(v), s.in.wanted) {
 			s.t.Errorf("%s: %q does not see what was set up", when, g.name)
 		}
@@ -296,7 +406,7 @@ func (s *scene) namesake() *guest {
 	v.words["login"] = s.in.hand
 	s.in.admin(s, v)
 	hand := func() string {
-		v := s.enter(map[string]string{"login": s.in.hand, "password": s.password})
+		v := s.enter(wordsFor(s.in.hand, s.password))
 		v.must("the account made by hand", append(slices.Clone(s.recipe()), s.who))
 		return s.whoIn(v)
 	}
@@ -310,12 +420,13 @@ func (s *scene) namesake() *guest {
 	if is := s.detail().OneSignIn; is == nil || !slices.Equal(is.NotJoined, []string{"Maria"}) || is.State != serverapps.OneSignInOn {
 		s.t.Errorf("the owner does not hear of it: %+v", is)
 	}
+	s.shown(maria, people.AccountTaken)
 	if again := hand(); again != id || len(s.accounts()) != before {
 		s.t.Errorf("the account made by hand is %q and was %q, %+v", again, id, s.accounts())
 	}
 	v = s.byPassword()
 	v.words["who"] = id
-	v.must("the account made by hand goes", []shelf.Request{s.in.remove})
+	s.in.remove(s, v)
 	s.family("once the name is free", maria)
 	if is := s.detail().OneSignIn; is == nil || len(is.NotJoined) != 0 {
 		s.t.Errorf("she has an account now: %+v", is)
@@ -323,20 +434,69 @@ func (s *scene) namesake() *guest {
 	return maria
 }
 
+// shown is what the page with the people says about the account of somebody.
+func (s *scene) shown(g *guest, want people.AccountState) {
+	s.t.Helper()
+	s.signIn()
+	var all []people.Person
+	s.call(http.MethodGet, "/people", nil, &all)
+	i := slices.IndexFunc(all, func(p people.Person) bool { return p.ID == g.id })
+	if i < 0 || len(all[i].Accounts) != 1 || all[i].Accounts[0].State != want {
+		s.t.Errorf("%s is shown as %+v, not %s", g.name, all, want)
+	}
+}
+
+// byTheirs is somebody who types the password Popcan made for them into the page of the app, and then a wrong one.
+func (s *scene) byTheirs(g *guest) {
+	s.t.Helper()
+	var l people.PersonLogin
+	if err := s.with(g.panel, func() error { return s.ask(http.MethodPost, "/me/apps/"+*app+"/login", nil, &l) }); err != nil {
+		s.t.Fatalf("%s does not see their password: %v", g.name, err)
+	}
+	types := func(password string) (string, error) {
+		v := s.fresh()
+		if _, _, err := v.browse(g.panel, v.at+"/"); err != nil {
+			s.t.Fatal(err)
+		}
+		maps.Copy(v.words, wordsFor(l.Login, password))
+		if err := v.steps(append(slices.Clone(s.recipe()), s.who)); err != nil {
+			return "", err
+		}
+		return s.whoIn(v), nil
+	}
+	if is, err := types(l.Password); err != nil || is != s.theirs[g.name] {
+		s.t.Errorf("with the password %s is %q and was %q: %v", g.name, is, s.theirs[g.name], err)
+	}
+	if is, err := types(l.Password + "x"); err == nil {
+		s.t.Errorf("a wrong password opens the account of %s as %q", g.name, is)
+	}
+}
+
+// deleted has the owner delete an account that Popcan made. Its person gets a new one.
+func (s *scene) deleted(g *guest, others ...*guest) {
+	s.t.Helper()
+	v := s.byPassword()
+	v.words["who"] = s.theirs[g.name]
+	s.in.remove(s, v)
+	delete(s.theirs, g.name)
+	s.family("after the owner deleted an account", append(others, g)...)
+}
+
 // shutOut is a Popcan that has another password of the owner than the app.
 func (s *scene) shutOut(old *guest) {
 	s.t.Helper()
-	if s.in.changes.Path == "" {
+	if s.in.changes == nil {
 		s.t.Log("this app takes the password of the owner from Popcan at each start")
 		return
 	}
 	v := s.byPassword()
 	v.words["who"], v.words["new"] = s.is(v), newWord
-	v.must("another password of the owner", []shelf.Request{s.in.changes})
+	s.in.changes(s, v)
 	eva := s.invite("Eva")
 	if _, _, err := s.opensAs(eva.panel, nil); err == nil {
 		s.t.Error("an account was made without the owner")
 	}
+	s.shown(eva, people.AccountItself)
 	s.arranged(serverapps.OneSignInWaits)
 	if is := s.is(s.comesAs("while Popcan has the wrong password", old)); is != s.theirs[old.name] {
 		s.t.Errorf("%s is %q", old.name, is)
@@ -374,17 +534,14 @@ func TestITAccounts(t *testing.T) {
 	s.begin(place{"localhost", "8082"})
 	s.install(s.next, nil)
 	s.arranged(serverapps.OneSignInOn)
-	if d := s.detail(); len(d.OneSignIn.Settings) > 0 {
-		for _, x := range d.OneSignIn.Settings {
-			if x.State != serverapps.SettingDone {
-				t.Errorf("%s: %s", x.Name, x.State)
-			}
-		}
-	}
+	s.settingsAre(serverapps.SettingDone, "")
 	s.login, s.password = s.known()
 	all := s.accounts()
 	if n := len(slices.DeleteFunc(slices.Clone(all), func(a inside) bool { return !a.Admin })); n != 1 {
 		t.Errorf("%d administrators: %+v", n, all)
+	}
+	if s.in.privateIs != "" {
+		s.byPassword().must("write", s.next.Test.Write)
 	}
 	s.family("at a name")
 	alone := s.copy()
@@ -395,10 +552,7 @@ func TestITAccounts(t *testing.T) {
 
 	ben := s.invite("Ben")
 	s.family("with a second person", ben)
-	wrong := s.enter(map[string]string{"login": "ben", "password": "not-the-word-of-ben"})
-	if err := wrong.steps(append(slices.Clone(s.recipe()), s.who)); err == nil {
-		t.Error("a wrong password opens the account of somebody")
-	}
+	s.byTheirs(ben)
 	maria := s.namesake()
 	s.twoAtOneBrowser(ben)
 	s.thrownOut(ben)
@@ -417,10 +571,11 @@ func TestITAccounts(t *testing.T) {
 	s.family("after a restart of the app", ben, maria)
 	s.open(s.at)
 	s.family("after a restart of Popcan", ben, maria)
-	s.open(place{*homeAt, ""})
+	s.deleted(ben, maria)
+	s.goes(place{*homeAt, ""}, s.next.App)
 	s.family("at home", ben, maria)
 	s.twoAtOneBrowser(maria)
-	s.moves(place{*movedAt, ""})
+	s.goes(place{*movedAt, ""}, s.next.App)
 	s.family("at another address", ben, maria)
 
 	full := s.copy()
@@ -434,7 +589,7 @@ func TestITAccounts(t *testing.T) {
 	s.theirs = kept
 	s.family("after the last copy", ben, maria)
 
-	s.open(place{"localhost", "8082"})
+	s.goes(place{"localhost", "8082"}, s.next.App)
 	s.follow(ben)
 	s.shutOut(ben)
 	s.renamed(ben)
@@ -454,22 +609,27 @@ func TestITAccountsUpdate(t *testing.T) {
 	if s.in.mine != nil {
 		s.in.mine(s, v)
 	}
+	had := []string{}
+	if s.in.things != nil {
+		had = s.things(v)
+	}
 	v.words["login"] = "anna"
 	s.in.admin(s, v)
-	anna := s.enter(map[string]string{"login": "anna", "password": s.password})
+	anna := s.enter(wordsFor("anna", s.password))
 	anna.must("anna", append(slices.Clone(s.recipe()), s.who))
 	hers := s.whoIn(anna)
 	s.nextServer()
 
 	s.update()
-	if planOf(s.next.App).Admin == nil {
-		s.giveLogin(s.login, s.password, serverapps.OneSignInOn)
+	s.takes(serverapps.OneSignInOn)
+	before := serverapps.SettingYours
+	if s.set {
+		before = serverapps.SettingDone
 	}
-	s.arranged(serverapps.OneSignInOn)
-	if s.in.mine != nil {
-		s.settingsInAre(serverapps.SettingYours)
-		if got := s.things(s.byPassword()); !slices.Equal(got, []string{s.in.mineIs}) {
-			t.Errorf("something was added beside what the owner had: %v", got)
+	s.settingsAre(before, "")
+	if s.in.things != nil {
+		if got := s.things(s.byPassword()); !slices.Equal(got, had) {
+			t.Errorf("something was added beside what the owner had: %v, not %v", got, had)
 		}
 	}
 	s.byPassword().must("read after the update", s.next.Test.Read)
@@ -477,9 +637,9 @@ func TestITAccountsUpdate(t *testing.T) {
 	s.in.wanted = nil
 	guest := s.invite("Anna Smith")
 	s.call(http.MethodPut, "/people/"+guest.id+"/logins/"+*app, people.PersonLogin{Login: "anna", Password: s.password}, nil)
-	before := len(s.accounts())
-	if is := s.is(s.comesAs("with a login the owner typed", guest)); is != hers || len(s.accounts()) != before {
-		t.Errorf("anna is %q and was %q, %d accounts after %d", is, hers, len(s.accounts()), before)
+	n := len(s.accounts())
+	if is := s.is(s.comesAs("with a login the owner typed", guest)); is != hers || len(s.accounts()) != n {
+		t.Errorf("anna is %q and was %q, %d accounts after %d", is, hers, len(s.accounts()), n)
 	}
 
 	s.restore(empty)
@@ -487,12 +647,16 @@ func TestITAccountsUpdate(t *testing.T) {
 		t.Error("another owner after the copy came back")
 	}
 	s.update()
-	s.arranged(serverapps.OneSignInOn)
-	if len(s.detail().OneSignIn.Settings) > 0 {
-		s.settingsInAre(serverapps.SettingDone)
+	if len(s.plan.Settings) > 1 {
+		s.cut()
 	}
+	s.arranged(serverapps.OneSignInOn)
+	s.settingsAre(serverapps.SettingDone, "")
 	s.in.wanted = wanted
-	jo := s.invite("Jo")
+	if s.in.privateIs != "" {
+		s.byPassword().must("write again", s.next.Test.Write)
+	}
+	jo := s.invite(s.namesOwner())
 	s.family("with a namesake of the owner", jo)
 	for _, a := range s.accounts() {
 		if a.ID == s.theirs[jo.name] && strings.EqualFold(a.Name, s.login) {
@@ -501,15 +665,6 @@ func TestITAccountsUpdate(t *testing.T) {
 	}
 	if s.is(s.byPassword()) != s.owner {
 		t.Error("the password of the owner opens another account")
-	}
-}
-
-func (s *scene) settingsInAre(want serverapps.ServerAppSettingState) {
-	s.t.Helper()
-	for _, x := range s.detail().OneSignIn.Settings {
-		if x.State != want {
-			s.t.Errorf("%s: %s, not %s", x.Name, x.State, want)
-		}
 	}
 }
 

@@ -368,6 +368,9 @@ func (v *visit) steps(list []shelf.Request) error {
 		}
 		if q.Form != nil && v.silent {
 			heads["Origin"], heads["Referer"] = "null", ""
+			if to, err := url.Parse(at); err == nil && strings.HasSuffix(to.Hostname(), "localhost") {
+				heads["Sec-Fetch-Site"] = "same-origin" // browsers say so at https and at localhost alone
+			}
 		}
 		res, b := v.do(q.Method, at+path, heads, body)
 		if err := q.Takes(res.StatusCode, b, v.words); err != nil {

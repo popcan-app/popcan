@@ -5,6 +5,7 @@ package shelf_test
 import (
 	"encoding/json"
 	"net/http"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +25,12 @@ const (
 // inside runs a program in a container of the app.
 func (m *machine) inside(service, user string, args ...string) string {
 	m.t.Helper()
+	return m.insideWith("", service, user, args...)
+}
+
+// insideWith gives the program something to read.
+func (m *machine) insideWith(input, service, user string, args ...string) string {
+	m.t.Helper()
 	m.until("the service "+service, 5*time.Minute, func() (bool, string) {
 		d := m.detail()
 		i := slices.IndexFunc(d.Services, func(x serverapps.ServerAppService) bool { return x.Name == service })
@@ -35,7 +42,13 @@ func (m *machine) inside(service, user string, args ...string) string {
 			name = line
 		}
 	}
-	return m.run("podman", append([]string{"--url", appsEngine, "exec", "-u", user, name}, args...)...)
+	c := exec.CommandContext(m.t.Context(), "podman", append([]string{"--url", appsEngine, "exec", "-i", "-u", user, name}, args...)...)
+	c.Stdin = strings.NewReader(input)
+	out, err := c.CombinedOutput()
+	if err != nil {
+		m.t.Fatalf("%s: %v\n%s", strings.Join(args, " "), err, out)
+	}
+	return string(out)
 }
 
 // environment is what a service was started with about its sign-in.

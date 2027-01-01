@@ -39,6 +39,8 @@ type insides struct {
 	// again gives the word token to a browser that has only the cookies of the app, where one is asked with.
 	again []shelf.Request
 	users shelf.Request
+	// roll lists the accounts where a program of the app knows them, in place of users.
+	roll func(s *scene) string
 	// people reads the accounts out of the answer to users.
 	people func(body string) ([]inside, error)
 	// things are what the settings make. hidden says that only the owner sees them.
@@ -76,12 +78,20 @@ type insides struct {
 	// is the cookie or the key of the storage that has the word token.
 	who   shelf.Request
 	token string
+	// tokenIs finds the word token where the storage keeps more than that under one key.
+	tokenIs string
+	// pages is for an app whose token opens none of its pages, so the owner signs in there too.
+	pages bool
 	// remove deletes an account by who.
-	remove shelf.Request
+	remove act
+	// private is a page where the owner sees what the pack writes, which is the text privateIs, and the others do not.
+	private   shelf.Request
+	privateIs string
 	// stream is an answer that does not end.
 	stream shelf.Request
 	// changes gives the owner the password {new}. renames gives somebody the name of the owner, which an app may allow.
-	changes, renames shelf.Request
+	changes act
+	renames shelf.Request
 	// may are requests an ordinary person can send, mayNot those they cannot.
 	may, mayNot []shelf.Request
 	// rests is how long an app needs that counts sign-ins until it takes the next ones.
@@ -140,6 +150,8 @@ type scene struct {
 	// owner is the id the app gave the owner, theirs those of the others.
 	owner  string
 	theirs map[string]string
+	// set says that Popcan had set up the version before, so it knows the login of the owner.
+	set bool
 }
 
 func newScene(t *testing.T, way spec.SignInWay) *scene {
@@ -188,8 +200,13 @@ func (s *scene) recipe() []shelf.Request {
 	return s.next.Test.SignIn
 }
 
+// wordsFor are those a sign-in by password asks with.
+func wordsFor(login, password string) map[string]string {
+	return map[string]string{"login": login, "password": password, "device": "of-the-test", "now": "1"}
+}
+
 // makes says that the first account comes with the app and not from whoever signs up first.
-func (s *scene) makes() bool { return s.plan.Admin != nil }
+func (s *scene) makes() bool { return s.plan.Admin != nil || s.set }
 
 // installOld is the version before on the server of before, with an account the owner made themselves where the app has none.
 func (s *scene) installOld() *visit {
@@ -201,17 +218,24 @@ func (s *scene) installOld() *visit {
 	s.server("latest", "before")
 	s.begin(place{"localhost", "8082"})
 	s.install(was, nil)
-	if s.makes() {
+	state, set := arrangedAs(planOf(was.App))
+	if s.set = set; set {
+		s.arranged(state)
+		s.login, s.password = s.known()
+	} else if s.makes() {
 		card := s.detail().Card
 		s.login, s.password = card.Login, s.secret(card.Secret)
 	} else {
 		s.login, s.password = loginOf(s.next.Test, "jo"), appWord
 	}
-	v := s.enter(map[string]string{"login": s.login, "password": s.password})
+	v := s.enter(wordsFor(s.login, s.password))
 	if !s.makes() {
 		v.must("first", s.next.Test.First)
 	}
 	v.must("sign in", s.next.Test.SignIn)
+	if s.in.pages {
+		v.must("sign in to the pages", s.recipe())
+	}
 	v.words["basic"] = base64.StdEncoding.EncodeToString([]byte(s.login + ":" + s.password))
 	return v
 }
@@ -475,8 +499,11 @@ func (v *visit) body(q shelf.Request) string {
 // byPassword signs the owner in as somebody does who knows the password alone.
 func (s *scene) byPassword() *visit {
 	s.t.Helper()
-	v := s.enter(map[string]string{"login": s.login, "password": s.password})
+	v := s.enter(wordsFor(s.login, s.password))
 	by := s.next.Test.SignIn
+	if s.in.pages {
+		by = append(slices.Clone(by), s.recipe()...)
+	}
 	if s.in.basic {
 		by = s.recipe()
 		v.words["basic"] = base64.StdEncoding.EncodeToString([]byte(s.login + ":" + s.password))
@@ -487,7 +514,13 @@ func (s *scene) byPassword() *visit {
 
 func (s *scene) accounts() []inside {
 	s.t.Helper()
-	all, err := s.in.people(s.byPassword().body(s.in.users))
+	said := ""
+	if s.in.roll != nil {
+		said = s.in.roll(s)
+	} else {
+		said = s.byPassword().body(s.in.users)
+	}
+	all, err := s.in.people(said)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -538,6 +571,13 @@ func (s *scene) opensAs(who *http.Client, c *http.Client) (*visit, given, error)
 		return nil, g, err
 	}
 	if x := g.Store[s.in.token]; x != "" {
+		if s.in.tokenIs != "" {
+			found := regexp.MustCompile(s.in.tokenIs).FindStringSubmatch(x)
+			if found == nil {
+				return nil, g, errors.New("the browser keeps no token")
+			}
+			x = found[1]
+		}
 		v.words["token"] = x
 	}
 	for _, c := range v.c.Jar.Cookies(at) {
@@ -1081,11 +1121,7 @@ func TestITSignInUpdate(t *testing.T) {
 	s.everybody("after the second update")
 
 	delete(s.theirs, ann.name)
-	namesake := "Jo"
-	if s.login == "owner" {
-		namesake = "Owner"
-	}
-	jo := s.invite(namesake)
+	jo := s.invite(s.namesOwner())
 	s.everybody("with a namesake of the owner", jo)
 	for _, a := range s.accounts() {
 		if a.ID == s.theirs[jo.name] && strings.EqualFold(a.Name, s.login) {
@@ -1095,6 +1131,14 @@ func TestITSignInUpdate(t *testing.T) {
 	if s.is(s.byPassword()) != s.owner {
 		t.Error("the password of the owner opens another account")
 	}
+}
+
+// namesOwner is a name that would get the login of the owner.
+func (s *scene) namesOwner() string {
+	if s.login == "owner" {
+		return "Owner"
+	}
+	return "Jo"
 }
 
 // cut stops Popcan when the first setting is made and the last is not.
