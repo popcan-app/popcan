@@ -233,7 +233,7 @@ func TestAnUnchangedScreenIsNotPrintedAgain(t *testing.T) {
 	}
 	s.dev.SetTree(shopScreen("Coupons"))
 	out := s.say("device_tap", `{"x":5,"y":5,"observe":"full"}`)
-	s.has(out, `text "Coupons row 23" id=row_title @420,2190`, "@540,2215")
+	s.has(out, `button "Coupons row 23" "Valid until 24 January" @540,2215`)
 	s.has(same(`{}`, true), "Pictures and drawn content are not in it")
 	s.has(same(`{"full":true}`, false), "[0,100,1080,190] clickable")
 	same(`{}`, true)
@@ -247,7 +247,7 @@ func TestAnUnchangedScreenIsNotPrintedAgain(t *testing.T) {
 	off := shopScreen("Coupons")
 	off.Children[0].Children[3].Enabled = false
 	s.dev.SetTree(off)
-	s.has(s.say("device_tap", `{"x":5,"y":5,"observe":"full"}`), "+1 −1, the rest stands", "+ button disabled @540,415")
+	s.has(s.say("device_tap", `{"x":5,"y":5,"observe":"full"}`), "screen s1 as you last saw it", `+ button "Coupons row 3" "Valid until 4 January" disabled @540,415`)
 	same(`{}`, true)
 
 	s.dev.SetTree(shopScreen("Orders"))
@@ -313,7 +313,7 @@ func TestTheAnswersOfALongSearchStayShort(t *testing.T) {
 	}
 	whole, short := asked(`,"format":"json","whole":true`), asked("")
 	t.Logf("traffic_list %d, 3 misses %d, 17 reads as json %d, 17 reads by default %d, 12 taps with observe full %d, 5 trees after them %d", list, misses, whole, short, taps, trees)
-	if short > whole/3 || trees > 1000 || taps > 60000 {
+	if short > whole/3 || trees > 1000 || taps > 15000 {
 		t.Error("the answers grew")
 	}
 }

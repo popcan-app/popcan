@@ -205,33 +205,33 @@ func trafficFile(current string, all []builtFixture) (content string, cuts []str
 
 // starter is the smallest skill, so that a draft can hold fixtures before its code is written.
 func starter(slug string, all []builtFixture) string {
-	meta := fmt.Sprintf("name: %q", slug)
+	app := ""
 	for _, b := range all {
 		if b.flow.Package != "" && skills.AppSlug(b.flow.Package) == slug {
-			meta += fmt.Sprintf(", app: %q", b.flow.Package)
+			app = fmt.Sprintf(", app: %q", b.flow.Package)
 			break
 		}
 	}
-	return "export const meta = { " + meta + " }\n"
+	return fmt.Sprintf("export const meta = { name: %q%s }\n", slug, app)
 }
 
 func fixtureTool(d Deps) Tool {
 	return Tool{
 		Name: "skills_fixture", Scope: draftScope, Leased: true, Group: GroupSkill,
-		Description: "Save the decoded JSON of flows of your work as test fixtures of your draft, fixtures/<name>.json, credentials redacted, lists and long strings cut to fit 64 KB: one flow with flow and name, or up to 20 with fixtures. Answers what was cut, the shape of each, and the ones that failed. With traffic each flow's whole response and request body (path and part apply only to the fixture) also go to fixtures/traffic.json, which feeds traffic.* in skill tests. Import one in a test with import x from \"./fixtures/<name>.json\".",
+		Description: "Save the decoded JSON of flows of your work as test fixtures of your draft, fixtures/<name>.json, credentials redacted, lists (one item of each shape stays) and long strings cut to fit 64 KB: one with flow and name, or up to 20 with fixtures. Answers what was cut, each shape, and what failed. With traffic each flow's request body and whole response, whatever path and part say, also go to fixtures/traffic.json, which feeds traffic.* in tests. In a test: import x from \"./fixtures/<name>.json\".",
 		Schema: obj(map[string]prop{
 			"slug":  slugProp(),
 			"flow":  integer("Flow id (f7 is 7)", 1, 1<<62),
-			"name":  str("Fixture name: a-z, 0-9, _ and -, e.g. order", 40),
+			"name":  str("Name: a-z, 0-9, _ and -, e.g. order", 40),
 			"part":  enum("resp by default", "resp", "req"),
 			"path":  str("Only the part at a JSON path, e.g. $.items", 200),
-			"items": integer("Items per list, 3 by default, more when shapes differ", 1, 50),
+			"items": integer("Items per list, 3 by default", 1, 50),
 			"fixtures": array("Several fixtures at once, instead of flow and name", object("", map[string]prop{
 				"flow":  integer("Flow id (f7 is 7)", 1, 1<<62),
-				"name":  str("Fixture name: a-z, 0-9, _ and -, e.g. order", 40),
+				"name":  str("Name: a-z, 0-9, _ and -, e.g. order", 40),
 				"part":  enum("resp by default", "resp", "req"),
 				"path":  str("Only the part at a JSON path, e.g. $.items", 200),
-				"items": integer("Items per list, 3 by default, more when shapes differ", 1, 50),
+				"items": integer("Items per list, 3 by default", 1, 50),
 			}, "flow", "name"), maxFixturesPerCall),
 			"traffic": {"type": "boolean", "description": "Also add the flows to fixtures/traffic.json"},
 		}, "slug"),

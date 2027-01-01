@@ -112,7 +112,7 @@ func grepJSON(re *regexp.Regexp, v any, limit int) []Match {
 			}
 		}
 	}
-	out := append(w.out, w.names...)
+	out := slices.Concat(w.out, w.names)
 	return out[:min(len(out), limit)]
 }
 

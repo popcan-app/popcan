@@ -30,7 +30,10 @@ const (
 	maxScreen = 400
 	maxPlaces = 5000
 	maxShapes = 512
-	MaxFlows  = 64
+	maxGiven  = 6
+	// minChanged is how many changes of a small screen are told before it is given whole again.
+	minChanged = 12
+	MaxFlows   = 64
 )
 
 func ParseMode(s string) (Mode, bool) {
@@ -62,9 +65,11 @@ type Cursor struct {
 	pkg    string
 	screen []string
 	seen   bool
-	shown  string
-	places []string
 	shapes map[string]string
+	// shown is the whole tree the caller has before it now, screens what it was given before.
+	shown   string
+	screens []*given
+	last    int
 }
 
 func Of(w *work.Work) *Cursor {
@@ -99,7 +104,7 @@ type Input struct {
 	Display int
 	Work    string
 	Tree    *agenttools.UINode
-	// Whole stands for everything on the screen, empty when the tree is cut or still moving.
+	// Whole stands for everything on the screen, empty when the tree is cut or still note.
 	Whole   string
 	Text    bool
 	Traffic bool
@@ -137,55 +142,129 @@ func (c *Cursor) Shown(whole string) bool {
 	return whole != "" && c.shown == whole
 }
 
-// Show keeps the whole screen the caller was given; an empty one means it has none.
-func (c *Cursor) Show(whole string, root agenttools.UINode, text bool) {
+// Show keeps the whole screen the caller was given and answers its number; an empty one means it has none.
+func (c *Cursor) Show(whole string, root agenttools.UINode, display int, text bool) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.show(whole, Places(root, text))
-}
-
-func (c *Cursor) show(whole string, places []string) {
-	if whole == "" || len(places) >= maxScreen {
-		whole, places = "", nil
+	c.shown = whole
+	lines := Places(root, text)
+	if whole == "" || len(lines) >= maxScreen {
+		return 0
 	}
-	c.shown, c.places = whole, places
+	if given, changes := c.like(display, text, lines); given != nil && len(changes) == 0 {
+		return given.n
+	}
+	return c.keep(display, text, lines).n
 }
 
-// full lists the whole screen with the places to tap, or what changed when the caller has the rest.
+// given is a screen the caller was given whole, as it stood when the caller last heard of it.
+type given struct {
+	n, display int
+	text       bool
+	lines      []string
+	changed    int
+}
+
+func (c *Cursor) keep(display int, text bool, lines []string) *given {
+	c.last++
+	g := &given{n: c.last, display: display, text: text, lines: lines}
+	if c.screens = append(c.screens, g); len(c.screens) > maxGiven {
+		c.screens = c.screens[1:]
+	}
+	return g
+}
+
+// like finds the given screen that differs least from lines, and the lines that say how.
+func (c *Cursor) like(display int, text bool, lines []string) (best *given, changes []string) {
+	for _, g := range slices.Backward(c.screens) {
+		if g.display != display || g.text != text {
+			continue
+		}
+		if ch := changed(g.lines, lines); best == nil || len(ch) < len(changes) {
+			best, changes = g, ch
+		}
+	}
+	return best, changes
+}
+
+// changed lists what came (+), what moved (~) and what went (−).
+func changed(before, after []string) []string {
+	added, removed := diff(before, after)
+	gone := map[string]int{}
+	for _, l := range removed {
+		gone[name(l)]++
+	}
+	var out []string
+	for _, l := range added {
+		mark := "+ "
+		if gone[name(l)] > 0 {
+			gone[name(l)]--
+			mark = "~ "
+		}
+		out = append(out, mark+l)
+	}
+	for _, l := range removed {
+		if n := name(l); gone[n] > 0 {
+			gone[n]--
+			out = append(out, "− "+n)
+		}
+	}
+	return out
+}
+
+// name is a line of Places without its place.
+func name(line string) string {
+	before, _, _ := strings.CutLast(line, " @")
+	return before
+}
+
+func size(lines []string) int {
+	n := 0
+	for _, l := range lines {
+		n += len(l) + 3
+	}
+	return n
+}
+
+// full lists the whole screen with the places to tap, or what changed since the caller was given it.
 func (c *Cursor) full(b *strings.Builder, in Input) {
-	if in.Whole != "" && c.shown == in.Whole {
-		b.WriteString(" · unchanged\n")
+	lines := Places(*in.Tree, in.Text)
+	note := ""
+	if in.Tree.Moving {
+		note = " · still scrolling, places may be off"
+	}
+	if in.Tree.Truncated {
+		note += " · the phone cut the tree"
+	}
+	c.shown = in.Whole
+	if g, changes := c.like(in.Display, in.Text, lines); g != nil && (len(changes) == 0 || size(changes) < size(lines)/2 && size(changes) < maxPlaces && g.changed+len(changes) <= max(len(lines), minChanged)) {
+		if g.lines, g.changed = lines, g.changed+len(changes); len(changes) == 0 {
+			fmt.Fprintf(b, " · screen s%d, unchanged since you saw it%s\n", g.n, note)
+			return
+		}
+		fmt.Fprintf(b, " · screen s%d as you last saw it, but + new, ~ moved, − gone (device_ui_tree with full has all)%s\n", g.n, note)
+		for _, l := range changes {
+			b.WriteString("  " + l + "\n")
+		}
 		return
 	}
-	lines := Places(*in.Tree, in.Text)
-	marked := make([]string, 0, len(lines))
+	if len(lines) >= maxScreen || size(lines) > maxPlaces {
+		c.shown = ""
+		fmt.Fprintf(b, " · what has a text or can be tapped, with the middle of its place%s\n", note)
+		n := 0
+		for i, l := range lines {
+			if n += len(l) + 3; n > maxPlaces {
+				fmt.Fprintf(b, "  …+%d more (device_ui_tree)\n", len(lines)-i)
+				break
+			}
+			b.WriteString("  " + l + "\n")
+		}
+		return
+	}
+	fmt.Fprintf(b, " · screen s%d: what has a text or can be tapped, with the middle of its place%s\n", c.keep(in.Display, in.Text, lines).n, note)
 	for _, l := range lines {
-		marked = append(marked, "· "+l)
-	}
-	head := fmt.Sprintf(" · %d nodes, each with the middle of its place\n", len(lines))
-	if c.shown != "" {
-		if added, removed := diff(c.places, lines); len(added)+len(removed) < len(lines) {
-			head = fmt.Sprintf(" +%d −%d, the rest stands as you saw it\n", len(added), len(removed))
-			marked = marked[:0]
-			for _, l := range added {
-				marked = append(marked, "+ "+l)
-			}
-			for _, l := range removed {
-				marked = append(marked, "− "+l)
-			}
-		}
-	}
-	b.WriteString(head)
-	size, whole := 0, in.Whole
-	for i, l := range marked {
-		if size += len(l) + 3; size > maxPlaces {
-			fmt.Fprintf(b, "  …+%d more (device_ui_tree)\n", len(marked)-i)
-			whole = ""
-			break
-		}
 		b.WriteString("  " + l + "\n")
 	}
-	c.show(whole, lines)
 }
 
 func (c *Cursor) ui(b *strings.Builder, in Input, m Mode, lim limits) {
@@ -220,7 +299,7 @@ func (c *Cursor) ui(b *strings.Builder, in Input, m Mode, lim limits) {
 		list(b, "−", removed, lim.nodes-na)
 	}
 	if c.shown != in.Whole {
-		c.show("", nil)
+		c.shown = ""
 	}
 	c.pkg, c.screen, c.seen = pkg, lines, true
 }
@@ -256,26 +335,6 @@ func window(root agenttools.UINode) (string, string) {
 // Without text, only nodes with a resource id are listed and their text is left out.
 func Screen(root agenttools.UINode, text bool) []string {
 	return walk(root, func(n agenttools.UINode) string { return line(n, text) })
-}
-
-// Places is Screen with the middle of every node's place, and with the nodes that can only be tapped.
-func Places(root agenttools.UINode, text bool) []string {
-	return walk(root, func(n agenttools.UINode) string {
-		l := line(n, text)
-		if l == "" {
-			if !n.Clickable && !n.Sensitive {
-				return ""
-			}
-			l = role(n) + state(n)
-		}
-		if n.Sensitive {
-			l += " sensitive"
-		}
-		if n.Focused {
-			l += " focused"
-		}
-		return fmt.Sprintf("%s @%d,%d", l, (n.Bounds[0]+n.Bounds[2])/2, (n.Bounds[1]+n.Bounds[3])/2)
-	})
 }
 
 func walk(root agenttools.UINode, line func(agenttools.UINode) string) []string {

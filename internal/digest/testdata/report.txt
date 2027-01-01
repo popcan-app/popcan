@@ -5,10 +5,10 @@ ui com.greenleaf.example "Greenleaf" · 3 nodes
   · progress id=loading
 ----
 settled 1000ms · display 3 · work wk_7
-ui com.greenleaf.example "Promos" · 3 nodes, each with the middle of its place
-  · text "Home" @0,0
-  · text "Promos" id=title @0,0
-  · button "Activate" id=activate @0,0
+ui com.greenleaf.example "Promos" · screen s1: what has a text or can be tapped, with the middle of its place
+  text "Home" @0,0
+  text "Promos" id=title @0,0
+  button "Activate" id=activate @0,0
 net 7 calls (cursor f:13)
   f7 GET api.greenleaf.example/v2/promos?page 200 85B
     resp {items: [1×{id: "pr_1", title: "Coffee", until: iso-date "2026-12-31"}], next: null, total: 1} [shape 0855ae]
