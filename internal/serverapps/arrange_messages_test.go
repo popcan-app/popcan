@@ -347,6 +347,11 @@ func TestTheOwnerSendsATestAndSetsUpAgain(t *testing.T) {
 		t.Error("the app was not started anew")
 	}
 	w.stands(appposts.Wanted, appposts.Wanted)
+	w.arrange(false)
+	w.stands(appposts.Working, appposts.Working)
+	if w.s.did("PUT /senders/0") != 1 {
+		t.Error("what was done is done again", w.s.asks)
+	}
 	if _, err := w.m.Posts().Setup(ctx, "gone"); !errors.Is(err, appposts.ErrNoApp) {
 		t.Error(err)
 	}

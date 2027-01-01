@@ -259,7 +259,7 @@ func TestFindPrivate(t *testing.T) {
 	t.Parallel()
 	known := []Private{{"contact", "Anna Berg"}, {"contact", "+49 171 5550199"}, {"address", "Kastanienallee 12"}, {"contact", "Li"}}
 	for text, want := range map[string]string{
-		"write to me@shop.de": KindMail, "a@example.com b@x.test icon@2x.png": "", "4539 1488 0343 6467": KindNumber, "4111 1111 1111 1111": "", "4539 1488 0343 6468": "",
+		"write to me@shop.de": KindMail, "mail of app@popcan.internal": "", "a@example.com b@x.test icon@2x.png": "", "4539 1488 0343 6467": KindNumber, "4111 1111 1111 1111": "", "4539 1488 0343 6468": "",
 		"DE44 5001 0517 5407 3249 31": KindNumber, "DE89 3704 0044 0532 0130 00": "", "+44 20 7946 0958": KindPattern, "+999 20 7946 0958": "",
 		"for ANNA BERG": "contact", "Joanna Bergman": "", "0171/5550199": "contact", "in der Kastanienallee 12": "address", "Kastanienallee 123": "", "Li": "",
 		`token = "ghp_0123456789abcdefghijklmnopqrstuvwxyzAB"`: KindSecret,

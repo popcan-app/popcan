@@ -32,7 +32,7 @@ var (
 		"4111111111111111", "4242424242424242", "5555555555554444", "378282246310005", "4000056655665556",
 		"DE89370400440532013000", "GB82WEST12345698765432", "FR1420041010050500013M02606", "NL91ABNA0417164300", "ES9121000418450200051332",
 	}
-	examplesOfHosts = []string{"example.com", "example.org", "example.net", "example", "test", "invalid", "localhost"}
+	examplesOfHosts = []string{"example.com", "example.org", "example.net", "example", "test", "invalid", "localhost", "popcan.internal"}
 	pictures        = []string{".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif"}
 )
 
