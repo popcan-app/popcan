@@ -6412,12 +6412,14 @@ export type MessageKey =
   | "people.address.missing"
   | "people.address.missingHint"
   | "people.address.open"
+  | "people.app.allShared"
   | "people.app.gone"
   | "people.app.may"
   | "people.app.noAccounts"
   | "people.app.noAccountsAll"
   | "people.app.noAccountsFiles"
   | "people.app.noAccountsRow"
+  | "people.app.ownAccounts"
   | "people.apps.hint"
   | "people.apps.none"
   | "people.apps.onlyYou"
@@ -6450,6 +6452,10 @@ export type MessageKey =
   | "people.link.title"
   | "people.list.title"
   | "people.login.about"
+  | "people.login.aboutItself"
+  | "people.login.already"
+  | "people.login.alreadyOf"
+  | "people.login.apart"
   | "people.login.change"
   | "people.login.changeOf"
   | "people.login.forget"
@@ -6458,6 +6464,8 @@ export type MessageKey =
   | "people.login.give"
   | "people.login.giveOf"
   | "people.login.given"
+  | "people.login.itself"
+  | "people.login.joined"
   | "people.login.name"
   | "people.login.none"
   | "people.login.password"
@@ -14992,12 +15000,17 @@ export interface MessageArgs {
   "people.link.text": { name: string | number }
   "people.link.title": { name: string | number }
   "people.login.about": { name: string | number }
+  "people.login.aboutItself": { name: string | number }
+  "people.login.already": { name: string | number }
+  "people.login.alreadyOf": { app: string | number; name: string | number }
+  "people.login.apart": { name: string | number }
   "people.login.changeOf": { app: string | number }
   "people.login.forget": { app: string | number }
   "people.login.forgetHint": { app: string | number; name: string | number }
   "people.login.forgetOf": { app: string | number }
   "people.login.giveOf": { app: string | number }
   "people.login.given": { name: string | number }
+  "people.login.joined": { name: string | number }
   "people.login.name": { app: string | number }
   "people.login.password": { app: string | number }
   "people.one.about": { name: string | number }

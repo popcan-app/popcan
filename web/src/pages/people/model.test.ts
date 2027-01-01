@@ -12,7 +12,7 @@ const person = (over: Partial<Person> = {}): Person => ({
   since: 1,
   lastSeen: 1,
   apps: [],
-  logins: [],
+  accounts: [],
   ...over,
 })
 const app = (id: string, over: Partial<ServerApp> = {}): ServerApp => ({

@@ -406,12 +406,13 @@ func (q *Queries) PersonLogins(ctx context.Context, person string) ([]PeopleLogi
 }
 
 const personLoginsAll = `-- name: PersonLoginsAll :many
-SELECT person, app FROM people_logins ORDER BY person, app
+SELECT person, app, good_at FROM people_logins ORDER BY person, app
 `
 
 type PersonLoginsAllRow struct {
 	Person string
 	App    string
+	GoodAt int64
 }
 
 func (q *Queries) PersonLoginsAll(ctx context.Context) ([]PersonLoginsAllRow, error) {
@@ -423,7 +424,7 @@ func (q *Queries) PersonLoginsAll(ctx context.Context) ([]PersonLoginsAllRow, er
 	items := []PersonLoginsAllRow{}
 	for rows.Next() {
 		var i PersonLoginsAllRow
-		if err := rows.Scan(&i.Person, &i.App); err != nil {
+		if err := rows.Scan(&i.Person, &i.App, &i.GoodAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

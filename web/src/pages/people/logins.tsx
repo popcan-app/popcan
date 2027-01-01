@@ -4,6 +4,22 @@ import { peopleLoginDelete, peopleLoginPut, type Person, type ServerApp } from "
 import { t } from "../../i18n"
 import { attempt, ErrorLine, useAct } from "../../lib/act"
 import { Act, Ask, Dlg, DlgActions, Group, Row } from "../settings/quiet"
+import { accountOf, type AccountState } from "./model"
+
+function accountText(state: AccountState | undefined, name: string): string {
+  switch (state) {
+    case "itself":
+      return t("people.login.itself")
+    case "joined":
+      return t("people.login.joined", { name })
+    case "apart":
+      return t("people.login.apart", { name })
+    case "given":
+      return t("people.login.given", { name })
+    default:
+      return t("people.login.none")
+  }
+}
 
 function LoginDialog({
   person,
@@ -80,18 +96,30 @@ export function Logins({ person, apps, reload }: { person: Person; apps: readonl
   const [open, setOpen] = useState<{ do: "give" | "forget"; app: ServerApp }>()
   const close = () => setOpen(undefined)
   const { name } = person
-  const shown = apps.filter((a) => person.apps.includes(a.id) || person.logins.includes(a.id))
+  const shown = apps.filter((a) => person.apps.includes(a.id) || accountOf(person, a.id))
   if (shown.length === 0) return null
+  const itself = shown.every((a) => ["itself", "joined"].includes(accountOf(person, a.id) ?? ""))
   return (
-    <Group title={t("people.login.title")} description={t("people.login.about", { name })}>
+    <Group
+      title={t("people.login.title")}
+      description={t(itself ? "people.login.aboutItself" : "people.login.about", { name })}
+    >
       {shown.map((app) => {
-        const given = person.logins.includes(app.id)
+        const state = accountOf(person, app.id)
+        if (state === "itself")
+          return (
+            <Row key={app.id} label={<bdi>{app.title}</bdi>} hint={accountText(state, name)}>
+              <Act
+                aria-label={t("people.login.alreadyOf", { name, app: app.title })}
+                onClick={() => setOpen({ do: "give", app })}
+              >
+                {t("people.login.already", { name })}
+              </Act>
+            </Row>
+          )
+        const given = state !== undefined
         return (
-          <Row
-            key={app.id}
-            label={<bdi>{app.title}</bdi>}
-            hint={given ? t("people.login.given", { name }) : t("people.login.none")}
-          >
+          <Row key={app.id} label={<bdi>{app.title}</bdi>} hint={accountText(state, name)}>
             <Act
               aria-label={t(given ? "people.login.changeOf" : "people.login.giveOf", { app: app.title })}
               onClick={() => setOpen({ do: "give", app })}

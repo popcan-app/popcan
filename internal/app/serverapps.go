@@ -17,6 +17,7 @@ import (
 	"github.com/popcan-app/popcan/internal/secrets/stash"
 	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/serverapps/shelf"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/textcap"
 )
 
@@ -290,6 +291,21 @@ func myApp(a serverapps.ServerApp, works bool) people.MyApp {
 		out.Pages = append(out.Pages, people.MyAppPage{Service: x.Service, Title: x.Title, Program: x.Program, Path: x.Path, Up: up})
 	}
 	return out
+}
+
+func (s serverAppPages) Accounts(ctx context.Context, ids []string) (map[string]people.Accounts, error) {
+	out := map[string]people.Accounts{}
+	for _, id := range ids {
+		how, err := s.apps.AccountsIn(ctx, id)
+		if errors.Is(err, serverapps.ErrNotFound) || err == nil && how.Way == "" {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[id] = people.Accounts{Ask: how.Way == spec.WayOIDC, Make: how.Way == spec.WayAccounts, On: how.On}
+	}
+	return out, nil
 }
 
 func (s serverAppPages) ForPeople(ctx context.Context, ids []string) ([]people.MyApp, error) {

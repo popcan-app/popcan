@@ -26,6 +26,8 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "limit", "there are too many")
 	case errors.Is(err, ErrLast):
 		return api.Coded(http.StatusConflict, "last", "this is the only passkey; without it there is no way back in")
+	case errors.Is(err, ErrMade):
+		return api.Coded(http.StatusConflict, "made", "Popcan made this account, and nobody else knows its password")
 	case errors.Is(err, ErrOld):
 		return huma.NewError(http.StatusPreconditionRequired, "sign in again to continue")
 	}

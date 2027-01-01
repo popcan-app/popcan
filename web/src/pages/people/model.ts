@@ -1,4 +1,4 @@
-import type { Person, ServerApp } from "../../api/api.gen"
+import type { Person, PersonAccount, ServerApp } from "../../api/api.gen"
 import { locale, t } from "../../i18n"
 import { shortDate } from "../../lib/format"
 import type { Settings } from "../../lib/settings"
@@ -37,6 +37,20 @@ export function whoMay(app: string, people: readonly Person[]): string {
   if (names.length === 0) return t("people.apps.onlyYou")
   if (names.length === 1) return t("people.apps.youAnd", { name: names[0] ?? "" })
   return t("people.apps.who", { names: listed(names) })
+}
+
+export type AccountState = PersonAccount["state"]
+
+export const accountOf = (p: Person, app: string): AccountState | undefined =>
+  p.accounts.find((a) => a.app === app)?.state
+
+/** What the owner has to know before letting somebody into an app that has accounts. */
+export function lettingIn(app: ServerApp): string | undefined {
+  const said = [
+    app.ownAccounts ? t("people.app.ownAccounts") : undefined,
+    app.allShared ? t("people.app.allShared") : undefined,
+  ].filter((s) => s !== undefined)
+  return said.length > 0 ? said.join(" ") : undefined
 }
 
 export const withApp = (p: Person, app: string, on: boolean): string[] =>

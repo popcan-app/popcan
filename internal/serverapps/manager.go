@@ -563,8 +563,13 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 	out := ServerApp{
 		ID: r.ID, Title: r.Title, Icon: p.Icon, IconPath: m.iconPath(ctx, r.ID), Machine: r.Machine, State: state, Code: r.Code, Since: r.Since,
 		Page: p.Web != nil, Asks: r.asks(), Disk: disk, Pages: []ServerAppPage{},
-		NoAccounts: p.First == spec.FirstNone,
+		NoAccounts: p.First == spec.FirstNone, AllShared: slices.Contains(sharedOf(p), "."),
 	}
+	accounts, err := m.accountsOf(ctx, r)
+	if err != nil {
+		return out, err
+	}
+	out.OwnAccounts = accounts.On
 	var pack shelf.App
 	if r.runs == nil && r.newest != nil {
 		out.Title = p.Title
@@ -587,7 +592,6 @@ func (m *Manager) app(ctx context.Context, r record) (ServerApp, error) {
 			out.Opens = out.Address + p.Web.Path
 		}
 	}
-	var err error
 	if k := r.shownRow(); k != nil {
 		if from := m.fileOfPack(ctx, r.ID, k.Tree); from != nil {
 			out.Checked, pack = from.checked, from.pack.App

@@ -6768,6 +6768,8 @@ export type PeopleInviteRequest = {
 }
 
 export type Person = {
+  /** Their accounts inside the apps */
+  accounts: PersonAccount[]
   /** The apps they may open */
   apps: string[]
   created: number
@@ -6776,13 +6778,17 @@ export type Person = {
   invited: number
   /** To the minute, 0 before they came */
   lastSeen: number
-  /** The apps the owner gave them a sign-in of the app for */
-  logins: string[]
   name: string
   /** Without one the person has not come yet */
   passkeys: number
   /** When the oldest of their passkeys was made, 0 without one */
   since: number
+}
+
+export type PersonAccount = {
+  app: string
+  /** itself: made for them without the owner. joined: the owner gave the sign-in, and the person gets in with Popcan. apart: the owner gave the sign-in and it is not joined, so they get in only from their list of apps. given: the owner gave the sign-in */
+  state: "itself" | "joined" | "apart" | "given"
 }
 
 export type PersonCeremony = {
@@ -7459,6 +7465,8 @@ export type ServerAppsVersionsAloneRequest = {
 export type ServerApp = {
   /** Where its page opens; empty without a page or an address for apps */
   address: string
+  /** It shows all shared folders of this server to whoever opens it */
+  allShared?: boolean
   /** A plan waits for the owner's yes */
   asks: boolean
   /** checked: its file is one Popcan tested. changed: that file with changes beside it. Absent for every other file */
@@ -7483,6 +7491,8 @@ export type ServerApp = {
   noAccounts?: boolean
   /** The address with the path of its first page, for a link to press */
   opens?: string
+  /** Everybody the owner lets in has an account of their own in it by itself */
+  ownAccounts?: boolean
   /** The app has a page to open */
   page: boolean
   /** The pages of the parts that are on, the main one last; empty for an app with one page */
@@ -7820,6 +7830,8 @@ export type ServerAppDataUpload = {
 export type ServerAppDetail = {
   /** Where its page opens; empty without a page or an address for apps */
   address: string
+  /** It shows all shared folders of this server to whoever opens it */
+  allShared?: boolean
   /** A plan waits for the owner's yes */
   asks: boolean
   /** The way back that is open now; only for the owner */
@@ -7865,6 +7877,8 @@ export type ServerAppDetail = {
   oneSignIn?: ServerAppOneSignIn
   /** The address with the path of its first page, for a link to press */
   opens?: string
+  /** Everybody the owner lets in has an account of their own in it by itself */
+  ownAccounts?: boolean
   /** The app has a page to open */
   page: boolean
   /** The pages of the parts that are on, the main one last; empty for an app with one page */

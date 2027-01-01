@@ -27,7 +27,7 @@ func (a *App) newOneSignIn() *oidc.Provider {
 }
 
 func (s appSignIn) SignInOf(ctx context.Context, app string) (oidc.Place, error) {
-	if !s.a.serverAppsOn(ctx) {
+	if !s.a.serverAppsOn(ctx) || s.a.serverSide.manager == nil {
 		return oidc.Place{}, oidc.ErrOff
 	}
 	return s.a.serverSide.manager.SignInOf(ctx, app)

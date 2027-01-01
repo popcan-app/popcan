@@ -20,6 +20,8 @@ var (
 	ErrOld = errors.New("people: this sign-in is too old")
 	// ErrLast: a member without a passkey could not come back.
 	ErrLast = errors.New("people: this is the only passkey")
+	// ErrMade: nobody else knows the password of an account Popcan made.
+	ErrMade = errors.New("people: Popcan made this account")
 )
 
 // Person is somebody the owner invited.
@@ -34,7 +36,26 @@ type Person struct {
 	Since    int64    `json:"since" doc:"When the oldest of their passkeys was made, 0 without one"`
 	LastSeen int64    `json:"lastSeen" doc:"To the minute, 0 before they came"`
 	Apps     []string `json:"apps" doc:"The apps they may open"`
-	Logins   []string `json:"logins" doc:"The apps the owner gave them a sign-in of the app for"`
+	// Accounts has no app that gives them none and that the owner gave no sign-in for.
+	Accounts []PersonAccount `json:"accounts" doc:"Their accounts inside the apps"`
+}
+
+type AccountState string
+
+const (
+	// AccountItself is one the app or Popcan makes for everybody, at the first opening at the latest.
+	AccountItself AccountState = "itself"
+	// AccountJoined is one the owner gave the sign-in of, and the app knows the person by Popcan too.
+	AccountJoined AccountState = "joined"
+	// AccountApart is one the owner gave the sign-in of, which Popcan could not join: only an opening from Popcan gets in there.
+	AccountApart AccountState = "apart"
+	// AccountGiven is one the owner gave the sign-in of, and nobody else has to know of it.
+	AccountGiven AccountState = "given"
+)
+
+type PersonAccount struct {
+	App   string       `json:"app"`
+	State AccountState `json:"state" enum:"itself,joined,apart,given" doc:"itself: made for them without the owner. joined: the owner gave the sign-in, and the person gets in with Popcan. apart: the owner gave the sign-in and it is not joined, so they get in only from their list of apps. given: the owner gave the sign-in"`
 }
 
 type PersonInput struct {
@@ -163,7 +184,13 @@ type Service interface {
 	SignOutMe(ctx context.Context, token string) error
 }
 
+// Accounts is how an app comes to an account for each person. Ask: it asks Popcan who somebody is. Make: Popcan makes one for
+// them. On is false while that does not work.
+type Accounts struct{ Ask, Make, On bool }
+
 // Apps is what people need to know of the apps. An app that is gone or has no page is left out.
 type Apps interface {
 	ForPeople(ctx context.Context, ids []string) ([]MyApp, error)
+	// Accounts leaves out apps that give nobody an account.
+	Accounts(ctx context.Context, ids []string) (map[string]Accounts, error)
 }

@@ -206,6 +206,9 @@ type ServerApp struct {
 	Disk       int64           `json:"disk" doc:"What it takes on the disk, in bytes; 0 when that is not known yet"`
 	Pages      []ServerAppPage `json:"pages" doc:"The pages of the parts that are on, the main one last; empty for an app with one page"`
 	NoAccounts bool            `json:"noAccounts,omitempty" doc:"It has no accounts of its own: whoever gets to it, by its page or from an app connected to it, can change everything in it"`
+	// OwnAccounts and AllShared are what the owner has to know before letting somebody in.
+	OwnAccounts bool `json:"ownAccounts,omitempty" doc:"Everybody the owner lets in has an account of their own in it by itself"`
+	AllShared   bool `json:"allShared,omitempty" doc:"It shows all shared folders of this server to whoever opens it"`
 	// Job is the one that runs, else the last one.
 	Job *ServerJob `json:"job,omitempty"`
 }

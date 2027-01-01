@@ -10,7 +10,7 @@ import { useQuery } from "../../lib/use-query"
 import { serverAppsGet, type ServerApp } from "../../api/api.gen"
 import { listed } from "../machines/model"
 import { setApp, useHousehold } from "./data"
-import { stateLine } from "./model"
+import { accountOf, lettingIn, stateLine } from "./model"
 import { INVITE } from "./paths"
 
 /** Whoever gets into an app without accounts has all of it, and the shared folders it sees. */
@@ -40,14 +40,29 @@ export function AppPeople({ now, item }: BodyProps) {
       {({ people }) =>
         app ? (
           <>
-            {noAccounts(app) && <NoAccounts app={app} />}
+            {noAccounts(app) ? (
+              <NoAccounts app={app} />
+            ) : lettingIn(app) ? (
+              <p role="note" className="max-w-[62ch] text-base text-pretty">
+                {lettingIn(app)}
+              </p>
+            ) : null}
             <Group title={t("people.list.title")} description={t("people.one.appsHint")}>
               {people.length === 0 ? <NoRows>{t("people.empty")}</NoRows> : null}
               {people.map((p) => (
                 <Flip
                   key={p.id}
                   label={<bdi>{p.name}</bdi>}
-                  hint={stateLine(p, now)}
+                  hint={
+                    accountOf(p, app.id) === "apart" ? (
+                      <>
+                        <span className="block">{stateLine(p, now)}</span>
+                        <span className="block">{t("people.login.apart", { name: p.name })}</span>
+                      </>
+                    ) : (
+                      stateLine(p, now)
+                    )
+                  }
                   name={t("people.app.may", { name: p.name, app: app.title })}
                   checked={p.apps.includes(app.id)}
                   onChange={(on) => void attempt(() => setApp(p.id, app.id, on).finally(q.reload))}

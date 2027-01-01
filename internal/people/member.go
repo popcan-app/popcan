@@ -337,7 +337,7 @@ func (p *People) Apps(ctx context.Context, person string) ([]MyApp, error) {
 		if !slices.Contains(ids, a.ID) {
 			continue
 		}
-		a.Login = slices.ContainsFunc(logins, func(l db.PeopleLogin) bool { return l.App == a.ID })
+		a.Login = slices.ContainsFunc(logins, func(l db.PeopleLogin) bool { return l.App == a.ID && l.GoodAt >= 0 })
 		out = append(out, a)
 	}
 	return out, nil
@@ -359,6 +359,9 @@ func (p *People) Login(ctx context.Context, person, app string) (PersonLogin, er
 	l, err := p.d.Q.PersonLoginGet(ctx, db.PersonLoginGetParams{Person: person, App: app})
 	if err != nil {
 		return PersonLogin{}, missing(err)
+	}
+	if l.GoodAt < 0 {
+		return PersonLogin{}, ErrNotFound
 	}
 	v, err := p.d.Secrets.Value(ctx, l.Secret, who.Name)
 	if errors.Is(err, secrets.ErrNotFound) {

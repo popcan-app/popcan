@@ -24,7 +24,7 @@ const mara: Person = {
   since: 1_796_000_000,
   lastSeen: 1_796_000_000,
   apps: ["films"],
-  logins: [],
+  accounts: [],
 }
 const settings = { "serverapps.enabled": "true", "server.origin": "https://lab.example.net" }
 
@@ -152,4 +152,60 @@ test("letting people into an app without accounts says what they get", async () 
   }
   page = openPage(OnePerson, h.answers, { settings, item: "p1" })
   await says("It has no accounts of its own")
+})
+
+test("an app says what account somebody has in it, and only what the owner gave can be taken back", async () => {
+  const h = household([
+    {
+      ...mara,
+      apps: ["films", "notes"],
+      accounts: [
+        { app: "films", state: "itself" },
+        { app: "notes", state: "joined" },
+      ],
+    },
+  ])
+  page = openPage(OnePerson, h.answers, { settings, item: "p1" })
+  await says("Has an account by itself")
+  await says("Joined with Popcan")
+  await says("Mara needs no password for these apps")
+  expect(control("Add a sign-in for Films")).toBeFalsy()
+  expect(control("Forget the sign-in for Films")).toBeFalsy()
+  expect(control("Forget the sign-in for Notes")).toBeTruthy()
+  await click(await there("Mara has an account in Films already"))
+  await field("Name or email in Films")
+})
+
+test("somebody who is not joined is named with what that means", async () => {
+  const h = household([{ ...mara, accounts: [{ app: "films", state: "apart" }] }])
+  page = openPage(OnePerson, h.answers, { settings, item: "p1" })
+  await says("Mara gets in only by opening the app in Popcan")
+  await says("make an account there and keep it here")
+  expect(control("Change the sign-in for Films")).toBeTruthy()
+  page.close()
+  page = openPage(AppPeople, h.answers, { settings, item: "films" })
+  await says("Mara gets in only by opening the app in Popcan")
+  page.close()
+  page = openPage(AppPeople, h.answers, { settings, item: "notes" })
+  await there("Mara may open Notes")
+  expect(document.body.textContent).not.toContain("Not joined")
+})
+
+test("before somebody is let in, an app says that they get an account and see all shared folders", async () => {
+  const h = household([mara])
+  h.answers["GET /api/v1/server-apps"] = () => [
+    { ...app("films", "Films"), ownAccounts: true, allShared: true },
+    app("notes", "Notes"),
+  ]
+  const both = "Everybody you let in has an account in it by itself. Whoever you let in sees all shared folders."
+  for (const [view, item] of [
+    [AppPeople, "films"],
+    [OnePerson, "p1"],
+    [Invite, undefined],
+  ] as const) {
+    page = openPage(view, h.answers, { settings, item })
+    await says(both)
+    expect(document.body.textContent?.split(both).length).toBe(2)
+    page.close()
+  }
 })

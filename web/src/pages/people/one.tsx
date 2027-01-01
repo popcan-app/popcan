@@ -19,7 +19,7 @@ import { noAccounts } from "../server-apps/model"
 import { LinkDialog, NoAddress, PersonForm } from "./bits"
 import { setApp, useHousehold } from "./data"
 import { Logins } from "./logins"
-import { panelOrigin, stateLine, stateOf } from "./model"
+import { lettingIn, panelOrigin, stateLine, stateOf } from "./model"
 import { PEOPLE, toPeople } from "./paths"
 
 function EditDialog({ person, onClose, onDone }: { person: Person; onClose: () => void; onDone: () => void }) {
@@ -89,7 +89,7 @@ function One({
           <Flip
             key={a.id}
             label={<bdi>{a.title}</bdi>}
-            hint={noAccounts(a) ? t("people.app.noAccountsRow") : undefined}
+            hint={noAccounts(a) ? t("people.app.noAccountsRow") : lettingIn(a)}
             name={t("people.app.may", { name, app: a.title })}
             checked={person.apps.includes(a.id)}
             onChange={(on) => void attempt(() => setApp(id, a.id, on).finally(reload))}

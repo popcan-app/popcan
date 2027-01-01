@@ -42,6 +42,8 @@ type Options struct {
 	SignIns SignIns
 	// OneSignIn answers the apps that ask who somebody is. It is nil where none does.
 	OneSignIn oidc.Service
+	// Places says where an app signs people in. It is nil where none does.
+	Places oidc.Apps
 	// Seen hears where the owner opened an app, only from a valid session of theirs.
 	Seen func(ctx context.Context, app, address string)
 	// Panel is the address of the panel, or nothing.
@@ -265,6 +267,9 @@ func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 	if !g.anyone && !keyed {
 		if g.visitor, err = d.visitor(r, g); err == nil {
 			err = d.o.Rights.May(ctx, g.visitor, app)
+		}
+		if (err == nil || errors.Is(err, ErrSignedOut)) && d.elsewhere(own, r, g, err == nil) {
+			return
 		}
 		if err != nil {
 			d.refuse(own, r, g, err)

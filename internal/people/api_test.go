@@ -34,7 +34,7 @@ func (f *fakeService) Member(_ context.Context, token string) (auth.Principal, e
 func (f *fakeService) List(context.Context) ([]people.Person, error) { return []people.Person{}, nil }
 
 func (f *fakeService) Invite(_ context.Context, in people.PersonInput, apps []string) (people.PersonInvitation, error) {
-	return people.PersonInvitation{Person: people.Person{ID: "p1", Name: in.Name, Apps: apps, Logins: []string{}}, Token: "t"}, nil
+	return people.PersonInvitation{Person: people.Person{ID: "p1", Name: in.Name, Apps: apps, Accounts: []people.PersonAccount{}}, Token: "t"}, nil
 }
 
 func (f *fakeService) FinishInvite(context.Context, people.Visitor, string, json.RawMessage) (people.Signed, error) {
@@ -46,7 +46,7 @@ func (f *fakeService) Login(_ context.Context, person, app string) (people.Perso
 }
 
 func (f *fakeService) Update(_ context.Context, id string, in people.PersonInput) (people.Person, error) {
-	return people.Person{ID: id, Name: in.Name, Apps: []string{}, Logins: []string{}}, nil
+	return people.Person{ID: id, Name: in.Name, Apps: []string{}, Accounts: []people.PersonAccount{}}, nil
 }
 
 func (f *fakeService) SetLogin(_ context.Context, id, app string, in people.PersonLogin) error {

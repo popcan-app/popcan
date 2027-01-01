@@ -390,7 +390,7 @@ func TestAnAppClosesWithItsSignIn(t *testing.T) {
 		t.Fatalf("%+v", apps)
 	}
 	before := h.ended
-	if p := ok[people.Person](t)(h.SetApps(ctx, id, []string{"photos"})); strings.Join(p.Apps, " ") != "photos" || strings.Join(p.Logins, " ") != "films" || h.ended == before {
+	if p := ok[people.Person](t)(h.SetApps(ctx, id, []string{"photos"})); strings.Join(p.Apps, " ") != "photos" || len(p.Accounts) != 1 || p.Accounts[0] != (people.PersonAccount{App: "films", State: people.AccountGiven}) || h.ended == before {
 		t.Fatalf("%+v", p)
 	}
 	_, err = h.Login(ctx, id, "films")

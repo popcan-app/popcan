@@ -6429,6 +6429,31 @@ Decided by the agent and may be revisited.
 
 Decided by the agent and may be revisited. Somebody who loses the right or is removed no longer gets in, since the door asks on every request. What they wrote in the app belongs to the owner too and may be shared, so the account stays until the owner deletes it there. With the right given back they have the same account. Somebody who is invited again after being removed is a new person with a new login.
 
+## 560. An app with one way back is opened at that address (2027-01-01)
+
+Decided by the agent and may be revisited.
+
+- **A page visit at another address goes to the known one before the app begins anything.** The app would set its cookies at the address the browser is at and get the answer at the other, where they are missing.
+- **Only at ports, only page visits, only while the sign-in is on.** With a domain an app has one address. A script or a form that is sent elsewhere would only break.
+- **Who was let in here already stays until they open the app's form for the sign-in.** The panel signs people in at the address it is open at itself. Sending them on at once would ask for a sign-in to the panel at the other address, and a frame of the panel cannot show that address at all.
+- **Before the question who is there, not after.** Otherwise somebody would sign in to the panel twice.
+
+## 561. The pages for people say where an account comes from (2027-01-01)
+
+Decided by the agent and may be revisited.
+
+- **"Has an account by itself" where the app or Popcan makes one**, and only while that works. The form for a sign-in stays behind "has an account there already", for somebody the app knew before.
+- **A sign-in that is not joined is named with what it means for the person**: they get in only by opening the app in Popcan.
+- **An app that shows all shared folders says so before somebody is let in.** This is read from the folders in its file and not from a list of apps.
+
+## 562. Nobody forgets the sign-in of an account Popcan made (2027-01-01)
+
+Decided by the agent and may be revisited.
+
+- **Its password is known to nobody else**, and the app would refuse a second account of that name, so the person could not get in any more. The owner can still put another sign-in in its place, and that one can be deleted.
+- **It goes when the person is removed**, like every other one.
+- **The person sees the password only once the account is there.**
+
 ## 563. Apps open inside the panel at localhost too (2027-01-01, amends 383, 515)
 
 Decided by the agent and may be revisited.

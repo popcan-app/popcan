@@ -83,7 +83,7 @@ SELECT * FROM people_logins WHERE person = ? ORDER BY app;
 SELECT * FROM people_logins WHERE app = ? ORDER BY person;
 
 -- name: PersonLoginsAll :many
-SELECT person, app FROM people_logins ORDER BY person, app;
+SELECT person, app, good_at FROM people_logins ORDER BY person, app;
 
 -- name: PersonLoginDelete :execrows
 DELETE FROM people_logins WHERE person = ? AND app = ?;

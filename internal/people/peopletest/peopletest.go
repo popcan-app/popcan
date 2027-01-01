@@ -117,6 +117,25 @@ func (k *Key) Sign(t testing.TB, rp auth.RP, raw json.RawMessage) json.RawMessag
 		b64(k.ID), b64(k.ID), b64(said), b64(data), b64(sig), b64(k.handle))
 }
 
+// Giving is Apps that come to accounts for people as By says.
+type Giving struct {
+	Apps
+	By map[string]people.Accounts
+}
+
+func (g Giving) Accounts(_ context.Context, ids []string) (map[string]people.Accounts, error) {
+	out := map[string]people.Accounts{}
+	for _, id := range ids {
+		if how, ok := g.By[id]; ok {
+			out[id] = how
+		}
+	}
+	return out, nil
+}
+
+// Accounts says that no app gives anybody an account.
+func (Apps) Accounts(context.Context, []string) (map[string]people.Accounts, error) { return nil, nil }
+
 // Apps is people.Apps: it knows the apps of the list and leaves out the others.
 type Apps []people.MyApp
 

@@ -121,7 +121,7 @@ func (p *People) List(ctx context.Context) ([]Person, error) {
 	out := make([]Person, len(rows))
 	at := map[string]*Person{}
 	for i, r := range rows {
-		out[i] = Person{ID: r.ID, Name: r.Name, Email: r.Email, Created: r.CreatedAt, LastSeen: r.SeenAt, Apps: []string{}, Logins: []string{}}
+		out[i] = Person{ID: r.ID, Name: r.Name, Email: r.Email, Created: r.CreatedAt, LastSeen: r.SeenAt, Apps: []string{}, Accounts: []PersonAccount{}}
 		at[r.ID] = &out[i]
 	}
 	for _, x := range invites {
@@ -139,12 +139,7 @@ func (p *People) List(ctx context.Context) ([]Person, error) {
 			o.Apps = append(o.Apps, x.App)
 		}
 	}
-	for _, x := range logins {
-		if o := at[x.Person]; o != nil {
-			o.Logins = append(o.Logins, x.App)
-		}
-	}
-	return out, nil
+	return out, p.accounts(ctx, out, logins)
 }
 
 func (p *People) one(ctx context.Context, id string) (Person, error) {
@@ -339,6 +334,13 @@ func (p *People) DeleteLogin(ctx context.Context, id, app string) error {
 	l, err := p.d.Q.PersonLoginGet(ctx, db.PersonLoginGetParams{Person: id, App: app})
 	if err != nil {
 		return missing(err)
+	}
+	how, err := p.d.Apps.Accounts(ctx, []string{app})
+	if err != nil {
+		return err
+	}
+	if how[app].Make && l.GoodAt != 0 {
+		return ErrMade
 	}
 	return p.dropLogin(context.WithoutCancel(ctx), l)
 }

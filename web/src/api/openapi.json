@@ -24775,6 +24775,13 @@
       "Person": {
         "additionalProperties": false,
         "properties": {
+          "accounts": {
+            "description": "Their accounts inside the apps",
+            "items": {
+              "$ref": "#/components/schemas/PersonAccount"
+            },
+            "type": "array"
+          },
           "apps": {
             "description": "The apps they may open",
             "items": {
@@ -24801,13 +24808,6 @@
             "format": "int64",
             "type": "integer"
           },
-          "logins": {
-            "description": "The apps the owner gave them a sign-in of the app for",
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          },
           "name": {
             "type": "string"
           },
@@ -24832,7 +24832,30 @@
           "since",
           "lastSeen",
           "apps",
-          "logins"
+          "accounts"
+        ],
+        "type": "object"
+      },
+      "PersonAccount": {
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "state": {
+            "description": "itself: made for them without the owner. joined: the owner gave the sign-in, and the person gets in with Popcan. apart: the owner gave the sign-in and it is not joined, so they get in only from their list of apps. given: the owner gave the sign-in",
+            "enum": [
+              "itself",
+              "joined",
+              "apart",
+              "given"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "app",
+          "state"
         ],
         "type": "object"
       },
@@ -27215,6 +27238,10 @@
             "description": "Where its page opens; empty without a page or an address for apps",
             "type": "string"
           },
+          "allShared": {
+            "description": "It shows all shared folders of this server to whoever opens it",
+            "type": "boolean"
+          },
           "asks": {
             "description": "A plan waits for the owner's yes",
             "type": "boolean"
@@ -27269,6 +27296,10 @@
           "opens": {
             "description": "The address with the path of its first page, for a link to press",
             "type": "string"
+          },
+          "ownAccounts": {
+            "description": "Everybody the owner lets in has an account of their own in it by itself",
+            "type": "boolean"
           },
           "page": {
             "description": "The app has a page to open",
@@ -28381,6 +28412,10 @@
             "description": "Where its page opens; empty without a page or an address for apps",
             "type": "string"
           },
+          "allShared": {
+            "description": "It shows all shared folders of this server to whoever opens it",
+            "type": "boolean"
+          },
           "asks": {
             "description": "A plan waits for the owner's yes",
             "type": "boolean"
@@ -28493,6 +28528,10 @@
           "opens": {
             "description": "The address with the path of its first page, for a link to press",
             "type": "string"
+          },
+          "ownAccounts": {
+            "description": "Everybody the owner lets in has an account of their own in it by itself",
+            "type": "boolean"
           },
           "page": {
             "description": "The app has a page to open",
