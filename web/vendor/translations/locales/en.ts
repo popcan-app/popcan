@@ -7135,7 +7135,7 @@ const messages: Messages = {
   "serverapps.field.xPopcanPack": "What a pack adds to the file of its app when it is installed.",
   "serverapps.field.xPopcanPackSetup": "What Popcan does in the app after the start.",
   "serverapps.field.xPopcanPackSetupSettings": "First settings Popcan makes once, each a list of requests to a page of the app.",
-  "serverapps.field.xPopcanPackSetupSignin": "How people get into the app with their Popcan. Its form may still change.",
+  "serverapps.field.xPopcanPackSetupSignin": "How everybody the owner lets in gets an account of their own in the app.",
   "serverapps.field.xPopcanPackTitle": "The name people read.",
   "serverapps.field.xPopcanPages": "More pages, by the program that has each, 12 at most. Only with first: none.",
   "serverapps.field.xPopcanPagesHost": "The host name the program wants to be asked for, when it takes no other.",

@@ -102,7 +102,7 @@ An app of several programs can leave some of them to the owner. A part is a prof
 
 ## First settings
 
-x-popcan-pack.setup.settings are requests Popcan sends to the app once, after its first start, such as joining two of its programs. Popcan does each once and never beside what the owner made:
+x-popcan-pack.setup.settings are steps Popcan takes in the app once, after its first start, such as joining two of its programs. Popcan does each once and never beside what the owner made:
 
     x-popcan-pack:
       setup:
@@ -116,10 +116,98 @@ x-popcan-pack.setup.settings are requests Popcan sends to the app once, after it
             check: {path: /api/apps, has: [Series]}
 
 - at is the service whose page is asked, the main one without it. with are parts that all have to be on. heads go with every request of the setting.
-- A step without method is a GET, or a POST when it has body or form. Without status it has to answer 200.
-- there finds out whether the owner has it already. Without it check is asked first.
+- there finds out whether the owner has it already, and then Popcan leaves it alone. All there are asked before the first do. Without it check is asked first.
+- check says that it is done. A setting that was cut off goes on from there, so nothing is made twice.
 - {search_key} is the value of that secret of x-popcan, whose name has only small letters, digits and _, 31 at most. It may stand in heads, body and form, never in path, has or lacks. So give a program its key by a secret with make: key in its environment, and use the same name here.
 - A secret cannot have the name of a word Popcan knows, such as address, mail, name or password (name-taken).
+- At most 12 settings, 40 steps in all of setup, and 16 KB.
+
+## An account for each person
+
+x-popcan-pack.setup.signin is how everybody the owner lets in gets an account of their own and never sees a password. There are two ways. way: accounts is for an app that knows nothing of Popcan, and for most apps the right one: Popcan makes an account when somebody first opens the app, and signs them in each time.
+
+    x-popcan-pack:
+      setup:
+        signin:
+          way: accounts
+          person:
+            - path: /api/users
+              heads: {Authorization: "Bearer {token}"}
+              body: '{"username":"{login}","name":"{name}","password":"{password}","role":"user"}'
+              status: 201
+
+Where only a program of the app can make one, person runs it in the container of a service:
+
+    x-popcan-pack:
+      setup:
+        signin:
+          way: accounts
+          person:
+            - run:
+                service: web
+                user: www-data
+                args: [./cli/create-user, --name, "{login}", --password-file, "-"]
+                input: "{password}"
+
+- The first step of person that changes something makes the account: the first program, or the first request that is no GET. So look for something with GET before it, never with a program.
+- It has to fail when the name is taken, and never give the account that is there another password. Popcan then tries its own password, in case a try was cut off. If that is refused, the person does not get in and the owner is told. Read in the source of the app what it does with a name that exists.
+- The new account must not be an administrator. When the app makes one that is, a later step takes that away: an account counts only once all steps worked.
+- {login}, {password}, {name} and {mail} are those of the new person, {ownerpassword} is the owner's. {mail} is an invented address at example.com, another one in each app, since nobody's real one is handed out.
+- The steps run as the owner. So Popcan has to know how to sign in there: by enter in test.json of a pack, or by a sign-in that worked in the chat that sets the app up. Words that sign-in keeps, such as {token}, are known here.
+
+## Sign-in by asking Popcan
+
+way: oidc is for an app that has OpenID Connect built in. Popcan is the provider, at an address only this app has. Take it only when the app binds an account to the subject (sub). One that looks for a name or a mail address at every sign-in would let somebody into the account of another person; use accounts there.
+
+    x-popcan-pack:
+      setup:
+        signin:
+          way: oidc
+          back: [/auth/callback]
+          form: /login?local=1
+          own: {path: /api/sign-in, heads: {Authorization: "Bearer {token}"}, has: ['"on":true'], lacks: ['"issuer":"{issuer}"']}
+          enable:
+            - method: PUT
+              path: /api/sign-in
+              heads: {Authorization: "Bearer {token}"}
+              body: '{"on":true,"issuer":"{issuer}","ask":"{address}/.popcan/signin","client":"{client}","secret":"{secret}","join":"name"}'
+          still: {path: /api/sign-in, heads: {Authorization: "Bearer {token}"}, has: ['"on":true', '"issuer":"{issuer}"']}
+          renew:
+            - merge: {path: /api/sign-in, with: '{"ask":"{address}/.popcan/signin","client":"{client}","secret":"{secret}"}'}
+              heads: {Authorization: "Bearer {token}"}
+          round:
+            - {path: /auth/start, status: 302, leads: to}
+            - {popcan: "{to}"}
+            - {path: "{backpath}", status: 302}
+          who: {path: /api/me, keep: {who: '"id":"([^"]+)"'}}
+          after:
+            - merge: {path: /api/sign-in, with: '{"join":null}'}
+              heads: {Authorization: "Bearer {token}"}
+
+- back are the paths the app lets a sign-in come back to, form the page where somebody still signs in with a password. Never switch the password off: it is the way in when this is broken.
+- own says that another sign-in is on in the app, filled that one is filled in, on or off. Then Popcan changes nothing. enable switches Popcan's on, the first time alone. Later still says whether it is on, and renew sets only what changes: addresses, client and secret.
+- An app that takes its settings from variables has set in place of enable, still and renew: {web: {OIDC_ISSUER: $PopcanSignInIssuer, OIDC_CLIENT: $PopcanSignInClient, OIDC_SECRET: $PopcanSignInSecret}}. Variables the owner gave already win, and then Popcan changes nothing.
+- round is one sign-in as a new browser. {popcan: "{to}"} is the moment Popcan answers; the word before it was kept with leads and has to begin with the address of the app and /.popcan/signin. After it {back}, {backpath}, {query}, {code} and {state} are known. who keeps the word who, the app's own id of whoever is signed in. It is asked after the password and after round, and both have to be the same account. So each word it uses is kept by both.
+- link joins the account {login} with the person {sub}, in an app that does not do so at the first sign-in. after runs once all accounts are joined: there the joining by name is closed again and new accounts are allowed.
+- store and cookies are what the page keeps in the browser after round. fixed: true is for an app that knows one way back alone.
+- The app reads {issuer}/.well-known/openid-configuration, or {issuer}/token, /userinfo and /keys. The browser goes to {address}/.popcan/signin, and {address}/.popcan/out signs out.
+
+## Steps
+
+A step is one of these:
+
+- A request: path, and method, heads, body or form. Without method it is a GET, or a POST when it has body or form. It has to answer status, 200 without it. leads keeps the head Location as a word.
+- merge changes a JSON document of the app: it reads path, lays with over it (a null takes a line away) and sends all of it to put, or to path, as a PUT or as method says. With when, a list of texts, only if the document has one of them.
+- run starts a program of the image in the container of service, as user, and without a shell. exit are its good codes, [0] without it. A program has two minutes.
+- {from: word, keep: {...}} takes a part out of a word.
+- popcan, only in round.
+
+For all but popcan: has are texts that must be in the answer, or in what the program printed, lacks texts that must not, and keep names parts of it: {id: '"id":"([^"]+)"'} keeps what the brackets find, and {id} stands for it in later steps of the same list.
+
+- {address}, {lastaddress} (the one before), {issuer}, {client}, {secret}, {sub}, {login}, {password}, {mail} and {tz} are words of Popcan. In round {login}, {password} and {secret} are missing.
+- args are seen by everybody on the server. So {password}, {ownerpassword}, {secret}, the secrets of the file and each kept word never stand there: a program reads them from input. If it only takes a file, name "-" or /dev/stdin.
+- {login} and {name} come from people. Never put them into the text of a script: write [sh, -c, 'add "$1"', sh, "{login}"].
+- Use what the program has for this and nothing that is for its developers. Read its source at the version of the image before you write a step; do not guess.
 
 ## Files beside it
 

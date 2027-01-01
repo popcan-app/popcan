@@ -315,7 +315,7 @@ func Fields() []Field {
 		takes("x-popcan-pack.title", "The name people read.", "Notes"),
 		takes("x-popcan-pack.setup", "What Popcan does in the app after the start.",
 			"{settings: [{name: language, says: The language of the page, do: [{method: PUT, path: /language, body: en}], check: {path: /language, has: [en]}}]}").as(AMap),
-		takes("x-popcan-pack.setup.signin", "How people get into the app with their Popcan. Its form may still change.",
+		takes("x-popcan-pack.setup.signin", "How everybody the owner lets in gets an account of their own in the app.",
 			`{way: oidc, back: [/back], form: /login, round: [{method: GET, path: /in, status: 302, leads: to}, {popcan: "{to}"}, {method: GET, path: "{backpath}", status: 302}], who: {method: GET, path: /me, status: 200, keep: {who: 'id=(\w+)'}}}`).as(AnyShape),
 		takes("x-popcan-pack.setup.settings", "First settings Popcan makes once, each a list of requests to a page of the app.",
 			"[{name: language, says: The language of the page, do: [{method: PUT, path: /language, body: en}], check: {path: /language, has: [en]}}]").as(AnyShape),

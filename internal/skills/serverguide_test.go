@@ -9,21 +9,55 @@ import (
 	"github.com/popcan-app/popcan/internal/skills"
 )
 
-func sampleBelow(t *testing.T, heading string) string {
+func samplesBelow(t *testing.T, heading string) []string {
 	t.Helper()
 	_, rest, ok := strings.Cut(skills.ServerAppsGuide, "\n"+heading+"\n")
 	if !ok {
 		t.Fatal(heading)
 	}
-	var out strings.Builder
+	rest, _, _ = strings.Cut(rest, "\n## ")
+	out, in := []string{}, false
 	for line := range strings.Lines(rest) {
-		if text, code := strings.CutPrefix(line, "    "); code {
-			out.WriteString(text)
-		} else if out.Len() > 0 {
-			break
+		text, code := strings.CutPrefix(line, "    ")
+		switch {
+		case code && !in:
+			out = append(out, text)
+		case code:
+			out[len(out)-1] += text
+		}
+		in = code
+	}
+	if len(out) == 0 {
+		t.Fatal(heading)
+	}
+	return out
+}
+
+func sampleBelow(t *testing.T, heading string) string {
+	t.Helper()
+	return samplesBelow(t, heading)[0]
+}
+
+func TestTheSamplesForSignInsCanBeRead(t *testing.T) {
+	for heading, want := range map[string]struct {
+		way     spec.SignInWay
+		samples int
+	}{
+		"## An account for each person": {spec.WayAccounts, 2},
+		"## Sign-in by asking Popcan":   {spec.WayOIDC, 1},
+	} {
+		all := samplesBelow(t, heading)
+		if len(all) != want.samples {
+			t.Errorf("%s has %d samples", heading, len(all))
+		}
+		for _, sample := range all {
+			file := "name: notes\nservices:\n  web:\n    image: docker.io/example/notes:1.4\nx-popcan:\n  version: 1\n  first: signup\n  web: {service: web, port: 80}\n" + sample
+			plan, lines := compose.Read(compose.Files{Compose: []byte(file)}, compose.Vars{TZ: "Europe/Berlin", PUID: "1000", PGID: "1000"})
+			if spec.Blocked(lines) || plan.OneSignIn == nil || plan.OneSignIn.Way != want.way {
+				t.Errorf("%+v\n%s", lines, file)
+			}
 		}
 	}
-	return out.String()
 }
 
 func TestTheSamplesForPartsAndSettingsCanBeRead(t *testing.T) {
