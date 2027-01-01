@@ -322,7 +322,10 @@ export function Restore({
         why === "none"
           ? t(kind === "disk" ? "setup.restore.noneDisk" : "setup.restore.noneText")
           : why
-            ? [troubleText(why, kind), kind !== "disk" && (why === "away" || why === "slow") ? t("setup.restore.away") : ""]
+            ? [
+                troubleText(why, kind),
+                kind !== "disk" && (why === "away" || why === "slow") ? t("setup.restore.away") : "",
+              ]
                 .filter(Boolean)
                 .join(" ")
             : t("setup.restore.placeText"),

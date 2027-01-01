@@ -301,7 +301,7 @@ export function headOf(all: DiskList, now: number): HeadSaid | undefined {
       text: oneText(first),
       ...(first.kind === "mac" && { to: "/backups", do: "disks.backups" }),
     }
-  const resting = all.servers.flatMap((s) => 
+  const resting = all.servers.flatMap((s) =>
     s.disks
       .filter((d) => (d.state === "away" && d.comes) || (d.state === "closed" && !isConnected(d)))
       .map((d) => d.name),
