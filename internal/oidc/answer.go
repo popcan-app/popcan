@@ -27,6 +27,9 @@ func (r *Refused) Unwrap() error { return r.Err }
 type question struct{ back, state, nonce, challenge string }
 
 func (p *Provider) Answer(ctx context.Context, app string, w Who, q Asked) (string, error) {
+	if q.From == Browser && w.Session == "" {
+		return "", ErrClosed
+	}
 	turn := p.grants.turn(app)
 	place, err := p.o.Apps.SignInOf(ctx, app)
 	if err != nil {

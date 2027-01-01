@@ -115,7 +115,7 @@ func withScript(res *http.Response, g gate) {
 	h.Del("Accept-Ranges")
 	res.ContentLength = -1
 	tag := `<script src="` + scriptPath + `" data-tag="` + g.tags.seen + `"`
-	if g.apart {
+	if g.inside {
 		tag += " data-apart"
 	}
 	if nonce := scriptNonce(h.Values("Content-Security-Policy")); nonce != "" {

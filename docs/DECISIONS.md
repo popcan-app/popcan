@@ -6394,6 +6394,17 @@ Decided by the agent and may be revisited.
 - **When one page of several does not answer, the panel and the notice name it.** The advice to remove the app would be wrong there.
 - **An agent that sets an app up hears the choice as a sentence with ids** in the wish of the owner, never the names, which are words of strangers. Where no agent can hear it, the choice goes with the plain installation, and Popcan does not set the app up alone. While a setup runs the parts are only shown, and an app with parts gets its yes on its own page, never in the chat.
 
+## 563. Apps open inside the panel at localhost too (2027-01-01, amends 383, 515)
+
+Decided by the agent and may be revisited.
+
+- **A frame at localhost gets cookies made for it, a tab the plain ones.** For a browser `localhost` and `notes.apps.localhost` are two sites, so a frame keeps only cookies with `Secure`, `SameSite=None` and `Partitioned`. Chrome takes `Secure` over http from localhost and names below it since version 89, Firefox since 75. Safari does not (WebKit bug 232088, still open in April 2026), and with such cookies it would lose the sign-in in a tab too. Rejected: both kinds in each answer, which gives every app its cookies twice, and the name of the browser, which says nothing about its settings.
+- **The session of the door says which kind.** Its token begins with `frame-`. The mark alone counts for nothing, only together with a session that is valid, so a neighbour cannot plant it.
+- **The guard against other sites does not ask which kind.** Parts of the app are refused to them wherever panel and app are two sites.
+- **The server asks once whether the cookie came back.** The entry page in a frame leads to a step of the door that goes on to the app or says that it needs a tab. It names no browser, so it is right for private windows and for a Safari that learns it one day.
+- **Where no browser can keep a cookie, the panel offers the tab at once.** That is http at any other address when panel and app are two sites, an app without https in a panel with it, and a panel opened at another address than the one the door knows, whose frame the door would refuse.
+- **Popcan's own look at an app after a setup has no session and says so.** It used a word that is none, which the sign-in rightly refused, and fell back to the password with a warning. Without a session the sign-in answers only calls from inside this process: `oidc` refuses a browser without one, and so does `Manager.Enter`, the only way from the door.
+
 ## 575. Agents read traffic as shapes first (2027-01-01, amends 86, 117)
 
 Decided by the agent and may be revisited. Every round of a chat repeats the whole context, so a large answer of a tool is paid for again and again. In one real task most of the tokens went to raw JSON and to searches for guessed words.

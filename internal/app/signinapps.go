@@ -33,7 +33,8 @@ func (s appSignIn) SignInOf(ctx context.Context, app string) (oidc.Place, error)
 	return s.a.serverSide.manager.SignInOf(ctx, app)
 }
 
-// May knows somebody without a session from the arrangement of an app, which asks for no browser.
+// May knows somebody without a session from the arrangement of an app and from Popcan's own look at it. oidc answers no browser
+// without one.
 func (s appSignIn) May(ctx context.Context, app string, w oidc.Who) error {
 	if w.Session == "" {
 		if w.Person == "" {

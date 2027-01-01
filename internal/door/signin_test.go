@@ -315,7 +315,7 @@ func TestABrowserThatKeepsNothingInAFrameIsSentToATab(t *testing.T) {
 	if a.StatusCode != http.StatusOK || !strings.HasSuffix(a.Header.Get("Content-Security-Policy"), "frame-ancestors 'self' https://anna.panel.test") || !strings.Contains(a.body, `href="https://anna.panel.test/open/notes" target="_blank"`) || len(a.Cookies()) != 0 {
 		t.Error(a.StatusCode, a.Header, a.body)
 	}
-	if b := h.sends(notes, h.opens(door.Visitor{Session: h.owner}, "notes").Ticket, "Origin: https://anna.panel.test"); !strings.Contains(b.body, `give.to = "/.popcan/enter?apart"`) {
+	if b := h.sends(notes, h.opens(door.Visitor{Session: h.owner}, "notes").Ticket, "Origin: https://anna.panel.test"); !strings.Contains(b.body, `to = "/.popcan/enter?apart"`) {
 		t.Error(b.body)
 	}
 }

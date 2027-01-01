@@ -390,8 +390,22 @@ func TestARightThatIsGone(t *testing.T) {
 		t.Error("the right of one person is that of another")
 	}
 	o.shut("shelf", "anna", nil)
-	if _, err := o.answer("shelf", oidc.Who{Person: "stranger"}, oidc.Browser, f.conf.AuthCodeURL("")); !errors.Is(err, oidc.ErrNotJoined) {
+	if _, err := o.answer("shelf", oidc.Who{Person: "stranger", Session: "s2"}, oidc.Browser, f.conf.AuthCodeURL("")); !errors.Is(err, oidc.ErrNotJoined) {
 		t.Error(err)
+	}
+}
+
+func TestABrowserWithoutASessionIsNobody(t *testing.T) {
+	t.Parallel()
+	o := build(t)
+	f := o.foreign("shelf", home)
+	for _, w := range []oidc.Who{{}, {Person: "anna"}} {
+		if _, err := o.answer("shelf", w, oidc.Browser, f.conf.AuthCodeURL("")); !errors.Is(err, oidc.ErrClosed) {
+			t.Errorf("%+v: %v", w, err)
+		}
+	}
+	if f.subject(oidc.Who{}, oidc.Opening) == "" {
+		t.Error("Popcan itself gets no answer")
 	}
 }
 

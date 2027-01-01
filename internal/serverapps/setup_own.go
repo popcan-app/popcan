@@ -369,16 +369,16 @@ func (m *Manager) signInTry(ctx context.Context, app string) (word SetupWord, co
 	return SayOpen, string(TriedRefused), false, nil
 }
 
-// visits signs the owner in as their browser would.
+// visits signs the owner in as their browser would. It never says it has a session, and hands what it got to nobody.
 func (m *Manager) visits(ctx context.Context, app string) (Entry, error) {
 	within, done := context.WithTimeout(ctx, enterFor)
 	defer done()
-	return m.signIn(within, app, Visit{Session: "setup", Once: true, Address: m.o.Address(ctx, app)})
+	return m.signIn(within, app, Visit{Once: true, Address: m.o.Address(ctx, app)})
 }
 
 // replaced is ErrKnown while the password the app came with still gets in.
 func (m *Manager) replaced(ctx context.Context, app string, r record, t shelf.Test) error {
-	v := Visit{Session: "setup", Address: m.o.Address(ctx, app)}
+	v := Visit{Address: m.o.Address(ctx, app)}
 	_, err := m.enter(ctx, app, *r.runs.plan.Web, v.Address, r.InnerHost, stepsOf(t), m.words(app, v, t.Enter.Login, t.Enter.Old), visitor{})
 	switch {
 	case err == nil:

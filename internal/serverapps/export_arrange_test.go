@@ -36,6 +36,12 @@ func (m *Manager) ArrangementRestored(ctx context.Context, app string, copied in
 	return m.arranger.restored(ctx, app, copied)
 }
 
+// LooksIn is Popcan's own look at an app. instead: it went by the password.
+func (m *Manager) LooksIn(ctx context.Context, app string) (instead bool, err error) {
+	e, err := m.visits(ctx, app)
+	return e.instead, err
+}
+
 func (m *Manager) AsksPopcan(ctx context.Context, app string) (bool, error) {
 	return m.arranger.asksPopcan(ctx, app)
 }

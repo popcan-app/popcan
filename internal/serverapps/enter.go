@@ -30,7 +30,8 @@ var ErrNoSignIn = errors.New("serverapps: no sign-in is known for this person")
 // Visit is a browser that opens an app from the panel. Person is empty for the owner.
 type Visit struct {
 	Person string
-	// Session is the hash of the session of the panel. Only what is made of it reaches the app.
+	// Session is the hash of the session of the panel. Only what is made of it reaches the app. Popcan's own look has none, and
+	// Enter takes nobody without one.
 	Session string
 	// Once is the yes of the owner to this opening, for an app they are not signed in to every time.
 	Once   bool
@@ -174,6 +175,9 @@ func (m *Manager) words(app string, v Visit, login, password string) map[string]
 // Enter signs a person in to an app as a new browser would, and hands over the session the app made. A session the browser
 // has already goes on where the recipe says how to see that.
 func (m *Manager) Enter(ctx context.Context, app string, v Visit) (Entry, error) {
+	if v.Session == "" {
+		return Entry{}, ErrNoSignIn
+	}
 	within, done := context.WithTimeout(ctx, enterFor)
 	defer done()
 	e, err := m.signIn(within, app, v)

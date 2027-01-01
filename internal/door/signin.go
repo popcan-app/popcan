@@ -29,6 +29,10 @@ const (
 	maxEnter  = 8 << 10
 	// apartQuery is where the entry page leads in a frame whose storage the browser keeps shut.
 	apartQuery = "apart"
+	// keptQuery holds the path of the app the entry page of a frame leads to, once it is known that the browser keeps cookies.
+	keptQuery = "kept"
+	// frameMark begins the token of a browser that came in through a frame at localhost.
+	frameMark = "frame-"
 	// fromPanel stands where a code of door-enter has the hash of a nonce, so that neither can be used as the other.
 	fromPanel = "opened from the panel"
 )
@@ -51,7 +55,43 @@ func (d *Door) Open(ctx context.Context, v Visitor, key string, self, once bool)
 		return Opening{}, err
 	}
 	now := d.o.Now()
-	return Opening{Action: at + enterPath, Frame: p.Frame, Ticket: d.codes.put(ticket{visitor: v, page: p.Key(), nonce: fromPanel, self: self, once: once, until: now.Add(codeLife)}, now)}, nil
+	return Opening{Action: at + enterPath, Frame: p.Frame && d.fitsFrame(ctx, p, at), Ticket: d.codes.put(ticket{visitor: v, page: p.Key(), nonce: fromPanel, self: self, once: once, until: now.Add(codeLife)}, now)}, nil
+}
+
+// fitsFrame says whether the page that asks can show this one in a frame: it is the panel the door knows, and there are cookies a
+// browser keeps there. At localhost not every browser does, which only the answer to the entry page tells.
+func (d *Door) fitsFrame(ctx context.Context, p Page, at string) bool {
+	g := gate{page: p, address: at}
+	if host := api.NameOf(at); d.o.PanelPort != nil {
+		if _, named := d.o.Names.App(ctx, host); !named {
+			g.host = host
+		}
+	}
+	panel := d.panelFor(ctx, g)
+	if asks := api.RequestFrom(ctx).Page; panel == "" || asks != "" && asks != panel {
+		return false
+	}
+	return SameSite(panel, at) || strings.HasPrefix(at, "https://") || atLocalhost(at) && !strings.HasPrefix(panel, "https://")
+}
+
+func atLocalhost(address string) bool {
+	name := api.NameOf(address)
+	return name == "localhost" || strings.HasSuffix(name, ".localhost")
+}
+
+// cameInFrame goes by the session of the door, and without one by what the browser says it opens. Over http a tab gets plain
+// cookies, since Safari keeps no others there.
+func (d *Door) cameInFrame(r *http.Request, g gate) bool {
+	for _, token := range g.values(r, doorCookie) {
+		if _, err := d.visitorOf(r, g, token); err == nil {
+			return strings.HasPrefix(token, frameMark)
+		}
+	}
+	return r.Header.Get("Sec-Fetch-Dest") == "iframe"
+}
+
+func needsTab(w http.ResponseWriter, g gate) {
+	visitorpage.Apart(w, http.StatusOK, g.page.Title+" needs a tab of its own", "This browser lets the page keep nothing while it is inside another one.", "Open in a new tab", g.opening(g.panel))
 }
 
 // opened takes the form of the panel. A browser names the page a form comes from, and only the panel's own counts: with a link
@@ -61,7 +101,18 @@ func (d *Door) opened(w http.ResponseWriter, r *http.Request, g gate) {
 	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodPost {
 		if r.URL.RawQuery == apartQuery && g.panel != "" {
-			visitorpage.Apart(w, http.StatusOK, g.page.Title+" needs a tab of its own", "This browser lets the page keep nothing while it is inside another one.", "Open in a new tab", g.opening(g.panel))
+			needsTab(w, g)
+			return
+		}
+		if to := r.URL.Query(); to.Has(keptQuery) {
+			switch _, err := d.visitor(r, g); {
+			case err == nil:
+				send(w, g.address+startOf(to.Get(keptQuery), g.page.Web.Path))
+			case errors.Is(err, ErrSignedOut) && g.panel != "":
+				needsTab(w, g)
+			default:
+				d.refuse(w, r, g, err)
+			}
 			return
 		}
 		send(w, g.address+"/")
@@ -117,7 +168,7 @@ func (d *Door) forget(w http.ResponseWriter, r *http.Request, g gate) {
 		if g.secure {
 			line += "; Secure"
 		}
-		if g.apart {
+		if g.inside {
 			line = apart(line)
 		}
 		w.Header().Add("Set-Cookie", line)
@@ -181,6 +232,9 @@ func startOf(to, otherwise string) string {
 // begin gives the browser a session of the door.
 func (d *Door) begin(ctx context.Context, w http.ResponseWriter, g gate) error {
 	token, now := rand.Text(), d.o.Now()
+	if g.inside {
+		token = frameMark + token
+	}
 	row := db.DoorSessionCreateParams{Hash: auth.HashToken(token), App: g.page.App, Now: now.Unix()}
 	of := sql.NullString{String: g.visitor.Session, Valid: true}
 	if g.visitor.Person == "" {
@@ -202,6 +256,7 @@ func (d *Door) begin(ctx context.Context, w http.ResponseWriter, g gate) error {
 // enterScript empties what another person left in the storage of this address before it stores anything.
 const enterScript = `(() => {
   const own = document.currentScript, give = JSON.parse(own.dataset.give), who = "popcan.who"
+  let to = self === top ? give.to : "` + enterPath + "?" + keptQuery + `=" + encodeURIComponent(give.to)
   try {
     if (localStorage.getItem(who) !== give.who) {
       localStorage.clear()
@@ -210,9 +265,9 @@ const enterScript = `(() => {
     }
     for (const [name, value] of Object.entries(give.store)) localStorage.setItem(name, value)
   } catch {
-    if (self !== top) give.to = "` + enterPath + "?" + apartQuery + `"
+    if (self !== top) to = "` + enterPath + "?" + apartQuery + `"
   }
-  location.replace(give.to)
+  location.replace(to)
 })()`
 
 var enterSum = func() string {
@@ -304,7 +359,7 @@ func apart(line string) string {
 
 func (g gate) setOwn(w http.ResponseWriter, name, value string, life time.Duration) {
 	line := cookie(g.own(name), value, g.secure, life).String()
-	if g.apart {
+	if g.inside {
 		line = apart(line)
 	}
 	w.Header().Add("Set-Cookie", line)

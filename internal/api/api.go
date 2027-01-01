@@ -76,6 +76,10 @@ func PrincipalFrom(ctx context.Context) (auth.Principal, bool) {
 	return p, ok
 }
 
+func WithRequest(ctx context.Context, r Request) context.Context {
+	return context.WithValue(ctx, requestKey, r)
+}
+
 func RequestFrom(ctx context.Context) Request {
 	r, _ := ctx.Value(requestKey).(Request)
 	return r

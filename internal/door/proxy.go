@@ -199,7 +199,7 @@ func (d *Door) giveCookies(ctx context.Context, g gate, h http.Header, set []str
 	for _, line := range set {
 		if name, value, line, ok := ofApp(line, g.secure); ok {
 			d.own.note(browserOf(g), name, value)
-			if g.apart {
+			if g.inside {
 				line = apart(line)
 			}
 			h.Add("Set-Cookie", line)

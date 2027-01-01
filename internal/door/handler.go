@@ -127,10 +127,11 @@ type gate struct {
 	host  string
 	tags  tags
 	shown bool
-	// panel is the address of the panel for this visitor. apart: a browser takes the two for different sites, so in a frame
-	// it keeps only cookies made for that.
-	panel string
-	apart bool
+	// panel is the address of the panel for this visitor. apart: a browser takes the two for different sites, and the page may
+	// be in a frame there. inside: this browser gets cookies made for that frame, the only ones it keeps in it.
+	panel  string
+	apart  bool
+	inside bool
 }
 
 func say(w http.ResponseWriter, status int, title, text, button string) {
@@ -221,7 +222,8 @@ func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 	}
 	g.page = p
 	g.panel = d.panelFor(ctx, g)
-	g.apart = g.secure && p.Frame && g.panel != "" && !SameSite(g.panel, g.address)
+	g.apart = p.Frame && g.panel != "" && !SameSite(g.panel, g.address) && (g.secure || atLocalhost(g.address))
+	g.inside = g.apart && (g.secure || d.cameInFrame(r, g))
 	own := w
 	if p.Frame {
 		own = framed{w, g.parents(g.panel), r.Header.Get("Sec-Fetch-Dest") == "iframe"}
@@ -282,7 +284,7 @@ func (d *Door) letIn(w http.ResponseWriter, r *http.Request, g gate) {
 		http.Error(w, "this app answers only its own pages", http.StatusForbidden)
 		return
 	}
-	g.shown = (g.host != "" || g.apart) && opensPage(r.Header)
+	g.shown = (g.host != "" || g.inside) && opensPage(r.Header)
 	if g.host != "" {
 		if g.tags, err = d.tagsOf(ctx, p.Key(), d.whose(r, g)); err != nil {
 			d.refuse(w, r, g, err)

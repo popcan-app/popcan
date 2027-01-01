@@ -228,6 +228,8 @@ type provider struct {
 	froms []oidc.From
 	ends  int
 	fail  error
+	// sessions are the real ones, where a test minds them.
+	sessions map[string]bool
 }
 
 func (p *provider) Take(context.Context, string, string, net.Conn) {}
@@ -244,6 +246,8 @@ func (p *provider) Answer(ctx context.Context, app string, w oidc.Who, q oidc.As
 	switch {
 	case p.fail != nil:
 		return "", p.fail
+	case p.sessions != nil && w.Session != "" && !p.sessions[w.Session]:
+		return "", oidc.ErrClosed
 	case err != nil:
 		return "", err
 	case !place.On && q.From != oidc.Arrangement:
@@ -424,6 +428,27 @@ func TestEverybodyIsOpenedByARoundOfTheirOwn(t *testing.T) {
 	a.p.fail = oidc.ErrClosed
 	if _, err := visit("ben"); !errors.Is(err, oidc.ErrClosed) {
 		t.Error("somebody without the right", err)
+	}
+}
+
+func TestPopcanLooksAtAnAppAsItsOwnerWithoutASessionOfItsOwn(t *testing.T) {
+	t.Parallel()
+	a := arranges(t, oneSignIn)
+	a.arrange(true)
+	a.p.mu.Lock()
+	a.p.sessions = map[string]bool{"s": true}
+	a.p.mu.Unlock()
+	if instead, err := a.m.LooksIn(t.Context(), "demo"); err != nil || instead {
+		t.Error("the look went by the password", instead, err)
+	}
+	for _, v := range []serverapps.Visit{{}, {Once: true}, {Person: "anna", Once: true}} {
+		v.Address = demoAt
+		if e, err := a.m.Enter(t.Context(), "demo", v); !errors.Is(err, serverapps.ErrNoSignIn) || len(e.Cookies) != 0 {
+			t.Errorf("somebody from outside without a session got in: %+v %v", e, err)
+		}
+	}
+	if e, err := a.m.OpenByRound(t.Context(), "demo", serverapps.Visit{Session: "setup", Address: demoAt}); !errors.Is(err, oidc.ErrClosed) || len(e.Cookies) != 0 {
+		t.Errorf("a made-up session got in: %+v %v", e, err)
 	}
 }
 

@@ -28,6 +28,20 @@ An app may have pages beside its main one (`spec.Plan.Pages`, DECISIONS 551). `N
 
 `popcan_door` is a row of `door_sessions` with the session behind it: 30 days, and gone with that session or the app. A session has 100 at most, over all apps and browsers; the one used longest ago goes. Over https both cookies are `__Host-`.
 
+## In a frame of the panel
+
+An app whose recipe says `frame` opens inside the panel. Where a browser takes the two addresses for one site (`SameSite`), such as two ports of one host, its cookies are the usual ones. Otherwise the frame keeps only cookies with `Secure; SameSite=None; Partitioned` (DECISIONS 563):
+
+- **Over https** every cookie of the app gets these words.
+- **At `localhost` and names below it over http** only a browser in the frame gets them, since Chrome and Firefox keep such cookies there and Safari does not. The token of `popcan_door` begins with `frame-` then, and a session that is valid says which cookies an answer gets. Without one `Sec-Fetch-Dest: iframe` does. In a tab the cookies stay as they are. No cookie has `__Host-` there: Chrome refuses it over http.
+- **Anywhere else over http** no browser keeps a cookie in the frame, so `door-open` says `frame: false` and the panel offers a tab. It says so too when the page that asks is not the panel the door knows.
+
+The entry page of a frame leads to `/.popcan/enter?kept=<path>`, which goes on to the app when `popcan_door` came back, and otherwise says that the app needs a tab of its own, with a button. So a browser that keeps nothing sees neither an empty frame nor a loop.
+
+Where the two are different sites, pictures, scripts and frames that a page of another site asks for are refused, in a tab as well.
+
+`frames_test.go` has the table of addresses and browsers with what comes of each.
+
 ## Who is there
 
 An app that signs people in with Popcan sends the browser to `/.popcan/signin` at its own address (`signin_oidc.go`). The door asks session and right as for every request, and `internal/oidc` for the answer; the browser goes back to the app and sees no page. When the app does not take the answer again and again, or nobody is signed in this way now, a page says so, and leads the owner to the app's own form for the password. `/.popcan/out` is where the app sends the browser after a sign-out; it ends nothing in Popcan. A page the owner opens tells `Seen` the address of the app.
