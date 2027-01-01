@@ -76,7 +76,7 @@ func megabytes(mega int64) int64 { return mega * 1_000_000 }
 var (
 	stepWord = regexp.MustCompile(`\{([a-z][a-z0-9_]*)\}`)
 	// stepWords are those Popcan gives to the steps of a file beside what the sign-in keeps.
-	stepWords = []string{"address", "lastaddress", "issuer", "client", "secret", "sub", "login", "password", "mail", "tz", "name", "ownerpassword"}
+	stepWords = []string{"address", "lastaddress", "issuer", "client", "secret", "sub", "login", "password", "mail", "tz", "name", "ownerpassword", spec.WordMessages, spec.WordOwnerMail}
 )
 
 // fits holds the test against the pages, the accounts and the secrets of the file.
@@ -155,11 +155,14 @@ func (t Test) With(p spec.Plan) Test {
 // serves wants a sign-in that keeps the words the steps of the file ask with. Only here are both files known.
 func (t Test) serves(p spec.Plan) error {
 	// The reader held the steps of an app without accounts against all they may know.
-	if p.OneSignIn == nil && len(p.Settings) == 0 || p.First == spec.FirstNone {
+	if !p.SetsUp() || p.First == spec.FirstNone {
 		return nil
 	}
-	if t.Enter == nil {
+	if t.Enter == nil && (p.OneSignIn != nil || len(p.Settings) > 0 || slices.ContainsFunc(slices.Concat(p.Messages, p.Mail), func(s spec.Sending) bool { return len(s.Steps()) > 0 })) {
 		return wrong(composeFile + " has steps for somebody who is signed in, and " + packfile.TestFile + " has no enter")
+	}
+	if t.Enter == nil {
+		return nil
 	}
 	known := append(slices.Clone(stepWords), p.SecretWords()...)
 	recipe := t.Enter.Steps
@@ -187,6 +190,9 @@ func (t Test) serves(p spec.Plan) error {
 		one(s.There)
 		steps = append(steps, s.Do...)
 		one(s.Check)
+	}
+	for _, s := range slices.Concat(p.Messages, p.Mail) {
+		steps = append(steps, s.Steps()...)
 	}
 	for _, s := range steps {
 		texts := append([]string{s.Path, s.Body}, slices.Concat(s.Has, s.Lacks, slices.Collect(maps.Values(s.Heads)), slices.Collect(maps.Values(s.Form)))...)

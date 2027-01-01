@@ -53,7 +53,7 @@ const (
 	MoreFiles      What = "more-files"
 	StartFile      What = "start-file"
 	StorageChanged What = "storage"
-	// OneSignInChanged is the block signin, SettingsChanged the block settings.
+	// OneSignInChanged is the block signin, SettingsChanged the blocks settings, messages and mail.
 	OneSignInChanged What = "one-sign-in"
 	SettingsChanged  What = "settings"
 	PartChanged      What = "part"
@@ -493,17 +493,35 @@ func signIns(old, new Plan, steers Weight, add func(Change)) {
 		add(Change{What: OneSignInChanged, Weight: w, Old: string(o.Way), New: string(n.Way)})
 	}
 	for _, name := range union(o.Set, n.Set) {
-		before, after := vars(Service{Env: o.Set[name]}), vars(Service{Env: n.Set[name]})
-		for _, v := range union(before, after) {
-			a, had := before[v]
-			b, has := after[v]
-			if had != has || !equal(a, b) {
-				add(Change{What: Variables, Weight: steers, Service: name, Subject: v})
+		changedVars(name, vars(Service{Env: o.Set[name]}), vars(Service{Env: n.Set[name]}), steers, add)
+	}
+	for _, way := range []string{WayMessages, WayMail} {
+		sets := func(p Plan) map[string]Service {
+			m := map[string]Service{}
+			for _, s := range p.Sendings(way) {
+				for name, vars := range s.Set {
+					m[name] = Service{Env: append(m[name].Env, vars...)}
+				}
 			}
+			return m
+		}
+		before, after := sets(old), sets(new)
+		for _, name := range union(before, after) {
+			changedVars(name, vars(before[name]), vars(after[name]), steers, add)
 		}
 	}
-	if !equal(old.Settings, new.Settings) {
+	if !equal([]any{old.Settings, old.Messages, old.Mail}, []any{new.Settings, new.Messages, new.Mail}) {
 		add(Change{What: SettingsChanged, Weight: weight(settingSteps(old), settingSteps(new))})
+	}
+}
+
+func changedVars(service string, before, after map[string]Text, steers Weight, add func(Change)) {
+	for _, v := range union(before, after) {
+		a, had := before[v]
+		b, has := after[v]
+		if had != has || !equal(a, b) {
+			add(Change{What: Variables, Weight: steers, Service: service, Subject: v})
+		}
 	}
 }
 
@@ -522,6 +540,9 @@ func (s OneSignIn) steps() []Step {
 func settingSteps(p Plan) (out []Step) {
 	for _, s := range p.Settings {
 		out = addSteps(append(out, s.Do...), s.There, s.Check)
+	}
+	for _, s := range slices.Concat(p.Messages, p.Mail) {
+		out = append(out, s.Steps()...)
 	}
 	return out
 }

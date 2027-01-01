@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/appposts"
 	"github.com/popcan-app/popcan/internal/bell"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/disks/rooms"
@@ -111,6 +112,8 @@ type Options struct {
 	Storage objects.ForApps
 	// OneSignIn is what apps ask who somebody is. Without it nobody is signed in that way.
 	OneSignIn oidc.Service
+	// Ways is how far the messages and the mail of each app are. Without it no app gets a way for them.
+	Ways appposts.Ways
 	// Lasting is the login a person keeps for good, for somebody the table has none of yet.
 	Lasting func(ctx context.Context, person string) (string, error)
 	// Offers and Buckets are read for the owner alone. copies is what the file of the app says about its

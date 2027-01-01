@@ -70,6 +70,9 @@ func (a arrangement) restored(ctx context.Context, app string, copied int64) err
 	if err == nil && a.m.o.OneSignIn != nil {
 		a.m.o.OneSignIn.End(app)
 	}
+	if err == nil && r.runs != nil {
+		err = a.m.waysAgain(ctx, app, r.runs.plan)
+	}
 	return err
 }
 

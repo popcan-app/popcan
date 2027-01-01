@@ -14,7 +14,7 @@ const (
 	packBlock   = "x-popcan-pack"
 )
 
-var sharedHead = regexp.MustCompile(`^(.*\.settings\[\d+\])\.(?:there|check|do\[\d+\])\.heads\.`)
+var sharedHead = regexp.MustCompile(`^(.*\.(?:settings|messages|mail)(?:\[\d+\])?)\.(?:there|check|try|do\[\d+\](?:\.unless)?)\.heads\.`)
 
 // pack reads the block that a pack adds to its file: its name, and what Popcan does in the app after the start.
 func (r *reader) pack(n *node) {
@@ -29,7 +29,7 @@ func (r *reader) pack(n *node) {
 				r.wrong(n, "")
 				return
 			}
-			r.strict(n, map[string]func(*node){"signin": r.signIn, "settings": r.settings})
+			r.strict(n, map[string]func(*node){"signin": r.signIn, "settings": r.settings, "messages": r.sendings(&r.plan.Messages), "mail": r.sendings(&r.plan.Mail)})
 		},
 	})
 	if title != "" {
@@ -48,7 +48,7 @@ func (r *reader) signIn(n *node) {
 			"back":    func(n *node) { s.Back = r.plainList(n) },
 			"form":    text(&s.Form),
 			"fixed":   func(n *node) { s.Fixed, _ = r.flag(n) },
-			"set":     func(n *node) { s.Set = r.signInSet(n) },
+			"set":     func(n *node) { s.Set = r.setWith(n, spec.GivenIssuer, spec.GivenClient, spec.GivenSecret) },
 			"own":     r.stepInto(&s.Own),
 			"filled":  r.stepInto(&s.Filled),
 			"enable":  r.stepsInto(&s.Enable),
@@ -85,7 +85,10 @@ func (r *reader) settings(n *node) {
 				"do":    r.stepsInto(&s.Do),
 				"check": r.stepInto(&s.Check),
 			})
-			withHeads(&s, heads)
+			withHeads(heads, s.There, s.Check)
+			for i := range s.Do {
+				withHeads(heads, &s.Do[i])
+			}
 			r.plan.Settings = append(r.plan.Settings, s)
 		}
 	})
@@ -112,9 +115,10 @@ func (r *reader) refusals() (out int) {
 	return out
 }
 
-func (r *reader) signInSet(n *node) map[string][]spec.Var {
+// setWith reads variables that may also name these values of Popcan.
+func (r *reader) setWith(n *node, given ...string) map[string][]spec.Var {
 	was := maps.Clone(r.known)
-	for _, name := range []string{spec.GivenIssuer, spec.GivenClient, spec.GivenSecret} {
+	for _, name := range given {
 		r.known[name] = spec.Text{{Given: name}}
 	}
 	defer func() { r.known = was }()
@@ -166,6 +170,7 @@ func (r *reader) signInStep(n *node) spec.Step {
 		"popcan": text(&s.Popcan),
 		"merge":  func(n *node) { s.Merge = r.merge(n) },
 		"run":    func(n *node) { s.Run = r.runs(n) },
+		"unless": r.stepInto(&s.Unless),
 	})
 	return s.WithDefaults()
 }
@@ -199,11 +204,15 @@ func (r *reader) runs(n *node) *spec.Run {
 	return x
 }
 
-// withHeads gives every request of a setting its heads. One a step sets itself stays.
-func withHeads(s *spec.Setting, heads map[string]string) {
-	give := func(q *spec.Step) {
-		if q == nil || q.Path == "" && q.Merge == nil {
-			return
+// withHeads gives every request the heads all of them share. One a step sets itself stays.
+func withHeads(heads map[string]string, steps ...*spec.Step) {
+	for _, q := range steps {
+		if q == nil {
+			continue
+		}
+		withHeads(heads, q.Unless)
+		if q.Path == "" && q.Merge == nil {
+			continue
 		}
 		own := map[string]bool{}
 		for name := range q.Heads {
@@ -218,11 +227,6 @@ func withHeads(s *spec.Setting, heads map[string]string) {
 			}
 			q.Heads[name] = value
 		}
-	}
-	give(s.There)
-	give(s.Check)
-	for i := range s.Do {
-		give(&s.Do[i])
 	}
 }
 
@@ -256,6 +260,7 @@ func (r *reader) signInRules(popcan, pack *node) {
 		if strings.HasPrefix(f.Path, "secrets.") {
 			root, path = popcan, popcanBlock+"."+f.Path
 		}
+		path = alone(pack, path)
 		at := nearest(root, path)
 		if at.path != path && sharedHead.MatchString(path) {
 			// A head all steps of a setting share stands there and not in the step.

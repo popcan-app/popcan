@@ -654,6 +654,9 @@ func (w *work) slot(ctx context.Context, p spec.Plan) (run.Slot, error) {
 		}
 	}
 	w.m.withSignIn(&s, w.d.Machine)
+	if err := w.m.withWays(ctx, &s, w.d.Machine); err != nil {
+		return run.Slot{}, err
+	}
 	if s.Address == "" && p.HoldsAddress() {
 		return run.Slot{}, errAddress
 	}

@@ -24,6 +24,8 @@ var ways = []struct {
 }{
 	{Way{WayStorage, 9000}, func(p Plan) bool { return slices.ContainsFunc(p.Storage, func(s Storage) bool { return s.Use }) }},
 	{Way{WaySignIn, 9001}, func(p Plan) bool { return p.OneSignIn != nil && p.OneSignIn.Use }},
+	{Way{WayMessages, MessagesPort}, func(p Plan) bool { return slices.Contains(p.Opens, WayMessages) }},
+	{Way{WayMail, MailPort}, func(p Plan) bool { return slices.Contains(p.Opens, WayMail) }},
 }
 
 // AllWays are all there are.

@@ -6811,6 +6811,8 @@ Decided by the agent and may be revisited.
 
 - **`messages` and `mail` in `setup.yaml` are made of the steps that exist** (`spec.Sending`), each one block or a list, since a pack can have several programs.
 - **A way is `working` only after something came.** A test that does not arrive within a minute is a failure of the way and never of the app.
+- **A step can have a question before it** (`unless`), since most apps add one more notification each time they are asked to. It is allowed in these two blocks alone.
+- **They run within the step `settings`** and never fail the job. An open way makes the containers anew, so `mark` counts it.
 - **One operation sets up, with a pack and without** (`server-apps-messages-setup`). Without one it opens the ways and the owner enters the address in the app.
 
 ## 615. Mail of apps stays on the server (2027-01-01)

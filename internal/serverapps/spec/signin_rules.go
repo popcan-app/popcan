@@ -16,14 +16,13 @@ const (
 	MaxSignInSteps = 40
 	MaxSettings    = 12
 	MaxSettingSays = 200
-	// MaxSignIn is how many bytes the sign-in and the settings of a plan take together.
+	// MaxSignIn is how many bytes all that Popcan does in an app takes together.
 	MaxSignIn = 16 << 10
 	// MaxRunArgs is how many words a program may be started with, itself among them.
 	MaxRunArgs = 64
 )
 
-// SignInFault is what is wrong with the sign-in or the settings of a plan. Path begins with
-// signin or settings, such as signin.round[1].path, or is secrets and the name of one.
+// SignInFault is what is wrong with what Popcan does in an app. Path begins with signin, settings, messages or mail, such as signin.round[1].path, or is secrets and the name of one.
 type SignInFault struct {
 	Path   string
 	Code   Code
@@ -116,6 +115,8 @@ type space struct {
 	secrets []string
 	owner   bool
 	round   bool
+	// sends is a Sending, which knows two words more.
+	sends bool
 }
 
 // fields are the lines of a sign-in beside way and form, and whether it has them.
@@ -170,12 +171,12 @@ func (r *signInRules) say(path string, code Code, detail string) {
 }
 
 func (r *signInRules) all(p Plan) {
-	if p.OneSignIn == nil && len(p.Settings) == 0 {
+	if !p.SetsUp() {
 		return
 	}
 	for _, s := range p.Secrets {
 		switch {
-		case s.Name == wordWho || slices.Contains(takenWords, s.Name):
+		case s.Name == wordWho || slices.Contains(takenWords, s.Name) || p.Sends() && slices.Contains(sendingWords, s.Name):
 			r.say("secrets."+s.Name, NameTaken, s.Name)
 		case wordName.MatchString(s.Name):
 			r.words = append(r.words, s.Name)
@@ -199,9 +200,16 @@ func (r *signInRules) all(p Plan) {
 		}
 		r.setting(p, at, s)
 	}
-	first := "signin"
-	if p.OneSignIn == nil {
+	r.sendings(p, "messages", p.Messages)
+	r.sendings(p, "mail", p.Mail)
+	first := "mail"
+	switch {
+	case p.OneSignIn != nil:
+		first = "signin"
+	case len(p.Settings) > 0:
 		first = "settings"
+	case len(p.Messages) > 0:
+		first = "messages"
 	}
 	if p.Web == nil {
 		r.say(first, NoPage, "")
@@ -209,10 +217,10 @@ func (r *signInRules) all(p Plan) {
 	if r.steps > MaxSignInSteps {
 		r.say(first, TooMuch, strconv.Itoa(MaxSignInSteps))
 	}
-	if b, err := json.Marshal([]any{p.OneSignIn, p.Settings}); err != nil || len(b) > MaxSignIn {
+	if b, err := json.Marshal([]any{p.OneSignIn, p.Settings, p.Messages, p.Mail}); err != nil || len(b) > MaxSignIn {
 		r.say(first, TooMuch, strconv.Itoa(MaxSignIn))
 	}
-	if on := p.WithSignIn(true); slices.Contains(on.Given(), GivenScheme) && !p.HoldsAddress() {
+	if on := p.WithSignIn(true).WithWays(WayMessages, WayMail); slices.Contains(on.Given(), GivenScheme) && !p.HoldsAddress() {
 		r.say(first, Missing, "PopcanAddress")
 	}
 }
@@ -313,22 +321,26 @@ func (r *signInRules) setting(p Plan, at string, s Setting) {
 	if s.Check == nil {
 		r.say(at, Missing, "check")
 	}
-	if s.At != "" && !p.hasPage(s.At) {
-		code := UnknownService
-		if _, ok := p.Service(s.At); ok {
-			code = NoPage
-		}
-		r.say(at+".at", code, s.At)
-	}
-	for i, id := range s.With {
-		if !p.isOn(id) {
-			r.say(fmt.Sprintf("%s.with[%d]", at, i), UnknownPart, id)
-		}
-	}
+	r.page(p, at, s.At, s.With)
 	owner := func() *space { return r.session(p) }
 	r.one(at+".there", s.There, owner())
 	r.list(at+".do", s.Do, owner())
 	r.one(at+".check", s.Check, owner())
+}
+
+func (r *signInRules) page(p Plan, at, service string, with []string) {
+	if service != "" && !p.hasPage(service) {
+		code := UnknownService
+		if _, ok := p.Service(service); ok {
+			code = NoPage
+		}
+		r.say(at+".at", code, service)
+	}
+	for i, id := range with {
+		if !p.isOn(id) {
+			r.say(fmt.Sprintf("%s.with[%d]", at, i), UnknownPart, id)
+		}
+	}
 }
 
 func (r *signInRules) one(at string, q *Step, in *space) {
@@ -345,6 +357,10 @@ func (r *signInRules) list(at string, all []Step, in *space) {
 
 func (r *signInRules) step(at string, q Step, in *space, asks bool) {
 	r.steps++
+	if q.Unless != nil {
+		r.unless(at+".unless", *q.Unless, in, asks)
+		q.Unless = nil
+	}
 	kinds := 0
 	for _, is := range []bool{q.Merge == nil && (q.Method != "" || q.Path != ""), q.From != "", q.Popcan != "", q.Merge != nil, q.Run != nil} {
 		if is {
@@ -533,7 +549,7 @@ func (r *signInRules) text(at, s string, in *space, to place) {
 	for _, m := range wordForm.FindAllStringSubmatch(s, -1) {
 		own := slices.Contains(in.secrets, m[1])
 		switch {
-		case to == shown && slices.Contains(hiddenWords, m[1]), to != inside && own, to == inArgs && !slices.Contains(openWords, m[1]):
+		case to == shown && slices.Contains(hiddenWords, m[1]), to != inside && own, to == inArgs && !slices.Contains(openWords, m[1]) && (!in.sends || !slices.Contains(sendingWords, m[1])):
 			r.say(at, SecretHere, m[1])
 		case own:
 			r.secrets[m[1]] = true
@@ -554,7 +570,7 @@ func (r *signInRules) word(at, name string, in *space) {
 }
 
 func (r *signInRules) keeps(at, name string, in *space) {
-	if !wordName.MatchString(name) || slices.Contains(takenWords, name) || slices.Contains(r.words, name) || name == wordWho && at != "signin.who.keep."+wordWho {
+	if !wordName.MatchString(name) || slices.Contains(takenWords, name) || slices.Contains(r.words, name) || in.sends && slices.Contains(sendingWords, name) || name == wordWho && at != "signin.who.keep."+wordWho {
 		r.say(at, BadName, name)
 		return
 	}

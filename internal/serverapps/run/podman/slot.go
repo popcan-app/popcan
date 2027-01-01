@@ -202,6 +202,9 @@ func mark(salt, hash string, s run.Slot) string {
 	if s.Plan.OneSignIn != nil && s.Plan.OneSignIn.Use {
 		h.Write([]byte("\x00signin"))
 	}
+	for _, way := range s.Plan.Opens {
+		h.Write([]byte("\x00opens " + way))
+	}
 	for _, f := range s.Plan.Folders {
 		if _, _, ok := spec.KeptPlace(f.Name); ok {
 			h.Write([]byte("\x00" + f.Name))

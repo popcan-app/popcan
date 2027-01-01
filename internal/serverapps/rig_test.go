@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/appposts"
 	"github.com/popcan-app/popcan/internal/devices"
 	"github.com/popcan-app/popcan/internal/disks/rooms"
 	"github.com/popcan-app/popcan/internal/machines"
@@ -227,6 +228,8 @@ type rig struct {
 	offers  func(context.Context, string, spec.Copies, int) ([]objects.StorageOffer, error)
 	buckets objects.BucketService
 	stored  serverapps.BucketKeeper
+	// posting is nil where no app writes to Popcan.
+	posting appposts.Ways
 	stash   *memory.Store
 	room    serverapps.ServerAppRoom
 	// copier and tags are nil until a test needs them, server gives them to the manager.
@@ -353,7 +356,7 @@ func (r *rig) server() {
 		Machines: func(context.Context) ([]machines.AppMachine, error) { return r.list, nil }, Ready: r.readies,
 		Seats: func(context.Context) ([]rooms.DiskRoom, error) { return r.seats, nil },
 		Store: r.st, Runtimes: boxes, Secrets: r.stash, Digests: r.digests, Files: r.files, Copier: r.keeper(), Carry: r.line, Chats: r.chats,
-		OneSignIn: r.asked, Storage: r.storage, Offers: r.offers, Buckets: r.buckets, Keeper: r.stored,
+		OneSignIn: r.asked, Ways: r.posting, Storage: r.storage, Offers: r.offers, Buckets: r.buckets, Keeper: r.stored,
 		On: func(context.Context) bool {
 			r.mu.Lock()
 			defer r.mu.Unlock()

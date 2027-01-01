@@ -134,4 +134,9 @@ func (m *Manager) WithSignIn(s run.Slot, machine string) run.Slot {
 	return s
 }
 
+func (m *Manager) WithWays(ctx context.Context, s run.Slot, machine string) (run.Slot, error) {
+	err := m.withWays(ctx, &s, machine)
+	return s, err
+}
+
 var ProvedArranged = provedArranged

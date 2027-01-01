@@ -319,5 +319,9 @@ func Fields() []Field {
 			`{way: oidc, back: [/back], form: /login, round: [{method: GET, path: /in, status: 302, leads: to}, {popcan: "{to}"}, {method: GET, path: "{backpath}", status: 302}], who: {method: GET, path: /me, status: 200, keep: {who: 'id=(\w+)'}}}`).as(AnyShape),
 		takes("x-popcan-pack.setup.settings", "First settings Popcan makes once, each a list of requests to a page of the app.",
 			"[{name: language, says: The language of the page, do: [{method: PUT, path: /language, body: en}], check: {path: /language, has: [en]}}]").as(AnyShape),
+		takes("x-popcan-pack.setup.messages", "How Popcan has the app write its messages to Popcan. A list for an app of several programs.",
+			"{do: [{path: /notes, body: 'to=http://{messages}'}], check: {path: /notes, has: ['{messages}']}}").as(AnyShape),
+		takes("x-popcan-pack.setup.mail", "How Popcan has the app send its mail to Popcan. A list for an app of several programs.",
+			"{do: [{path: /mail, body: 'host=popcan.internal&port=9003'}], check: {path: /mail, has: [popcan.internal]}}").as(AnyShape),
 	}
 }

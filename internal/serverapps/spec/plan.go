@@ -28,13 +28,18 @@ type Plan struct {
 	// OneSignIn is how people get in with their Popcan, Settings what Popcan sets up in the app once.
 	OneSignIn *OneSignIn `json:"oneSignIn,omitempty"`
 	Settings  []Setting  `json:"settings,omitempty"`
+	// Messages and Mail are how Popcan has the app write to it.
+	Messages []Sending `json:"messages,omitempty"`
+	Mail     []Sending `json:"mail,omitempty"`
+	// Opens are ways to Popcan that are in no kept plan. WithWays sets them for the containers that are made now.
+	Opens []string `json:"opens,omitempty"`
 	// Parts are what the owner can switch on and off, those that are off too. Everything else in the plan is what runs.
 	Parts []AppPart `json:"parts,omitempty"`
 	// Pages are those beside Web.
 	Pages []Page `json:"pages,omitempty"`
 	// Wanted are folders inside the shared ones of the app that have to be there before it starts.
 	Wanted []string `json:"wanted,omitempty"`
-	// kept is the plan WithSignIn was asked of.
+	// kept is the plan WithSignIn or WithWays was asked of.
 	kept *Plan
 }
 

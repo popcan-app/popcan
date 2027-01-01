@@ -164,6 +164,15 @@ func (s *session) run(ctx context.Context, steps []spec.Step) error {
 
 func (s *session) goes(ctx context.Context, steps []spec.Step, words map[string]string) error {
 	for _, q := range steps {
+		if q.Unless != nil {
+			is, err := s.asksWith(ctx, *q.Unless, maps.Clone(words))
+			if err != nil {
+				return err
+			}
+			if is {
+				continue
+			}
+		}
 		if err := s.step(ctx, q, words); err != nil {
 			return err
 		}
@@ -219,7 +228,10 @@ func (s *session) send(ctx context.Context, q spec.Step, words map[string]string
 // asks says whether the app answers as described. An app that lets nobody ask or has a fault, and a program that could not
 // run or printed too much, have said neither yes nor no.
 func (s *session) asks(ctx context.Context, q spec.Step) (bool, error) {
-	words := maps.Clone(s.words)
+	return s.asksWith(ctx, q, maps.Clone(s.words))
+}
+
+func (s *session) asksWith(ctx context.Context, q spec.Step, words map[string]string) (bool, error) {
 	a, good, err := s.does(ctx, q, words)
 	if err != nil {
 		return false, err

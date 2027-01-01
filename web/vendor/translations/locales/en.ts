@@ -7605,6 +7605,8 @@ const messages: Messages = {
   "serverapps.field.xPopcanNetworkExit": "direct is the internet through the server, none is no internet.",
   "serverapps.field.xPopcanPack": "What a pack adds to the file of its app when it is installed.",
   "serverapps.field.xPopcanPackSetup": "What Popcan does in the app after the start.",
+  "serverapps.field.xPopcanPackSetupMail": "How Popcan has the app send its mail to Popcan. A list for an app of several programs.",
+  "serverapps.field.xPopcanPackSetupMessages": "How Popcan has the app write its messages to Popcan. A list for an app of several programs.",
   "serverapps.field.xPopcanPackSetupSettings": "First settings Popcan makes once, each a list of requests to a page of the app.",
   "serverapps.field.xPopcanPackSetupSignin": "How everybody the owner lets in gets an account of their own in the app.",
   "serverapps.field.xPopcanPackTitle": "The name people read.",

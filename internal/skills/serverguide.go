@@ -122,6 +122,32 @@ x-popcan-pack.setup.settings are steps Popcan takes in the app once, after its f
 - A secret cannot have the name of a word Popcan knows, such as address, mail, name or password (name-taken).
 - At most 12 settings, 40 steps in all of setup, and 16 KB.
 
+## Messages and mail to Popcan
+
+x-popcan-pack.setup.messages and setup.mail have an app that can send notifications or mail send them to Popcan, where the owner reads them. Each is one block or a list of them, one for each program:
+
+    x-popcan-pack:
+      setup:
+        messages:
+          heads: {X-Api-Key: "{search_key}"}
+          there: {path: /api/notify, lacks: ['"url":""']}
+          do:
+            - path: /api/notify
+              body: '{"name":"Popcan","url":"http://{messages}/message"}'
+              status: 201
+              unless: {path: /api/notify, has: ['"name":"Popcan"']}
+          check: {path: /api/notify, has: ['"name":"Popcan"'], keep: {id: '"id":(\d+)'}}
+          try: {method: POST, path: "/api/notify/{id}/test", status: 204}
+        mail:
+          set: {web: {SMTP_HOST: $PopcanMailHost, SMTP_PORT: "$PopcanMailPort", SMTP_FROM: $PopcanMailFrom}}
+
+- at, with, heads and the steps are those of a setting. {messages} is where messages go, with the port and without http://. {ownermail} is the address of the owner.
+- $PopcanMailHost, $PopcanMailPort and $PopcanMailFrom are known only in mail.set. The mail server takes no name, no password and no encryption, and nothing leaves for the internet.
+- there says that the owner has set up something else, and then Popcan leaves it alone. It is asked every time, so it must not match what Popcan itself wrote. A variable of set that the file or the owner gives already says the same.
+- check is asked first, and do is done only when it fails. unless leaves out a step when its question is answered as described, so that nothing is made twice.
+- try has the app send a test, and only what arrives proves that it works. Without try the panel says so until the first one comes.
+- At most 6 of each. Steps count with those of settings.
+
 ## An account for each person
 
 x-popcan-pack.setup.signin is how everybody the owner lets in gets an account of their own and never sees a password. There are two ways. way: accounts is for an app that knows nothing of Popcan, and for most apps the right one: Popcan makes an account when somebody first opens the app, and signs them in each time.

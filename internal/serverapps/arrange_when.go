@@ -26,6 +26,8 @@ var arrangeRests = []time.Duration{time.Minute, 10 * time.Minute}
 // arrangeData is what an Arrange was ordered for.
 type arrangeData struct {
 	Key string `json:"key"`
+	// Try is a job that only has the app write to Popcan once more.
+	Try bool `json:"try,omitempty"`
 }
 
 // arrangeTry is what became of the tries for one key.
@@ -42,7 +44,7 @@ func arranges(r record) bool {
 	if r.Wanted != 1 || State(r.State) != Running || r.runs == nil || r.runs.plan.Web == nil {
 		return false
 	}
-	return r.runs.plan.OneSignIn != nil || len(r.runs.plan.Settings) > 0
+	return r.runs.plan.SetsUp()
 }
 
 // opensAt is where an app opens, also while nobody asks: then it is where the owner opened it last.
@@ -118,7 +120,7 @@ func (m *Manager) arrangeDue(ctx context.Context, row db.ServerApp) error {
 		key = before
 	}
 	if was.Done == key {
-		troubled, err := m.arrangeTroubled(ctx, row.ID, p, was)
+		troubled, err := m.arrangeTroubled(ctx, row.ID, p, row.Machine, was)
 		if err != nil || !troubled {
 			return err
 		}
@@ -169,7 +171,7 @@ func (m *Manager) arrangeNow(app, key string, moved bool) bool {
 }
 
 // arrangeTroubled says that an arrangement that came to its end left something undone.
-func (m *Manager) arrangeTroubled(ctx context.Context, app string, p spec.Plan, now db.ServerAppSignIn) (bool, error) {
+func (m *Manager) arrangeTroubled(ctx context.Context, app string, p spec.Plan, machine string, now db.ServerAppSignIn) (bool, error) {
 	if OneSignInState(now.State) == OneSignInFails {
 		return true, nil
 	}
@@ -177,10 +179,13 @@ func (m *Manager) arrangeTroubled(ctx context.Context, app string, p spec.Plan, 
 	if err != nil {
 		return false, err
 	}
-	return slices.ContainsFunc(have, func(s db.ServerAppSetting) bool {
+	if slices.ContainsFunc(have, func(s db.ServerAppSetting) bool {
 		over := slices.Contains([]ServerAppSettingState{SettingDone, SettingYours}, ServerAppSettingState(s.State))
 		return !over && slices.ContainsFunc(p.Settings, func(x spec.Setting) bool { return x.Name == s.Name })
-	}), nil
+	}) {
+		return true, nil
+	}
+	return m.waysTroubled(ctx, app, p, machine)
 }
 
 // setupListens says that a setup has not heard of the last job yet. It would miss that job once another one is the last.
@@ -261,7 +266,7 @@ func (m *Manager) forgetTries(app string) {
 
 // arrangedNow writes down what an arrangement that came to its end was for.
 func (w *work) arrangedNow(ctx context.Context) error {
-	if w.d.Arrange == nil {
+	if w.d.Arrange == nil || w.triesWays() {
 		return nil
 	}
 	q, done := w.m.o.Store.Q, db.ServerAppSignInDoneParams{Done: w.d.Arrange.Key, App: w.app}
@@ -281,7 +286,7 @@ func (m *Manager) arrangeEnded(ctx context.Context, w *work) {
 	if w.kind == Start || w.kind == Restart {
 		m.forgetTries(w.app)
 	}
-	if w.d.Arrange == nil || ctx.Err() != nil {
+	if w.d.Arrange == nil || w.triesWays() || ctx.Err() != nil {
 		return
 	}
 	fails, err := m.arrangeFailed(ctx, w)
@@ -333,7 +338,7 @@ func (m *Manager) arrangeFailed(ctx context.Context, w *work) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return m.arrangeTroubled(ctx, w.app, p, now)
+	return m.arrangeTroubled(ctx, w.app, p, w.d.Machine, now)
 }
 
 // accountKnown lets an arrangement go on that waited for the owner's account, or failed with the one it had.

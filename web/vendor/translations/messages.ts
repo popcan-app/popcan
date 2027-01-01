@@ -7620,6 +7620,8 @@ export type MessageKey =
   | "serverapps.field.xPopcanNetworkExit"
   | "serverapps.field.xPopcanPack"
   | "serverapps.field.xPopcanPackSetup"
+  | "serverapps.field.xPopcanPackSetupMail"
+  | "serverapps.field.xPopcanPackSetupMessages"
   | "serverapps.field.xPopcanPackSetupSettings"
   | "serverapps.field.xPopcanPackSetupSignin"
   | "serverapps.field.xPopcanPackTitle"

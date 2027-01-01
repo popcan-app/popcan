@@ -361,8 +361,15 @@ func (r *reader) declared(services *node) {
 			}
 		}
 	}
+	sets := []map[string][]spec.Var{}
 	if s := r.plan.OneSignIn; s != nil {
-		for name, vars := range s.Set {
+		sets = append(sets, s.Set)
+	}
+	for _, s := range slices.Concat(r.plan.Messages, r.plan.Mail) {
+		sets = append(sets, s.Set)
+	}
+	for _, set := range sets {
+		for name, vars := range set {
 			for _, v := range vars {
 				check(services.get(name), v.Value)
 			}

@@ -76,12 +76,16 @@ func (a arrangement) perform(outer context.Context, w *work) error {
 	if err := x.read(outer); err != nil {
 		return err
 	}
-	if x.p.OneSignIn == nil && len(x.p.Settings) == 0 {
+	if !x.p.SetsUp() {
 		return x.shut(outer)
 	}
 	ctx, done := context.WithTimeout(outer, arrangeFor)
 	defer done()
 	switch {
+	case w.triesWays() && w.step == StepSettings:
+		return x.sends(ctx)
+	case w.triesWays():
+		return nil
 	case x.p.First == spec.FirstNone && w.step == StepSignIn:
 		return x.shut(ctx)
 	case x.p.First == spec.FirstNone && w.step != StepSettings:
@@ -324,14 +328,22 @@ func (a *sessions) answers(ctx context.Context, service string) error {
 	}
 }
 
-func (a *sessions) of(s spec.Setting) *session {
-	if at, ok := a.at[s.At]; ok {
+func (a *sessions) of(s spec.Setting) *session { return a.page(s.At) }
+
+func (a *sessions) page(service string) *session {
+	if a == nil {
+		return nil
+	}
+	if at, ok := a.at[service]; ok {
 		return at
 	}
 	return a.at[""]
 }
 
 func (a *sessions) leave() {
+	if a == nil {
+		return
+	}
 	for _, s := range a.at {
 		s.leave()
 	}
@@ -434,7 +446,10 @@ func (x *arranging) onlySettings(ctx context.Context, address string) (bool, err
 		return false, nil
 	}
 	all, err := x.m.o.Store.Q.ServerAppSettingsOf(ctx, x.w.app)
-	return slices.ContainsFunc(all, failedSetting(x.p)), err
+	if err != nil || slices.ContainsFunc(all, failedSetting(x.p)) {
+		return err == nil, err
+	}
+	return x.m.waysTroubled(ctx, x.w.app, x.p, x.r.Machine)
 }
 
 func (x *arranging) begins(ctx context.Context, address string) error {
@@ -578,6 +593,9 @@ func (x *arranging) settings(ctx context.Context) error {
 	if x.outer.Err() != nil {
 		return x.outer.Err()
 	}
+	if err := x.sends(ctx); err != nil {
+		return err
+	}
 	if err != nil {
 		x.m.warn(x.outer, "a first setting of an app was not made", x.w.app, err)
 	}
@@ -719,7 +737,7 @@ func (x *arranging) put(ctx context.Context, q *db.Queries, name string, state S
 	return q.ServerAppSettingPut(ctx, db.ServerAppSettingPutParams{App: x.w.app, Name: name, State: string(state), Now: x.now()})
 }
 
-func namesAddress(s spec.Setting) bool {
+func namesAddress[T spec.Setting | spec.Sending](s T) bool {
 	b, err := json.Marshal(s)
 	return err != nil || strings.Contains(string(b), "{address}")
 }

@@ -81,6 +81,8 @@ type Step struct {
 	Merge *Merge `json:"merge,omitempty"`
 	// Run is read by Has, Lacks and Keep, which look at what the program printed.
 	Run *Run `json:"run,omitempty"`
+	// Unless is a question before the step, which is left out when the app answers as described. Only a Sending has one.
+	Unless *Step `json:"unless,omitempty"`
 }
 
 // Merge reads a JSON document, lays With over it as RFC 7396 says and sends all of it back.
@@ -148,11 +150,16 @@ func (p Plan) WithSignIn(on bool) Plan {
 	if !on || len(s.Set) == 0 {
 		return p
 	}
+	return p.setting(s.Set)
+}
+
+// setting is the plan with these variables where a service has none of the name.
+func (p Plan) setting(set map[string][]Var) Plan {
 	p.Services = slices.Clone(p.Services)
 	for i := range p.Services {
 		to := &p.Services[i]
 		to.Env = slices.Clone(to.Env)
-		for _, v := range s.Set[to.Name] {
+		for _, v := range set[to.Name] {
 			if !to.sets(v.Name) {
 				to.Env = append(to.Env, v)
 			}
@@ -163,10 +170,11 @@ func (p Plan) WithSignIn(on bool) Plan {
 
 // SignInTaken says that the file or the owner gives one of the variables of the sign-in already.
 func (p Plan) SignInTaken() bool {
-	if p.OneSignIn == nil {
-		return false
-	}
-	for name, vars := range p.OneSignIn.Set {
+	return p.OneSignIn != nil && p.taken(p.OneSignIn.Set)
+}
+
+func (p Plan) taken(set map[string][]Var) bool {
+	for name, vars := range set {
 		s, _ := p.Service(name)
 		if slices.ContainsFunc(vars, func(v Var) bool { return s.sets(v.Name) }) {
 			return true

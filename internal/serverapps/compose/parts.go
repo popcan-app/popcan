@@ -287,6 +287,14 @@ func (r *reader) cut(root *node, off map[string]bool) {
 			r.withKnown(s.get("with"))
 		}
 	}
+	for _, name := range sendingBlocks {
+		if n := setup.get(name); n != nil {
+			r.withKnown(n.get("with"))
+			for _, s := range n.items {
+				r.withKnown(s.get("with"))
+			}
+		}
+	}
 	if len(off) == 0 {
 		return
 	}
@@ -305,28 +313,27 @@ func (r *reader) cut(root *node, off map[string]bool) {
 	popcan.get("start").leaveItems(func(n *node) bool { return r.awayStart(n.get("to").plain(), off) })
 	setup.get("signin").get("set").leave(off)
 	root.get("configs").leave(r.awayConfigs(off))
-	if settings == nil {
+	if setup.empty() {
 		return
 	}
-	settings.leaveItems(func(n *node) bool {
-		with := n.get("with")
-		return off[n.get("at").plain()] || runsIn(n, off) || with != nil && slices.ContainsFunc(with.items, func(id *node) bool { return r.away[id.plain()] })
-	})
-	if settings.empty() {
+	r.cutSendings(setup, off)
+	if settings.leaveItems(func(n *node) bool { return r.awaySteps(n, off) }); settings.empty() {
 		setup.leave(map[string]bool{"settings": true})
-		if setup.empty() {
-			root.get(packBlock).leave(map[string]bool{"setup": true})
-		}
+	}
+	if setup.empty() {
+		root.get(packBlock).leave(map[string]bool{"setup": true})
 	}
 }
 
 // runsIn says that a setting runs a program in a service that is off.
 func runsIn(setting *node, off map[string]bool) bool {
-	steps := []*node{setting.get("there"), setting.get("check")}
+	steps := []*node{setting.get("there"), setting.get("check"), setting.get("try")}
 	if do := setting.get("do"); do != nil {
 		steps = append(steps, do.items...)
 	}
-	return slices.ContainsFunc(steps, func(n *node) bool { return off[n.get("run").get("service").plain()] })
+	return slices.ContainsFunc(steps, func(n *node) bool {
+		return off[n.get("run").get("service").plain()] || off[n.get("unless").get("run").get("service").plain()]
+	})
 }
 
 // withKnown refuses an unknown part here, where also the settings of parts that are off still stand.
@@ -442,6 +449,9 @@ func secretsOf(p spec.Plan) map[string]bool {
 	}
 	if p.OneSignIn != nil {
 		sets = append(sets, p.OneSignIn.Set)
+	}
+	for _, s := range slices.Concat(p.Messages, p.Mail) {
+		sets = append(sets, s.Set)
 	}
 	for _, set := range sets {
 		for _, vars := range set {

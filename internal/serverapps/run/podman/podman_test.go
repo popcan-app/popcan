@@ -109,6 +109,10 @@ func TestNoSecretIsKeptBesideTheApps(t *testing.T) {
 	if mark("salt", "h", s) == was {
 		t.Error("another password changes nothing")
 	}
+	was = mark("salt", "h", s)
+	if s.Plan = s.Plan.WithWays(spec.WayMail); mark("salt", "h", s) == was {
+		t.Error("a way opened by hand would reach no container")
+	}
 }
 
 func TestWordsAndChecks(t *testing.T) {
