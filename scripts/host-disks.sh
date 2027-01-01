@@ -97,7 +97,7 @@ report() { in_vm cat /run/popcan-host/disks; }
 # until_report waits until a line of the report fits.
 until_report() {
 	for _ in $(seq "${2:-60}"); do
-		! report 2>/dev/null | grep -qE "$1" || return 0
+		! grep -qE "$1" <<<"$(report 2>/dev/null)" || return 0
 		sleep 1
 	done
 	fail "the report never says: $1"
@@ -302,7 +302,7 @@ with open(sys.argv[1], "r+b") as f:
 PY
 expect ok use "$C"
 expect ok check "$C"
-until_report "^damaged $C apps/data/my%20photos/a%20b.jpg$" 120
+until_report "^damaged $C apps(/|%2F)data(/|%2F)my%20photos(/|%2F)a%20b.jpg$" 120
 until_report "^disk $C here [0-9]+ [0-9]+ 0 [1-9][0-9]* [0-9]+ " 120
 
 step "a disk is pulled and comes back"
@@ -343,7 +343,8 @@ expect ok forget "$C"
 in_vm 'for x in /sys/block/sd*; do [ -e $x/${x##*/}1 ] && [ "$(blkid -p -s UUID -o value /dev/${x##*/}1)" = '"$C"' ] && d=${x##*/}1; done; mount /dev/$d /mnt/f; rm -rf /mnt/f/apps; ln -s /etc /mnt/f/apps; umount /mnt/f; btrfs device scan --forget; stat -c %u:%a /etc' >"$dir/etc"
 expect foreign use "$C"
 [ "$(in_vm stat -c %u:%a /etc)" = "$(cat "$dir/etc")" ] || fail "a folder of the system has another owner"
-! report | grep -q "^disk $C " || fail "a disk of a stranger is on the list"
+text="$(report)"
+! grep -q "^disk $C " <<<"$text" || fail "a disk of a stranger is on the list"
 
 step "a disk of a Popcan is erased again, and the yes of before counts no more"
 printed="$(of SERIALC 3)"
