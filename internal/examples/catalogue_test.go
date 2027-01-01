@@ -3,6 +3,7 @@ package examples_test
 import (
 	"encoding/json"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -103,5 +104,37 @@ func TestEveryExampleCompilesTestsAndDrawsFromItsFixture(t *testing.T) {
 				t.Error("a page example has no page")
 			}
 		})
+	}
+}
+
+var comments = regexp.MustCompile(`(?s)/\*.*?\*/|//[^\n]*`)
+
+// bare is code without comments on one line.
+func bare(code string) string {
+	return strings.ReplaceAll(strings.Join(strings.Fields(comments.ReplaceAllString(code, "")), " "), " )", ")")
+}
+
+func TestTheTypesOfTheWalletGuideAreTheRealOnes(t *testing.T) {
+	d, err := examples.Doc("wallet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, types, _ := strings.Cut(d, "## Types of popcan")
+	_, types, ok := strings.Cut(types, "```ts\n")
+	if !ok {
+		t.Fatal("the guide has no types")
+	}
+	types, _, _ = strings.Cut(types, "```")
+	real, n := bare(skills.Declarations), 0
+	for line := range strings.SplitSeq(types, "\n") {
+		for part := range strings.SplitSeq(bare(line), ";") {
+			part = strings.TrimSpace(part)
+			if n++; !strings.Contains(real, part) && !strings.Contains(real, strings.TrimSpace(strings.TrimSuffix(part, "}"))) {
+				t.Errorf("popcan does not declare %q", part)
+			}
+		}
+	}
+	if n < 60 {
+		t.Errorf("only %d parts were compared", n)
 	}
 }

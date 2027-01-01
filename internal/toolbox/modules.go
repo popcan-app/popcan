@@ -110,7 +110,7 @@ func moduleTools(d Deps) []Tool {
 		},
 		{
 			Name: "docs_get", Scope: "skills.read",
-			Description: "Guides by topic: wallet (cards, offers, purchases, with a whole skill), modules (widgets: render, sources, actions, links), style, sources, pages, variants, history, and skills (skills_guide). Without a topic, the list.",
+			Description: "Guides by topic: wallet (cards, offers, purchases, a whole skill with its types), modules (widgets: render, sources, actions, links), style, sources, pages, variants, history, and skills (skills_guide). Without a topic, the list.",
 			Schema:      obj(map[string]prop{"topic": str("A topic from the list", 40)}),
 			Call: func(_ context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {

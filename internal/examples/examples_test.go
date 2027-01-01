@@ -126,13 +126,13 @@ func TestTheGuideThatFitsBestAnswers(t *testing.T) {
 	}
 }
 
-// A program from outside takes 10000 bytes at once, and the guide of the Wallet has to come whole.
-func TestTheWalletGuideIsOneAnswer(t *testing.T) {
+// A program from outside takes 10000 bytes at once: 9600 of the text and the line that says how to go on.
+func TestTheWalletGuideHasItsCodeInTheFirstAnswer(t *testing.T) {
 	d, err := Doc("wallet")
-	if err != nil || len(d) > 9850 || strings.Contains(d, "{{") {
-		t.Fatalf("%d bytes, %v", len(d), err)
+	if code := strings.Index(d, "\n## Its types and tests"); err != nil || code < 0 || code > 9600 || len(d) > 2*9600 || strings.Contains(d, "{{") {
+		t.Fatalf("%d bytes, the code ends at %d, %v", len(d), code, err)
 	}
-	for _, want := range []string{"`index.ts`", "`sync.ts`", "traffic.replay", "defineWallet", "tasks_schedule"} {
+	for _, want := range []string{"`index.ts`", "`sync.ts`", "traffic.replay", "defineWallet", "tasks_schedule", "`types.ts`", "`sync.test.ts`", "interface FlowFilter"} {
 		if !strings.Contains(d, want) {
 			t.Errorf("the guide lost %s", want)
 		}
