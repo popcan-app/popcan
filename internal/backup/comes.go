@@ -182,7 +182,7 @@ func (p *Popcan) release(ctx context.Context, pl places.Place) error {
 	}
 	mine, end, err := p.lane(ctx, pl.ID, rankPiece)
 	if err != nil {
-		return nil //nolint:nilerr // other work goes on there, and the next round comes by again
+		return nil
 	}
 	defer end()
 	if owes, err := p.owes(mine, pl.ID); err != nil || owes {
