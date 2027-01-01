@@ -84,6 +84,10 @@ func TestDecodeDetails(t *testing.T) {
 		{"a result may be a string or blocks", []string{
 			`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"x"},{"type":"tool_result","tool_use_id":"b","is_error":true,"content":[{"type":"text","text":"y"},{"type":"image"}]}]}}`,
 		}, []agentcli.Event{agentcli.ToolResult{ID: "a", Text: "x"}, agentcli.ToolResult{ID: "b", Text: "y\n[image]", Failed: true}}},
+		{"loading the words of a tool is no step", []string{
+			`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"a","name":"ToolSearch","input":{"query":"select:mcp__popcan__docs_get"}}]}}`,
+			`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":[{"type":"tool_reference","tool_name":"mcp__popcan__docs_get"}]}]}}`,
+		}, nil},
 		{"the CLI's own notes are not the agent's words", []string{
 			`{"type":"assistant","message":{"model":"<synthetic>","content":[{"type":"text","text":"You are signed in as someone"}]}}`,
 		}, nil},
@@ -103,7 +107,7 @@ func TestTurnKeepsTheCLIToPopcansTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := strings.Join(c.Argv, " ")
-	for _, want := range []string{"--tools  --setting-sources  ", "--strict-mcp-config", "--permission-mode dontAsk", "--allowedTools mcp__popcan", "--disable-slash-commands", "--system-prompt-snapshot off", "--resume abc"} {
+	for _, want := range []string{"--tools ToolSearch --setting-sources  ", "--strict-mcp-config", "--permission-mode dontAsk", "--allowedTools mcp__popcan ToolSearch", "--disable-slash-commands", "--system-prompt-snapshot off", "--resume abc"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("no %q in %s", want, args)
 		}
@@ -141,6 +145,25 @@ func TestTurnKeepsTheCLIToPopcansTools(t *testing.T) {
 	}
 }
 
+func TestTheToolsAreNamedAndLoadedByNeed(t *testing.T) {
+	turn := agentcli.Turn{Prompt: "p", System: "s", Tools: []string{"docs_get", "store_search"}, MCP: agentcli.MCP{URL: "http://x/mcp", Token: "t"}}
+	c, err := New().Turn(turn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sys := string(c.Files["system"])
+	if !strings.HasPrefix(sys, "s\n\n") || !strings.Contains(sys, "select:mcp__popcan__docs_get,") || !strings.HasSuffix(sys, ": docs_get, store_search.") {
+		t.Errorf("%q", sys)
+	}
+	if c.Env["ENABLE_TOOL_SEARCH"] != "true" || !strings.Contains(string(c.Files["mcp.json"]), `"alwaysLoad":false`) {
+		t.Error("every tool would be in every request")
+	}
+	turn.Quick = true
+	if c, err = New().Turn(turn); err != nil || string(c.Files["system"]) != "s" {
+		t.Errorf("%q, %v", c.Files["system"], err)
+	}
+}
+
 func TestTurnWithFiles(t *testing.T) {
 	c, err := New().Turn(agentcli.Turn{Prompt: "p", Workspace: true, MCP: agentcli.MCP{URL: "http://x/mcp", Token: "t", CallTimeout: time.Hour}})
 	if err != nil {
@@ -151,9 +174,9 @@ func TestTurnWithFiles(t *testing.T) {
 	}
 	args := strings.Join(c.Argv, " ")
 	for _, want := range []string{
-		"--restricted --add-dir /workspace /packages --settings /run/popcan/settings.json --tools Read,Edit,Write,Glob,Grep --setting-sources  ",
+		"--restricted --add-dir /workspace /packages --settings /run/popcan/settings.json --tools Read,Edit,Write,Glob,Grep,ToolSearch --setting-sources  ",
 		"--disable-slash-commands", "--strict-mcp-config --mcp-config /run/popcan/mcp.json",
-		"--allowedTools mcp__popcan Read(//workspace/**) Edit(//workspace/**) Read(//packages/**) --permission-mode dontAsk",
+		"--allowedTools mcp__popcan ToolSearch Read(//workspace/**) Edit(//workspace/**) Read(//packages/**) --permission-mode dontAsk",
 	} {
 		if !strings.Contains(args, want) {
 			t.Errorf("no %q in %s", want, args)

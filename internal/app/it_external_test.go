@@ -422,13 +422,13 @@ func TestITExternalAgent(t *testing.T) {
 			t.Fatalf("%+v", v.Chat)
 		}
 		after, _ := model.last()
-		own := []string{"Read", "Edit", "Write", "Glob", "Grep"}
+		own := []string{"Read", "Edit", "Write", "Glob", "Grep", "ToolSearch", "DeferredToolPlaceholder"}
 		for _, n := range slices.Concat(first, after) {
 			if !strings.HasPrefix(n, "mcp__popcan__") && !slices.Contains(own, n) {
 				t.Errorf("the CLI offers %s", n)
 			}
 		}
-		if !slices.Contains(first, "mcp__popcan__workspace_test") || !slices.Contains(first, "Edit") {
+		if slices.Contains(first, "mcp__popcan__workspace_test") || !slices.Contains(first, "ToolSearch") || !slices.Contains(first, "Edit") {
 			t.Errorf("a run with files starts with %v", first)
 		}
 		for _, it := range v.Items {

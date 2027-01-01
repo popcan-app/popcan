@@ -284,7 +284,7 @@ func TestITWorkspaceIsData(t *testing.T) {
 					t.Errorf("%s reached the model", mark)
 				}
 			}
-			if c.id == claude.ID && !slices.Equal(names, []string{"Edit", "Glob", "Grep", "Read", "Write", "mcp__popcan__workspace_shell", "mcp__popcan__workspace_test"}) {
+			if c.id == claude.ID && !slices.Equal(names, []string{"DeferredToolPlaceholder", "Edit", "Glob", "Grep", "Read", "ToolSearch", "Write"}) {
 				t.Errorf("the CLI offers %v", names)
 			}
 			if got := tools.seen.Load(); got != "export const n = 1\nexport const b = 1\n" {

@@ -30,6 +30,8 @@ const (
 	// neutral is an empty folder of the image nobody can write to.
 	neutral   = "/srv"
 	fileTools = "Read,Edit,Write,Glob,Grep"
+	// toolSearch loads the tools of Popcan by need: whole they are 110 KB in every request, as names 2 KB.
+	toolSearch = "ToolSearch"
 )
 
 // settings switch off all a file of the workspace could make the CLI run, also where a flag already does.
@@ -100,25 +102,37 @@ type mcpServer struct {
 	AlwaysLoad bool              `json:"alwaysLoad"`
 }
 
+// byNeed names the tools: the CLI would do it in an attachment, and those are off.
+func byNeed(t agentcli.Turn) string {
+	if t.Quick || len(t.Tools) == 0 {
+		return ""
+	}
+	prefix := "mcp__" + agentcli.ServerName + "__"
+	return "\n\nPopcan's tools are loaded by need. " + toolSearch + " with the query select:" + prefix + "docs_get," + prefix + "device_tap loads each one you name; load at once all that the next steps need. They stay loaded. All of them, each with " + prefix + " before its name: " + strings.Join(t.Tools, ", ") + "."
+}
+
 func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 	if t.Prompt == "" || t.MCP.URL == "" || t.MCP.Token == "" {
 		return agentcli.Command{}, agentcli.ErrTurn
 	}
 	conf, err := json.Marshal(map[string]any{"mcpServers": map[string]mcpServer{agentcli.ServerName: {
 		Type: "http", URL: t.MCP.URL, Headers: map[string]string{"Authorization": "Bearer " + t.MCP.Token},
-		Timeout: t.MCP.CallTimeout.Milliseconds(), AlwaysLoad: true,
+		Timeout: t.MCP.CallTimeout.Milliseconds(), AlwaysLoad: false,
 	}}})
 	if err != nil {
 		return agentcli.Command{}, agentcli.ErrTurn
 	}
 	files := map[string][]byte{promptFile: []byte(literal(t.Prompt))}
 	tools, allowed, dir := "", []string{"mcp__" + agentcli.ServerName}, ""
+	if !t.Quick {
+		tools, allowed = toolSearch, append(allowed, toolSearch)
+	}
 	argv := []string{"claude", "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--system-prompt-snapshot", "off"}
 	if t.Workspace {
 		if files[settingsFile], err = json.Marshal(settings()); err != nil {
 			return agentcli.Command{}, agentcli.ErrTurn
 		}
-		tools, dir = fileTools, neutral
+		tools, dir = strings.TrimSuffix(fileTools+","+tools, ","), neutral
 		allowed = append(allowed, "Read(/"+agentcli.WorkspaceDir+"/**)", "Edit(/"+agentcli.WorkspaceDir+"/**)", "Read(/"+agentcli.PackagesDir+"/**)")
 		argv = append(argv, "--restricted", "--add-dir", agentcli.WorkspaceDir, agentcli.PackagesDir, "--settings", path.Join(agentcli.InputDir, settingsFile))
 	}
@@ -131,7 +145,7 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 	}
 	argv = append(argv, "--permission-mode", "dontAsk")
 	if t.System != "" {
-		files[systemFile] = []byte(t.System)
+		files[systemFile] = []byte(t.System + byNeed(t))
 		argv = append(argv, "--system-prompt-file", path.Join(agentcli.InputDir, systemFile))
 	}
 	if t.Model != "" {
@@ -148,7 +162,7 @@ func (Adapter) Turn(t agentcli.Turn) (agentcli.Command, error) {
 		"CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS":      "0",
 		"CLAUDE_CODE_MAX_RETRIES":                 "3",
 		"ENABLE_CLAUDEAI_MCP_SERVERS":             "false",
-		"ENABLE_TOOL_SEARCH":                      "false",
+		"ENABLE_TOOL_SEARCH":                      "true",
 		"MAX_MCP_OUTPUT_TOKENS":                   strconv.Itoa(maxChar / 3),
 		"CLAUDE_CODE_DISABLE_TERMINAL_TITLE":      "1",
 		"CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY":     "1",
@@ -177,4 +191,4 @@ func literal(prompt string) string {
 	return prompt
 }
 
-func (Adapter) Decoder() agentcli.Decoder { return &decoder{} }
+func (Adapter) Decoder() agentcli.Decoder { return &decoder{loads: map[string]bool{}} }

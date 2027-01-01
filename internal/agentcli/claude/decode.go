@@ -68,6 +68,8 @@ type decoder struct {
 	failure string
 	limited bool
 	reset   time.Time
+	// loads are calls that only bring the words of tools; they are no step of the work.
+	loads map[string]bool
 }
 
 func (d *decoder) Line(raw []byte) []agentcli.Event {
@@ -96,6 +98,8 @@ func (d *decoder) Line(raw []byte) []agentcli.Event {
 			switch {
 			case b.Type == "text" && strings.TrimSpace(b.Text) != "":
 				out = append(out, agentcli.Text{Text: b.Text})
+			case b.Type == "tool_use" && b.Name == toolSearch:
+				d.loads[b.ID] = true
 			case b.Type == "tool_use" && b.ID != "":
 				use := agentcli.ToolUse{ID: b.ID, Name: strings.TrimPrefix(b.Name, "mcp__"+agentcli.ServerName+"__"), Input: b.Input}
 				use.File, use.Writes = fileOf(b.Name, b.Input)
@@ -104,7 +108,7 @@ func (d *decoder) Line(raw []byte) []agentcli.Event {
 		}
 	case "user":
 		for _, b := range blocks(l.Message.Content) {
-			if b.Type == "tool_result" && b.ToolUseID != "" {
+			if b.Type == "tool_result" && b.ToolUseID != "" && !d.loads[b.ToolUseID] {
 				out = append(out, agentcli.ToolResult{ID: b.ToolUseID, Text: plain(b.Content), Failed: b.IsError})
 			}
 		}

@@ -6501,3 +6501,13 @@ Decided by the agent and may be revisited. A full report of a real screen of abo
 
 - **One line for a button and the texts in it**, no groups without a text or an action, and a resource id only where no other node has it. Screens of 73 to 115 nodes went from 3.6 to 5.2 KB (two of them cut) to 0.9 to 1.8 KB. `device_ui_tree` still has every node.
 - **Whole screens have numbers, and the last 6 are remembered.** Going back to one is told as `s1, unchanged` or by what is new, moved or gone. When the differences add up to as many lines as the screen has, it is given whole again. `device_ui_tree` with `full` always prints everything, for agents whose context lost it.
+
+## 582. Claude Code loads tools by need, and the guide of the Wallet holds its types (2027-01-01, amends 92, 579)
+
+Decided by the agent and may be revisited. Measured with the published programs against a model in memory, the first request of a run with all 122 tools: Antigravity 44 KB, Codex 38 KB, Claude Code 122 KB. Antigravity gives its model only the names of the tools and reads the schema of one from a file, Codex has a search of its own. So what makes a long chat with them large is what tools answered before, not Popcan's tools.
+
+- **Claude Code gets its tool search.** The first request is 13 KB, and 29 KB with eight tools loaded. It would list the names in an attachment, and those are off because they can carry the sign-in file, so Popcan puts the names into the system prompt. Loading is no step in the chat.
+- **Nothing depends on `tools/list_changed`.** The list a program gets stays whole. Hiding tools behind one of ours was rejected: two of the programs would gain nothing, and a program that loads by need would have to search twice.
+- **The built-in agent and programs that list everything** still get every tool of their set. The `work` argument, which 40 tools repeat, has shorter words.
+- **`docs_get wallet` has two parts for a program that takes 10000 bytes**: what to do with the code, then its types, its tests and the types of `popcan` such a skill uses, shortened. In the real task an agent read eight files of types for it. A test compares the shortened types with the real declarations.
+- **`AGENTS.md` of the workspace names one thing to read for each kind of task**, and says not to read back what was just written.

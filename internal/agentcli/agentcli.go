@@ -121,6 +121,8 @@ type Turn struct {
 	Model   string
 	Session string
 	MCP     MCP
+	// Tools are the names of what MCP serves, for a CLI that loads tools by need and does not list them itself.
+	Tools []string
 	// Workspace lets the CLI read and change files in WorkspaceDir with its own tools, and nothing else.
 	Workspace bool
 	// Quick is one of Popcan's own short requests: no tools, no session, System as the only system prompt, low effort and

@@ -505,6 +505,9 @@ func (h *Host) Run(ctx context.Context, id string, t Turn, tools mcp.RunTools, e
 	defer end()
 	caps := g.a.Info().Capabilities
 	at := agentcli.Turn{Prompt: t.Prompt, System: t.System, Workspace: d != nil, Quick: t.Quick, MCP: agentcli.MCP{URL: h.o.Gateway.MCPURL(), Token: token, CallTimeout: CallTimeout}}
+	for _, tool := range tools.Tools() {
+		at.Tools = append(at.Tools, tool.Name)
+	}
 	if !caps.SystemPrompt {
 		at.Prompt, at.System = t.System+"\n\n"+t.Prompt, ""
 	}
