@@ -618,7 +618,7 @@ func (s *Service) news(m Machine, v SystemMachine) (holes, kernel, back []string
 
 // setupWhy is what the owner reads for a Setup.
 var setupWhy = map[string]string{
-	"files":            "Popcan's own files there may be older than Popcan, so some things may not work, such as installing an app. After this once every update brings them along.",
+	"files":            "Popcan's own files on the machine may be older than Popcan, so some things may not work, such as installing an app. After this once every update brings them along.",
 	wire.SetupParts:    "This version needs a program that is not there yet, so some things may not work.",
 	wire.SetupSettings: "New settings came with an update. They count after this or after a restart.",
 }

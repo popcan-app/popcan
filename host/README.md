@@ -4,7 +4,7 @@ The machine Popcan runs on: Alpine 3.25 on a server or virtual machine of its ow
 
 | File              | What it is                                                                                                                    |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `setup.sh`        | makes a fresh Alpine 3.25 that machine; run again, it brings the files and packages up to date and keeps `/etc/conf.d/popcan` |
+| `setup.sh`        | makes a fresh Alpine 3.25 that machine; run again, it brings packages, files and settings up to date and keeps `/etc/conf.d/popcan` |
 | `helper.conf`     | becomes `/etc/conf.d/popcan` with `setup.sh --helper`: a machine that works for a Popcan elsewhere                            |
 | `packages`        | what it installs                                                                                                              |
 | `root/`           | files copied to `/` as they are                                                                                               |
@@ -26,6 +26,14 @@ The setup link in that output is a secret until the owner exists. The server dow
 ## The server's container
 
 `popcan-server` reads `/etc/conf.d/popcan`, pulls the image, makes the new container and only then stops the old one, gives files in the data directory to the server's user (uid 65532) and starts the new server. When that does not start, the old one gets its name back and runs again; when `popcan-server` itself was cut off there, its next run does that first. Run it after every change of the settings and for every update. When the image cannot be pulled, or its signature does not fit, it says so and takes the one that is here; when the container cannot be made, for example because of a setting, the old one goes on running. An image named `localhost/...` is never pulled or checked. It stops before it changes anything when `DATA` is a folder with files of others and no `popcan.db`, since that is probably the wrong folder.
+
+**Popcan's own files come out of the same image** (DECISIONS 566). The image has `root/` and `packages` in `/usr/local/share/popcan/host`. Once the image is checked, `popcan-files take` mounts it read-only by its ID, compares, writes every file that differs beside its place and then renames them all. The files of before wait in `/var/lib/popcan-files/before` until the new server has shown that it works. Then the new `popcan-server` goes on, with the ID as its fourth word, and makes the folders of `popcan-apps ground`. When the server does not start, the files go back before the old one starts. A run that was cut off is ended by the next one, which `popcan-wishes` begins at the start of the machine. Helpers and servers that follow another one take the same way, and so does an image of the owner. An image without that folder leaves the files as they are. So does a run with another file of settings than the one beside these scripts.
+
+- `popcan-wishes` is not restarted, which would cut off a wish. It looks after each round whether its file is another one and goes on as that.
+- `podman-sock` restarts and `sshd` reads its settings again when their files changed. Podman, the engine for server apps, the phone and the apps go on.
+- `/etc/conf.d/popcan` and what begins with that name are never taken from the image.
+
+**What stays with `setup.sh`:** the packages in `packages`, the services in `root/usr/local/lib/popcan/services` (add a new one there, or nobody hears that it is missing), the kernel and its command line, and everything Alpine reads only at a start: `modules-load.d`, `sysctl.d`, `/etc/conf.d`, `/etc/containers`, `/etc/popcan/apps.conf` and the service file of `popcan-wishes`. Files of the last kind come with an update and count after `setup.sh` or a restart of the machine; `/run/popcan-setup` names them until then. `popcan-system` writes `setup none`, `parts` or `settings` into its report, and the panel shows the command (DECISIONS 567). A report without that line is from a machine whose scripts do not know `popcan-files` yet. It needs `setup.sh` once. A file that a new version no longer has stays where it is.
 
 `popcan-image` brings the image here for it, for `popcan-join` and for `popcan-wishes`. The Popcan that is on the machine names the new image by its digest after it checked who built it (`popcan release find`, in a container without rights or data), and only that digest is pulled; then it gets the name in the settings. So the name of an image here always means one that was checked. Exit code 3 is a signature that does not fit: nothing changed. For the first image, and for a version from before this check, there is nobody on the machine to ask. Then the image is pulled, and GitHub is asked over HTTPS whether the workflow of Popcan built it, before it runs. When GitHub knows of no such build the image is removed again. When GitHub does not answer, for example because too many asked from this address, the script says so and goes on. An image that is not below `ghcr.io/popcan-app/` is the owner's own and is not checked.
 
@@ -91,7 +99,7 @@ What this does not cover:
 
 - A kernel that does not come as far as the start scripts. Nothing on the machine runs then, and it needs the console of the provider or a rescue system: unpack `/var/lib/popcan-system/before/files.tar` over the disk.
 - Files of settings: `apk` puts a new version of one that was changed beside it as `.apk-new`.
-- The files of this folder and a new release of Alpine. Those come with `setup.sh`.
+- A new release of Alpine, which comes with `setup.sh`.
 
 ## The engine for server apps
 

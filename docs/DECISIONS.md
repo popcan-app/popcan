@@ -6406,6 +6406,40 @@ Decided by the agent and may be revisited.
 - **Where no browser can keep a cookie, the panel offers the tab at once.** That is http at any other address when panel and app are two sites, an app without https in a panel with it, and a panel opened at another address than the one the door knows, whose frame the door would refuse.
 - **Popcan's own look at an app after a setup has no session and says so.** It used a word that is none, which the sign-in rightly refused, and fell back to the password with a warning. Without a session the sign-in answers only calls from inside this process: `oidc` refuses a browser without one, and so does `Manager.Enter`, the only way from the door.
 
+## 566. An update brings Popcan's own files of the machine out of its image (2027-01-01, amends 292)
+
+Decided by the agent and may be revisited. Before, only `setup.sh` brought them, nobody was told, and a newer server missed a folder that the older scripts did not make.
+
+- **The image carries `host/root` and the list of packages, and `popcan-server` takes them from exactly the image whose signature was checked**, by its ID and mounted read-only. Rejected: the network, which would need a second check, and the running container, whose process could have written them.
+- **All or none.** Each file is written beside its place and then renamed, and those of before are kept until the new server works. They go back with the old server. A cut in the middle is ended by the next run or the next start of the machine.
+- **Nothing that runs is stopped for it:** neither the phone, nor the apps, nor a wish. `popcan-wishes` goes on as its new file once the wish at hand is done.
+- **The settings of the owner are never taken from the image**, even when one has such a file.
+- **A `popcan-server` from before does not know this.** Such a machine needs `setup.sh` once. Rejected: letting the server put the files there through Podman's socket. It can, but then what a broken-in server writes would be run by root as a matter of course.
+
+## 567. What only the setup brings is said, with its command (2027-01-01)
+
+Decided by the agent and may be revisited. Packages, services, the kernel with its command line and what Alpine reads only at a start stay with `setup.sh`: an update that installs packages or restarts Podman would take the phone down without being asked.
+
+- **`popcan-system` reports it**, since only root can tell, and the panel shows it where the updates of that machine stand, with the command. The Inbox tells it once.
+- **Settings that came with an update offer a restart too**, because that is enough for them.
+- **A machine whose report says nothing counts as one with old files.** That is how those of before are found.
+
+## 568. A fault of the machine is not a machine that is away (2027-01-01, amends 381)
+
+Decided by the agent and may be revisited.
+
+- **`away` is only for what waiting can mend.** What an engine or a helper answered with a refusal is `refuses`: it is tried for a minute, since an engine can be busy, and for a quarter of an hour on the way back. On the way back it used to be tried for ever, which held the app without an end for a fault that does not pass.
+- **A folder or a right of the setup that is missing is `host` and ends the job at once.** The answer names the setup and its command.
+- **Every status of the engine below 500 that is not "missing" is a refusal too.** It was called away before.
+- **The step that confirms a move goes on trying**, whatever refuses: the app is on its new server already.
+
+## 569. A job says what it waits for and since when, and an agent hears whose fault it is (2027-01-01)
+
+Decided by the agent and may be revisited.
+
+- **The moment is kept with the job**, so it survives a restart of the server.
+- **The agent of a setup gets the sentence of the panel when the fault lies with the server**, and that it cannot mend it. With the code alone it went on changing a file that was right. `server_app_look` has the same in `trouble`.
+
 ## 575. Agents read traffic as shapes first (2027-01-01, amends 86, 117)
 
 Decided by the agent and may be revisited. Every round of a chat repeats the whole context, so a large answer of a tool is paid for again and again. In one real task most of the tokens went to raw JSON and to searches for guessed words.

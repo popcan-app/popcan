@@ -247,12 +247,12 @@ func TestAnUpdateThatWasCutOffIsEnded(t *testing.T) {
 		}
 		return m, before
 	}
-	m, before := cut(t)
+	m, _ := cut(t)
 	if calls, out, err := m.server(t, "HERE=1", "RUNS=true"); err != nil {
 		t.Fatal(err, out, calls)
 	}
 	m.isNew(t, "the next run")
-	m, before = cut(t)
+	m, before := cut(t)
 	if _, out, err := m.server(t, "HERE=1", "RUNS=true", "BROKEN=1"); err == nil {
 		t.Fatal(out)
 	}

@@ -154,7 +154,9 @@ Working with the virtual machine:
 
 ## Update
 
-Run `popcan-server` as root. The Popcan that runs checks first that the new image was built by Popcan, then it is downloaded and replaces the server; the data and the settings stay. When the signature does not fit, it says so and the old version goes on. When the new server does not start, the old one runs again. The phone goes on running; the server replaces only the helper container beside it.
+Run `popcan-server` as root. The Popcan that runs checks first that the new image was built by Popcan, then it is downloaded and replaces the server; the data and the settings stay. When the signature does not fit, it says so and the old version goes on. When the new server does not start, the old one runs again. The phone and the apps on the server go on running; the server replaces only the helper container beside the phone.
+
+The same run brings Popcan's own files on the machine, such as `popcan-server` itself, out of the image that was checked. They come all or not at all, and go back with the old server when the new one does not start. `/etc/conf.d/popcan` is never changed.
 
 A version knows the signing keys of its own time. One that was not updated for very long may therefore refuse every newer one. The check can be passed over by hand, as root. Look first that `gh attestation verify oci://ghcr.io/popcan-app/popcan:latest --repo popcan-app/popcan` succeeds on a computer of yours, then run `podman pull` with the name in `IMAGE` of `/etc/conf.d/popcan`, and `popcan-server` once more: it goes on with the image that is here.
 
@@ -162,7 +164,13 @@ A version knows the signing keys of its own time. One that was not updated for v
 
 Alpine under Popcan is asked for updates once a day. Popcan tells you when some of them fix known vulnerabilities and when a new kernel waits. Nothing is installed by itself: one press installs the packages while the phone goes on, and a new kernel is installed with a restart of the server, at once or when nobody uses it. When Popcan does not work with the new version, the server goes back to the one before. Only a kernel that does not start at all needs the console of your provider; [host/README.md](../host/README.md) says how. As root, `popcan-system update` and `popcan-system restart` do the same.
 
-Popcan's own files on the machine come with a newer copy of the folder:
+Three things an update does not bring. When one of them is due, Popcan tells you in the Inbox and shows the command in Settings → System, or on the page of the server when it is another one:
+
+- a package or a service that Popcan needs and the machine lacks,
+- settings of the kernel, of Podman and of the system's services, which count only after the setup or a restart of the machine,
+- a machine set up before 2027-01-01. Its `popcan-server` does not know how to take files out of the image, so run the setup there once. After that the updates do it.
+
+The setup is run again like this, as root, with `--helper` at the end on a server that helps another one:
 
 ```sh
 wget -qO- https://github.com/popcan-app/popcan/archive/refs/heads/main.tar.gz | tar -xz popcan-main/host
