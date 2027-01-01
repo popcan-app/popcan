@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -105,7 +106,10 @@ func named(err error) bool {
 	if _, done := errors.AsType[*callError](err); done {
 		return true
 	}
-	return slices.ContainsFunc(callSignals, func(k error) bool { return errors.Is(err, k) })
+	told := errors.Is(err, scripthost.ErrScript)
+	return slices.ContainsFunc(callSignals, func(k error) bool {
+		return errors.Is(err, k) && (!told || k != context.Canceled && k != context.DeadlineExceeded) //nolint:errorlint // the very values of the list
+	})
 }
 
 // kindAndWords cut an error into the text of its kind, which stays in front, and what it says.
@@ -197,6 +201,12 @@ func explain(module, full, name, words string, test bool) string {
 	case "limit exceeded":
 		return "limit exceeded: what was asked for, or its answer, is too large"
 	}
+	if module == "db" && strings.Contains(words, "no such table: ") {
+		words += "; make it first with db.table or db.migrate"
+		if test {
+			words += ", a test file starts with empty databases"
+		}
+	}
 	return strings.TrimPrefix(words, "not found: ")
 }
 
@@ -205,8 +215,11 @@ func shownArgs(full string, a []any, words string) string {
 	for _, i := range namedArgs[full] {
 		switch v := argAt(a, i).(type) {
 		case string:
-			if full == "http.fetch" || full == "devices.open" {
-				v = sketch.MaskURL(v)
+			switch {
+			case full == "http.fetch", full == "devices.open":
+				v = safeURL(v)
+			case moduleOf(full) == "db" && !plainName.MatchString(v), full == "devices.key" && strings.ContainsAny(v, "0123456789"):
+				continue
 			}
 			if v = textcap.Line(v, 200); v != "" && !strings.Contains(words, v) {
 				out = append(out, strconv.Quote(v))
@@ -216,14 +229,57 @@ func shownArgs(full string, a []any, words string) string {
 		case map[string]any:
 			var sel agenttools.Selector
 			if full == "devices.act" && into(a, i, &sel) == nil && !strings.Contains(words, "no node with ") {
+				for _, said := range []*string{&sel.Text, &sel.Desc, &sel.Name} {
+					*said = codeLike.ReplaceAllString(*said, "(digits)")
+				}
 				out = append(out, sel.String())
 			}
 			if p, ok := v["path"].(string); ok && full == "traffic.replay" && !strings.Contains(words, p) {
-				out = append(out, strconv.Quote(textcap.Line(p, 200)))
+				out = append(out, strconv.Quote(textcap.Line(safeURL(p), 200)))
 			}
 		}
 	}
 	return strings.Join(out, ", ")
+}
+
+var (
+	plainName = regexp.MustCompile(`^[\w./-]{1,100}$`)
+	codeLike  = regexp.MustCompile(`\d(?:[ -]?\d){3,}`)
+	longToken = regexp.MustCompile(`^[\w=.~:-]{20,}$`)
+)
+
+func moduleOf(full string) string {
+	name, _, _ := strings.Cut(full, ".")
+	return name
+}
+
+// safeURL is an address without what may open something: who signs in, credentials and codes of its query, long tokens of its path.
+func safeURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "an address that does not parse"
+	}
+	if u.Opaque != "" {
+		return u.Scheme + ":..."
+	}
+	u.User, u.Fragment, u.RawFragment = nil, "", ""
+	segs := strings.Split(u.Path, "/")
+	for i, s := range segs {
+		if longToken.MatchString(s) && strings.ContainsAny(s, "0123456789") {
+			segs[i] = "redacted"
+		}
+	}
+	u.Path, u.RawPath = strings.Join(segs, "/"), ""
+	q := u.Query()
+	for k, vs := range q {
+		for i, v := range vs {
+			if strings.EqualFold(k, "code") || longToken.MatchString(v) && strings.ContainsAny(v, "0123456789") {
+				vs[i] = "redacted"
+			}
+		}
+	}
+	u.RawQuery = q.Encode()
+	return sketch.MaskURL(u.String())
 }
 
 const maxSignature = 300

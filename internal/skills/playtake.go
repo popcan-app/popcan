@@ -55,7 +55,7 @@ func (s *Service) PlayTake(ctx context.Context, files scripthost.Files, t takes.
 		params = json.RawMessage("{}")
 	}
 	env := scripthost.Env{
-		Modules: nameCalls(mods, true), Granted: []string{"*"}, Now: p.Now, Rand: takeRandom(t.Ref), Limits: scripthost.Limits{Timeout: testTimeout}, Slug: slug,
+		Modules: nameCalls(mods, false), Granted: []string{"*"}, Now: p.Now, Rand: takeRandom(t.Ref), Limits: scripthost.Limits{Timeout: testTimeout}, Slug: slug,
 		Run: &scripthost.Run{
 			Checkpoint: func(_ context.Context, cp scripthost.Checkpoint) (json.RawMessage, error) {
 				return played(p.Next(tapeCheck, cp.Name, nil))

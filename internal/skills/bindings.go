@@ -25,7 +25,6 @@ import (
 	"github.com/popcan-app/popcan/internal/errtext"
 	"github.com/popcan-app/popcan/internal/pagedef"
 	"github.com/popcan-app/popcan/internal/scripthost"
-	"github.com/popcan-app/popcan/internal/traffic/sketch"
 	"github.com/popcan-app/popcan/internal/widgetdef"
 	"github.com/popcan-app/popcan/internal/widgets"
 )
@@ -818,7 +817,7 @@ func (f fixtureHTTP) Do(_ context.Context, req fetch.Request) (fetch.Response, e
 	}
 	r, ok := f.responses[method+" "+req.URL]
 	if !ok {
-		return fetch.Response{}, fmt.Errorf("%w: no recorded answer for %q; %s", agenttools.ErrNotFound, method+" "+sketch.MaskURL(req.URL), f.has)
+		return fetch.Response{}, fmt.Errorf("%w: no recorded answer for %q; %s", agenttools.ErrNotFound, method+" "+safeURL(req.URL), f.has)
 	}
 	if r.Headers == nil {
 		r.Headers = map[string]string{}
@@ -860,7 +859,7 @@ func testHTTPModule(files scripthost.Files, phone agenttools.Files) scripthost.M
 			var has []string
 			for _, k := range slices.Sorted(maps.Keys(fx.responses)) {
 				method, at, _ := strings.Cut(k, " ")
-				has = append(has, method+" "+sketch.MaskURL(at))
+				has = append(has, method+" "+safeURL(at))
 			}
 			fx.has = file + " has: " + firstOf(has, maxNamedFlows)
 		}

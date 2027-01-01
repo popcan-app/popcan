@@ -26,6 +26,7 @@ type Devices struct {
 	clip     string
 	log      []string
 	recorded string
+	unseen   string
 	closed   map[int]bool
 }
 
@@ -74,6 +75,14 @@ func (d *Devices) Record(pkg string, n agenttools.UINode) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.recorded, d.treeUI = pkg, of(pkg, n)
+}
+
+// RecordNothing makes pkg the app of a phone whose screen nobody recorded: every app shows an empty screen, and why says so.
+func (d *Devices) RecordNothing(pkg, why string) {
+	d.Record(pkg, blank(pkg))
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.unseen = why
 }
 
 func of(pkg string, n agenttools.UINode) agenttools.UINode {
@@ -227,6 +236,9 @@ func (d *Devices) Shown() string {
 	of := ""
 	if t.Package != "" {
 		of = " of " + t.Package
+	}
+	if d.unseen != "" {
+		return "screen" + of + " is empty: " + d.unseen
 	}
 	return "screen" + of + " has: " + listed(t)
 }
@@ -419,6 +431,9 @@ func (d *Devices) Act(_ context.Context, display int, sel agenttools.Selector, a
 	}
 	hits := 0
 	if t := d.tree(display); !walk(t, sel, &hits) {
+		if d.unseen != "" {
+			return fmt.Errorf("%w: no node with %s, for the screen is empty: %s", agenttools.ErrNotFound, sel, d.unseen)
+		}
 		screen := "screen"
 		if d.recorded != "" {
 			screen = "recorded screen of " + d.recorded + " (fixtures/ui.json)"
@@ -465,6 +480,9 @@ func (d *Devices) StopApp(_ context.Context, pkg string, profile int) error {
 	defer d.mu.Unlock()
 	if !agenttools.ValidProfile(profile) {
 		return agenttools.ErrInvalid
+	}
+	if err := d.hasApp(pkg, profile); err != nil {
+		return err
 	}
 	delete(d.running, appKey(pkg, profile))
 	if d.recorded != "" {

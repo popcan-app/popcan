@@ -462,3 +462,20 @@ export const roll = fn({ why: "Rolls" }, () => [Math.random(), new Date().toISOS
 		t.Fatalf("%+v", res)
 	}
 }
+
+func TestAReplayRepeatsTheWordsOfARealError(t *testing.T) {
+	t.Parallel()
+	r := record(t, scene{slug: "letters", fn: "peek", params: `{}`, files: scripthost.Files{"index.ts": `import { fn, mail } from "popcan"
+export const meta = { name: "Letters" }
+export const peek = fn({ why: "Looks for a letter", needs: ["mail"] }, () => {
+  try {
+    return { text: mail.read("gone").text }
+  } catch (e) {
+    return { text: String((e as Error).message) }
+  }
+})
+`}})
+	if res, _ := r.svc.PlayTake(t.Context(), r.files, r.take, takes.Loose); !res.OK {
+		t.Fatalf("%+v\nreal %s", res, r.take.Returns)
+	}
+}

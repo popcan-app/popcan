@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -47,8 +48,11 @@ func (s *Service) testApps(ctx context.Context, files scripthost.Files) []string
 func testDevices(files scripthost.Files, apps []string) *fake.Devices {
 	devs := fake.New()
 	var tree *agenttools.UINode
+	unseen := screenFile + " is not there; save in it what devices.tree() answers on the phone"
 	if raw, ok := files[screenFile]; ok {
-		_ = json.Unmarshal([]byte(raw), &tree)
+		if json.Unmarshal([]byte(raw), &tree) != nil || tree == nil || reflect.DeepEqual(*tree, agenttools.UINode{}) {
+			tree, unseen = nil, screenFile+" is not one node { text, resource, bounds, children } as devices.tree() answers it"
+		}
 	}
 	owner := ""
 	all := []agenttools.App{}
@@ -71,6 +75,8 @@ func testDevices(files scripthost.Files, apps []string) *fake.Devices {
 		devs.SetApps(all)
 	}
 	switch {
+	case tree == nil && len(all) > 0:
+		devs.RecordNothing(all[0].Package, unseen)
 	case tree == nil:
 	case owner == "" && len(all) == 0:
 		devs.SetTree(*tree)

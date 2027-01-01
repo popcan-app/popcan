@@ -6518,10 +6518,10 @@ Decided by the agent and may be revisited. Measured with the published programs 
 
 Decided by the agent and may be revisited. An agent spent 15 rounds and 4.2 million tokens on the words "script error: not found" and then deleted its test.
 
-- **The apps of a test come from the skill itself**: `meta.app`, `meta.apps`, the `apps:` needs and every app the fixtures name. `fixtures/apps.json` is there for others and is never needed for the skill's own.
-- **One recorded screen belongs to one app.** It goes when the app is stopped and is back when it is started, and the checkpoints of a test look at the same phone as its calls. Rejected: several screens with rules for getting from one to the next, which would be a second app to write.
+- **The apps of a test come from the skill itself**: `meta.app`, `meta.apps`, the `apps:` needs and every app the fixtures name. Any other app can be neither started nor stopped, as on a phone without it. `fixtures/apps.json` is there for others and is never needed for the skill's own.
+- **One recorded screen belongs to one app.** It goes when the app is stopped and is back when it is started, and the checkpoints of a test look at the same phone as its calls. Without a recording that can be read the screen is empty, and the error says what the fixture lacks. Rejected: several screens with rules for getting from one to the next, which would be a second app to write.
 - **A test does not wait.** What the fixtures do not have will not come, so a checkpoint or `traffic.wait` fails at once instead of after 5 to 60 seconds.
-- **Errors are named in one place around all host functions**, so that no module can forget it. What an error is does not change, only its words. Arguments are repeated by a list of safe ones; texts, messages, values and credentials in addresses are not.
+- **Errors are named in one place around all host functions**, so that no module can forget it. What an error is does not change, only its words. Arguments are repeated by a list of safe ones; texts, messages, values, codes and credentials in addresses are not.
 - **A real phone's error does not list the screen.** Only a test does, where the screen is a fixture. A run's failure already keeps the near matches, behind the owner's switch for reading the screen.
 - **A failed test has up to three lines**: what went wrong, the place in the skill's files with up to two callers, the last step and the last checkpoint that passed. The places come from the runner (agents, "A failed test says where it broke"); with an older image that line is missing and the rest stays.
 

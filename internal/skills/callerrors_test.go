@@ -93,6 +93,37 @@ func TestANamedErrorIsStillWhatItWas(t *testing.T) {
 	}
 }
 
+func TestANamedErrorKeepsCodesAndKeysOfAddresses(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		full string
+		args []any
+		want string
+	}{
+		{"http.fetch", []any{"https://me:hunter2@api.shop.example/v1/orders/8?page=2"}, `http.fetch "https://api.shop.example/v1/orders/8?page=2": `},
+		{"http.fetch", []any{"https://api.shop.example/bot123456:AAhunter2hunter2hunter2/send?code=481516#access_token=hunter2"}, `http.fetch "https://api.shop.example/redacted/send?code=redacted": `},
+		{"traffic.replay", []any{float64(1), map[string]any{"path": "/v1/a?code=481516"}}, `traffic.replay "/v1/a?code=redacted": `},
+		{"devices.act", []any{float64(0), map[string]any{"text": "481 516"}, map[string]any{"kind": "click"}}, `devices.act text "(digits)": `},
+		{"devices.act", []any{float64(0), map[string]any{"text": "Offers 12"}, map[string]any{"kind": "click"}}, `devices.act text "Offers 12": `},
+		{"devices.key", []any{float64(0), "7"}, `devices.key: `},
+		{"devices.key", []any{float64(0), "back"}, `devices.key "back": `},
+	} {
+		module, name, _ := strings.Cut(c.full, ".")
+		if got := errtext.Of(nameCall(module, name, c.args, toolErr(agenttools.ErrNotFound), false)); !strings.HasPrefix(got, c.want) {
+			t.Errorf("%s, want %s", got, c.want)
+		}
+	}
+}
+
+func TestACallThatTookTooLongIsNamedToo(t *testing.T) {
+	t.Parallel()
+	late := toolErr(fmt.Errorf("%w: %w", agenttools.ErrUnavailable, context.DeadlineExceeded))
+	got := nameCall("devices", "tree", []any{float64(0)}, late, false)
+	if !strings.Contains(got.Error(), "devices.tree 0: unavailable: the phone is off") || ClassOf(causeOf(got)) != ClassTransient || !errors.Is(got, context.DeadlineExceeded) {
+		t.Fatal(got)
+	}
+}
+
 func TestANamedErrorKeepsSecrets(t *testing.T) {
 	t.Parallel()
 	const secret = "hunter2-s3cret"
@@ -101,6 +132,7 @@ func TestANamedErrorKeepsSecrets(t *testing.T) {
 		"devices.paste": {float64(0), secret},
 		"devices.act":   {float64(0), map[string]any{"text": "Password"}, map[string]any{"kind": "setText", "text": secret}},
 		"http.fetch":    {"https://api.shop.example/v1?token=" + secret, map[string]any{"headers": map[string]any{"authorization": secret}}},
+		"db.exec":       {"insert into cards values ('" + secret + "')"},
 		"kv.set":        {"k", secret},
 		"sms.send":      {"+37060000000", secret},
 		"storage.write": {"a.txt", secret},

@@ -96,6 +96,65 @@ func TestMissingFixturesAreNamed(t *testing.T) {
 	}
 }
 
+func TestATestWithoutAScreenSaysSo(t *testing.T) {
+	t.Parallel()
+	for raw, want := range map[string]string{
+		"":                       "fixtures/ui.json is not there; save in it what devices.tree() answers",
+		`[{ "text": "Offers" }]`: "fixtures/ui.json is not one node",
+		`{ "text": `:             "fixtures/ui.json is not one node",
+		`{ "root": {} }`:         "fixtures/ui.json is not one node",
+	} {
+		files := rewards(nil)
+		if files["fixtures/ui.json"] = raw; raw == "" {
+			delete(files, "fixtures/ui.json")
+		}
+		o := oneOutcome(t, files)
+		if o.OK || !strings.HasPrefix(o.Error, `devices.act: no node with text "Offers" (exact), for the screen is empty: `+want) || !strings.Contains(o.Error, "\nat sync.ts:6, from sync.ts:20") {
+			t.Errorf("%s: %s", raw, o.Error)
+		}
+	}
+}
+
+func TestTheLineIsRightBelowTypesAndInAHelper(t *testing.T) {
+	t.Parallel()
+	files := rewards(nil)
+	files["lib/cards.ts"] = `import { db } from "popcan"
+
+type Card = {
+  id: string
+  points: number
+}
+
+enum Kind {
+  Shop = "shop",
+}
+
+export function cards<T extends Card>(more: T[]): number {
+  const kind: Kind = Kind.Shop
+  return (
+    db.query(kind, "select id from cards where code = 'hunter2'").rows as unknown[]
+  ).length + more.length
+}
+`
+	files["sync.ts"] = `import { fn } from "popcan"
+import { cards } from "./lib/cards"
+
+interface Out {
+  n: number
+}
+
+export const sync = fn({ why: "Count", needs: ["db"] }, async (): Promise<Out> => {
+  await Promise.resolve()
+  return { n: cards([]) }
+})
+`
+	const want = `db.query "shop": statement failed: SQL logic error: no such table: cards; make it first with db.table or db.migrate, a test file starts with empty databases
+at lib/cards.ts:15, from sync.ts:10, sync.test.ts:4`
+	if o := oneOutcome(t, files); o.OK || o.Error != want {
+		t.Fatalf("got\n%s\nwant\n%s", o.Error, want)
+	}
+}
+
 func TestAFailedTestSaysWhatAndWhere(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -107,6 +166,12 @@ func TestAFailedTestSaysWhatAndWhere(t *testing.T) {
 			`devices.launch: the fake phone has no app "com.greenleaf.other"; its apps come from meta.app, meta.apps and the fixtures (fixtures/apps.json lists more), now ` + rewardsApp + `, com.android.settings
 at sync.ts:15, from sync.test.ts:4
 after step "Open Greenleaf" and checkpoint "Greenleaf is closed"`,
+		},
+		"an app to stop that is not there": {
+			map[string]string{"devices.stop(app)": `devices.stop("com.greenleaf.typo")`},
+			`devices.stop: the fake phone has no app "com.greenleaf.typo"; its apps come from meta.app, meta.apps and the fixtures (fixtures/apps.json lists more), now ` + rewardsApp + `, com.android.settings
+at sync.ts:13, from sync.test.ts:4
+after step "Open Greenleaf"`,
 		},
 		"a node that is not on the screen": {
 			map[string]string{`text: "Offers"`: `text: "Atgal"`},

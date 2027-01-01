@@ -427,7 +427,7 @@ func replayChange(a []any) (traffic.ReplayChange, error) {
 		return traffic.ReplayChange{}, errArgs
 	}
 	if _, err := traffic.ReplayURL("https://h.example/", ch); err != nil {
-		return traffic.ReplayChange{}, fmt.Errorf("%w: traffic.replay: path must start with / and have no dot segments, query no #", scripthost.ErrScript)
+		return traffic.ReplayChange{}, fmt.Errorf("%w: traffic.replay: path must start with / and have no dot segments and no ? (give query: { name: value }), query no #", scripthost.ErrScript)
 	}
 	return ch, nil
 }
@@ -559,5 +559,5 @@ func (src trafficSource) fixtureReplay(_ context.Context, work string, id uint64
 			return x, nil
 		}
 	}
-	return traffic.Flow{}, src.unrecorded("traffic.replay", f.Method+" "+sketch.MaskURL(u))
+	return traffic.Flow{}, src.unrecorded("traffic.replay", f.Method+" "+safeURL(u))
 }
