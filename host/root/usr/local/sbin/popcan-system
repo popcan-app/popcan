@@ -251,7 +251,11 @@ renew() {
 # An order of popcan-disks takes seconds, and one that erases must not be cut off in the middle.
 disks_rest() {
 	exec 8>"$root/run/popcan-disks.lock"
-	flock -w 300 8 || say "the disks are still at work"
+	for _ in $(seq 150); do
+		! flock -n 8 || return 0
+		sleep 2
+	done
+	say "the disks are still at work"
 }
 
 update() {

@@ -1,5 +1,6 @@
 # Seconds each package took in `go test -race -count=1 -p 4 -json ./...` with the flags of `make test`, 2026-12-25, on a busy Mac:
 # only their proportions matter. A package that is not listed counts as 2.
+110 github.com/popcan-app/popcan/internal/backup
 94 github.com/popcan-app/popcan/internal/store
 90 github.com/popcan-app/popcan/internal/machines/machinetest
 60 github.com/popcan-app/popcan/internal/machines/copies
@@ -18,18 +19,18 @@
 33 github.com/popcan-app/popcan/cmd/popcan
 32 github.com/popcan-app/popcan/internal/calls
 30 github.com/popcan-app/popcan/internal/pages
+30 github.com/popcan-app/popcan/host
 28 github.com/popcan-app/popcan/internal/appinstall
 28 github.com/popcan-app/popcan/internal/tasks
 27 github.com/popcan-app/popcan/internal/agent
 27 github.com/popcan-app/popcan/internal/digest
 26 github.com/popcan-app/popcan/internal/traffic
 26 github.com/popcan-app/popcan/internal/backup/engine/restic
+26 github.com/popcan-app/popcan/internal/backup/engine/restic
 25 github.com/popcan-app/popcan/internal/webcontent
 24 github.com/popcan-app/popcan/internal/barcode
 24 github.com/popcan-app/popcan/internal/catalogue/fdroid
 24 github.com/popcan-app/popcan/internal/mcpclient
-110 github.com/popcan-app/popcan/internal/backup
-26 github.com/popcan-app/popcan/internal/backup/engine/restic
 22 github.com/popcan-app/popcan/internal/widgets
 21 github.com/popcan-app/popcan/internal/blocklist
 20 github.com/popcan-app/popcan/internal/traffic/sketch
@@ -119,7 +120,6 @@
 4 github.com/popcan-app/popcan/internal/mail
 4 github.com/popcan-app/popcan/internal/passkeys
 4 github.com/popcan-app/popcan/internal/sidecar
-3 github.com/popcan-app/popcan/host
 3 github.com/popcan-app/popcan/internal/agentcli/gateway
 3 github.com/popcan-app/popcan/internal/applive
 3 github.com/popcan-app/popcan/internal/auth/authtest

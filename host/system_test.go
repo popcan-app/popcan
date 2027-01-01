@@ -75,7 +75,7 @@ func (m aSystem) runs(t *testing.T, script, word, number string, env ...string) 
 	write(t, m.calls, "", 0o644)
 	cmd := exec.Command("sh", script, word, m.conf, number, m.root)
 	cmd.Env = append(programs(t, map[string]string{
-		"apk": systemApk, "id": "echo 0", "flock": "", "sleep": "", "sync": "", "uname": `echo "${RUNS:-old}"`, "reboot": `echo reboot >>"$CALLS"`,
+		"apk": systemApk, "id": "echo 0", "flock": `[ "$1" != -n ] || { echo "disks rest" >>"$CALLS"; [ "$(grep -c "disks rest" "$CALLS")" -gt 2 ]; }`, "sleep": "", "sync": "", "uname": `echo "${RUNS:-old}"`, "reboot": `echo reboot >>"$CALLS"`,
 		"timeout": `shift; exec "$@"`, "podman": `echo "podman $*" >>"$CALLS"; case "$*" in "container inspect"*) echo true ;; esac`,
 		"wget": `[ -z "${SICK:-}" ] || ! grep -q "$SICK" "$ROOT/usr/bin/tool" "$ROOT/boot/vmlinuz-lts"`,
 		"df":   `printf 'x\nx 1 1 %s 1 x\n' "${FREE:-9000000}"`, "zcat": `exec cat "$1"`, "cpio": "cat", "mkinitfs": "exit 1", "tar": tarOf,
@@ -185,6 +185,9 @@ func TestSystemRestartsWithANewKernelAndKeepsItWhenAllWorks(t *testing.T) {
 	report, calls := m.run(t, "restart", "10")
 	contains(t, report, "doing restart\n")
 	contains(t, calls, "reboot\n")
+	if rest := strings.LastIndex(calls, "disks rest\ndisks rest\n"); rest < 0 || rest > strings.Index(calls, "podman stop") {
+		t.Error("it does not wait for an order on a disk:", calls)
+	}
 	if server, phone := strings.Index(calls, "podman stop -t 30 popcan"), strings.Index(calls, "label=app.popcan.device"); server < 0 || phone < server {
 		t.Error("the phone ends before the server:", calls)
 	}

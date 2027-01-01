@@ -37,6 +37,7 @@ boot() {
 		-serial "file:$dir/console.log" -monitor "unix:$dir/monitor,server,nowait" \
 		-drive "file=$dir/main.qcow2,if=none,id=main,discard=unmap" -device virtio-blk-pci,drive=main,bootindex=1 \
 		-drive "file=$dir/seed.iso,if=virtio,format=raw,readonly=on" -device virtio-scsi-pci,id=scsi -device qemu-xhci,id=xhci,p2=8,p3=8 \
+		-device pcie-root-port,id=port1,chassis=1,slot=1 \
 		-nic "user,model=virtio,hostfwd=tcp:127.0.0.1:$port-:22"
 	up
 }
@@ -78,12 +79,13 @@ if "rror" in out: sys.exit(out)
 PY
 }
 made=0
-# plug DISK scsi|usb SERIAL puts the file DISK.raw in.
+# plug DISK scsi|usb|nvme SERIAL puts the file DISK.raw in.
 plug() {
 	made=$((made + 1))
 	monitor "drive_add 0 if=none,id=n$made,format=raw,file=$dir/$1.raw,discard=unmap"
 	case "$2" in
 	scsi) monitor "device_add scsi-hd,id=$1,bus=scsi.0,drive=n$made${3:+,serial=$3}" ;;
+	nvme) monitor "device_add nvme,id=$1,bus=port1,drive=n$made,serial=$3" ;;
 	usb) monitor "device_add usb-storage,id=$1,bus=xhci.0,drive=n$made${3:+,serial=$3}" ;;
 	esac
 }
@@ -197,7 +199,7 @@ expect busy forget "$A"
 plug d scsi SERIALD
 seen SERIALD
 printed="$(of SERIALD 3)"
-in_vm "for x in /sys/block/sd*; do ! grep -aq SERIALD \$x/device/vpd_pg80 || d=\${x##*/}; done; echo \$d >/root/d; setsid sh -c \"exec 5</dev/\$d; sleep 1000\" </dev/null >/dev/null 2>&1 & sleep 1"
+in_vm "for x in /sys/block/sd*; do ! grep -asq SERIALD \$x/device/vpd_pg80 || d=\${x##*/}; done; echo \$d >/root/d; setsid sh -c \"exec 5</dev/\$d; sleep 1000\" </dev/null >/dev/null 2>&1 & sleep 1"
 expect used erase "$printed" empty
 in_vm 'for p in /proc/[0-9]*; do ! [ "$(readlink $p/fd/5)" = "/dev/$(cat /root/d)" ] || kill ${p#/proc/}; done'
 in_vm 'mkswap /dev/$(cat /root/d) >/dev/null && swapon /dev/$(cat /root/d)'
@@ -240,7 +242,7 @@ step "a foreign disk is looked at and stays as it is"
 disk d
 plug d scsi SERIALF
 seen SERIALF
-in_vm 'for x in /sys/block/sd*; do grep -aq SERIALF $x/device/vpd_pg80 && d=${x##*/}; done; echo "label: gpt
+in_vm 'for x in /sys/block/sd*; do grep -asq SERIALF $x/device/vpd_pg80 && d=${x##*/}; done; echo "label: gpt
 size=6G, name=FAMILY" | sfdisk -q /dev/$d; mdev -s; sleep 1; mkfs.ext4 -q -L "Our photos" /dev/${d}1; mkdir -p /mnt/f; mount /dev/${d}1 /mnt/f; mkdir "/mnt/f/Summer 2019" /mnt/f/Tax; echo x >/mnt/f/letter.txt; umount /mnt/f'
 expect ok look
 until_report '^part [0-9]+ 1 6442450944 ext4 Our%20photos '
@@ -251,6 +253,24 @@ until_report '^folder Summer%202019$'
 expect ok guest
 [ "$was" = "$(sum d)" ] || fail "looking at a disk changed it"
 in_vm "[ -z \"\$(grep ' $top/guest' /proc/self/mountinfo)\" ]" || fail "the foreign disk stays open"
+
+in_vm "apk add -q exfatprogs ntfs-3g-progs xfsprogs dosfstools >/dev/null"
+for kind in exfat ntfs xfs vfat btrfs; do
+	disk f 2G
+	plug f nvme "KIND$kind"
+	seen "KIND$kind"
+	in_vm "case $kind in ntfs) mkfs.ntfs -q -Q -F /dev/nvme0n1 ;; *) mkfs.$kind /dev/nvme0n1 ;; esac >/dev/null 2>&1"
+	expect ok look
+	until_report "^part [0-9]+ 0 [0-9]+ $kind "
+	was="$(sum f)"
+	expect ok guest "$(of "KIND$kind" 3)"
+	until_report "^guest [0-9a-f]{64} $kind "
+	expect ok guest
+	[ "$was" = "$(sum f)" ] || fail "looking at $kind changed the disk"
+	[ "$kind" != btrfs ] || expect foreign use "$(report | awk '$1 == "part" && $3 == 0 && $5 == "btrfs" { print $7 }')"
+	pull f
+	away "KIND$kind"
+done
 
 step "a disk in use is not let go"
 in_vm "podman run -d --name holds -v $top/$C/apps/data:/d docker.io/library/alpine:3.25 sh -c 'exec 5>/d/f; sleep 100000'" >/dev/null 2>&1
@@ -269,6 +289,21 @@ state "$C" here
 step "a check"
 expect ok check "$C"
 until_report "^disk $C here [0-9]+ [0-9]+ 0 0 [0-9]+ " 120
+in_vm "mkdir '$top/$C/apps/data/my photos'; yes popcan-damaged-here | head -c 4000000 >'$top/$C/apps/data/my photos/a b.jpg'; echo fine >$top/$C/apps/data/fine; sync"
+expect ok close "$C"
+python3 - "$dir/c.raw" <<'PY'
+import mmap, sys
+with open(sys.argv[1], "r+b") as f:
+    m = mmap.mmap(f.fileno(), 0)
+    at = m.find(b"popcan-damaged-here\npopcan-damaged-here") // 4096 * 4096 + 65536
+    assert b"popcan-damaged-here" in m[at:at + 4096]
+    m[at:at + 4096] = b"x" * 4096
+    m.flush()
+PY
+expect ok use "$C"
+expect ok check "$C"
+until_report "^damaged $C apps/data/my%20photos/a%20b.jpg$" 120
+until_report "^disk $C here [0-9]+ [0-9]+ 0 [1-9][0-9]* [0-9]+ " 120
 
 step "a disk is pulled and comes back"
 in_vm "echo kept >$top/$A/apps/data/kept; sync"
@@ -309,6 +344,64 @@ in_vm 'for x in /sys/block/sd*; do [ -e $x/${x##*/}1 ] && [ "$(blkid -p -s UUID 
 expect foreign use "$C"
 [ "$(in_vm stat -c %u:%a /etc)" = "$(cat "$dir/etc")" ] || fail "a folder of the system has another owner"
 ! report | grep -q "^disk $C " || fail "a disk of a stranger is on the list"
+
+step "a disk of a Popcan is erased again, and the yes of before counts no more"
+printed="$(of SERIALC 3)"
+got="$(order erase "$printed" files)"
+[ "${got%% *}" = ok ] && [ "${got#* }" != "$C" ] || fail "erasing it again ended $got"
+C="${got#* }"
+state "$C" here
+in_vm "[ ! -e '$top/$C/apps/data/my photos' ]" || fail "the files of before are still there"
+expect changed erase "$printed" files
+
+step "the power goes while a drive is erased"
+expect ok close "$C"
+expect ok forget "$C"
+pull c
+away SERIALC
+for round in 1 2 3 4 5 6 7 8; do
+	disk g
+	plug g scsi SERIALG
+	seen SERIALG
+	printed="$(of SERIALG 3)"
+	in_vm "d=/var/lib/popcan/host; echo 'erase $(date +%s%N | cut -c1-13) $printed empty' >\$d/disks.new; mv \$d/disks.new \$d/disks"
+	sleep "$(python3 -c "print(1.5 + $round * 0.35)")"
+	kill -9 "$(cat "$dir/pid")"
+	gone "$(cat "$dir/pid")" || fail "the machine goes on"
+	boot
+	plug g scsi SERIALG
+	seen SERIALG
+	sleep 5
+	was="$(of SERIALG 7)"
+	echo "   after round $round: $was, $(report | grep '^ended ' | cut -d' ' -f2)"
+	case "$was" in
+	empty | unfinished)
+		got="$(order erase "$(of SERIALG 3)" "$([ "$was" = empty ] && echo empty || echo files)")"
+		[ "${got%% *}" = ok ] || fail "it does not go the second time: $got"
+		G="${got#* }"
+		;;
+	popcan) G="$(report | awk '$1 == "ended" { print $4 }')" ;;
+	*) fail "a drive that was erased is $was" ;;
+	esac
+	[ "$G" != - ] || G="$(report | awk '$1 == "part" && $6 == "popcan" && $5 == "btrfs" { print $7 }' | tail -n 1)"
+	state "$G" here
+	expect ok close "$G"
+	expect ok forget "$G"
+	pull g
+	away SERIALG
+done
+
+step "a check goes on after a restart"
+plug a scsi SERIALA
+state "$A" here
+in_vm "head -c 2000000000 /dev/urandom >$top/$A/apps/data/large; sync"
+expect ok check "$A"
+until_report "^work $A check "
+off
+boot
+plug a scsi SERIALA
+state "$A" here
+until_report "^disk $A here [0-9]+ [0-9]+ 0 0 [0-9]+ " 180
 
 step "the machine starts without one disk, and with the others at other names"
 off

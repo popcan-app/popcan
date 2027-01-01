@@ -852,6 +852,9 @@ func TestWhatADriveSaysOfItsHealth(t *testing.T) {
 	if _, calls := m.wish("look"); !strings.Contains(calls, "smartctl sdb\n") || !m.has(file) {
 		t.Error("the answer of before is gone:", calls)
 	}
+	if calls := m.run("wish"); strings.Contains(calls, "smartctl") {
+		t.Error("a number was done twice:", calls)
+	}
 	if files, _ := filepath.Glob(filepath.Join(m.root, "run/popcan-host/disk-health/*")); len(files) != 1 {
 		t.Error("a drive without an answer has a file:", files)
 	}
