@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestTheCacheOfResticHasALimit(t *testing.T) {
@@ -52,5 +53,32 @@ func TestResticRunsWithoutACacheItCannotUse(t *testing.T) {
 		if got := withCache(bad, []string{"check"}); !slices.Equal(got, []string{"--no-cache", "check"}) {
 			t.Errorf("%q: %q", bad, got)
 		}
+	}
+}
+
+func TestACacheAPowerCutBrokeIsMadeAnew(t *testing.T) {
+	t.Parallel()
+	dir, now := t.TempDir(), time.Now()
+	for name, x := range map[string]struct {
+		text string
+		old  time.Duration
+	}{"whole": {"1", time.Hour}, "broken": {"", time.Hour}, "begun": {"", time.Second}} {
+		at := filepath.Join(dir, name, "version")
+		if err := os.Mkdir(filepath.Dir(at), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(at, []byte(x.text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(at, now.Add(-x.old), now.Add(-x.old)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := withCache(dir, []string{"check"}); !slices.Equal(got, []string{"check"}) {
+		t.Error(got)
+	}
+	left, err := filepath.Glob(filepath.Join(dir, "*"))
+	if err != nil || !slices.Equal(left, []string{filepath.Join(dir, "begun"), filepath.Join(dir, "whole")}) {
+		t.Error(left, err)
 	}
 }

@@ -218,7 +218,7 @@ func TestANewPlaceGetsTheNewestBackup(t *testing.T) {
 	if err := r.RemovePlace(t.Context(), disk); err != nil {
 		t.Fatal(err)
 	}
-	if plan, _ = r.Plan(t.Context()); !slices.Equal(plan.Places, []string{places.Here}) || r.state(newest.ID, disk) != "" || !there(filepath.Join(r.disks, "usb")) {
+	if plan, _ = r.Plan(t.Context()); !slices.Equal(plan.Places, []string{places.Here}) || r.state(newest.ID, disk) != "" || !there(filepath.Join(r.disks.Root, "usb")) {
 		t.Fatalf("%+v", plan)
 	}
 }
@@ -230,15 +230,18 @@ func TestWithoutThisServerABackupGoesStraightToThePlaces(t *testing.T) {
 	if _, err := r.SetPlan(t.Context(), BackupPlanChange{Preset: presetLight, Schedule: defaultCron, Places: []string{two, one}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.RemoveAll(filepath.Join(r.disks, "two")); err != nil {
+	if err := os.RemoveAll(filepath.Join(r.disks.Root, "two")); err != nil {
 		t.Fatal(err)
 	}
 	it := r.made()
 	if r.state(it.ID, one) != spotDone || r.state(it.ID, places.Here) != "" || r.state(it.ID, two) == spotDone {
 		t.Fatalf("%+v", it)
 	}
-	if n := r.told.take(); len(n) != 1 || n[0].Place != two || n[0].Why != TroubleAway || n[0].Name != "two" {
-		t.Fatalf("%+v", n)
+	if n := r.told.take(); len(n) != 0 {
+		t.Fatalf("the disks tell that one is away: %+v", n)
+	}
+	if all, err := r.Places(t.Context()); err != nil || all.Items[2].Error != TroubleAway {
+		t.Fatalf("%+v %v", all.Items, err)
 	}
 	r.made()
 	if n := r.told.take(); len(n) != 0 {
@@ -317,7 +320,7 @@ func TestADeletedBackupLeavesEachPlaceWhenThatAnswers(t *testing.T) {
 	disk := r.disk("usb")
 	it, other := r.made(), r.made()
 	r.pumped()
-	marker, away := filepath.Join(r.disks, "usb"), filepath.Join(r.disks, "away")
+	marker, away := filepath.Join(r.disks.Root, "usb"), filepath.Join(r.disks.Root, "away")
 	if err := os.Rename(marker, away); err != nil {
 		t.Fatal(err)
 	}
@@ -575,7 +578,7 @@ func TestTheKeyChangesInEveryPlace(t *testing.T) {
 	if a, err := r.CheckKey(t.Context(), strings.ToLower(before.Key)); err != nil || a.Result != "current" {
 		t.Fatal(a, err)
 	}
-	marker, away := filepath.Join(r.disks, "usb"), filepath.Join(r.disks, "away")
+	marker, away := filepath.Join(r.disks.Root, "usb"), filepath.Join(r.disks.Root, "away")
 	if err := os.Rename(marker, away); err != nil {
 		t.Fatal(err)
 	}
@@ -869,7 +872,7 @@ func TestAPlaceIsAddedAgainAfterACopyWasCut(t *testing.T) {
 		t.Fatal(err)
 	}
 	cut()
-	x, err := r.SavePlace(t.Context(), "", BackupPlaceInput{Kind: "disk", Name: "usb", Folder: "usb"})
+	x, err := r.SavePlace(t.Context(), "", onDisk("usb"))
 	if err != nil || x.Place != nil || x.Error != TroubleLocked {
 		t.Fatalf("%+v %v", x, err)
 	}
@@ -881,9 +884,9 @@ func TestAPlaceIsAddedAgainAfterACopyWasCut(t *testing.T) {
 func TestAPlaceThatFailsItsTestIsNotKept(t *testing.T) {
 	t.Parallel()
 	r := rigged(t)
-	put(t, filepath.Join(r.disks, "usb", "x"), "x")
+	r.plug("usb")
 	r.fake.Fail("", enginetest.AddKey, engine.ErrRefused)
-	x, err := r.SavePlace(t.Context(), "", BackupPlaceInput{Kind: "disk", Name: "USB", Folder: "usb"})
+	x, err := r.SavePlace(t.Context(), "", onDisk("usb"))
 	if err != nil || x.Place != nil || x.Step != string(places.StepWrite) || x.Error != TroubleRefused {
 		t.Fatalf("%+v %v", x, err)
 	}
@@ -891,10 +894,10 @@ func TestAPlaceThatFailsItsTestIsNotKept(t *testing.T) {
 		t.Fatalf("%+v", l)
 	}
 	var wrong *places.Wrong
-	if _, err := r.SavePlace(t.Context(), "", BackupPlaceInput{Kind: "disk", Name: "USB", Folder: "../x"}); !errors.As(err, &wrong) {
+	if _, err := r.SavePlace(t.Context(), "", BackupPlaceInput{Kind: "disk", Name: "USB", Folder: "usb", Disk: "../x"}); !errors.As(err, &wrong) || wrong.Field != "disk" {
 		t.Fatal(err)
 	}
-	if _, err := r.SavePlace(t.Context(), places.Here, BackupPlaceInput{Kind: "disk", Name: "USB", Folder: "usb"}); !errors.Is(err, ErrInvalid) {
+	if _, err := r.SavePlace(t.Context(), places.Here, onDisk("usb")); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
 	}
 }
@@ -1119,7 +1122,7 @@ func TestTheOldKeyGoesWithThePlaceThatWasAway(t *testing.T) {
 	disk := r.disk("usb")
 	r.made()
 	r.pumped()
-	if err := os.Rename(filepath.Join(r.disks, "usb"), filepath.Join(r.disks, "away")); err != nil {
+	if err := os.Rename(filepath.Join(r.disks.Root, "usb"), filepath.Join(r.disks.Root, "away")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.ChangeKey(t.Context()); err != nil {

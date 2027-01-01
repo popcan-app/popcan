@@ -3,6 +3,7 @@ package restic
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
@@ -54,6 +55,13 @@ func (h *heard) why() error {
 		}
 	}
 	return engine.ErrFailed
+}
+
+var cacheWords = regexp.MustCompile(`^unable to open cache: |^Fatal: unable to open cache: |internal/backend/cache\.`)
+
+// cache says that the run ended before it began, over the files restic keeps beside the backups.
+func (h *heard) cache() bool {
+	return !h.answered && h.far.Files < 0 && slices.ContainsFunc(slices.Concat(h.ends, h.faults), cacheWords.MatchString)
 }
 
 func (h *heard) ended(code int) error {

@@ -216,7 +216,7 @@ func (c *Copier) Bring(ctx context.Context, rt run.Runtime, app string, placemen
 	return f.Bring(ctx, app, placement, job, run.Vault{Snapshot: c.kept[app][i].snapshot}, said)
 }
 
-func (c *Copier) Free() int64 { return c.Room }
+func (c *Copier) RoomFor(context.Context, string) int64 { return c.Room }
 
 func (c *Copier) Shared(context.Context) ([]string, error) {
 	c.mu.Lock()

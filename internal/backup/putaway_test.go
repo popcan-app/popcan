@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/popcan-app/popcan/internal/backup/places"
 	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -110,8 +111,8 @@ func TestAStepThatIsTakenBackLeavesTheCopiesWithTheirApp(t *testing.T) {
 func TestACopyGoesToItsOtherPlacesAfterItsAppWasPutAway(t *testing.T) {
 	r := withApps(t)
 	ctx := t.Context()
-	far := r.disk("far")
-	if err := r.SetAppPlan(ctx, "notes", presetLight, []string{far}); err != nil {
+	far := r.slice("far")
+	if err := r.SetAppPlan(ctx, "notes", presetLight, []string{places.Here, far}); err != nil {
 		t.Fatal(err)
 	}
 	one := r.save("notes", "one", AppOrder{})

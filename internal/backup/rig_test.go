@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -45,13 +44,17 @@ type rig struct {
 	svc   *Service
 	st    *store.Store
 	data  string
-	disks string
+	disks *enginetest.Disks
 	c     *clock
 	fake  *enginetest.Fake
 	// real is used instead of fake when it is set.
 	real engine.Engine
 	told *told
 	step func(string)
+	// space is what is free on each further disk, comes are those that come and go, and unplug takes one out.
+	space  int64
+	comes  map[string]bool
+	unplug func(disk string) (bool, error)
 	// sky are the clouds this server knows.
 	sky *sky
 }
@@ -64,7 +67,7 @@ func rigged(t *testing.T) *rig {
 
 func onto(t *testing.T, svc *Service, st *store.Store, data string, c *clock) *rig {
 	t.Helper()
-	r := &rig{t: t, svc: svc, st: st, data: data, disks: t.TempDir(), c: c, fake: enginetest.NewFake(), told: &told{}}
+	r := &rig{t: t, svc: svc, st: st, data: data, disks: &enginetest.Disks{Root: t.TempDir()}, c: c, fake: enginetest.NewFake(), told: &told{}}
 	r.fake.Now = c.now
 	r.wire()
 	return r
@@ -84,7 +87,7 @@ func (r *rig) wire() {
 		ways, r.real = r.sky.open(r.t, func(id string, was, now engine.Secret) error { return book.Renew(id, was, now) })
 		known = r.sky.known
 	}
-	book, err := places.Open(places.Options{Keys: KeysDir(r.data), Areas: AreasDir(r.data), Disks: r.disks, Doors: ways})
+	book, err := places.Open(places.Options{Keys: KeysDir(r.data), Areas: AreasDir(r.data), Disks: r.disks, Doors: ways, Free: func(string) (int64, error) { return r.space, nil }})
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -92,7 +95,12 @@ func (r *rig) wire() {
 	if r.real != nil {
 		eng = r.real
 	}
-	r.Popcan = r.svc.Own(Options{Log: slog.New(slog.NewTextHandler(r.t.Output(), nil)), Engine: eng, Places: book, Clouds: known, Clients: skyClients, Version: "test", Came: filepath.Join(r.data, "came"), Tell: func(_ context.Context, n Notice) {
+	r.Popcan = r.svc.Own(Options{Log: slog.New(slog.NewTextHandler(r.t.Output(), nil)), Engine: eng, Places: book, Clouds: known, Clients: skyClients, Version: "test", Came: filepath.Join(r.data, "came"), Comes: func(_ context.Context, disk string) bool { return r.comes[disk] }, Unplug: func(_ context.Context, disk string) (bool, error) {
+		if r.unplug == nil {
+			return false, nil
+		}
+		return r.unplug(disk)
+	}, Tell: func(_ context.Context, n Notice) {
 		r.told.mu.Lock()
 		defer r.told.mu.Unlock()
 		r.told.list = append(r.told.list, n)
@@ -101,6 +109,7 @@ func (r *rig) wire() {
 		defer r.told.mu.Unlock()
 		r.told.back++
 	}})
+	r.diskWait = 0
 	if r.step != nil {
 		r.Popcan.step = r.step
 	}
@@ -126,16 +135,34 @@ func (r *rig) restart() {
 	r.wire()
 }
 
-func (r *rig) disk(name string) string {
+// plug makes a disk of this server and answers the folder of its backups.
+func (r *rig) plug(name string) string {
 	r.t.Helper()
-	if err := os.MkdirAll(filepath.Join(r.disks, name), 0o700); err != nil {
+	at, err := r.disks.Add(name)
+	if err != nil {
 		r.t.Fatal(err)
 	}
-	x, err := r.SavePlace(r.t.Context(), "", BackupPlaceInput{Kind: "disk", Name: name, Folder: name})
+	return at
+}
+
+func onDisk(name string) BackupPlaceInput {
+	return BackupPlaceInput{Kind: "disk", Name: name, Disk: enginetest.DiskID(name)}
+}
+
+func (r *rig) disk(name string) string {
+	r.t.Helper()
+	r.plug(name)
+	x, err := r.SavePlace(r.t.Context(), "", onDisk(name))
 	if err != nil || x.Place == nil {
 		r.t.Fatalf("%+v %v", x, err)
 	}
 	return x.Place.ID
+}
+
+// slice is a disk on the drive of the main disk, so copies of apps are still made on this server first.
+func (r *rig) slice(name string) string {
+	r.disks.OnMain(name)
+	return r.disk(name)
 }
 
 func (r *rig) made() OwnBackup {

@@ -147,8 +147,8 @@ var stopCases = []stopCase{
 		}
 	}},
 	{"a new place", 1, func(t *testing.T, r *rig, _ OwnBackup) {
-		put(t, filepath.Join(r.disks, "third", "x"), "x")
-		_, _ = r.SavePlace(t.Context(), "", BackupPlaceInput{Kind: "disk", Name: "third", Folder: "third"})
+		r.plug("third")
+		_, _ = r.SavePlace(t.Context(), "", onDisk("third"))
 		r.pumped()
 	}, func(*testing.T, *rig, OwnBackup, keyState) {}},
 	{"a removed place", 1, func(t *testing.T, r *rig, _ OwnBackup) { _ = r.RemovePlace(t.Context(), r.other()) }, func(t *testing.T, r *rig, _ OwnBackup, _ keyState) {

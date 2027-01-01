@@ -5,7 +5,7 @@ Where backups go, for the engine of [internal/backup/engine](../engine/README.md
 | Kind                            | Where an area lies                                                   | Secret                                                        |
 | ------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------- |
 | `here`                          | `Options.Areas/<thing>`                                              | none; always in the list, in no file                          |
-| `disk`                          | `Options.Disks/<folder>/popcan-<server>/<thing>`                     | none                                                          |
+| `disk`                          | `<disk>/backups/popcan-<server>/<thing>`                              | none                                                          |
 | `sftp`                          | `<folder>/popcan-<server>/<thing>`, from the user's home or from `/` | the server's own key pair (one for all), or a password        |
 | `s3`                            | `<bucket>/<folder>/popcan-<server>/<thing>`, the bucket in the path  | access key and secret                                         |
 | `google`, `dropbox`, `onedrive` | Popcan's folder in the cloud, `popcan-<server>/<thing>`              | refresh token, and the secret of the owner's own registration |
@@ -43,7 +43,7 @@ The last three rows lie behind `Options.Doors`, which speaks to them in this pro
 
 ## Disks
 
-`Save` writes the marker `popcan-<server>/.popcan-place` with the id of the place, only for a new place or folder. `Reach` answers `ErrPlaceGone` without it, so the empty folder of a disk that is not mounted is never filled. A link in the way of an area is `ErrPlaceGone` too. `OnThisDisk` tells whether the folder lies on the disk of the server.
+A place names a disk by its id (`Place.Disk`), never by a path. `Options.Disks.Ready` is asked before each access and answers the folder where the disk is open now; root made `backups` in it. Any other answer is `ErrPlaceGone`, and nothing is made before it. `Save` writes the marker `popcan-<server>/.popcan-place` with the id of the place, only for a new place or another disk, and without it `Reach` answers `ErrPlaceGone` too, as it does for a link in the way. `Gone` says that the disk is not connected. `OnThisDisk` asks whether the disk shares a drive with the main one, so two partitions of one drive are one disk; when nobody knows, they are. `Free` is the room on the disk.
 
 ## The test of a place
 

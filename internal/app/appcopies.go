@@ -299,7 +299,7 @@ func (c appCopies) Delete(ctx context.Context, app, id string) error {
 
 func (c appCopies) Shared(ctx context.Context) ([]string, error) { return c.own.Shared(ctx) }
 
-func (c appCopies) Free() int64 { return c.own.Free() }
+func (c appCopies) RoomFor(ctx context.Context, app string) int64 { return c.own.RoomFor(ctx, app) }
 
 func (c appCopies) KeepTurn(ctx context.Context) (context.Context, func()) {
 	return c.own.KeepTurn(ctx)

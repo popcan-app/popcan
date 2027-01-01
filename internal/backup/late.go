@@ -66,6 +66,8 @@ type lateNote struct {
 	Told   int64               `json:"told,omitempty"`
 	Named  []string            `json:"named,omitempty"`
 	Shared []string            `json:"shared,omitempty"`
+	// Unseen has the last backup of each disk the owner heard of.
+	Unseen map[string]int64 `json:"unseen,omitempty"`
 }
 
 // SetKept says what there is besides Popcan itself: the phone while it is on, the apps, and the shared folders.
@@ -251,6 +253,9 @@ func (p *Popcan) copied(ctx context.Context, n lateNote, all map[string]KeptThin
 		if !ok || held.Plan != plans[thing] {
 			continue
 		}
+		if plan, err := p.planOf(ctx, thing); err == nil && p.visiting(ctx, plan) {
+			continue
+		}
 		from := time.Unix(held.Since, 0).In(now.Location())
 		if last.After(from) {
 			from = last
@@ -299,7 +304,11 @@ func (p *Popcan) watchLate(ctx context.Context) error {
 		}
 		n.Named, changed = named, true
 	}
-	if !changed {
+	unseen, err := p.unseen(ctx, &n)
+	if err != nil {
+		return err
+	}
+	if !changed && !unseen {
 		return nil
 	}
 	return p.saveLate(n)

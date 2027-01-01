@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
-	"syscall"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -64,7 +63,9 @@ type Place struct {
 	Kind Kind   `json:"kind"`
 	// Server names the folder of the server whose areas these are.
 	Server string `json:"server,omitempty"`
-	// Folder is below the folder for disks, below the bucket, or a path on the SFTP server.
+	// Disk is the id of a disk of this server.
+	Disk string `json:"disk,omitempty"`
+	// Folder is below the bucket, or a path on the SFTP server.
 	Folder string `json:"folder,omitempty"`
 
 	Host string `json:"host,omitempty"`
@@ -101,14 +102,24 @@ type Options struct {
 	Keys string
 	// Areas is the folder of the areas on this server.
 	Areas string
-	// Disks is the folder other disks are mounted under.
-	Disks string
+	// Disks are the further disks of this server; nil has none.
+	Disks Disks
+	// Free tells how many bytes are free where a folder lies.
+	Free func(folder string) (int64, error)
 	// Allow says which addresses a place may have; nil is dialguard.Network.
 	Allow func(netip.Addr) bool
 	// Doors lead to the kinds that are behind a door; nil has none.
 	Doors Doors
 	// Apps says that a bucket at an address of S3Address belongs to the storages of server apps. No place may have it.
 	Apps func(address, bucket string) bool
+}
+
+// Disks tells where a disk is open now and which are lost together.
+type Disks interface {
+	// Ready is asked before anything is read or written on a disk. An error means that it is not there.
+	Ready(ctx context.Context, id string) (folder string, err error)
+	// SharesDrive has the main disk as an empty id, and this machine as an empty one.
+	SharesDrive(ctx context.Context, machine, a, b string) (bool, error)
 }
 
 // Doors are the ways to places the program cannot reach by itself.
@@ -174,7 +185,7 @@ type Book struct {
 
 	// broken is set by Open alone.
 	broken bool
-	// hangs has the folders of disks that a note was asked of and that did not answer yet.
+	// hangs has the disks that a note was asked of and that did not answer yet.
 	hangs sync.Map
 }
 
@@ -283,9 +294,9 @@ func (b *Book) Save(ctx context.Context, in Place, test func(context.Context, Pl
 		return Place{}, ErrDuplicate
 	}
 	undo := func() {}
-	if in.Kind == KindDisk && in.Folder != old.Folder {
+	if in.Kind == KindDisk && in.Disk != old.Disk {
 		var err error
-		if undo, err = b.mark(in); errors.Is(err, ErrInvalid) {
+		if undo, err = b.mark(ctx, in); errors.Is(err, ErrInvalid) {
 			return Place{}, err
 		} else if err != nil {
 			return Place{}, &Trouble{Step: StepReach, Err: err}
@@ -363,25 +374,60 @@ func (p Place) Fingerprint() string {
 	return ssh.FingerprintSHA256(k)
 }
 
-// OnThisDisk says whether a place is lost together with the disk of this server. It is true too for a disk that is not mounted now.
-func (b *Book) OnThisDisk(p Place) bool {
+// OnThisDisk says whether a place is lost together with the disk of this server. It is true too when nobody knows.
+func (b *Book) OnThisDisk(ctx context.Context, p Place) bool {
 	if p.Kind == KindHere {
 		return true
 	}
 	if p.Kind != KindDisk {
 		return false
 	}
-	var here, there syscall.Stat_t
-	return syscall.Stat(existing(b.o.Areas), &here) == nil && syscall.Stat(filepath.Join(b.o.Disks, p.Folder), &there) == nil && here.Dev == there.Dev
+	if b.o.Disks == nil {
+		return true
+	}
+	same, err := b.o.Disks.SharesDrive(ctx, "", "", p.Disk)
+	return same || err != nil
 }
 
-func existing(dir string) string {
-	for {
-		if _, err := os.Stat(dir); err == nil || filepath.Dir(dir) == dir {
-			return dir
-		}
-		dir = filepath.Dir(dir)
+// Gone says that a place is a disk that is not connected now.
+func (b *Book) Gone(ctx context.Context, p Place) bool {
+	if p.Kind != KindDisk {
+		return false
 	}
+	_, err := b.base(ctx, p)
+	return err != nil
+}
+
+// Free is how many bytes are free in a place of this server, 0 when nobody knows.
+func (b *Book) Free(ctx context.Context, p Place) int64 {
+	if p.Kind != KindDisk || b.o.Free == nil {
+		return 0
+	}
+	at, err := b.base(ctx, p)
+	if err != nil {
+		return 0
+	}
+	n, err := b.o.Free(at)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+// base is the folder for backups on a disk that is open now.
+func (b *Book) base(ctx context.Context, p Place) (string, error) {
+	if b.o.Disks == nil {
+		return "", engine.ErrPlaceGone
+	}
+	at, err := b.o.Disks.Ready(ctx, p.Disk)
+	if err != nil || at == "" {
+		return "", engine.ErrPlaceGone
+	}
+	at = filepath.Join(at, backupsDir)
+	if st, err := os.Lstat(at); err != nil || !st.IsDir() {
+		return "", engine.ErrPlaceGone
+	}
+	return at, nil
 }
 
 func (b *Book) now() list {

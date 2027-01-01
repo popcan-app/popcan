@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup"
+	"github.com/popcan-app/popcan/internal/backup/enginetest"
 	"github.com/popcan-app/popcan/internal/backup/places"
 	"github.com/popcan-app/popcan/internal/doctor"
 	"github.com/popcan-app/popcan/internal/fleet"
@@ -552,17 +553,18 @@ func TestARestoreSaysWhatWaits(t *testing.T) {
 func TestANoteLiesInEveryPlaceButThisServer(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "disks", "usb"), 0o700); err != nil {
+	d := &enginetest.Disks{Root: filepath.Join(dir, "disks")}
+	if _, err := d.Add("usb"); err != nil {
 		t.Fatal(err)
 	}
-	book, err := places.Open(places.Options{Keys: filepath.Join(dir, "keys"), Areas: filepath.Join(dir, "areas"), Disks: filepath.Join(dir, "disks")})
+	book, err := places.Open(places.Options{Keys: filepath.Join(dir, "keys"), Areas: filepath.Join(dir, "areas"), Disks: d})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(notesIn(book)()) != 0 {
 		t.Error("this server is a place of its own")
 	}
-	if _, err := book.Save(t.Context(), places.Place{Name: "USB", Kind: places.KindDisk, Folder: "usb"}, nil); err != nil {
+	if _, err := book.Save(t.Context(), places.Place{Name: "USB", Kind: places.KindDisk, Disk: enginetest.DiskID("usb")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	const name = "popcan-main-0123456789abcdef0123456789abcdef"

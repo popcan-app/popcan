@@ -298,6 +298,8 @@ func (p *Popcan) round(ctx context.Context) {
 		p.s.spawn(func() {
 			if p.pump(ctx, pl.ID) {
 				p.kick()
+			} else if err := p.release(ctx, pl); err != nil && ctx.Err() == nil {
+				p.o.Log.WarnContext(ctx, "a disk that comes and goes cannot be unplugged yet", "place", pl.ID, "err", err)
 			}
 		})
 	}
@@ -307,6 +309,9 @@ func (p *Popcan) round(ctx context.Context) {
 // them. It says whether any was done.
 func (p *Popcan) pump(ctx context.Context, place string) bool {
 	did, done := false, map[string]bool{}
+	if place != "" && p.idle(ctx, place) {
+		return false
+	}
 	for ctx.Err() == nil {
 		mine, end := ctx, p.end
 		if place == "" {

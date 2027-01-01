@@ -32,7 +32,7 @@ func (p *Popcan) After(ctx context.Context, at time.Time) error {
 func (p *Popcan) OnThisDisk(placeIDs []string) bool {
 	return !slices.ContainsFunc(placeIDs, func(id string) bool {
 		pl, err := p.book.Get(id)
-		return err == nil && !p.book.OnThisDisk(pl)
+		return err == nil && !p.book.OnThisDisk(p.s.life, pl)
 	})
 }
 

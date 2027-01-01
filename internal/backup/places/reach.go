@@ -18,11 +18,13 @@ import (
 
 const (
 	// marker lies beside the areas of a disk. Its dot keeps it from being the name of an area.
-	marker    = ".popcan-place"
-	prefix    = "popcan-"
-	fileSFTP  = "sftp"
-	fileS3    = "s3"
-	maxMarker = 64
+	marker = ".popcan-place"
+	prefix = "popcan-"
+	// backupsDir is made by root when a disk is made.
+	backupsDir = "backups"
+	fileSFTP   = "sftp"
+	fileS3     = "s3"
+	maxMarker  = 64
 )
 
 var thingForm = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
@@ -58,7 +60,10 @@ func (d door) Reach(ctx context.Context, thing string) (engine.Reach, error) {
 		}
 		return below(d.b.o.Areas, thing)
 	case KindDisk:
-		base := filepath.Join(d.b.o.Disks, filepath.FromSlash(d.p.Folder))
+		base, err := d.b.base(ctx, d.p)
+		if err != nil {
+			return engine.Reach{}, err
+		}
 		own := prefix + d.p.Server
 		if raw, err := readSmall(filepath.Join(base, own, marker), maxMarker); err != nil || strings.TrimSpace(string(raw)) != d.p.ID {
 			return engine.Reach{}, engine.ErrPlaceGone
@@ -100,18 +105,10 @@ func Marked(own string) error {
 }
 
 // mark writes the marker of a new disk. undo takes it away again when nothing came of the place.
-func (b *Book) mark(p Place) (undo func(), err error) {
-	base := filepath.Join(b.o.Disks, filepath.FromSlash(p.Folder))
-	root, err := filepath.EvalSymlinks(b.o.Disks)
+func (b *Book) mark(ctx context.Context, p Place) (undo func(), err error) {
+	base, err := b.base(ctx, p)
 	if err != nil {
-		return nil, engine.ErrPlaceGone
-	}
-	real, err := filepath.EvalSymlinks(base)
-	if err != nil {
-		return nil, engine.ErrPlaceGone
-	}
-	if st, err := os.Stat(real); err != nil || !st.IsDir() || real != filepath.Join(root, filepath.FromSlash(p.Folder)) {
-		return nil, wrong("folder")
+		return nil, err
 	}
 	own := filepath.Join(base, prefix+p.Server)
 	made := os.Mkdir(own, 0o700)

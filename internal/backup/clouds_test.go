@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -531,13 +530,11 @@ func TestANewServerFindsWhatAnotherMachineWroteOut(t *testing.T) {
 	n := rigged(t)
 	n.sky, n.c.t = r.sky, r.c.t
 	n.wire()
-	if err := os.MkdirAll(filepath.Join(n.disks, "usb"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if files, err := r.sky.shelf.Export(t.Context(), filepath.Join(n.disks, "usb", "from-shed"), false); err != nil || files == 0 {
+	n.plug("usb")
+	if files, err := r.sky.shelf.Export(t.Context(), filepath.Join(n.disks.Root, "usb", "backups"), false); err != nil || files == 0 {
 		t.Fatal(files, err)
 	}
-	if _, err := n.UsePlace(t.Context(), BackupPlaceInput{Kind: "disk", Name: "usb", Folder: "usb/from-shed"}); err != nil {
+	if _, err := n.UsePlace(t.Context(), onDisk("usb")); err != nil {
 		t.Fatal(err)
 	}
 	n.wants("locked")

@@ -188,7 +188,7 @@ func besides(t *testing.T) (next *rig, first OwnBackup, key string) {
 	next.number("fresh")
 	next.fake, next.disks, next.c.t = r.fake, r.disks, r.c.t
 	next.wire()
-	if _, err := next.UsePlace(t.Context(), BackupPlaceInput{Kind: "disk", Name: "usb", Folder: "usb"}); err != nil {
+	if _, err := next.UsePlace(t.Context(), onDisk("usb")); err != nil {
 		t.Fatal(err)
 	}
 	next.wants("locked")
@@ -222,16 +222,14 @@ func TestABackupNobodyWaitsForGoes(t *testing.T) {
 func TestWhatIsNoBackupDoesNotComeIn(t *testing.T) {
 	t.Parallel()
 	r := rigged(t)
-	if err := os.MkdirAll(filepath.Join(r.disks, "empty"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := r.UsePlace(t.Context(), BackupPlaceInput{Kind: "disk", Name: "n", Folder: "empty"}); err != nil {
+	r.plug("empty")
+	if _, err := r.UsePlace(t.Context(), onDisk("empty")); err != nil {
 		t.Fatal(err)
 	}
 	if x := r.wants("none"); x.Error != TroubleNone {
 		t.Fatalf("%+v", x)
 	}
-	if left, err := os.ReadDir(filepath.Join(r.disks, "empty")); err != nil || len(left) != 0 {
+	if left, err := os.ReadDir(filepath.Join(r.disks.Root, "empty", "backups")); err != nil || len(left) != 0 {
 		t.Fatal(left, err)
 	}
 	if _, err := r.StartUpload(t.Context(), "photo.jpg", 5000); !errors.Is(err, export.ErrOther) {
@@ -556,7 +554,7 @@ func TestABrokenBackupHidesNoOther(t *testing.T) {
 	n := rigged(t)
 	n.fake, n.disks, n.c.t = r.fake, r.disks, r.c.t
 	n.wire()
-	if _, err := n.UsePlace(t.Context(), BackupPlaceInput{Kind: "disk", Name: "usb", Folder: "usb"}); err != nil {
+	if _, err := n.UsePlace(t.Context(), onDisk("usb")); err != nil {
 		t.Fatal(err)
 	}
 	n.wants("locked")

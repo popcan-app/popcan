@@ -372,9 +372,6 @@ func (p *Popcan) unpackFile(ctx context.Context, at string, said func(done, size
 
 // UsePlace looks for backups of any Popcan in a place and writes nothing there.
 func (p *Popcan) UsePlace(ctx context.Context, in BackupPlaceInput) (BackupArrival, error) {
-	if in.Disk != "" {
-		return BackupArrival{}, ErrNotBuilt
-	}
 	if err := p.StopArrival(ctx, false); err != nil {
 		return BackupArrival{}, err
 	}

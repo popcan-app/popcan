@@ -176,7 +176,7 @@ func TestTheFileOfAnAppPlansItsCopies(t *testing.T) {
 	wish := AppWish{Keep: BackupKeep{Daily: 3}, Places: []string{"far"}}
 	r.SetApps(func(context.Context, string) AppWish { return wish })
 	st, err := r.AppCopies(ctx, "notes")
-	if err != nil || st.Plan.Rules.Keep.Daily != 3 || !slices.Equal(st.Plan.Places, []string{places.Here, far}) || st.Problem != "" {
+	if err != nil || st.Plan.Rules.Keep.Daily != 3 || !slices.Equal(st.Plan.Places, []string{far}) || st.Problem != "" {
 		t.Fatalf("%+v %v", st, err)
 	}
 	came := r.c.t
@@ -215,7 +215,10 @@ func TestThePlanOfAnAppThatIsNotThereYet(t *testing.T) {
 		t.Fatalf("%+v %v", x, err)
 	}
 	far := r.disk("far")
-	if x, err = r.PlanFor(ctx, "new", AppWish{Places: []string{"far"}}); err != nil || !slices.Equal(x.Places, []string{places.Here, far}) {
+	if x, err = r.PlanFor(ctx, "new", AppWish{Places: []string{"far"}}); err != nil || !slices.Equal(x.Places, []string{far}) {
+		t.Fatalf("%+v %v", x, err)
+	}
+	if x, err = r.PlanFor(ctx, "new", AppWish{Places: []string{"far", "here"}}); err != nil || !slices.Equal(x.Places, []string{places.Here, far}) {
 		t.Fatalf("%+v %v", x, err)
 	}
 	if x, err = r.PlanFor(ctx, "new", AppWish{When: presetOff}); err != nil || !x.Off() {
@@ -280,7 +283,7 @@ func (r *appRig) follow(file bool) *appRig {
 			_, err = n.Upload(ctx, 0, bytes.NewReader(b))
 		}
 	} else {
-		_, err = n.UsePlace(ctx, BackupPlaceInput{Kind: "disk", Name: "far", Folder: "far"})
+		_, err = n.UsePlace(ctx, onDisk("far"))
 	}
 	if err != nil {
 		r.t.Fatal(err)
@@ -444,7 +447,7 @@ func TestACopyThatFailedGoesWithItsAppAndSaysWhy(t *testing.T) {
 func TestACopyIsDoneOnlyWhereItLies(t *testing.T) {
 	r := withApps(t)
 	ctx := t.Context()
-	far := r.disk("far")
+	far := r.slice("far")
 	if err := r.SetAppPlan(ctx, "notes", presetLight, []string{places.Here, far}); err != nil {
 		t.Fatal(err)
 	}
@@ -474,7 +477,7 @@ func TestAPlaceCountsAllThatIsOnItsWay(t *testing.T) {
 	h.write("x")
 	r.SetPhone(h)
 	ctx := t.Context()
-	far := r.disk("far")
+	far := r.slice("far")
 	r.pumped()
 	shared := spec.SharedOf("")
 	if _, err := r.SetPhonePlan(ctx, BackupPlanChange{Preset: presetFull, Places: []string{places.Here, far}}); err != nil {
@@ -645,10 +648,10 @@ func TestTheCopiesOfAppsAreKnownBeforeALongDownload(t *testing.T) {
 		t.Run(what, func(t *testing.T) {
 			r := withApps(t)
 			ctx := t.Context()
-			far := r.disk("far")
+			far := r.slice("far")
 			ids := map[string]string{}
 			for _, app := range []string{"films", "notes"} {
-				if err := r.SetAppPlan(ctx, app, presetLight, []string{far}); err != nil {
+				if err := r.SetAppPlan(ctx, app, presetLight, []string{places.Here, far}); err != nil {
 					t.Fatal(err)
 				}
 				ids[app] = r.save(app, app, AppOrder{}).ID

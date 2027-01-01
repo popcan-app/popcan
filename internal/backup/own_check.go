@@ -147,11 +147,11 @@ func (p *Popcan) mend(ctx context.Context, row *db.BackupArea, rep engine.Report
 	if err := p.put(ctx, row); err != nil {
 		return err
 	}
-	if row.Thing != ThingPopcan && row.Place == places.Here {
+	if row.Thing != ThingPopcan && (row.Place == places.Here || isApp(row.Thing) && p.onDisk(row.Place)) {
 		// The new area begins with the next backup, as soon as the phone can be stopped (PhoneAnew) or the app has its turn.
 		return nil
 	}
-	if straight, err := p.straight(ctx, row.Thing, row.Place); err != nil || straight {
+	if straight, err := p.straight(ctx, row.Thing, row.Place); err != nil || straight && row.Thing == ThingPopcan {
 		if err != nil {
 			return err
 		}
@@ -443,6 +443,9 @@ func (p *Popcan) Upkeep(ctx context.Context) (int, error) {
 	n := 0
 	var errs []error
 	for place, areas := range at {
+		if p.idle(ctx, place) {
+			continue
+		}
 		wg.Go(func() {
 			did, err := p.serve(ctx, place, areas, plans)
 			mu.Lock()

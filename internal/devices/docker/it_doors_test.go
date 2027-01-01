@@ -67,7 +67,7 @@ func TestITResticBehindTheDoor(t *testing.T) {
 				return door.Dial(ctx)
 			}, 0)
 			book, err := places.Open(places.Options{
-				Keys: filepath.Join(root, string(c.kind), "keys"), Areas: filepath.Join(root, string(c.kind), "areas"), Disks: filepath.Join(root, "disks"), Doors: doors.New(o),
+				Keys: filepath.Join(root, string(c.kind), "keys"), Areas: filepath.Join(root, string(c.kind), "areas"), Doors: doors.New(o),
 			})
 			if err != nil {
 				t.Fatal(err)

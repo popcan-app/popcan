@@ -22,7 +22,7 @@ func ownErr(err error) error {
 		return huma.Error422UnprocessableEntity("this cannot be used", &huma.ErrorDetail{Location: "body." + field.Field, Message: "this cannot be used"})
 	case errors.Is(err, ErrNotFound), errors.Is(err, places.ErrNotFound), errors.Is(err, engine.ErrNotFound):
 		return huma.Error404NotFound("not found")
-	case errors.Is(err, ErrNotBuilt), errors.Is(err, places.ErrNotBuilt):
+	case errors.Is(err, places.ErrNotBuilt):
 		return api.Coded(http.StatusNotImplemented, "not-built", "this version of Popcan cannot do this yet")
 	case errors.Is(err, ErrBusy):
 		return api.Coded(http.StatusConflict, "busy", "other work on the backups is going on")

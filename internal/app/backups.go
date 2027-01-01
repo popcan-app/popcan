@@ -38,10 +38,8 @@ import (
 )
 
 const (
-	// backupDisks is where the owner mounts other disks for backups.
-	backupDisks = "/var/lib/popcan-places"
-
-	backupKeySender = "system:backups:key"
+	backupKeySender  = "system:backups:key"
+	backupDiskSender = "system:backups:disk:"
 
 	jobBackups = "backups"
 	backupRoom = 10 * time.Minute
@@ -89,7 +87,7 @@ func (a *App) openPlaces(contained bool) (*places.Book, *rest.Door, error) {
 		Renew: func(id string, was, now engine.Secret) error { return book.Renew(id, was, now) },
 	})
 	book, err := places.Open(places.Options{
-		Keys: backup.KeysDir(a.Config.DataDir), Areas: backup.AreasDir(a.Config.DataDir), Disks: backupDisks, Allow: allow, Doors: ways,
+		Keys: backup.KeysDir(a.Config.DataDir), Areas: backup.AreasDir(a.Config.DataDir), Disks: backupDisks{a}, Free: freeAt, Allow: allow, Doors: ways,
 		Apps: func(address, bucket string) bool { return a.objects.hasBucket(address, bucket) },
 	})
 	return book, door, err
@@ -152,7 +150,7 @@ func (a *App) wireBackups(ctx context.Context, now func() time.Time) error {
 	}
 	a.serverSide.comes = make(chan struct{}, 1)
 	own := svc.Own(backup.Options{
-		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, KeyBack: a.backupKeyBack, Late: a.tellLate, Failed: failed, Finished: finished, Coming: a.appsCome, About: a.aboutServer, Phone: a.machinesOn, Clouds: providers(), Clients: clouds.Clients(), Settled: a.phoneIsUp, Came: handover.CameFile(machineDir(a.Config)),
+		Engine: eng, Sweep: sweep, Places: book, Version: Version, Log: a.Log, Opens: opensStash, Tell: a.tellBackup, KeyBack: a.backupKeyBack, Late: a.tellLate, Failed: failed, Finished: finished, Coming: a.appsCome, About: a.aboutServer, Phone: a.machinesOn, Comes: a.diskComes, Unplug: a.unplugDisk, Clouds: providers(), Clients: clouds.Clients(), Settled: a.phoneIsUp, Came: handover.CameFile(machineDir(a.Config)),
 		Packed: func() { a.Stats.Mark(stats.BackupMovedOut) }, Dropped: func() { a.Stats.Mark(stats.RestoreDropped) },
 	})
 	a.Surfaces.Own = own
@@ -207,6 +205,12 @@ func (a *App) tellBackup(ctx context.Context, n backup.Notice) {
 		}
 		return
 	}
+	if n.Unplug || n.Unseen {
+		if _, err := a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Backups", SenderKey: backupDiskSender + n.Place, Title: title, Body: body, Replaces: true}); err != nil {
+			a.Log.Warn("the owner was not told about a disk for backups", "place", n.Place, "err", err)
+		}
+		return
+	}
 	_ = a.Notify.Failed(ctx, notify.Failure{Sender: "Backups", Title: title, Body: body})
 }
 
@@ -222,6 +226,10 @@ func backupWords(n backup.Notice) (title, body string) {
 		where = "in " + n.Name
 	}
 	switch {
+	case n.Unplug:
+		return "You can unplug " + n.Name + " now", "All backups for this disk are on it. Plug it in again when you want newer ones there."
+	case n.Unseen:
+		return "No new backups on " + n.Name + " for two weeks", "This disk has not been connected for at least 14 days. Plug it in, and the backups start by themselves. Popcan tells you when you can unplug it."
 	case n.Phone && n.Half && n.Why == backup.TroubleNoSpace:
 		return "The phone stays off", "The server ran out of space while a backup of the phone was put back, so the phone's data is not whole. Free some in Settings, then restore a backup again on the phone's page."
 	case n.Phone && n.Half:

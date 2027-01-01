@@ -35,6 +35,7 @@ const (
 var (
 	userForm    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$`)
 	regionForm  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$`)
+	diskForm    = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
 	machineForm = regexp.MustCompile(`^m_[a-z2-7]{16}$`)
 	bucketForm  = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 	amazonForm  = regexp.MustCompile(`^s3(?:[.-]([a-z]{2}(?:-[a-z]+)+-[0-9]+)|\.dualstack\.([a-z]{2}(?:-[a-z]+)+-[0-9]+))?\.amazonaws\.com(\.cn)?$`)
@@ -46,11 +47,10 @@ func (p *Place) tidy() error {
 	if n := utf8.RuneCountInString(q.Name); n == 0 || n > maxName || !printable(q.Name) {
 		return wrong("name")
 	}
-	var err error
 	switch p.Kind {
 	case KindDisk:
-		if q.Folder, err = folder(p.Folder); err != nil || q.Folder == "" {
-			return wrong("folder")
+		if q.Disk = p.Disk; !diskForm.MatchString(q.Disk) {
+			return wrong("disk")
 		}
 	case KindSFTP:
 		if err := p.tidySFTP(&q); err != nil {
@@ -275,7 +275,7 @@ func (p Place) target() string {
 
 // spot tells places apart by where they are, whoever signs in.
 func (p Place) spot() string {
-	return strings.Join([]string{string(p.Kind), p.Address, p.Bucket, p.Host, strconv.Itoa(p.Port), p.User, p.Folder, p.Client, p.Account, p.Machine}, "\n")
+	return strings.Join([]string{string(p.Kind), p.Address, p.Bucket, p.Host, strconv.Itoa(p.Port), p.User, p.Folder, p.Client, p.Account, p.Machine, p.Disk}, "\n")
 }
 
 func printable(s string) bool {

@@ -10,7 +10,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -42,12 +41,9 @@ func (b *Book) ReadNote(ctx context.Context, p Place, name string) ([]byte, erro
 	}
 	switch at := join(p.Folder, name); p.Kind {
 	case KindDisk:
-		return b.onDisk(ctx, p.Folder, func() ([]byte, error) {
-			raw, err := readSmall(filepath.Join(b.o.Disks, filepath.FromSlash(at)), MaxNote)
+		return b.onDisk(ctx, p, func(base string) ([]byte, error) {
+			raw, err := readSmall(filepath.Join(base, name), MaxNote)
 			if errors.Is(err, fs.ErrNotExist) {
-				if _, err := os.ReadDir(filepath.Join(b.o.Disks, filepath.FromSlash(p.Folder))); err != nil {
-					return nil, refused(err)
-				}
 				return nil, nil
 			}
 			return raw, err
@@ -75,8 +71,8 @@ func (b *Book) WriteNote(ctx context.Context, p Place, name string, raw []byte) 
 	}
 	switch at := join(p.Folder, name); p.Kind {
 	case KindDisk:
-		_, err := b.onDisk(ctx, p.Folder, func() ([]byte, error) {
-			if err := put(filepath.Join(b.o.Disks, filepath.FromSlash(at)), raw, 0o600); err != nil {
+		_, err := b.onDisk(ctx, p, func(base string) ([]byte, error) {
+			if err := put(filepath.Join(base, name), raw, 0o600); err != nil {
 				return nil, refused(err)
 			}
 			return nil, nil
@@ -99,10 +95,10 @@ func (b *Book) WriteNote(ctx context.Context, p Place, name string, raw []byte) 
 	return wrong("kind")
 }
 
-// onDisk leaves a disk alone that does not answer, such as the mounted folder of a NAS that is off: nothing ends such a call,
+// onDisk leaves a disk alone that does not answer: nothing ends such a call,
 // so no second one is made before the first came back.
-func (b *Book) onDisk(ctx context.Context, folder string, do func() ([]byte, error)) ([]byte, error) {
-	if _, hangs := b.hangs.LoadOrStore(folder, true); hangs {
+func (b *Book) onDisk(ctx context.Context, p Place, do func(base string) ([]byte, error)) ([]byte, error) {
+	if _, hangs := b.hangs.LoadOrStore(p.Disk, true); hangs {
 		return nil, engine.ErrPlaceGone
 	}
 	type said struct {
@@ -111,9 +107,13 @@ func (b *Book) onDisk(ctx context.Context, folder string, do func() ([]byte, err
 	}
 	c := make(chan said, 1)
 	go func() {
-		raw, err := do()
-		b.hangs.Delete(folder)
-		c <- said{raw, err}
+		var x said
+		base, err := b.base(ctx, p)
+		if x.err = err; err == nil {
+			x.raw, x.err = do(base)
+		}
+		b.hangs.Delete(p.Disk)
+		c <- x
 	}()
 	select {
 	case x := <-c:

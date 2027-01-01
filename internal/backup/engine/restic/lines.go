@@ -135,6 +135,8 @@ type heard struct {
 	far    engine.Progress
 	ends   []string
 	faults []string
+	// answered is a run whose answer has begun, so that it cannot be repeated.
+	answered bool
 }
 
 func (h *heard) alive() { h.timer.Reset(h.limit) }

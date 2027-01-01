@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+	"time"
 )
 
 const resticCache = 1 << 30
@@ -22,10 +23,29 @@ func runRestic(args []string) error {
 
 // withCache leaves the cache out when it cannot be used: restic would end with an error, and without it only takes longer.
 func withCache(dir string, args []string) []string {
+	dropBroken(dir, time.Now())
 	if trimCache(dir, resticCache) == nil && writable(dir) {
 		return args
 	}
 	return append([]string{"--no-cache"}, args...)
+}
+
+// dropBroken removes the caches a power cut left with an empty version, over which restic ends each time. One that is just
+// being made by another run is younger than a minute.
+func dropBroken(dir string, now time.Time) {
+	if dir == "" {
+		return
+	}
+	found, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, d := range found {
+		fi, err := os.Lstat(filepath.Join(dir, d.Name(), "version"))
+		if err == nil && fi.Mode().IsRegular() && fi.Size() == 0 && now.Sub(fi.ModTime()).Abs() > time.Minute {
+			_ = os.RemoveAll(filepath.Join(dir, d.Name()))
+		}
+	}
 }
 
 func writable(dir string) bool {

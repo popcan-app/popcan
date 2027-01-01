@@ -397,3 +397,43 @@ func TestADoorKnowsBetterWhyARunFailed(t *testing.T) {
 		t.Errorf("a pack of 200 MiB: %v", err)
 	}
 }
+
+func TestARunThatEndsOverItsCacheIsRepeatedOnce(t *testing.T) {
+	t.Parallel()
+	const crash = "unable to open cache: readVersion: readVersion: strconv.ParseUint: parsing \"\": invalid syntax\n" +
+		`{"message_type":"exit_error","code":1,"message":"strconv.ParseUint: parsing \"\": invalid syntax\nreadVersion\ngithub.com/restic/restic/internal/backend/cache.readVersion\n\t/restic/internal/backend/cache/cache.go:37"}` + "\n"
+	for name, x := range map[string]struct {
+		says   string
+		answer string
+		broken int
+		runs   int
+		err    error
+	}{
+		"the cache":             {crash, "", 1, 2, nil},
+		"the cache, and again":  {crash, "", 9, 2, engine.ErrFailed},
+		"after an answer":       {crash, "[]", 1, 1, engine.ErrFailed},
+		"something else":        {"Fatal: wrong password or no key found\n", "", 1, 1, engine.ErrKey},
+		"a file with that name": {"can not open /data/unable to open cache: x\n", "", 1, 1, engine.ErrFailed},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			runs := 0
+			e := New(script(func(_ context.Context, c engine.Command) (int, error) {
+				runs++
+				if none := c.Args[0].Text == "--no-cache"; none != (runs == 2) {
+					t.Errorf("run %d: %v", runs, c.Args)
+				}
+				if runs > x.broken {
+					_, err := io.WriteString(c.Out, "[]")
+					return 0, err
+				}
+				_, _ = io.WriteString(c.Out, x.answer)
+				_, _ = io.WriteString(c.Err, x.says)
+				return 1, nil
+			}))
+			if _, err := e.Keys(t.Context(), away()); !errors.Is(err, x.err) || runs != x.runs {
+				t.Errorf("%d runs: %v", runs, err)
+			}
+		})
+	}
+}

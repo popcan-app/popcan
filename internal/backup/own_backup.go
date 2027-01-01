@@ -373,6 +373,9 @@ func (p *Popcan) saveIn(ctx context.Context, row *db.BackupArea, stage string, m
 	var got engine.Snapshot
 	tags := []string{tagFormat, tagWhy + m.Trigger, tagID + m.ID}
 	err := p.with(ctx, row, true, func(a engine.Area) error {
+		if err := p.roomAt(ctx, row.Place); err != nil && row.Place != places.Here {
+			return err
+		}
 		var err error
 		got, err = p.eng.Backup(ctx, a, engine.Source{Folder: stage, Anew: anew}, tags, said)
 		if err == nil || errors.Is(err, engine.ErrPartly) {
@@ -409,7 +412,7 @@ func (p *Popcan) await(ctx context.Context, thing, place, id string) error {
 
 // tellOnce is for a place without an area, where nothing keeps what was said already.
 func (p *Popcan) tellOnce(ctx context.Context, place string, err error) {
-	if t := TroubleOf(err); ctx.Err() == nil && !passing(t) && t != TroubleLimited {
+	if t := TroubleOf(err); ctx.Err() == nil && !passing(t) && t != TroubleLimited && (t != TroubleAway || !p.gone(ctx, place)) {
 		p.tell(ctx, Notice{Place: place, Why: t})
 	}
 }
@@ -465,14 +468,28 @@ func (p *Popcan) bring(ctx context.Context, row *db.BackupArea) error {
 		return err
 	}
 	from := map[string][]string{}
+	away := false
 	for _, id := range waiting {
-		i := slices.IndexFunc(spots, func(s db.BackupSpotsOfRow) bool {
+		i, off := -1, false
+		for n, s := range spots {
 			if s.BackupID != id || s.AreaID == row.ID || s.State != spotDone && s.State != spotKept {
-				return false
+				continue
 			}
 			src, err := p.book.Get(s.Place)
-			return err == nil && (inFolder(src) || inFolder(target))
-		})
+			if err != nil || !inFolder(src) && !inFolder(target) {
+				continue
+			}
+			if p.book.Gone(ctx, src) {
+				off = true
+				continue
+			}
+			i = n
+			break
+		}
+		if i < 0 && off {
+			away = true
+			continue
+		}
 		if i < 0 {
 			if _, err := p.q.BackupSpotDelete(ctx, db.BackupSpotDeleteParams{BackupID: id, AreaID: row.ID}); err != nil {
 				return err
@@ -487,6 +504,9 @@ func (p *Popcan) bring(ctx context.Context, row *db.BackupArea) error {
 		}
 	}
 	if len(from) == 0 {
+		if away {
+			return errLater
+		}
 		return nil
 	}
 	p.step("copied")
@@ -534,7 +554,13 @@ func (p *Popcan) copyFrom(ctx context.Context, row *db.BackupArea, id string, sn
 		return err
 	}
 	err = p.with(ctx, row, true, func(a engine.Area) error {
-		err := p.eng.Copy(ctx, at, a, snaps)
+		err := p.roomAt(ctx, row.Place)
+		if err == nil {
+			err = p.eng.Copy(ctx, at, a, snaps)
+		}
+		if p.pulled(ctx, src.Place, err) {
+			err = errLater
+		}
 		if err == nil {
 			row.PrunedAt = pruned
 			fitted(row)
@@ -768,11 +794,15 @@ func (p *Popcan) nextPlanned(ctx context.Context) (time.Time, error) {
 }
 
 func (p *Popcan) planned(ctx context.Context) error {
+	plan, err := p.Plan(ctx)
+	if err != nil || p.nowhere(ctx, ThingPopcan, plan) {
+		return err
+	}
 	if did, err := p.begin(ctx); did {
 		return err
 	}
 	next, err := p.nextPlanned(ctx)
-	if err != nil || next.IsZero() || p.s.now().Before(next) {
+	if err != nil || next.IsZero() || p.s.now().Before(next) && !p.wants(ctx, plan, p.baseline(ctx)) {
 		return err
 	}
 	_, err = p.createNow(ctx, triggerSchedule)
@@ -994,7 +1024,7 @@ func (p *Popcan) Status(ctx context.Context) (OwnBackupStatus, error) {
 		if !bad[id] && (has[id] || st.Count == 0) {
 			st.PlacesGood++
 		}
-		if pl, err := p.book.Get(id); err == nil && !p.book.OnThisDisk(pl) {
+		if pl, err := p.book.Get(id); err == nil && !p.book.OnThisDisk(ctx, pl) {
 			st.OneDisk = false
 		}
 	}

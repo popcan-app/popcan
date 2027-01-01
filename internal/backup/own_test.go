@@ -214,7 +214,6 @@ func TestWhatPopcansBackupsRefuse(t *testing.T) {
 		{ErrBusy, http.StatusConflict, `"code":"busy"`},
 		{ErrPinned, http.StatusConflict, `"code":"pinned"`},
 		{ErrNotDone, http.StatusConflict, `"code":"not-done"`},
-		{ErrNotBuilt, http.StatusNotImplemented, `"code":"not-built"`},
 		{places.ErrNotBuilt, http.StatusNotImplemented, `"code":"not-built"`},
 		{places.ErrDuplicate, http.StatusConflict, `"code":"duplicate"`},
 		{places.ErrLimit, http.StatusConflict, `"code":"limit"`},

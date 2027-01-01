@@ -75,7 +75,11 @@ type listing func(ctx context.Context, folder string) ([]string, error)
 func (b *Book) lister(ctx context.Context, p Place) (listing, func(), error) {
 	switch p.Kind {
 	case KindDisk:
-		return b.listDisk, func() {}, nil
+		base, err := b.base(ctx, p)
+		if err != nil {
+			return nil, nil, err
+		}
+		return func(_ context.Context, folder string) ([]string, error) { return listDisk(base, folder) }, func() {}, nil
 	case KindSFTP:
 		return b.listSFTP(ctx, p)
 	case KindS3:
@@ -133,8 +137,8 @@ func join(folder, name string) string {
 	return strings.TrimSuffix(folder, "/") + "/" + name
 }
 
-func (b *Book) listDisk(_ context.Context, folder string) ([]string, error) {
-	files, err := os.ReadDir(filepath.Join(b.o.Disks, filepath.FromSlash(folder)))
+func listDisk(base, folder string) ([]string, error) {
+	files, err := os.ReadDir(filepath.Join(base, filepath.FromSlash(folder)))
 	if err != nil {
 		return nil, refused(err)
 	}
@@ -149,11 +153,15 @@ func (b *Book) listDisk(_ context.Context, folder string) ([]string, error) {
 
 // reader is the way to the areas of a place that was only looked at. The marker of a disk names the place the other
 // server knew, so it is taken over from there.
-func (b *Book) reader(p Place) Place {
+func (b *Book) reader(ctx context.Context, p Place) Place {
 	if p.Kind != KindDisk {
 		return p
 	}
-	raw, err := readSmall(filepath.Join(b.o.Disks, filepath.FromSlash(p.Folder), prefix+p.Server, marker), maxMarker)
+	base, err := b.base(ctx, p)
+	if err != nil {
+		return p
+	}
+	raw, err := readSmall(filepath.Join(base, prefix+p.Server, marker), maxMarker)
 	if id := strings.TrimSpace(string(raw)); err == nil && ids.Valid(id, "") {
 		p.ID = id
 	}
@@ -162,7 +170,7 @@ func (b *Book) reader(p Place) Place {
 
 // AreaLeft is the area of a thing another server left.
 func (b *Book) AreaLeft(ctx context.Context, p Place, thing string, key engine.Secret) (engine.Area, error) {
-	a, err := b.Area(ctx, b.reader(p), thing, key, "")
+	a, err := b.Area(ctx, b.reader(ctx, p), thing, key, "")
 	a.Name = thing + "-" + p.ID
 	return a, err
 }

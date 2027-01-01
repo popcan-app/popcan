@@ -6537,6 +6537,15 @@ Decided by the agent and may be revisited. The server writes one line with an or
 - **A word one side does not know is never taken for a harmless one.** Unknown contents are not `empty`, and an unknown end is `failed`.
 - **The owner types the last four characters of the serial number before an erase, or the size when there is none.** The server says which and compares it. An empty drive needs no typing.
 
+## 572. Backups use further disks (2027-01-01)
+
+Decided by the agent and may be revisited.
+
+- **The first copy of an app goes to another disk when its plan has one with room**, and comes to the main disk only if it fits there. Before, every copy went to the main disk first, and a large app would have filled it. Popcan's own backup still goes to this server first when its plan says so, and the phone always does, because it is off until then.
+- **A plan for an app with a disk and without this server is taken as it is.** Other places alone still get this server added, since a copy is made in a folder.
+- **Only a disk with nothing but backups is taken out by Popcan itself**, and only when the owner said that it comes and goes. Rejected: saying "unplug it" while it is still open.
+- **restic is repeated without its cache, and the broken cache is removed by the next run.** Rejected: emptying the cache from the server, which would take it from other runs.
+
 ## 575. Agents read traffic as shapes first (2027-01-01, amends 86, 117)
 
 Decided by the agent and may be revisited. Every round of a chat repeats the whole context, so a large answer of a tool is paid for again and again. In one real task most of the tokens went to raw JSON and to searches for guessed words.
@@ -6669,6 +6678,9 @@ Decided by the agent and may be revisited. An opened card stayed on the page aft
 - **Loyalty cards in the panel's chat follow the Wallet**: one that is gone disappears, and balance and name are renewed. Offers there are not read again, an ended one says so in grey. The chat of another program cannot listen and keeps "As of".
 
 - **A backup place of the kind `disk` names a disk by its id**, in the field `disk`, and no folder somebody typed. Until that is built the field is refused.
+
+- **A backup place of the kind `disk` names a disk by its id**, in the field `disk`, and no folder somebody typed.
+
 - **The health of a drive is judged by what grew within a week**, and by the drive's own word that it fails. Old damaged places that stay as they are need no message.
 - **Nothing that comes and goes is told twice.** A disk counts as gone after 2 minutes, one the owner plugs in now and then after two weeks.
 - **The server writes an order down before root hears it.** When nobody answers, the order ends as `lost` and not as done.

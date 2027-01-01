@@ -76,6 +76,8 @@ func (p *Popcan) sourceOf(ctx context.Context, id, place string) (db.BackupItem,
 		pl, err := p.book.Get(s.Place)
 		switch {
 		case err != nil:
+			return 4
+		case p.book.Gone(ctx, pl):
 			return 3
 		case pl.Kind == places.KindHere:
 			return 0

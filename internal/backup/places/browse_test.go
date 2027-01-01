@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/popcan-app/popcan/internal/backup/engine"
+	"github.com/popcan-app/popcan/internal/backup/enginetest"
 )
 
 // leave is a server that backs up to a place, and what a new one sees there.
@@ -62,14 +63,14 @@ func TestADiskShowsWhatAnotherServerLeft(t *testing.T) {
 	e, o := newReal(t), options(t)
 	old := open(t, o)
 	o.Keys = t.TempDir()
-	must(t, os.MkdirAll(filepath.Join(o.Disks, "usb", "holiday"), 0o700))
-	leave(t, e, old, open(t, o), Place{Name: "USB", Kind: KindDisk, Folder: "usb"})
-	must(t, os.MkdirAll(filepath.Join(o.Disks, "empty", "popcan-aaaaaaaa"), 0o700))
-	if got, err := open(t, o).Browse(t.Context(), Place{Name: "E", Kind: KindDisk, Folder: "empty"}); err != nil || len(got) != 0 {
+	must(t, os.Mkdir(filepath.Join(plug(t, o, "usb"), "holiday"), 0o700))
+	leave(t, e, old, open(t, o), Place{Name: "USB", Kind: KindDisk, Disk: enginetest.DiskID("usb")})
+	must(t, os.Mkdir(filepath.Join(plug(t, o, "empty"), "popcan-aaaaaaaa"), 0o700))
+	if got, err := open(t, o).Browse(t.Context(), Place{Name: "E", Kind: KindDisk, Disk: enginetest.DiskID("empty")}); err != nil || len(got) != 0 {
 		t.Fatalf("%+v %v", got, err)
 	}
 	var tr *Trouble
-	if _, err := open(t, o).Browse(t.Context(), Place{Name: "E", Kind: KindDisk, Folder: "gone"}); !errors.As(err, &tr) || !errors.Is(err, engine.ErrPlaceGone) {
+	if _, err := open(t, o).Browse(t.Context(), Place{Name: "E", Kind: KindDisk, Disk: enginetest.DiskID("gone")}); !errors.As(err, &tr) || !errors.Is(err, engine.ErrPlaceGone) {
 		t.Fatal(err)
 	}
 }
@@ -137,22 +138,25 @@ func FuzzNamesOfAnSFTPServer(f *testing.F) {
 
 func TestADiskThatHangsHoldsNobodyUp(t *testing.T) {
 	t.Parallel()
-	b, stuck := &Book{}, make(chan struct{})
+	o := options(t)
+	plug(t, o, "nas")
+	b, stuck := open(t, o), make(chan struct{})
+	nas, usb := Place{Kind: KindDisk, Disk: enginetest.DiskID("nas")}, disk()
 	ctx, stop := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer stop()
-	if _, err := b.onDisk(ctx, "nas", func() ([]byte, error) { <-stuck; return nil, nil }); !errors.Is(err, engine.ErrPlaceGone) {
+	if _, err := b.onDisk(ctx, nas, func(string) ([]byte, error) { <-stuck; return nil, nil }); !errors.Is(err, engine.ErrPlaceGone) {
 		t.Fatal(err)
 	}
-	asked := func() ([]byte, error) { return []byte("x"), nil }
-	if _, err := b.onDisk(t.Context(), "nas", asked); !errors.Is(err, engine.ErrPlaceGone) {
+	asked := func(string) ([]byte, error) { return []byte("x"), nil }
+	if _, err := b.onDisk(t.Context(), nas, asked); !errors.Is(err, engine.ErrPlaceGone) {
 		t.Error("a second call hangs beside the first:", err)
 	}
-	if raw, err := b.onDisk(t.Context(), "usb", asked); err != nil || string(raw) != "x" {
+	if raw, err := b.onDisk(t.Context(), usb, asked); err != nil || string(raw) != "x" {
 		t.Error("another disk waits too:", err)
 	}
 	close(stuck)
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
-		if _, err := b.onDisk(t.Context(), "nas", asked); err == nil {
+		if _, err := b.onDisk(t.Context(), nas, asked); err == nil {
 			return
 		} else if time.Now().After(end) {
 			t.Fatal("it is never asked again:", err)

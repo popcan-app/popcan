@@ -78,7 +78,7 @@ func TestAHostileDiskHoldsAndMovesNothing(t *testing.T) {
 	o := options(t)
 	b := open(t, o)
 	p := save(t, b, disk())
-	own := filepath.Join(o.Disks, "usb", prefix+p.Server)
+	own := filepath.Join(disks(o).Root, "usb", backupsDir, prefix+p.Server)
 	at := filepath.Join(own, marker)
 	must(t, os.Remove(at))
 	must(t, syscall.Mkfifo(at, 0o600))

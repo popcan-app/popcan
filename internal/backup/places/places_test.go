@@ -33,10 +33,19 @@ func options(t *testing.T) Options {
 	dir := t.TempDir()
 	o := Options{
 		Keys: filepath.Join(dir, "data", "backup-keys"), Areas: filepath.Join(dir, "data", "backups", "areas"),
-		Disks: filepath.Join(dir, "disks"), Allow: dialguard.Home.Allows,
+		Disks: &enginetest.Disks{Root: filepath.Join(dir, "disks")}, Allow: dialguard.Home.Allows,
 	}
-	must(t, os.MkdirAll(filepath.Join(o.Disks, "usb"), 0o700))
+	plug(t, o, "usb")
 	return o
+}
+
+func disks(o Options) *enginetest.Disks { return o.Disks.(*enginetest.Disks) }
+
+func plug(t *testing.T, o Options, name string) string {
+	t.Helper()
+	at, err := disks(o).Add(name)
+	must(t, err)
+	return at
 }
 
 func open(t *testing.T, o Options) *Book {
@@ -50,7 +59,7 @@ func bucket() Place {
 	return Place{Name: "Cloud", Kind: KindS3, Address: "s3.example.com", Bucket: "copies", AccessKey: "AKEXAMPLE", Secret: engine.NewSecret(secretText)}
 }
 
-func disk() Place { return Place{Name: "USB disk", Kind: KindDisk, Folder: "usb"} }
+func disk() Place { return Place{Name: "USB disk", Kind: KindDisk, Disk: enginetest.DiskID("usb")} }
 
 func save(t *testing.T, b *Book, p Place) Place {
 	t.Helper()
@@ -148,12 +157,12 @@ func TestATestThatFailsKeepsNothing(t *testing.T) {
 		if _, err := b.At(p).Reach(ctx, "popcan"); err != nil {
 			t.Error("the marker is not there for the test:", err)
 		}
-		must(t, os.Remove(filepath.Join(o.Disks, "usb", prefix+p.Server, "popcan")))
+		must(t, os.Remove(filepath.Join(disks(o).Root, "usb", backupsDir, prefix+p.Server, "popcan")))
 		return away
 	}); !errors.Is(err, away) {
 		t.Fatal(err)
 	}
-	left, err := os.ReadDir(filepath.Join(o.Disks, "usb"))
+	left, err := os.ReadDir(filepath.Join(disks(o).Root, "usb", backupsDir))
 	must(t, err)
 	if len(b.List()) != 1 || len(left) != 0 {
 		t.Fatal("something stayed")
@@ -213,17 +222,20 @@ func TestADiskWithoutItsMarkerIsAway(t *testing.T) {
 	p := save(t, b, disk())
 	r, err := b.At(p).Reach(t.Context(), "popcan")
 	must(t, err)
-	if r.Folder != filepath.Join(o.Disks, "usb", prefix+p.Server, "popcan") {
+	if r.Folder != filepath.Join(disks(o).Root, "usb", backupsDir, prefix+p.Server, "popcan") {
 		t.Fatal(r.Folder)
 	}
-	must(t, os.Rename(filepath.Join(o.Disks, "usb"), filepath.Join(o.Disks, "drawer")))
-	must(t, os.Mkdir(filepath.Join(o.Disks, "usb"), 0o700))
+	must(t, os.Rename(filepath.Join(disks(o).Root, "usb"), filepath.Join(disks(o).Root, "drawer")))
+	if _, err := b.At(p).Reach(t.Context(), "popcan"); !errors.Is(err, engine.ErrPlaceGone) || !b.Gone(t.Context(), p) {
+		t.Fatal("a disk that is not connected is used:", err)
+	}
+	plug(t, o, "usb")
 	if _, err := b.At(p).Reach(t.Context(), "popcan"); !errors.Is(err, engine.ErrPlaceGone) {
 		t.Fatal(err)
 	}
 	p.Name = "Renamed"
 	save(t, b, p)
-	if left, _ := os.ReadDir(filepath.Join(o.Disks, "usb")); len(left) != 0 {
+	if left, _ := os.ReadDir(filepath.Join(disks(o).Root, "usb", backupsDir)); len(left) != 0 {
 		t.Fatal("a disk that is not mounted was filled")
 	}
 }
@@ -233,22 +245,32 @@ func TestADiskLeadsNowhereElse(t *testing.T) {
 	o := options(t)
 	b := open(t, o)
 	out := t.TempDir()
-	must(t, os.Symlink(out, filepath.Join(o.Disks, "link")))
-	for _, folder := range []string{"link", "../data", "/", "", "usb/../../data"} {
+	for _, id := range []string{"usb", "../data", "/", "", "../../0123-4567-89ab-cdef-0123456789ab", strings.ToUpper(enginetest.DiskID("usb"))} {
 		p := disk()
-		p.Folder = folder
-		if _, err := b.Save(t.Context(), p, nil); !errors.Is(err, ErrInvalid) {
-			t.Errorf("%q: %v", folder, err)
+		p.Disk = id
+		var w *Wrong
+		if _, err := b.Save(t.Context(), p, nil); !errors.As(err, &w) || w.Field != "disk" {
+			t.Errorf("%q: %v", id, err)
 		}
 	}
+	must(t, os.Mkdir(filepath.Join(disks(o).Root, "link"), 0o700))
+	must(t, os.Symlink(out, filepath.Join(disks(o).Root, "link", backupsDir)))
+	link := disk()
+	link.Disk = enginetest.DiskID("link")
+	if _, err := b.Save(t.Context(), link, nil); !errors.Is(err, engine.ErrPlaceGone) {
+		t.Error("a link instead of the folder for backups is followed:", err)
+	}
+	if left, _ := os.ReadDir(out); len(left) != 0 {
+		t.Error("something was made behind the link")
+	}
 	gone := disk()
-	gone.Folder = "unplugged"
+	gone.Disk = enginetest.DiskID("unplugged")
 	var tr *Trouble
 	if _, err := b.Save(t.Context(), gone, nil); !errors.As(err, &tr) || tr.Step != StepReach || !errors.Is(err, engine.ErrPlaceGone) {
 		t.Error(err)
 	}
 	p := save(t, b, disk())
-	must(t, os.Symlink(out, filepath.Join(o.Disks, "usb", prefix+p.Server, "phone")))
+	must(t, os.Symlink(out, filepath.Join(disks(o).Root, "usb", backupsDir, prefix+p.Server, "phone")))
 	if _, err := b.At(p).Reach(t.Context(), "phone"); !errors.Is(err, engine.ErrPlaceGone) {
 		t.Fatal("a link on the disk leads the run elsewhere:", err)
 	}
@@ -257,9 +279,25 @@ func TestADiskLeadsNowhereElse(t *testing.T) {
 			t.Errorf("%q: %v", thing, err)
 		}
 	}
-	if !b.OnThisDisk(p) || !b.OnThisDisk(b.here()) || b.OnThisDisk(bucket()) {
-		t.Error("the same disk is not recognised")
+	if b.OnThisDisk(t.Context(), p) || !b.OnThisDisk(t.Context(), b.here()) || b.OnThisDisk(t.Context(), bucket()) {
+		t.Error("another disk is taken for that of the server")
 	}
+	disks(o).OnMain("usb")
+	if !b.OnThisDisk(t.Context(), p) {
+		t.Error("the same drive is not recognised")
+	}
+	b.o.Disks = unsure{}
+	if !b.OnThisDisk(t.Context(), p) {
+		t.Error("what nobody knows is taken for safe")
+	}
+}
+
+type unsure struct{}
+
+func (unsure) Ready(context.Context, string) (string, error) { return "", errors.New("unknown") }
+
+func (unsure) SharesDrive(context.Context, string, string, string) (bool, error) {
+	return false, errors.New("unknown")
 }
 
 func TestTheWayToS3(t *testing.T) {

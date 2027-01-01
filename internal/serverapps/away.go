@@ -199,7 +199,7 @@ func (m *Manager) awayNeeds(ctx context.Context, app string, size int64) (need i
 	if !ok {
 		return need, true, nil
 	}
-	free := c.Free()
+	free := c.RoomFor(ctx, app)
 	return need, need == 0 || free <= 0 || need <= free-sharedSpare, nil
 }
 

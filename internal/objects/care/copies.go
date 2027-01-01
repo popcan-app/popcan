@@ -121,7 +121,7 @@ func (c *Care) save(ctx context.Context, to serverapps.Copier, bucket string, ha
 	}
 	if s, ok := to.(serverapps.SharedCopier); ok && c.sameDisk(have.Plan.Places) {
 		// Below the floor every storage on this disk stops taking files.
-		if free := s.Free(); need > 0 && free > 0 && need > free-own.Floor-spare {
+		if free := s.RoomFor(ctx, spec.BucketOf(bucket)); need > 0 && free > 0 && need > free-own.Floor-spare {
 			return run.ErrDisk
 		}
 	}

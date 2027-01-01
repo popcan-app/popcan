@@ -45,7 +45,7 @@ func reaching(t *testing.T, r *rig) (*rig, *handset) {
 	n.number("fresh")
 	n.wire()
 	n.SetPhone(h)
-	if _, err := n.UsePlace(t.Context(), BackupPlaceInput{Kind: "disk", Name: "usb", Folder: "usb"}); err != nil {
+	if _, err := n.UsePlace(t.Context(), onDisk("usb")); err != nil {
 		t.Fatal(err)
 	}
 	n.wants("locked")
@@ -154,7 +154,7 @@ func TestThePhoneStaysBehindWhenItIsNotWanted(t *testing.T) {
 		t.Fatal(err)
 	}
 	n.wants("none")
-	if _, err := n.UsePlace(t.Context(), BackupPlaceInput{Kind: "disk", Name: "usb", Folder: "usb"}); err != nil {
+	if _, err := n.UsePlace(t.Context(), onDisk("usb")); err != nil {
 		t.Fatal(err)
 	}
 	n.wants("locked")

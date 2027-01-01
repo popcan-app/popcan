@@ -112,7 +112,7 @@ func (p *Popcan) appPlan(ctx context.Context, app string, w AppWish) (BackupPlan
 	if err != nil {
 		return BackupPlan{}, err
 	}
-	out := BackupPlan{Preset: presetLight, Schedule: own.Schedule, Places: withHere(own.Places), Light: RulesLight, Full: RulesFull, Rules: RulesLight}
+	out := BackupPlan{Preset: presetLight, Schedule: own.Schedule, Places: p.grounded(own.Places), Light: RulesLight, Full: RulesFull, Rules: RulesLight}
 	if _, shared := spec.SharedIn(app); shared {
 		out.Preset, out.Rules = presetOff, BackupRules{}
 		return out, nil
@@ -129,17 +129,22 @@ func (p *Popcan) appPlan(ctx context.Context, app string, w AppWish) (BackupPlan
 		out.Schedule = w.When
 	}
 	if len(w.Places) > 0 {
-		out.Places = []string{places.Here}
+		var in []string
 		for _, pl := range p.book.List() {
-			if pl.ID != places.Here && slices.ContainsFunc(w.Places, func(n string) bool { return n == pl.ID || n == placeWord(pl.Name) }) {
-				out.Places = append(out.Places, pl.ID)
+			if slices.ContainsFunc(w.Places, func(n string) bool { return n == pl.ID || pl.ID != places.Here && n == placeWord(pl.Name) }) {
+				in = append(in, pl.ID)
 			}
 		}
+		out.Places = p.grounded(in)
 	}
 	return out, nil
 }
 
-func withHere(ids []string) []string {
+// grounded adds this server to places without another disk: a copy of an app is made in a folder and goes elsewhere from there.
+func (p *Popcan) grounded(ids []string) []string {
+	if !slices.Contains(ids, places.Here) && slices.ContainsFunc(ids, p.onDisk) {
+		return slices.Clone(ids)
+	}
 	return append([]string{places.Here}, slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return id == places.Here })...)
 }
 
@@ -153,7 +158,7 @@ func placeWord(name string) string {
 	}, strings.ToLower(name)), "-")
 }
 
-// SetAppPlan takes no places for those of Popcan itself. An app is always copied to this server first.
+// SetAppPlan takes no places for those of Popcan itself.
 func (p *Popcan) SetAppPlan(ctx context.Context, app, preset string, in []string) error {
 	if !spec.ValidCopied(app) || !slices.Contains([]string{presetLight, presetFull, presetOff}, preset) {
 		return ErrInvalid
@@ -164,7 +169,7 @@ func (p *Popcan) SetAppPlan(ctx context.Context, app, preset string, in []string
 	}
 	x := BackupPlan{Preset: preset, Schedule: own.Schedule, Places: []string{}}
 	if len(in) > 0 {
-		x.Places = withHere(in)
+		x.Places = p.grounded(in)
 		for _, id := range x.Places {
 			if _, err := p.book.Get(id); err != nil {
 				return ErrInvalid
@@ -307,7 +312,7 @@ func (p *Popcan) App(ctx context.Context, app, id string) (AppCopy, error) {
 	return toApp(x), err
 }
 
-// SaveApp copies an app and is over when the copy lies on this server. The same ID goes on with a copy that was cut and
+// SaveApp copies an app and is over when the copy lies on a disk of this server. The same ID goes on with a copy that was cut and
 // answers one that is whole.
 func (p *Popcan) SaveApp(ctx context.Context, o AppOrder, by engine.Visitor, said func(engine.Progress)) (AppCopy, error) {
 	if !spec.ValidCopied(o.App) || !ids.Valid(o.ID, idPrefix) || engine.CheckTags(appTags(o)) != nil {
@@ -337,9 +342,6 @@ func (p *Popcan) SaveApp(ctx context.Context, o AppOrder, by engine.Visitor, sai
 	told := p.doing(ctx, BackupWork{Kind: "backup", Thing: thing, Backup: o.ID})
 	err = p.able(ctx)
 	if err == nil {
-		err = p.appRoom()
-	}
-	if err == nil {
 		err = p.saveApp(ctx, thing, o, row, by, func(x engine.Progress) {
 			told(x)
 			if said != nil {
@@ -360,22 +362,20 @@ func (p *Popcan) SaveApp(ctx context.Context, o AppOrder, by engine.Visitor, sai
 	return p.App(context.WithoutCancel(ctx), o.App, o.ID)
 }
 
-func (p *Popcan) appRoom() error {
-	if free := p.s.freeBytes(); free > 0 && free < spare {
-		return errNoRoom
-	}
-	return nil
-}
-
 func (p *Popcan) saveApp(ctx context.Context, thing string, o AppOrder, row db.BackupItemPutParams, by engine.Visitor, said func(engine.Progress)) error {
 	v, err := p.visits()
 	if err != nil {
 		return err
 	}
-	area, err := p.areaIn(ctx, thing, places.Here)
+	plan, err := p.planOf(ctx, thing)
 	if err != nil {
 		return err
 	}
+	ctx, area, leave, err := p.firstArea(ctx, thing, plan)
+	if err != nil {
+		return err
+	}
+	defer leave()
 	var got engine.Snapshot
 	if err := p.with(ctx, &area, true, func(a engine.Area) error {
 		var err error
@@ -395,9 +395,11 @@ func (p *Popcan) saveApp(ctx context.Context, thing string, o AppOrder, row db.B
 	got.Tags = appTags(o)
 	done := appItem(thing, o.ID, got)
 	done.CreatedAt, done.FinishedAt = row.CreatedAt, p.s.now().UnixMilli()
-	plan, err := p.planOf(ctx, thing)
-	if err != nil {
-		return err
+	tooLarge := area.Place != places.Here && slices.Contains(plan.Places, places.Here) && !p.fitsHere(ctx, thing, got)
+	if area.Place != places.Here && slices.Contains(plan.Places, places.Here) && !tooLarge {
+		if _, err := p.areaIn(ctx, thing, places.Here); err != nil {
+			p.o.Log.WarnContext(ctx, "a copy of a server app does not come to this server yet", "app", o.App, "err", err)
+		}
 	}
 	return p.tx(ctx, func(q *db.Queries) error {
 		if err := errors.Join(q.BackupItemPut(ctx, done), q.BackupSpotPut(ctx, db.BackupSpotPutParams{BackupID: o.ID, AreaID: area.ID, Snapshot: got.ID, State: spotDone, At: done.FinishedAt})); err != nil {
@@ -408,7 +410,7 @@ func (p *Popcan) saveApp(ctx context.Context, thing string, o AppOrder, row db.B
 			return err
 		}
 		for _, a := range all {
-			if a.Place != places.Here && a.Old == 0 && slices.Contains(plan.Places, a.Place) {
+			if a.ID != area.ID && a.Old == 0 && slices.Contains(plan.Places, a.Place) && (a.Place != places.Here || !tooLarge) {
 				if err := q.BackupSpotPut(ctx, db.BackupSpotPutParams{BackupID: o.ID, AreaID: a.ID, State: spotWaiting}); err != nil {
 					return err
 				}
@@ -444,16 +446,18 @@ func (p *Popcan) WarmApp(ctx context.Context, app string, by engine.Visitor, sai
 	if err == nil {
 		err = p.able(ctx)
 	}
-	if err == nil {
-		err = p.appRoom()
-	}
 	if err != nil {
 		return err
 	}
-	area, err := p.areaIn(ctx, thing, places.Here)
+	plan, err := p.planOf(ctx, thing)
 	if err != nil {
 		return err
 	}
+	ctx, area, leave, err := p.firstArea(ctx, thing, plan)
+	if err != nil {
+		return err
+	}
+	defer leave()
 	err = p.with(ctx, &area, true, func(a engine.Area) error {
 		_, err := v.SaveBy(ctx, a, by, []string{tagFormat, tagWarm}, func(x engine.Progress) {
 			told(x)
@@ -640,7 +644,7 @@ func (p *Popcan) AppCopies(ctx context.Context, app string) (AppState, error) {
 	p.mu.Unlock()
 	if _, err := p.keys.read(); err != nil || cannot {
 		out.Problem = presetOff
-	} else if p.appRoom() != nil {
+	} else if _, err := p.firstPlace(ctx, plan); errors.Is(err, errNoRoom) {
 		out.Problem = "room"
 	}
 	return out, nil
@@ -674,7 +678,9 @@ func (p *Popcan) AppsBehind(ctx context.Context) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if slices.ContainsFunc(st.Plan.Places, func(place string) bool { return p.behind(st.Copies, place) }) {
+		if slices.ContainsFunc(st.Plan.Places, func(place string) bool {
+			return place != places.Here && !p.idle(ctx, place) && p.behind(st.Copies, place)
+		}) {
 			out = append(out, app)
 		}
 	}
@@ -747,7 +753,7 @@ const (
 func (p *Popcan) AppDue(ctx context.Context, app string, began time.Time) (bool, error) {
 	thing := appThing + app
 	plan, err := p.planOf(ctx, thing)
-	if err != nil || plan.Preset == presetOff {
+	if err != nil || plan.Preset == presetOff || p.nowhere(ctx, thing, plan) {
 		return false, err
 	}
 	when, err := cron.Parse(plan.Schedule)
@@ -764,6 +770,9 @@ func (p *Popcan) AppDue(ctx context.Context, app string, began time.Time) (bool,
 	}
 	if last > 0 {
 		began = time.UnixMilli(last)
+		if p.wants(ctx, plan, began) {
+			return true, nil
+		}
 		if p.wished(ctx, app).When == "weekly" && now.Sub(began) < 6*24*time.Hour+12*time.Hour {
 			return false, nil
 		}
@@ -772,23 +781,27 @@ func (p *Popcan) AppDue(ctx context.Context, app string, began time.Time) (bool,
 	return !next.IsZero() && !now.Before(next), nil
 }
 
+// appHere is the area on this server, or on another disk of it, that stands for the copies of an app.
 func (p *Popcan) appHere(ctx context.Context, app string) (db.BackupArea, error) {
 	all, err := p.q.BackupAreasAll(ctx, appThing+app)
 	if err != nil {
 		return db.BackupArea{}, err
 	}
-	i := slices.IndexFunc(all, func(a db.BackupArea) bool { return a.Place == places.Here && a.Old == 0 })
-	if i < 0 {
-		return db.BackupArea{}, ErrNotFound
+	for _, here := range []bool{true, false} {
+		if i := slices.IndexFunc(all, func(a db.BackupArea) bool {
+			return a.Old == 0 && (a.Place == places.Here) == here && (here || p.onDisk(a.Place))
+		}); i >= 0 {
+			return all[i], nil
+		}
 	}
-	return all[i], nil
+	return db.BackupArea{}, ErrNotFound
 }
 
 // AppTrial is the copy a trial should put back now, or nothing.
 func (p *Popcan) AppTrial(ctx context.Context, app string) string {
 	thing := appThing + app
 	row, err := p.appHere(ctx, app)
-	if err != nil || !due(everyMonth, row.TriedAt, p.s.now()) {
+	if err != nil || !due(everyMonth, row.TriedAt, p.s.now()) || p.gone(ctx, row.Place) {
 		return ""
 	}
 	rows, err := p.q.BackupItemsDone(ctx, db.BackupItemsDoneParams{Thing: thing, Limit: 1})
@@ -866,5 +879,15 @@ func (p *Popcan) Shared(ctx context.Context) ([]string, error) {
 	return out, err
 }
 
-// Free is what this server has for backups, 0 when that is not known.
-func (p *Popcan) Free() int64 { return p.s.freeBytes() }
+// RoomFor is what is free where the next copy of an app is made, 0 when that is not known.
+func (p *Popcan) RoomFor(ctx context.Context, app string) int64 {
+	plan, err := p.planOf(ctx, appThing+app)
+	if err != nil {
+		return p.s.freeBytes()
+	}
+	pl, err := p.firstPlace(ctx, plan)
+	if err != nil || pl.Kind != places.KindDisk {
+		return p.s.freeBytes()
+	}
+	return p.book.Free(ctx, pl)
+}

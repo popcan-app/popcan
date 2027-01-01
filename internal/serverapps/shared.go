@@ -80,7 +80,8 @@ const sharedSpare = 1 << 30
 type SharedCopier interface {
 	// Shared are the names of spec.SharedOf that have copies.
 	Shared(ctx context.Context) ([]string, error)
-	Free() int64
+	// RoomFor is what is free where the next copy of an app is made, 0 when nobody knows.
+	RoomFor(ctx context.Context, app string) int64
 }
 
 type sharedData struct {
@@ -106,9 +107,8 @@ func (m *Manager) Shared(ctx context.Context) ([]ServerShared, error) {
 	if len(all) == 0 {
 		out = append(out, ServerShared{})
 	}
-	free := int64(0)
-	if c, ok := m.o.Copier.(SharedCopier); ok {
-		free = c.Free()
+	c, known := m.o.Copier.(SharedCopier)
+	if known {
 		names, err := c.Shared(ctx)
 		if err != nil {
 			return nil, err
@@ -126,7 +126,9 @@ func (m *Manager) Shared(ctx context.Context) ([]ServerShared, error) {
 	}
 	for i := range out {
 		x := &out[i]
-		x.Free = free
+		if known {
+			x.Free = c.RoomFor(ctx, spec.SharedOf(x.Machine))
+		}
 		m.mu.Lock()
 		x.Size = m.shared[x.Machine]
 		m.mu.Unlock()
@@ -372,7 +374,7 @@ func (m *Manager) sharedFits(ctx context.Context, machine, id string) error {
 	if i := slices.IndexFunc(st.Copies, done); i >= 0 {
 		need -= st.Copies[i].Size
 	}
-	if free := c.Free(); need > 0 && free > 0 && need > free-sharedSpare {
+	if free := c.RoomFor(ctx, spec.SharedOf(machine)); need > 0 && free > 0 && need > free-sharedSpare {
 		return run.ErrDisk
 	}
 	return nil

@@ -581,8 +581,9 @@ func TestITResticAtEveryKindOfPlace(t *testing.T) {
 	b := itBackups(t, "it-kinds")
 	root := itFolder(t, "kinds")
 	t.Setenv("TMPDIR", root)
-	o := places.Options{Keys: filepath.Join(root, "backup-keys"), Areas: filepath.Join(root, "areas"), Disks: filepath.Join(root, "disks")}
-	if err := os.MkdirAll(filepath.Join(o.Disks, "usb"), 0o700); err != nil {
+	disks := &enginetest.Disks{Root: filepath.Join(root, "disks")}
+	o := places.Options{Keys: filepath.Join(root, "backup-keys"), Areas: filepath.Join(root, "areas"), Disks: disks}
+	if _, err := disks.Add("usb"); err != nil {
 		t.Fatal(err)
 	}
 	book, err := places.Open(o)
@@ -602,7 +603,7 @@ func TestITResticAtEveryKindOfPlace(t *testing.T) {
 		}
 	}
 	t.Run("here", func(t *testing.T) { trip(t, book.List()[0], "") })
-	for name, p := range map[string]places.Place{"disk": {Name: "USB disk", Kind: places.KindDisk, Folder: "usb"}, "sftp": itSFTP(t), "s3": itS3(t)} {
+	for name, p := range map[string]places.Place{"disk": {Name: "USB disk", Kind: places.KindDisk, Disk: enginetest.DiskID("usb")}, "sftp": itSFTP(t), "s3": itS3(t)} {
 		t.Run(name, func(t *testing.T) {
 			var got places.Tried
 			at := time.Now()

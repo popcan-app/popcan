@@ -62,7 +62,7 @@ When a helper is **away**, what runs there may go on, but you cannot open it. It
 
 A server that helps can be a place for backups. Popcan writes and reads there, and what it deletes stays for 30 days, whatever the main server says. A fifth of that server's disk stays free. This protects your backups when somebody gets into the main server and deletes them. It does not protect against everything, because the main server also brings updates and apps to its helpers.
 
-- **When the main server is lost**, a new one has no line to the helper. Type on the helper `podman exec popcan popcan shelf export /var/lib/popcan-disks/<disk>/backups/<folder>`, with a new folder on a disk that is there (see [INSTALL.md](INSTALL.md)), and bring that disk to the new server as "Another disk". `--deleted` before the folder adds what was deleted in the last 30 days, for the case that somebody deleted the backups.
+- **When the main server is lost**, a new one has no line to the helper. Type on the helper `podman exec popcan popcan shelf export /var/lib/popcan-disks/<id>/backups`, where `<id>` is a further disk of it without backups, and bring that disk to the new server as "Another disk". `--deleted` before the folder adds what was deleted in the last 30 days, for the case that somebody deleted the backups.
 - **To make that server the main one**, type `podman exec popcan popcan shelf allow` on it first. The main server could then delete the backups on it.
 
 ## Remove a server

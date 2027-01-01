@@ -23,6 +23,7 @@ const host = "popcan"
 
 var (
 	errSilent = errors.New("restic: said nothing for too long")
+	errCache  = errors.New("restic: its cache cannot be read")
 	errPartly = errors.New("restic: did a part of it")
 )
 
@@ -128,7 +129,20 @@ func cut(ctx context.Context) error {
 	return fmt.Errorf("%w: %w", engine.ErrInterrupted, context.Cause(ctx))
 }
 
+// run repeats a run once without the cache when it ended over that: a power cut leaves empty files there.
 func (e *Engine) run(ctx context.Context, j job) error {
+	err := e.once(ctx, j)
+	if !errors.Is(err, errCache) {
+		return err
+	}
+	j.Args = append([]engine.Word{engine.Text("--no-cache")}, j.Args...)
+	if err = e.once(ctx, j); errors.Is(err, errCache) {
+		return engine.ErrFailed
+	}
+	return err
+}
+
+func (e *Engine) once(ctx context.Context, j job) error {
 	if ctx.Err() != nil {
 		return cut(ctx)
 	}
@@ -171,6 +185,9 @@ func (e *Engine) run(ctx context.Context, j job) error {
 		}
 		return engine.ErrFailed
 	}
+	if h.cache() {
+		return errCache
+	}
 	return h.ended(code)
 }
 
@@ -182,6 +199,7 @@ type awake struct {
 
 func (a awake) Write(b []byte) (int, error) {
 	a.h.alive()
+	a.h.answered = a.h.answered || len(b) > 0
 	return a.to.Write(b)
 }
 

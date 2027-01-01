@@ -193,18 +193,30 @@ func TestThePhoneIsReadOnceAndCopiedFromHere(t *testing.T) {
 	}
 }
 
-func TestAPlaceOnADiskIsNotTakenForAFolder(t *testing.T) {
+func TestAPlaceOnADiskIsNamedByTheDisk(t *testing.T) {
 	t.Parallel()
-	r, _ := phoned(t)
-	if err := os.MkdirAll(filepath.Join(r.disks, "usb"), 0o700); err != nil {
+	r := rigged(t)
+	r.disk("usb")
+	r.disks.OnMain("slice")
+	all, err := r.Places(t.Context())
+	if err != nil || all.Items[1].Disk != enginetest.DiskID("usb") || all.Items[1].Folder != "" || all.Items[1].SameDisk {
+		t.Fatalf("%+v %v", all.Items, err)
+	}
+	r.disk("slice")
+	if all, err = r.Places(t.Context()); err != nil || !all.Items[2].SameDisk {
+		t.Fatalf("nobody is warned of a copy on the same drive: %+v %v", all.Items, err)
+	}
+	if st, err := r.Status(t.Context()); err != nil || st.OneDisk {
+		t.Fatalf("%+v %v", st, err)
+	}
+	if err := r.RemovePlace(t.Context(), all.Items[1].ID); err != nil {
 		t.Fatal(err)
 	}
-	in := BackupPlaceInput{Kind: "disk", Name: "Copies", Folder: "usb", Disk: "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918"}
-	if _, err := r.SavePlace(t.Context(), "", in); !errors.Is(err, ErrNotBuilt) {
-		t.Error(err)
+	if st, err := r.Status(t.Context()); err != nil || !st.OneDisk {
+		t.Fatalf("both copies are lost with one drive, and it is not said: %+v %v", st, err)
 	}
-	if _, err := r.UsePlace(t.Context(), in); !errors.Is(err, ErrNotBuilt) {
-		t.Error(err)
+	if x, err := r.SavePlace(t.Context(), "", onDisk("away")); err != nil || x.Place != nil || x.Step != string(places.StepReach) || x.Error != TroubleAway {
+		t.Fatalf("%+v %v", x, err)
 	}
 }
 
@@ -232,10 +244,8 @@ func TestANewPlaceGetsThePhoneWhenTheOwnerSaysSo(t *testing.T) {
 	r.disk("without")
 	r.pumped()
 	only(true)
-	if err := os.MkdirAll(filepath.Join(r.disks, "with"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	x, err := r.SavePlace(t.Context(), "", BackupPlaceInput{Kind: "disk", Name: "with", Folder: "with", Phone: true})
+	r.plug("with")
+	x, err := r.SavePlace(t.Context(), "", BackupPlaceInput{Kind: "disk", Name: "with", Disk: enginetest.DiskID("with"), Phone: true})
 	if err != nil || x.Place == nil {
 		t.Fatalf("%+v %v", x, err)
 	}

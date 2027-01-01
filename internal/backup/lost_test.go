@@ -93,7 +93,7 @@ func lostWhileDeleting(t *testing.T) (n *appRig, app, phone string, areas []engi
 	n.v = visited{r.v.Engine, filepath.Join(t.TempDir(), "app")}
 	n.real, n.disks = n.v, r.disks
 	n.wire()
-	if _, err := n.UsePlace(ctx, BackupPlaceInput{Kind: "disk", Name: "far", Folder: "far"}); err != nil {
+	if _, err := n.UsePlace(ctx, onDisk("far")); err != nil {
 		t.Fatal(err)
 	}
 	n.wants("locked")

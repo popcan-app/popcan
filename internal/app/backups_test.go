@@ -58,9 +58,11 @@ func TestWhatTheInboxSaysOfBackups(t *testing.T) {
 		{Place: "p", Name: "NAS", Why: backup.TroubleGone},
 		{Place: "p", Name: "NAS", Why: backup.TroubleTaken},
 		{Place: "p", Name: "NAS", Why: backup.TroubleAway},
+		{Place: "p", Name: "NAS", Unplug: true},
+		{Place: "p", Name: "NAS", Unseen: true},
 	} {
 		title, body := backupWords(n)
-		if seen[title] || title == "" || body == "" || n.Name != "" && !strings.Contains(body, "NAS") {
+		if seen[title] || title == "" || body == "" || n.Name != "" && !strings.Contains(title+body, "NAS") {
 			t.Errorf("%+v: %q %q", n, title, body)
 		}
 		seen[title] = true

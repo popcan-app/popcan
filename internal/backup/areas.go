@@ -85,6 +85,9 @@ func (p *Popcan) door(ctx context.Context, row *db.BackupArea, text, hint string
 // with runs f on an area, notes how the place is and tells the owner when it turned bad.
 func (p *Popcan) with(ctx context.Context, row *db.BackupArea, write bool, f func(engine.Area) error) error {
 	err := p.open(ctx, row, write, f)
+	if p.pulled(ctx, row.Place, err) {
+		err = engine.ErrPlaceGone
+	}
 	p.engine(err)
 	return p.note(ctx, row, err)
 }
@@ -221,14 +224,16 @@ func (p *Popcan) note(ctx context.Context, row *db.BackupArea, err error) error 
 		p.mark(p.limited, row.ID, true)
 		p.tell(ctx, Notice{Place: row.Place, Why: t})
 	}
-	if ctx.Err() != nil || passing(t) || errors.Is(err, engine.ErrElsewhere) || errors.Is(err, engine.ErrNotFound) || errors.Is(err, places.ErrNotFound) || string(t) == row.Error {
+	disk := t == TroubleAway && p.gone(ctx, row.Place)
+	if ctx.Err() != nil || disk && p.idle(ctx, row.Place) || passing(t) || errors.Is(err, engine.ErrElsewhere) || errors.Is(err, engine.ErrNotFound) || errors.Is(err, places.ErrNotFound) || string(t) == row.Error {
 		return err
 	}
 	if row.Error == string(TroubleDamaged) && (t == TroubleAway || t == TroubleSlow || t == TroubleLimited) {
 		return err
 	}
 	row.Error, row.Since = string(t), p.s.now().UnixMilli()
-	if t != TroubleDamaged && t != TroubleLimited && !p.saidOf(ctx, row, t) {
+	// The disks tell themselves that one is away.
+	if !disk && t != TroubleDamaged && t != TroubleLimited && !p.saidOf(ctx, row, t) {
 		p.tell(ctx, Notice{Place: row.Place, Why: t})
 	}
 	return errors.Join(err, p.put(ctx, row))
@@ -295,12 +300,18 @@ func (p *Popcan) areaIn(ctx context.Context, thing, place string) (db.BackupArea
 	}
 }
 
-// like is the area here, so that copies from it to a new one share data.
+// like is the area copies to a new one come from, so that both share data.
 func (p *Popcan) like(ctx context.Context, all []db.BackupArea, thing, place string) (*engine.Area, error) {
-	i := slices.IndexFunc(all, func(a db.BackupArea) bool {
-		return a.Thing == thing && a.Place == places.Here && a.Old == 0 && a.Error == ""
-	})
-	if place == places.Here || i < 0 {
+	from := func(ok func(a db.BackupArea) bool) int {
+		return slices.IndexFunc(all, func(a db.BackupArea) bool {
+			return a.Thing == thing && a.Place != place && a.Old == 0 && a.Error == "" && ok(a)
+		})
+	}
+	i := from(func(a db.BackupArea) bool { return a.Place == places.Here })
+	if i < 0 && isApp(thing) {
+		i = from(func(a db.BackupArea) bool { return p.onDisk(a.Place) && !p.gone(ctx, a.Place) })
+	}
+	if i < 0 || place == places.Here && !isApp(thing) {
 		return nil, nil
 	}
 	a, err := p.peek(ctx, &all[i])

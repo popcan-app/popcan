@@ -23,7 +23,7 @@ func (p *Popcan) Places(ctx context.Context) (BackupPlaces, error) {
 	}
 	out := BackupPlaces{Items: []BackupPlace{}, Suggested: []BackupPlace{}}
 	for _, pl := range p.book.Suggested() {
-		x := p.showPlace(pl, plan, nil)
+		x := p.showPlace(ctx, pl, plan, nil)
 		p.mu.Lock()
 		at := p.accepting[pl.ID]
 		p.mu.Unlock()
@@ -43,7 +43,7 @@ func (p *Popcan) Places(ctx context.Context) (BackupPlaces, error) {
 		return BackupPlaces{}, err
 	}
 	for _, pl := range p.book.List() {
-		x := p.showPlace(pl, plan, areas)
+		x := p.showPlace(ctx, pl, plan, areas)
 		x.Waiting += coming[pl.ID]
 		out.Items = append(out.Items, x)
 	}
@@ -66,12 +66,12 @@ func (p *Popcan) coming(ctx context.Context) (map[string]int, error) {
 	return out, err
 }
 
-func (p *Popcan) showPlace(pl places.Place, plan BackupPlan, areas []db.BackupAreasRow) BackupPlace {
+func (p *Popcan) showPlace(ctx context.Context, pl places.Place, plan BackupPlan, areas []db.BackupAreasRow) BackupPlace {
 	x := BackupPlace{
-		ID: pl.ID, Kind: string(pl.Kind), Name: pl.Name, Folder: pl.Folder, Host: pl.Host, Port: pl.Port, User: pl.User, HostKey: pl.HostKey, Print: pl.Fingerprint(),
+		ID: pl.ID, Kind: string(pl.Kind), Name: pl.Name, Disk: pl.Disk, Folder: pl.Folder, Host: pl.Host, Port: pl.Port, User: pl.User, HostKey: pl.HostKey, Print: pl.Fingerprint(),
 		ByKey: pl.ByKey, Address: pl.Address, Region: pl.Region, Bucket: pl.Bucket, AccessKey: pl.AccessKey,
 		Account: pl.AccountName, Client: pl.Client, Machine: pl.Machine,
-		Used: slices.Contains(plan.Places, pl.ID), SameDisk: p.book.OnThisDisk(pl),
+		Used: slices.Contains(plan.Places, pl.ID), SameDisk: p.book.OnThisDisk(ctx, pl),
 	}
 	x.PublicKey, _ = pl.PublicKey()
 	if used, total := p.book.Room(pl); total > 0 {
@@ -192,7 +192,7 @@ func answerOf(err error) (BackupPlaceTest, error) {
 
 func placeOf(in BackupPlaceInput) places.Place {
 	return places.Place{
-		Kind: places.Kind(in.Kind), Name: in.Name, Folder: in.Folder, Host: in.Host, Port: in.Port, User: in.User, HostKey: in.HostKey, ByKey: in.ByKey,
+		Kind: places.Kind(in.Kind), Name: in.Name, Disk: in.Disk, Folder: in.Folder, Host: in.Host, Port: in.Port, User: in.User, HostKey: in.HostKey, ByKey: in.ByKey,
 		Address: in.Address, Region: in.Region, Bucket: in.Bucket, AccessKey: in.AccessKey, Machine: in.Machine,
 		Password: engine.NewSecret(in.Password), Secret: engine.NewSecret(in.Secret),
 	}
@@ -201,9 +201,6 @@ func placeOf(in BackupPlaceInput) places.Place {
 func (p *Popcan) SavePlace(ctx context.Context, id string, in BackupPlaceInput) (BackupPlaceTest, error) {
 	if id == places.Here {
 		return BackupPlaceTest{}, ErrInvalid
-	}
-	if in.Disk != "" {
-		return BackupPlaceTest{}, ErrNotBuilt
 	}
 	ctx, end, err := p.turnOf(ctx, cmp.Or(id, newPlace), rankFirm)
 	if err != nil {

@@ -2,15 +2,11 @@ package backup
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/api"
 )
-
-// ErrNotBuilt is what this version cannot do yet.
-var ErrNotBuilt = errors.New("backup: not built yet")
 
 type BackupClouds struct {
 	Items []string `json:"items" enum:"google,dropbox,onedrive" doc:"The clouds Popcan is registered at"`

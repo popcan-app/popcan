@@ -70,7 +70,9 @@ func (p *Popcan) PlanFor(ctx context.Context, app string, w AppWish) (BackupPlan
 		out.Rules = out.Light
 	}
 	// The hour stays the one of Popcan's own backups.
-	return p.chosen(out, r, out.Schedule), nil
+	out = p.chosen(out, r, out.Schedule)
+	out.Places = p.grounded(out.Places)
+	return out, nil
 }
 
 // chosen is what the owner set over the plan that holds by itself.

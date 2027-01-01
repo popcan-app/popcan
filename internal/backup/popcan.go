@@ -49,6 +49,8 @@ type Notice struct {
 	Whole bool
 	// Kept says that the place did not let earlier backups go, so they stay there for good.
 	Kept bool
+	// Unplug says that all is done on a disk that comes and goes, Unseen that it got no backup for long.
+	Unplug, Unseen bool
 	// Phone says that the phone of another server is not brought back yet, or, with Half, that the phone's data is not whole.
 	Phone, Half bool
 }
@@ -82,6 +84,10 @@ type Options struct {
 	Dropped func()
 	// Settled says that the phone is up or is not to be, so that the first backup takes nothing from its start.
 	Settled func(ctx context.Context) bool
+	// Comes says that the owner plugs a disk in now and then.
+	Comes func(ctx context.Context, disk string) bool
+	// Unplug takes a disk out. It answers false when more than backups lies there, and leaves it alone.
+	Unplug func(ctx context.Context, disk string) (bool, error)
 	// Clouds are where the owner can sign in, Clients the registrations of this build there.
 	Clouds  map[clouds.Cloud]clouds.Provider
 	Clients map[clouds.Cloud]clouds.Client
@@ -124,6 +130,7 @@ type Popcan struct {
 	restoring *OwnRestoring
 	last      *ownLast
 	rests     map[string]rest
+	plugs     map[string]*plug
 	ph        phoneState
 	move      move
 	arrival   arrival
@@ -135,6 +142,8 @@ type Popcan struct {
 	lateMu    sync.Mutex
 	// glance is how long the panel waits for the machine of a phone elsewhere.
 	glance time.Duration
+	// diskWait is how long root may take to see that a disk was unplugged.
+	diskWait time.Duration
 	// reachWait is how long a restore waits for that machine before it begins.
 	reachWait time.Duration
 }
@@ -152,9 +161,9 @@ func (s *Service) Own(o Options) *Popcan {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
 	p := &Popcan{
-		s: s, o: o, q: s.q, book: o.Places, eng: o.Engine, lim: DefaultLimits, began: s.now(), wake: make(chan struct{}, 1), step: func(string) {}, glance: 2 * time.Second, reachWait: 30 * time.Second,
+		s: s, o: o, q: s.q, book: o.Places, eng: o.Engine, lim: DefaultLimits, began: s.now(), wake: make(chan struct{}, 1), step: func(string) {}, glance: 2 * time.Second, reachWait: 30 * time.Second, diskWait: 5 * time.Second,
 		keys:     &keyring{dir: KeysDir(s.data), rand: rand.Reader, now: s.now},
-		unlocked: map[string]bool{}, looked: map[string]bool{}, unsized: map[string]bool{}, suspect: map[string]bool{}, limited: map[string]bool{}, rests: map[string]rest{},
+		unlocked: map[string]bool{}, looked: map[string]bool{}, unsized: map[string]bool{}, suspect: map[string]bool{}, limited: map[string]bool{}, rests: map[string]rest{}, plugs: map[string]*plug{},
 	}
 	if p.pendingID() == "" {
 		if err := p.keys.giveBack(); err != nil {
@@ -424,6 +433,9 @@ func (p *Popcan) Run(ctx context.Context, every time.Duration) {
 func (p *Popcan) tick(ctx context.Context) {
 	if err := errors.Join(p.dropReadable(ctx), p.s.dropPrevious(previousKeep)); err != nil {
 		p.o.Log.WarnContext(ctx, "the data from before the last restore stays", "err", err)
+	}
+	if err := p.seeDisks(ctx); err != nil && ctx.Err() == nil {
+		p.o.Log.WarnContext(ctx, "it is not known what waits for a disk", "err", err)
 	}
 	if err := p.planned(ctx); err != nil && !errors.Is(err, ErrBusy) && ctx.Err() == nil {
 		p.o.Log.WarnContext(ctx, "the planned backup was not made", "err", err)
