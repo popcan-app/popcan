@@ -96,6 +96,7 @@ import {
 import { useWalletChanges } from "./wallet-changes"
 import { EditItem } from "./wallet-edit"
 import { AllOffers } from "./wallet-offers"
+import { TURNING_MS } from "./wallet-shop/model"
 import { ShopCard } from "./wallet-shop/page"
 import { GiftPane, OrderPane, PassPane, PromoPane, ReceiptPane, SubPane, TicketPane, type Ops } from "./wallet-views"
 
@@ -175,9 +176,6 @@ const formatKeys: Record<Format, MessageKey> = {
 function isFormat(v: string): v is Format {
   return (FORMATS as readonly string[]).includes(v)
 }
-
-/** How long a tile says "Turning on" when the skill never reports. */
-const TURNING_MS = 60_000
 
 const warnIcon = <TriangleExclamationPoint />
 

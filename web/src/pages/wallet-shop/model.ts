@@ -19,6 +19,8 @@ export const offerSorts = ["you", "discount", "ends", "name"] as const
 export type OfferSort = (typeof offerSorts)[number]
 
 export const FEW_OFFERS = 13
+/** How long a tile says "Turning on" when the skill never reports. */
+export const TURNING_MS = 60_000
 
 export interface OfferFilters {
   type?: OfferType

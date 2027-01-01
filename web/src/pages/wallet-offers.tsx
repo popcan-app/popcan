@@ -19,7 +19,7 @@ import { useNow } from "../lib/use-now"
 import { useQuery } from "../lib/use-query"
 import { useWalletChanges } from "./wallet-changes"
 import { listAll } from "./wallet-model"
-import { toCoupon } from "./wallet-shop/model"
+import { toCoupon, TURNING_MS } from "./wallet-shop/model"
 import { couponGrid } from "./wallet-shop/offers"
 import { OpenedOffer } from "./wallet-shop/page"
 
@@ -64,14 +64,16 @@ export function AllOffers({ onChanged, onCard }: { onChanged: () => void; onCard
   const turnOn = (ids: string[]) => {
     setError(undefined)
     setRunning((r) => new Set([...r, ...ids]))
+    const settle = (id: string) => setRunning((r) => new Set([...r].filter((x) => x !== id)))
     for (const id of ids)
       walletAct({ id }, { action: "activate" }).then(
         () => {
+          setTimeout(() => settle(id), TURNING_MS)
           shops.reload()
           onChanged()
         },
         (e: unknown) => {
-          setRunning((r) => new Set([...r].filter((x) => x !== id)))
+          settle(id)
           setError(failure(e))
         },
       )
