@@ -37,6 +37,8 @@ type serverSide struct {
 	names  *appdoor.Stored
 	// oneSignIn is what the door, the apps and the manager ask. A test may put its own in.
 	oneSignIn oidc.Service
+	// posts takes the messages and mails of the apps.
+	posts postWays
 	// ground is what the three stand on, this machine's engine when it is nil.
 	ground *serverAppGround
 	engine *appsEngine
@@ -70,6 +72,7 @@ func (a *App) wireServerSide(ctx context.Context) {
 		a.closers = append(a.closers, p.Close)
 		s.oneSignIn = p
 	}
+	a.openPostWays()
 	if in := a.inwards(); s.engine != nil && len(in) > 0 {
 		s.engine.inward = in
 	}
@@ -110,6 +113,7 @@ func (a *App) inwards() objects.Inwards {
 	if s := a.serverSide.oneSignIn; s != nil {
 		out[spec.WaySignIn] = s
 	}
+	a.serverSide.posts.inwards(out)
 	return out
 }
 
