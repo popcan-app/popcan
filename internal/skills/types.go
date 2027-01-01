@@ -375,9 +375,7 @@ const Declarations = `declare module "popcan" {
     idleDays?: number
     spent?: string
     yearTotal?: string
-    offerKind?: "activate" | "code" | "coupon" | "info"
     badge?: string
-    tone?: "neutral" | "primary" | "agent" | "ok" | "warn" | "danger"
     live?: boolean
     found?: string
     /** Of an offer; "product" when left out. */

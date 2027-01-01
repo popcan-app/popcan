@@ -81,6 +81,7 @@ type testsView struct {
 	Passed   int          `json:"passed"`
 	Failed   []failedTest `json:"failed"`
 	Error    string       `json:"error,omitempty"`
+	Remarks  []string     `json:"remarks,omitempty"`
 }
 
 type failedTest struct {
@@ -89,7 +90,7 @@ type failedTest struct {
 }
 
 func testedView(tree string, run skills.TestRun) testsView {
-	v := testsView{TreeHash: tree, Failed: []failedTest{}, Error: run.Error}
+	v := testsView{TreeHash: tree, Failed: []failedTest{}, Error: run.Error, Remarks: run.Remarks}
 	for _, r := range run.Results {
 		if r.OK {
 			v.Passed++
@@ -165,7 +166,7 @@ func authoringTools(d Deps) []Tool {
 		},
 		{
 			Name: "skills_check", Scope: draftScope,
-			Description: "Compile and describe your draft of a skill (main when you have no draft) and list its problems. skills_save already answers this for the draft it wrote.",
+			Description: "Compile and describe your draft of a skill (main when you have no draft) and list its problems. skills_save already answers this for the draft it wrote, all but remarks: what the Wallet page lacks, drawn from the stored data.",
 			Schema:      obj(map[string]prop{"slug": slugProp()}, "slug"),
 			Call: func(ctx context.Context, c Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -188,7 +189,8 @@ func authoringTools(d Deps) []Tool {
 					TreeHash  string               `json:"treeHash"`
 					Functions []string             `json:"functions"`
 					Problems  []skills.CodeProblem `json:"problems"`
-				}{draft, tree, names, problems})
+					Remarks   []string             `json:"remarks,omitempty"`
+				}{draft, tree, names, problems, d.Skills.LiveRemarks(ctx, c.Skills(), in.Slug, fns)})
 			},
 		},
 		{

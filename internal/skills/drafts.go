@@ -335,6 +335,12 @@ func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.F
 	if len(apps) > 0 {
 		app = apps[0]
 	}
+	var drawn []scripthost.FnSpec
+	if len(names) > 0 && hasWalletView(files) {
+		if _, fns, err := s.Check(ctx, files); err == nil {
+			drawn = walletViews(fns)
+		}
+	}
 	for _, n := range names {
 		devs := testDevices(files, apps)
 		mods := testModulesOn(files, devs, app)
@@ -354,6 +360,9 @@ func (s *Service) testFiles(ctx context.Context, slug string, files scripthost.F
 		maps.Copy(mods, testCommModules(files))
 		env := scripthost.Env{Modules: nameCalls(mods, true), Granted: []string{"*"}, Now: fixedTestClock, Limits: scripthost.Limits{Timeout: testTimeout}, Run: testRun(files, devs, app), Slug: slug}
 		res, err := s.host.Test(ctx, files, n, env)
+		if err == nil {
+			run.Remarks = addRemarks(run.Remarks, s.testRemarks(ctx, slug, files, drawn, data))
+		}
 		done()
 		cleared()
 		for i := range res {

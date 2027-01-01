@@ -111,6 +111,8 @@ type TestRun struct {
 	Results  []scripthost.TestOutcome `json:"results"`
 	Error    string                   `json:"error,omitempty"`
 	RanAt    int64                    `json:"ranAt"`
+	// Remarks are WalletRemarks of what the tests left in their databases, for the agent alone.
+	Remarks []string `json:"-"`
 }
 
 type Skill struct {
