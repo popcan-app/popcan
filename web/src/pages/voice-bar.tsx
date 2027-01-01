@@ -107,16 +107,19 @@ export function VoiceSetUp() {
 /**
  * The microphone of a chat with an agent. Stop and sleep are commands, always, before anything is sent: stop ends
  * the agent's run and what is read aloud, sleep only stops listening. Push to talk puts the words into the message
- * to read over and send; conversation sends them.
+ * to read over and send; conversation sends them. Without onSend the message starts a chat of its own, and a pause is
+ * not its end: conversation gathers the words too, until the owner sends them or says so.
  */
 export function ChatVoice({
   onDraft,
   onSend,
+  onSaidSend,
   onStop,
   disabled,
 }: {
   onDraft: (text: string) => void
-  onSend: (text: string) => void
+  onSend?: (text: string) => void
+  onSaidSend?: () => void
   onStop?: () => void
   disabled?: boolean
 }) {
@@ -139,13 +142,15 @@ export function ChatVoice({
       }
       if (c.kind === "confirm") void answerByVoice(c.code, c.allow)
       else if (c.kind === "fillCode") void fillCode()
-      else if (voice.mode === "conversation") onSend(text)
+      else if (c.kind === "send" && onSaidSend) onSaidSend()
+      else if (voice.mode === "conversation" && onSend) onSend(text)
       else onDraft(text)
     },
   })
   if (!known) return null
   if (!ready) return <VoiceSetUp />
-  return <VoiceBar voice={voice} disabled={disabled} />
+  const stop = onSend || voice.state !== "listening" ? voice.stop : voice.end
+  return <VoiceBar voice={{ ...voice, stop }} disabled={disabled} />
 }
 
 /**

@@ -65,7 +65,7 @@ void mock.module("./device-audio", () => ({
 
 const { useVoice } = await import("./use-voice")
 const { usePhoneCaptions } = await import("./phone-captions")
-const { VoiceBar } = await import("../pages/voice-bar")
+const { ChatVoice, VoiceBar } = await import("../pages/voice-bar")
 const { StatusProvider } = await import("../shell/status")
 const { t } = await import("../i18n")
 
@@ -104,6 +104,7 @@ function Talk() {
 
 const press = async (name: string) => click(await until(() => byText("button", name), name))
 const is = (state: string) => until(() => document.querySelector("output")?.textContent === state, state)
+const slot = (name: string) => until(() => document.querySelector<HTMLElement>(`[data-slot=${name}]`), name)
 const says = (text: string) => until(() => document.body.textContent?.includes(text), text)
 
 async function talk() {
@@ -219,4 +220,38 @@ test("a phrase that fails with the end of the press does not leave the bar waiti
   ear.end = () => ear.tells({ type: "failed", phrase: 1, code: "consent" })
   await press("done")
   await is("pushToTalk error")
+})
+
+test("where a message starts a chat, pauses only gather the words until the owner sends them", async () => {
+  globalThis.fetch = ((u: RequestInfo | URL) => {
+    const url = u instanceof Request ? u.url : String(u)
+    const body = url.endsWith("/api/v1/voice")
+      ? { listen: { ready: true } }
+      : url.includes("phrases")
+        ? []
+        : { prefs: { "voice.mode": "conversation" } }
+    return Promise.resolve(
+      new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } }),
+    )
+  }) as unknown as typeof fetch
+  let sends = 0
+  app = mount(
+    <StatusProvider>
+      <ChatVoice onDraft={(text) => said.push(text)} onSaidSend={() => sends++} />
+    </StatusProvider>,
+  )
+  await settle()
+  await click(await slot("voice-control-talk"))
+  const ear = FakeEar.last
+  expect(ear.o.cut).toBeDefined()
+  ear.tells({ type: "phrase", phrase: 1, text: "Show my purchases" })
+  ear.tells({ type: "phrase", phrase: 2, text: "and the balance of the card" })
+  expect([said, sends]).toEqual([["Show my purchases", "and the balance of the card"], 0])
+  ear.tells({ type: "phrase", phrase: 3, text: "Send it." })
+  expect([said.length, sends]).toEqual([2, 1])
+  await settle()
+  await click(await slot("voice-control-stop"))
+  expect(ear.did).toEqual(["end"])
+  ear.tells({ type: "phrase", phrase: 4, text: "and the coupons" })
+  expect(said.at(-1)).toBe("and the coupons")
 })

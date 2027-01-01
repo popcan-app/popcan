@@ -491,7 +491,9 @@ function Side({ row, stamp, reload, draft }: Pick<TabProps, "row" | "stamp" | "r
       {noAgent ? null : (
         <ChatVoice
           onDraft={(text) => draft.onChange(draft.text.trim() ? `${draft.text.trimEnd()} ${text}` : text)}
-          onSend={send}
+          onSaidSend={() => {
+            if (draft.text.trim()) send(draft.text.trim())
+          }}
         />
       )}
     </div>

@@ -122,11 +122,8 @@ export function TaskComposer({ prompt }: { prompt: string | undefined }) {
     field?.setSelectionRange(field.value.length, field.value.length)
   }, [prompt])
 
-  const start = (text: string, spoken = false) => {
-    if (sending || attachments.uploading !== undefined) {
-      if (spoken) setDraft((d) => said(d, text))
-      return
-    }
+  const start = (text: string) => {
+    if (sending || attachments.uploading !== undefined) return
     const at = location.pathname
     setError(undefined)
     setSending(true)
@@ -134,16 +131,13 @@ export function TaskComposer({ prompt }: { prompt: string | undefined }) {
     agentChatCreate({ text, connection, files: files.map((f) => f.id) })
       .then((c) => {
         writes(c.id, text)
-        if (!spoken) {
-          typed = ""
-          noteText("home", "")
-          setDraft("")
-        }
+        typed = ""
+        noteText("home", "")
+        setDraft("")
         if (location.pathname === at) navigate(chatPath(c.id))
       })
       .catch((e: unknown) => {
         attachments.put(files)
-        if (spoken) setDraft((d) => said(d, text))
         setError(errorText(e))
         requestAnimationFrame(() => input.current?.focus())
       })
@@ -161,7 +155,7 @@ export function TaskComposer({ prompt }: { prompt: string | undefined }) {
         value={draft}
         onValueChange={setDraft}
         clearOnSend={false}
-        onSend={(text) => start(text)}
+        onSend={start}
         disabled={sending}
         onAttach={() => picker.pick()}
         busyReason={
@@ -206,7 +200,9 @@ export function TaskComposer({ prompt }: { prompt: string | undefined }) {
         <div className="mt-2">
           <ChatVoice
             onDraft={(text) => setDraft((d) => said(d, text))}
-            onSend={(text) => start(text, true)}
+            onSaidSend={() => {
+              if (draft.trim()) start(draft.trim())
+            }}
             disabled={sending}
           />
         </div>

@@ -331,7 +331,7 @@ export function useVoice(o: VoiceOptions): Voice {
       if (c.mode === "pushToTalk") {
         c.held = true
         h.start()
-      } else if (c.listening) h.stop()
+      } else if (c.listening) h.end()
       else h.start()
     }
     const up = (e: KeyboardEvent) => {
