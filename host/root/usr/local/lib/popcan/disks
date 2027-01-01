@@ -312,11 +312,22 @@ reread() {
 	return 1
 }
 
+# on_part runs an order on a part. After a table was read anew mdev may still remove the node of before, which then comes back.
+on_part() {
+	part="$1"
+	shift
+	for _ in 1 2 3; do
+		! has_node "$part" || ! "$@" "$part" || return 0
+		sleep 0.5
+	done
+	return 1
+}
+
 # prepare makes one btrfs with the id $3 of a whole drive. $wiped says that something may be gone already.
 prepare() {
 	wiped=
 	for p in $(part_names "$2"); do
-		wipefs -a -q "$(dev_of "$p")" || return 1
+		on_part "$(dev_of "$p")" wipefs -a -q || return 1
 		wiped=1
 	done
 	wipefs -a -q "$1" || return 1
@@ -329,9 +340,9 @@ start=$((1048576 / block)), size=$((($(cat "$root/sys/block/$2/size") * 512 - 21
 TABLE
 	mdev -s 2>/dev/null || true
 	p="$(part_names "$2")"
-	[ -n "$p" ] && has_node "$(dev_of "$p")" || return 1
+	[ -n "$p" ] || return 1
 	# The features are named, so that the kernel of before an update still opens the disk.
-	mkfs.btrfs -q -K -L popcan -U "$3" -d single -m dup --csum crc32c -n 16384 -s 4096 -O block-group-tree,free-space-tree,no-holes "$(dev_of "$p")"
+	on_part "$(dev_of "$p")" mkfs.btrfs -q -K -L popcan -U "$3" -d single -m dup --csum crc32c -n 16384 -s 4096 -O block-group-tree,free-space-tree,no-holes
 }
 
 grounded() { grep -q " $top .* - tmpfs " "$mounts" 2>/dev/null; }

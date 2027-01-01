@@ -54,6 +54,7 @@ case "$1" in
 esac`,
 	"wipefs": `for last; do :; done; n="${last##*/}"; echo "wipefs $n" >>"$CALLS"
 [ ! -e "$WORLD/cut-$n" ] || exit 1
+[ ! -e "$WORLD/late-$n" ] || { rm "$WORLD/late-$n"; exit 1; }
 rm -rf "$WORLD/blkid/$n" "$WORLD/fs/$n"`,
 	"sfdisk": `for last; do :; done; n="${last##*/}"; echo "sfdisk $n" >>"$CALLS"; cat >"$WORLD/table"
 [ ! -e "$WORLD/cut-sfdisk" ] || exit 1
@@ -63,6 +64,7 @@ ln -sf "$(readlink -f "$d")/${n}1" "$ROOT/sys/class/block/${n}1"; : >"$ROOT/dev/
 echo PTTYPE=gpt >"$WORLD/blkid/$n"; echo PART_ENTRY_NAME=popcan >"$WORLD/blkid/${n}1"`,
 	"mkfs.btrfs": `for last; do :; done; n="${last##*/}"; echo "mkfs $n $*" >>"$CALLS"
 [ ! -e "$WORLD/cut-mkfs" ] || exit 1
+[ ! -e "$WORLD/late-mkfs" ] || { rm "$WORLD/late-mkfs"; exit 1; }
 while [ "$1" != -U ]; do shift; done
 printf 'TYPE=btrfs\nLABEL=popcan\nUUID=%s\n' "$2" >>"$WORLD/blkid/$n"; echo 7 >"$WORLD/age/$2"
 [ ! -e "$WORLD/cut-after-mkfs" ] || kill -9 "$PPID"`,
@@ -460,7 +462,7 @@ func TestWhatSpeaksAgainstErasing(t *testing.T) {
 				return
 			}
 			if name == "wipefs refuses at once" {
-				calls = strings.Replace(calls, "wipefs sdb1\n", "", 1)
+				calls = strings.ReplaceAll(calls, "wipefs sdb1\n", "")
 			}
 			m.changedNothing(calls)
 			if m.has("var/lib/popcan-disk-list/unfinished") || m.has("var/lib/popcan-disk-list/"+madeID) {
@@ -568,6 +570,20 @@ func TestAnEraseThatIsCutOff(t *testing.T) {
 				t.Error("it stays unfinished")
 			}
 		})
+	}
+}
+
+func TestAnEraseWaitsForThePartsToComeBack(t *testing.T) {
+	t.Parallel()
+	for _, late := range []string{"late-sdb1", "late-mkfs"} {
+		m := disksMachine(t)
+		m.drive("sdb", "pci/ata1", 2*aTB, "PTTYPE=dos", "", "Example", "S1")
+		m.part("sdb", 1, "TYPE=ntfs")
+		v := m.driveOf(m.see(), "S1")
+		m.write("world/"+late, "")
+		if code, _ := m.wish("erase " + v.Print + " files"); code != "ok" || m.has("world/"+late) {
+			t.Error(late, code)
+		}
 	}
 }
 
