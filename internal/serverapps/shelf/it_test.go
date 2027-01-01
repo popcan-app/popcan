@@ -4,7 +4,6 @@ package shelf_test
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"flag"
@@ -449,14 +448,10 @@ func TestITShelf(t *testing.T) {
 			m.update(a)
 		}
 		if state, arranges := arrangedAs(m.plan(a)); arranges {
-			if made || len(test.SignIn) == 0 || m.plan(a).Admin != nil {
+			if made || known || m.plan(a).Admin != nil || len(test.SignIn) == 0 {
 				m.arranged(state)
 			} else {
-				login := words["login"]
-				if test.Enter != nil {
-					login = cmp.Or(test.Enter.Login, login)
-				}
-				m.giveLogin(login, words["password"], state)
+				m.giveLogin(loginOf(test, words["login"]), words["password"], state)
 			}
 			known = len(test.SignIn) > 0
 		}
@@ -651,6 +646,14 @@ func (m *machine) update(to shelf.App) {
 			m.t.Errorf("the update switched %s off", x.ID)
 		}
 	}
+}
+
+// loginOf is the login of the account the first steps make. Some ask for an address and name it themselves.
+func loginOf(t shelf.Test, given string) string {
+	if t.Enter == nil || slices.ContainsFunc(t.First, func(q shelf.Request) bool { return q.Holds("login") }) {
+		return given
+	}
+	return t.Enter.Login
 }
 
 // arrangedAs is how an app ends that Popcan sets up after the start, which then has an account of the owner already.
