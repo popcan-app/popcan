@@ -155,15 +155,27 @@ func (e *Engine) Request(ctx context.Context, method, path string, q url.Values,
 	return e.send(ctx, req)
 }
 
-// Duplex starts a stream both sides write to. Closing it is the only way to end it: ctx is not watched any more.
-func (e *Engine) Duplex(ctx context.Context, path string, q url.Values) (io.ReadWriteCloser, error) {
+// Duplex starts a stream both sides write to. Closing it is the only way to end it: ctx is not watched any more. in is nil or
+// what the engine reads as JSON first.
+func (e *Engine) Duplex(ctx context.Context, path string, q url.Values, in any) (io.ReadWriteCloser, error) {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return nil, ErrInvalid
+		}
+		body = bytes.NewReader(b)
+	}
 	base, err := e.base(ctx)
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path+"?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path+"?"+q.Encode(), body)
 	if err != nil {
 		return nil, ErrInvalid
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Connection", "Upgrade")
 	req.Header.Set("Upgrade", "tcp")

@@ -129,6 +129,28 @@ func Run(t *testing.T, factory func(t *testing.T) Bench) {
 		want(t, b.Runtime.Pull(t.Context(), []spec.Image{{Source: b.Image.Source, Tag: "latest"}}, nil), run.ErrInvalid)
 	})
 
+	t.Run("a program runs in a service that runs", func(t *testing.T) {
+		b, _ := prepared(t, "1", 1)
+		do := func(c run.Command) (run.Result, error) { return b.Runtime.Do(t.Context(), app, 1, c) }
+		none := run.Command{Service: "web", Args: []string{"popcan-has-no-such-program"}}
+		_, err := do(none)
+		want(t, err, run.ErrState)
+		twice(t, func() error { return b.Runtime.Start(t.Context(), app, 1, 0) })
+		until(t, b, run.Healthy)
+		if got, err := do(none); err != nil || got.Exit != run.NoProgram {
+			t.Fatalf("%+v %v", got, err)
+		}
+		_, err = do(run.Command{Service: "other", Args: none.Args})
+		want(t, err, run.ErrNotFound)
+		for _, bad := range []run.Command{{Service: "web"}, {Service: "../web", Args: none.Args}, {Service: "web", User: "a b", Args: none.Args}, {Service: "web", Args: none.Args, Input: "\x10\x11"}} {
+			_, err = do(bad)
+			want(t, err, run.ErrInvalid)
+		}
+		twice(t, func() error { return b.Runtime.Stop(t.Context(), app, 1) })
+		_, err = do(none)
+		want(t, err, run.ErrState)
+	})
+
 	t.Run("a new plan waits for the old one to stop", func(t *testing.T) {
 		b, s := prepared(t, "1", 1)
 		twice(t, func() error { return b.Runtime.Start(t.Context(), app, 1, 0) })
@@ -185,6 +207,10 @@ func Run(t *testing.T, factory func(t *testing.T) Bench) {
 			func(p int64) error { return b.Runtime.Remove(t.Context(), app, p, true) },
 			func(p int64) error {
 				return b.Runtime.Dump(t.Context(), app, p, spec.Database{Service: "web", Kind: "sqlite"})
+			},
+			func(p int64) error {
+				_, err := b.Runtime.Do(t.Context(), app, p, run.Command{Service: "web", Args: []string{"true"}})
+				return err
 			},
 		} {
 			want(t, call(2), run.ErrPlacement)

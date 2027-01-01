@@ -6394,6 +6394,15 @@ Decided by the agent and may be revisited.
 - **When one page of several does not answer, the panel and the notice name it.** The advice to remove the app would be wrong there.
 - **An agent that sets an app up hears the choice as a sentence with ids** in the wish of the owner, never the names, which are words of strangers. Where no agent can hear it, the choice goes with the plain installation, and Popcan does not set the app up alone. While a setup runs the parts are only shown, and an app with parts gets its yes on its own page, never in the chat.
 
+## 555. Popcan runs programs in the containers of an app (2026-12-31)
+
+Decided by the agent and may be revisited. Some apps make accounts and settings by a program of theirs and not by a request.
+
+- **A program with its words and no shell.** The pack can start a shell itself. The engine keeps the words of a program, so secrets go to it as a text it reads.
+- **Two minutes, then the caller goes on and the program too.** The engine has no way to end a program in a container. Rejected: one more program inside that ends the first, since many images have none for that. The next program of the app waits, so two never work on the same data.
+- **Never twice by itself.** A program that makes an account fails the second time. When the line to another server breaks, the caller hears that nobody knows, and looks.
+- **What it printed is kept in memory alone** on the other server, since it may be a secret of the app.
+
 ## 563. Apps open inside the panel at localhost too (2027-01-01, amends 383, 515)
 
 Decided by the agent and may be revisited.

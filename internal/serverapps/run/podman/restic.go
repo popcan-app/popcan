@@ -152,7 +152,7 @@ func (x runner) follow(ctx context.Context, cancel context.CancelCauseFunc, name
 	r := x.r
 	alive, end := context.WithCancel(context.WithoutCancel(ctx))
 	defer end()
-	said, err := r.e.Duplex(alive, "/containers/"+url.PathEscape(name)+"/attach", url.Values{"stream": {"1"}, "stdout": {"1"}, "stderr": {"1"}})
+	said, err := r.e.Duplex(alive, "/containers/"+url.PathEscape(name)+"/attach", url.Values{"stream": {"1"}, "stdout": {"1"}, "stderr": {"1"}}, nil)
 	if err != nil {
 		return cannot("attach", r.mapErr("attach "+name, err))
 	}
@@ -284,7 +284,7 @@ func (r *Runtime) open(ctx context.Context, s container) (io.ReadWriteCloser, er
 	if err := r.create(ctx, s); err != nil {
 		return nil, err
 	}
-	rw, err := r.e.Duplex(ctx, "/containers/"+url.PathEscape(s.Name)+"/attach", url.Values{"stream": {"1"}, "stdin": {"1"}, "stdout": {"1"}, "stderr": {"1"}, "detachKeys": {""}})
+	rw, err := r.e.Duplex(ctx, "/containers/"+url.PathEscape(s.Name)+"/attach", url.Values{"stream": {"1"}, "stdin": {"1"}, "stdout": {"1"}, "stderr": {"1"}, "detachKeys": {""}}, nil)
 	if err != nil {
 		return nil, r.mapErr("attach", err)
 	}

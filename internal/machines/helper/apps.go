@@ -68,6 +68,8 @@ func (h *Helper) app(ctx context.Context, e *entry, a wire.App) (any, error) {
 		return nil, r.Remove(ctx, a.App, placement, a.Data)
 	case wire.AppDump:
 		return nil, r.Dump(ctx, a.App, placement, *a.Database)
+	case wire.AppDo:
+		return r.Do(ctx, a.App, placement, *a.Command)
 	case wire.AppSweep:
 		return nil, r.Sweep(ctx, a.Images)
 	case wire.AppErase:

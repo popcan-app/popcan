@@ -34,6 +34,8 @@ const (
 	AppSettle Kind = "app.settle"
 	// AppData is run.Data. Its parts are at most MaxAppPart.
 	AppData Kind = "app.data"
+	// AppDo runs a program in a container. It is the one order about an app that is not given again when nobody knows its end.
+	AppDo Kind = "app.do"
 
 	AskApps    Kind = "app.state"
 	AskAppLogs Kind = "app.logs"
@@ -55,6 +57,7 @@ const (
 	needSettling
 	needFile
 	needData
+	needCommand
 	// orShared is an order that takes the shared folders of a machine for an app too.
 	orShared
 )
@@ -71,6 +74,7 @@ var appOrders = map[Kind]need{
 	AppCarry: needApp | needPlace | needAppCarry, AppCarryEnd: needApp | needPlace | needAppCarry, AppSave: needApp | needPlace | needAppSave | orShared,
 	AppBring: needApp | needPlace | needAppBring | needJob | orShared, AppSwap: needApp | needPlace | needJob, AppDrop: needApp | needPlace | needJob | orShared,
 	AppSettle: needApp | needPlace | needJob | needSettling | orShared, AppData: needApp | needPlace | needData,
+	AppDo: needApp | needPlace | needCommand,
 }
 
 // App says that the kind is an order about server apps.
@@ -101,6 +105,8 @@ type App struct {
 	Content []byte `json:"content,omitempty"`
 	// Order is for AppData.
 	Order *run.DataOrder `json:"order,omitempty"`
+	// Command is for AppDo.
+	Command *run.Command `json:"command,omitempty"`
 }
 
 func validName(app string, n need) bool {
@@ -125,6 +131,9 @@ func readApp(o Order, n need) (any, error) {
 		return nil, ErrMessage
 	}
 	if !has(needData, a.Order != nil) || a.Order != nil && (a.Order.Check() != nil || len(a.Order.Part) > MaxAppPart) {
+		return nil, ErrMessage
+	}
+	if !has(needCommand, a.Command != nil) || a.Command != nil && a.Command.Check() != nil {
 		return nil, ErrMessage
 	}
 	if s := a.Slot; s != nil && (s.Placement != o.Placement || s.Check() != nil || spec.Check(s.Plan) != nil) {

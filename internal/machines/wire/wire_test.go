@@ -216,7 +216,7 @@ func TestOrdersAboutAppsCarryWhatTheirKindNeeds(t *testing.T) {
 	bring := save
 	bring.Snapshot = strings.Repeat("b", 64)
 	good := map[Kind]App{
-		AppPull: {Images: []spec.Image{fixedImage}}, AppPrepare: {Slot: &slot}, AppFile: {App: "demo", Sum: strings.Repeat("0a", 32), Content: []byte("x")}, AppData: {App: "demo", Order: &run.DataOrder{Do: run.DataList, Path: "."}}, AppStart: {App: "demo", Trial: time.Minute}, AppConfirm: {App: "demo"}, AppStop: {App: "demo"},
+		AppPull: {Images: []spec.Image{fixedImage}}, AppPrepare: {Slot: &slot}, AppFile: {App: "demo", Sum: strings.Repeat("0a", 32), Content: []byte("x")}, AppData: {App: "demo", Order: &run.DataOrder{Do: run.DataList, Path: "."}}, AppDo: {App: "demo", Command: &run.Command{Service: "web", User: "www-data", Args: []string{"php", "occ"}, Input: "x\n"}}, AppStart: {App: "demo", Trial: time.Minute}, AppConfirm: {App: "demo"}, AppStop: {App: "demo"},
 		AppRemove: {App: "demo", Data: true}, AppDump: {App: "demo", Database: &spec.Database{Service: "web", Kind: "sqlite"}}, AppSweep: {}, AppErase: {},
 		AppCarry: {App: "demo", Carry: &side}, AppCarryEnd: {App: "demo", Carry: &side}, AppSave: {App: "demo", Backup: &save}, AppBring: {App: "demo", Job: side.Job, Backup: &bring},
 		AppSwap: {App: "demo", Job: side.Job, Back: true}, AppDrop: {App: "demo", Job: side.Job},
@@ -248,6 +248,10 @@ func TestOrdersAboutAppsCarryWhatTheirKindNeeds(t *testing.T) {
 		"a folder outside":       order(AppCarry, 3, App{App: "demo", Carry: &Carry{Job: side.Job, Side: run.Take, Deep: []string{"../other"}}}),
 		"an option as a folder":  order(AppCarry, 3, App{App: "demo", Carry: &Carry{Job: side.Job, Side: run.Take, Deep: []string{"--delete"}}}),
 		"a start the other way":  order(AppStart, 3, App{App: "demo", Back: true}),
+		"a stop with a command":  order(AppStop, 3, App{App: "demo", Command: &run.Command{Service: "web", Args: []string{"true"}}}),
+		"no command":             order(AppDo, 3, App{App: "demo"}),
+		"no program":             order(AppDo, 3, App{App: "demo", Command: &run.Command{Service: "web"}}),
+		"a user as an option":    order(AppDo, 3, App{App: "demo", Command: &run.Command{Service: "web", User: "--privileged", Args: []string{"true"}}}),
 		"a stop with a password": order(AppStop, 3, App{App: "demo", Backup: &save}),
 	} {
 		if !errors.Is(o.Check(), ErrMessage) {

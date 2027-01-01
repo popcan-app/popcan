@@ -64,7 +64,7 @@ func runs(ctx context.Context, err error) error {
 	case errors.Is(err, devices.ErrDownload), errors.Is(err, errors.ErrUnsupported):
 		return err
 	}
-	for _, known := range []error{run.ErrInvalid, run.ErrNotFound, run.ErrState, run.ErrPlacement, run.ErrMissing, run.ErrFiles, run.ErrThere, run.ErrPart, run.ErrMemory, run.ErrDisk, run.ErrFolder, run.ErrNeeds, run.ErrDatabase, run.ErrBefore, run.ErrEngine, run.ErrHost, run.ErrRefused, run.ErrRegistry, run.ErrRegistryLimit} {
+	for _, known := range []error{run.ErrInvalid, run.ErrNotFound, run.ErrState, run.ErrPlacement, run.ErrMissing, run.ErrFiles, run.ErrThere, run.ErrPart, run.ErrMemory, run.ErrDisk, run.ErrFolder, run.ErrNeeds, run.ErrDatabase, run.ErrBefore, run.ErrEngine, run.ErrHost, run.ErrRefused, run.ErrRegistry, run.ErrRegistryLimit, run.ErrLate} {
 		if errors.Is(err, known) {
 			return err
 		}
@@ -133,6 +133,18 @@ func (a Apps) Remove(ctx context.Context, app string, placement int64, data bool
 
 func (a Apps) Dump(ctx context.Context, app string, placement int64, d spec.Database) error {
 	return a.one(ctx, wire.AppDump, app, placement, wire.App{Database: &d})
+}
+
+// Do gives its order once. Without an answer the program may have run or not, which is run.ErrUnavailable.
+func (a Apps) Do(ctx context.Context, app string, placement int64, c run.Command) (run.Result, error) {
+	if placement <= 0 || !spec.ValidApp(app) || c.Check() != nil {
+		return run.Result{}, run.ErrInvalid
+	}
+	if err := ctx.Err(); err != nil {
+		return run.Result{}, err
+	}
+	out, err := give(ctx, a.p, wire.AppDo, placement, wire.App{App: app, Command: &c}, nil, func(r run.Result) bool { return r.Check() == nil })
+	return out, runs(ctx, err)
 }
 
 func (a Apps) Sweep(ctx context.Context, keep []spec.Image) error {

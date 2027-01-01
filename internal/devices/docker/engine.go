@@ -55,7 +55,7 @@ func (e *engine) request(ctx context.Context, method, path string, q url.Values,
 }
 
 func (e *engine) duplex(ctx context.Context, path string, q url.Values) (io.ReadWriteCloser, error) {
-	rw, err := e.Duplex(ctx, path, q)
+	rw, err := e.Duplex(ctx, path, q, nil)
 	return rw, contractErr(err)
 }
 

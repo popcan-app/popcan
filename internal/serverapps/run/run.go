@@ -52,6 +52,8 @@ var (
 	// ErrRegistry is a registry that did not give an image, ErrRegistryLimit one that gives no more for a while.
 	ErrRegistry      = errors.New("run: the registry of an image did not answer as it should")
 	ErrRegistryLimit = errors.New("run: the registry gives no more images for a while")
+	// ErrLate is a program in a container that did not end in time. It may still run.
+	ErrLate = errors.New("run: a program of the app did not end in time")
 )
 
 // Short is ErrMemory with the bytes that are missing.
@@ -208,7 +210,7 @@ type Line struct {
 	Text    string    `json:"text"`
 }
 
-// Runtime runs the apps of one machine. Every call can be repeated and ends in the same state. A placement lower than
+// Runtime runs the apps of one machine. Every call but Do can be repeated and ends in the same state. A placement lower than
 // the newest one that was ever here is ErrPlacement in every call that has one, also after Remove.
 type Runtime interface {
 	Pull(ctx context.Context, images []spec.Image, said func(devices.Fetched)) error
@@ -237,4 +239,8 @@ type Runtime interface {
 	Erase(ctx context.Context) error
 	// Dump writes the database of a service beside the app's folders, for a copy. The command is fixed for each kind.
 	Dump(ctx context.Context, app string, placement int64, d spec.Database) error
+	// Do runs a program in a service that runs, one at a time for each app. Unlike all other calls it is not the same when
+	// repeated, and an error does not say that nothing was done. A program whose caller left or that is late goes on, and the
+	// next one waits for it.
+	Do(ctx context.Context, app string, placement int64, c Command) (Result, error)
 }

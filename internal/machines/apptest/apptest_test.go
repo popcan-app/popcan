@@ -79,6 +79,70 @@ func TestASecretIsNeverOnTheDiskOfTheHelper(t *testing.T) {
 	}
 }
 
+func TestWhatAProgramReadsAndPrintsIsNeverOnTheDiskOfTheHelper(t *testing.T) {
+	t.Parallel()
+	f, _ := fakeApps()
+	f.Programs("demo", func(c run.Command) (run.Result, error) {
+		return run.Result{Exit: 1, Out: "printed-" + c.Input}, nil
+	})
+	m := New(t, f)
+	r := m.Far.Apps()
+	install(t, r, slot(""))
+	got, err := r.Do(t.Context(), "demo", 1, run.Command{Service: "web", User: "www-data", Args: []string{"php", "occ"}, Input: "only-while-it-is-needed"})
+	if err != nil || got != (run.Result{Exit: 1, Out: "printed-only-while-it-is-needed"}) {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if did := f.Did("demo"); len(did) != 1 || did[0].User != "www-data" || len(did[0].Args) != 2 {
+		t.Fatalf("%+v", did)
+	}
+	f.Programs("demo", func(run.Command) (run.Result, error) { return run.Result{}, run.ErrLate })
+	if _, err := r.Do(t.Context(), "demo", 1, run.Command{Service: "web", Args: []string{"php"}}); !errors.Is(err, run.ErrLate) {
+		t.Fatal(err)
+	}
+	err = errors.Join(r.Stop(t.Context(), "demo", 1), filepath.WalkDir(filepath.Dir(m.Dir), func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if strings.Contains(string(b), "only-while") {
+			t.Errorf("%s holds what a program read or printed", d.Name())
+		}
+		return err
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAProgramThatWasCutOffDoesNotRunTwice(t *testing.T) {
+	t.Parallel()
+	f, _ := fakeApps()
+	begun, goOn := make(chan struct{}), make(chan struct{})
+	f.Programs("demo", func(run.Command) (run.Result, error) {
+		close(begun)
+		<-goOn
+		return run.Result{}, context.Canceled
+	})
+	m := New(t, f)
+	r := m.Far.Apps()
+	install(t, r, slot(""))
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.Do(t.Context(), "demo", 1, run.Command{Service: "web", Args: []string{"make-somebody"}})
+		done <- err
+	}()
+	<-begun
+	time.AfterFunc(100*time.Millisecond, func() { close(goOn) })
+	m.Stop()
+	m.Start()
+	if err := <-done; !errors.Is(err, run.ErrUnavailable) {
+		t.Fatal(err)
+	}
+	if n := len(f.Did("demo")); n != 1 {
+		t.Fatalf("it ran %d times", n)
+	}
+}
+
 // slow holds back every start until the test lets it go on.
 type slow struct {
 	*Fake

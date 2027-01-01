@@ -29,6 +29,9 @@ type Fake struct {
 
 	own map[string]*ownData
 
+	programs map[string]func(run.Command) (run.Result, error)
+	did      map[string][]run.Command
+
 	folders *folders
 }
 
@@ -51,7 +54,7 @@ type fakeApp struct {
 var _ run.Runtime = (*Fake)(nil)
 
 func NewFake(now func() time.Time) *Fake {
-	return &Fake{now: now, images: map[string]bool{}, last: map[string]int64{}, apps: map[string]*fakeApp{}, data: map[string]bool{}, files: map[string]map[string][]byte{}, own: map[string]*ownData{}, folders: newFolders()}
+	return &Fake{now: now, images: map[string]bool{}, last: map[string]int64{}, apps: map[string]*fakeApp{}, data: map[string]bool{}, files: map[string]map[string][]byte{}, own: map[string]*ownData{}, programs: map[string]func(run.Command) (run.Result, error){}, did: map[string][]run.Command{}, folders: newFolders()}
 }
 
 // Away makes every call answer ErrUnavailable. Apps go on.

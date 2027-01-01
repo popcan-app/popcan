@@ -101,6 +101,8 @@ type Runtime struct {
 	log   *slog.Logger
 	f     files
 	carry sync.Mutex
+	// patience is how long a program in an app may take.
+	patience time.Duration
 	// admit lets one app at a time ask for room and take it.
 	admit sync.Mutex
 	// images is held for reading while images are fetched and containers made, for writing while images go.
@@ -134,6 +136,8 @@ type app struct {
 	turn chan struct{}
 	// copying is held by whoever works on the dumps of the app or on what lies beside it.
 	copying chan struct{}
+	// doing is held by a program in a container of the app until it ends.
+	doing chan struct{}
 	// cancel ends the work that has the turn.
 	cancel   context.CancelFunc
 	services map[string]*service
@@ -201,7 +205,7 @@ func New(c Config) (*Runtime, error) {
 	if c.Dial == nil {
 		c.Dial = func(ctx context.Context) (net.Conn, error) { return open(ctx, c.Run, "podman.sock", c.Owner) }
 	}
-	r := &Runtime{c: c, e: engine.Over(c.Dial), log: or(c.Log, slog.Default()), f: files{c.Dir}, apps: map[string]*app{}, pulls: map[int]context.CancelFunc{}, boot: rand.Text(), dumps: map[string]note{}}
+	r := &Runtime{c: c, e: engine.Over(c.Dial), log: or(c.Log, slog.Default()), f: files{c.Dir}, apps: map[string]*app{}, pulls: map[int]context.CancelFunc{}, boot: rand.Text(), dumps: map[string]note{}, patience: run.CommandTime}
 	var err error
 	if r.kept, err = r.f.load(); err != nil {
 		return nil, err
@@ -292,7 +296,7 @@ func (r *Runtime) live(name string) *app {
 	defer r.mu.Unlock()
 	a := r.apps[name]
 	if a == nil {
-		a = &app{turn: make(chan struct{}, 1), copying: make(chan struct{}, 1), services: map[string]*service{}}
+		a = &app{turn: make(chan struct{}, 1), copying: make(chan struct{}, 1), doing: make(chan struct{}, 1), services: map[string]*service{}}
 		r.apps[name] = a
 	}
 	return a

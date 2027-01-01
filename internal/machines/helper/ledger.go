@@ -57,7 +57,16 @@ func (l *ledger) load() error {
 	return l.save()
 }
 
-func (l *ledger) save() error { return l.files.write(ordersFile, l.entries) }
+func (l *ledger) save() error {
+	kept := slices.Clone(l.entries)
+	for i, e := range kept {
+		if e.Order.Kind == wire.AppDo && e.Report.State == wire.Done && e.Report.Answer.Refusal == nil {
+			// What a program printed may be a secret of its app.
+			kept[i] = &entry{Order: e.Order, Report: cutReport(e.Order.ID)}
+		}
+	}
+	return l.files.write(ordersFile, kept)
+}
 
 func (l *ledger) find(id string) *entry {
 	for _, e := range l.entries {

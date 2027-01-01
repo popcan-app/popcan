@@ -15,6 +15,7 @@ import (
 var (
 	appForm     = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$`)
 	serviceForm = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$`)
+	userForm    = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,31}(:[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,31})?$`)
 	digestForm  = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	sourceForm  = regexp.MustCompile(`^[a-z0-9][a-zA-Z0-9._:/-]{0,254}$`)
 )
@@ -101,6 +102,9 @@ func ValidCopied(name string) bool {
 }
 
 func ValidService(name string) bool { return serviceForm.MatchString(name) }
+
+// ValidUser takes a user of an image, by name or number, with or without a group.
+func ValidUser(name string) bool { return userForm.MatchString(name) }
 
 // Fixed says that the image names a program that can never change.
 func (i Image) Fixed() bool {
