@@ -89,9 +89,10 @@ machine_kind() {
 
 # install_files brings Popcan's files up to date and keeps the owner's settings.
 install_files() {
+	# First, or the next popcan-server would put files of before over these.
+	rm -rf "$1/var/lib/popcan-files"
 	cp -R "$here/root/." "$1/"
 	cp "$here/packages" "$1/usr/local/lib/popcan/packages"
-	rm -rf "$1/var/lib/popcan-files"
 	rm -f "$1/etc/periodic/daily/popcan-clean"
 	[ ! -e "$1/etc/conf.d/popcan" ] || return 0
 	cp "$here/${2:-popcan}.conf" "$1/etc/conf.d/popcan"
@@ -103,6 +104,8 @@ install_files() {
 # check_role keeps a server from becoming a helper by a slip, and the other way round.
 check_role() {
 	[ -e "$1/etc/conf.d/popcan" ] || return 0
+	# A machine that became the other kind later keeps its settings, and the panel gives the command of what it is now.
+	[ ! -s "$1/etc/conf.d/popcan.role" ] || return 0
 	is=popcan
 	! grep -qx 'ROLE=helper' "$1/etc/conf.d/popcan" || is=helper
 	[ "$is" = "$2" ] || die "this machine is set up as a $([ "$is" = helper ] && echo "helper; run setup.sh --helper" || echo "server; a helper needs a machine of its own")"

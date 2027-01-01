@@ -31,16 +31,29 @@ same() {
 	if [ -x "$1" ]; then [ -x "$2" ]; else [ ! -x "$2" ]; fi
 }
 
+# unfinished takes away what a run left that did not come as far as the first name.
+unfinished() {
+	[ ! -e "$state/next/list" ] || clear_new "$state/next/list"
+	rm -rf "$state/next"
+}
+
 take() {
 	umask 022
+	[ ! -d "$before" ] || { echo "popcan-files: another update is not over" >&2; return 1; }
+	trap 'exit 1' HUP INT TERM
+	trap 'podman image unmount "$image" >/dev/null 2>&1 || true; unfinished' EXIT
 	at="$(podman image mount "$image")"
-	trap 'podman image unmount "$image" >/dev/null 2>&1 || true' EXIT
 	from="$at/usr/local/share/popcan/host"
 	# An image from before this has none, and the files here stay.
 	[ -d "$from" ] || return 0
-	mkdir -p "$state"
-	rm -rf "$state/next"
-	mkdir "$state/next"
+	# A link could lead out of the image.
+	if [ "$(cd "$from" && pwd -P)" != "$(cd "$at" && pwd -P)/usr/local/share/popcan/host" ] ||
+		[ -n "$(cd "$from" && find . ! -name . \( ! -type f ! -type d -o -name '*[!A-Za-z0-9._-]*' \))" ]; then
+		echo "popcan-files: the image has more than plain files for this machine" >&2
+		return 1
+	fi
+	unfinished
+	mkdir -p "$state/next"
 	# The settings are the owner's.
 	(cd "$from" && find . -type f ! -path './etc/conf.d/popcan*') | sed 's|^\./||' | sort >"$state/next/all"
 	: >"$state/next/list"
@@ -48,6 +61,7 @@ take() {
 	: >"$state/next/added"
 	while IFS= read -r f; do
 		! same "$from/$f" "$root/$f" || continue
+		[ ! -d "$root/$f" ] || { echo "popcan-files: $root/$f is a folder" >&2; return 1; }
 		echo "$f" >>"$state/next/list"
 		if [ -f "$root/$f" ]; then
 			mkdir -p "$(dirname "$state/next/files/$f")"
@@ -57,21 +71,15 @@ take() {
 			echo "$f" >>"$state/next/added"
 		fi
 	done <"$state/next/all"
-	if [ ! -s "$state/next/list" ]; then
-		rm -rf "$state/next"
-		return 0
-	fi
+	[ -s "$state/next/list" ] || return 0
 	[ ! -e "$waits" ] || cp "$waits" "$state/next/waits"
-	if ! beside "$state/next/list" "$from"; then
-		clear_new "$state/next/list"
-		rm -rf "$state/next"
-		return 1
-	fi
+	beside "$state/next/list" "$from" || return 1
 	# What Podman was started with has to be known before its settings change.
 	# shellcheck source=../lib/popcan/engine
 	. "$(dirname "$0")/../lib/popcan/engine"
 	[ -e "$root/run/popcan-engine" ] || engine_state "$root" >"$root/run/popcan-engine"
 	mv "$state/next" "$before"
+	sync
 	grep -E '^etc/(modules-load\.d|sysctl\.d|conf\.d|containers|popcan)/|^etc/init\.d/popcan-wishes$' "$before/list" >>"$waits" || [ -s "$waits" ] || rm -f "$waits"
 	place "$before/list"
 }
@@ -79,8 +87,14 @@ take() {
 back() {
 	[ -d "$before" ] || return 0
 	clear_new "$before/list"
-	beside "$before/had" "$before/files"
-	place "$before/had"
+	if beside "$before/had" "$before/files"; then
+		place "$before/had"
+	else
+		# A full disk has no room for both, so they move.
+		clear_new "$before/had"
+		while IFS= read -r f; do [ ! -e "$before/files/$f" ] || mv -f "$before/files/$f" "$root/$f"; done <"$before/had"
+		sync
+	fi
 	while IFS= read -r f; do rm -f "${root:?}/$f"; done <"$before/added"
 	rm -f "$waits"
 	[ ! -e "$before/waits" ] || cp "$before/waits" "$waits"

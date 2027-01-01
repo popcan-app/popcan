@@ -6,12 +6,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // filesPodman is the podman of the other tests with an image that has files for the machine.
-var filesPodman = strings.Replace(podman, `case "$1 $2" in`, `case "$1 $2" in
+var filesPodman = `case "$*" in "$HOLD_AT"*) echo >"$HOLD.in"; until [ -e "$HOLD.go" ]; do /bin/sleep 0.05; done ;; esac
+` + strings.Replace(podman, `case "$1 $2" in`, `case "$1 $2" in
 "image mount") echo "$IMAGE_AT" ;;
 "image unmount") ;;
 "image inspect") echo sha256:abc ;;`, 1)
@@ -71,13 +75,18 @@ func (m aMachineWithFiles) cmd(t *testing.T, script string, args []string, env .
 	t.Helper()
 	write(t, m.calls, "", 0o644)
 	cmd := exec.Command("sh", append([]string{"-c", `umask 077; exec sh "$@"`, "sh", filepath.Join(m.root, "usr/local/sbin", script)}, args...)...)
-	cmd.Env = append(programs(t, map[string]string{
+	stubs := map[string]string{
 		"podman": filesPodman, "getent": "echo docker:x:101:", "chown": "", "sync": "", "sleep": "", "apk": "", "timeout": `shift; exec "$@"`,
 		"ip":         "[ \"$1 $2\" != '-o addr' ] || echo '2: eth0    inet 192.0.2.7/24 scope global eth0'",
 		"rc-service": `echo "rc-service $*" >>"$CALLS"`,
 		"mv":         `case "$*" in *" $NO_MV") exit 1 ;; esac; exec /bin/mv "$@"`,
 		"cp":         `case "$*" in *"$NO_CP") exit 1 ;; esac; exec /bin/cp "$@"`,
-	}), append([]string{"CALLS=" + m.calls, "IMAGE_AT=" + m.image, "KEPT=1", "LINK=", "NO_MV=none", "NO_CP=none"}, env...)...)
+	}
+	if runtime.GOOS == "darwin" {
+		// A Mac has none. This asks for the same lock on the same file.
+		stubs["flock"] = `how=2; [ "$1" != -n ] || { how=6; shift; }; exec perl -e 'open(F, ">&=", $ARGV[0]) && flock(F, $ARGV[1]) or exit 1' "$1" "$how"`
+	}
+	cmd.Env = append(programs(t, stubs), append([]string{"CALLS=" + m.calls, "IMAGE_AT=" + m.image, "KEPT=1", "LINK=", "NO_MV=none", "NO_CP=none", "HOLD=", "HOLD_AT=none"}, env...)...)
 	return cmd
 }
 
@@ -167,7 +176,7 @@ func TestAnUpdateBringsTheFilesOfTheMachine(t *testing.T) {
 	if read(t, m.conf) != settings {
 		t.Error("the owner's settings changed")
 	}
-	order := []string{"pull -q", "image mount sha256:abc\n", "new " + m.conf + "   sha256:abc\n", "popcan-apps ground " + m.conf + " " + m.root + "\n", "popcan-system tell ", "create ", "stop -t 30 popcan\n", "rename popcan-new popcan\nstart popcan\n"}
+	order := []string{"pull -q", "image mount sha256:abc\n", "new " + m.conf + "   sha256:abc locked\n", "popcan-apps ground " + m.conf + " " + m.root + "\n", "popcan-system tell ", "create ", "stop -t 30 popcan\n", "rename popcan-new popcan\nstart popcan\n"}
 	at := 0
 	for _, step := range order {
 		i := strings.Index(calls[at:], step)
@@ -184,7 +193,7 @@ func TestAnUpdateBringsTheFilesOfTheMachine(t *testing.T) {
 	}
 	read(t, filepath.Join(m.root, "run/popcan-engine"))
 	calls, out, err = m.server(t, "HERE=1")
-	if err != nil || !strings.HasPrefix(calls, "new ") || strings.Contains(calls, "\nnew ") || !strings.Contains(calls, "popcan-apps ground ") {
+	if err != nil || !strings.HasPrefix(calls, "new ") || strings.Count(calls, "sha256:abc locked") > 0 || !strings.Contains(calls, "popcan-apps ground ") {
 		t.Errorf("once more with the same files: %v %s\n%s", err, out, calls)
 	}
 }
@@ -208,7 +217,7 @@ func TestTheFilesGoBackWithTheServer(t *testing.T) {
 			if got := read(t, filepath.Join(m.root, "run/popcan-setup")); got != "etc/conf.d/podman\n" {
 				t.Errorf("%s: what waits for setup.sh: %q", fault, got)
 			}
-			if fault == "BROKEN=1" && !strings.HasSuffix(calls, "rename popcan-before popcan\nstart popcan\n") {
+			if fault == "BROKEN=1" && !strings.HasSuffix(calls, "rename popcan-before popcan\nstart popcan\ncontainer exists popcan-before\npopcan-system tell "+m.conf+"  "+m.root+"/.\n") {
 				t.Errorf("%s:\n%s", fault, calls)
 			}
 		}
@@ -278,6 +287,203 @@ func TestANewServerThatWorkedKeepsItsFilesAfterACut(t *testing.T) {
 		t.Fatal(out)
 	}
 	sameTree(t, "the server of before the cut runs", m.tree(t), now)
+}
+
+func appears(t *testing.T, what string, there func() bool) {
+	t.Helper()
+	for range 600 {
+		if there() {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Error(what)
+}
+
+func TestAnUpdateSomebodyBreaksOffLeavesNothing(t *testing.T) {
+	t.Parallel()
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGHUP, syscall.SIGTERM} {
+		for _, at := range []string{"image mount", "create "} {
+			m := withFiles(t)
+			before := m.tree(t)
+			hold := filepath.Join(t.TempDir(), "hold")
+			cmd := m.cmd(t, "popcan-server", []string{m.conf}, "HERE=1", "HOLD_AT="+at, "HOLD="+hold)
+			cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			appears(t, "it did not begin", func() bool { _, err := os.Stat(hold + ".in"); return err == nil })
+			if err := syscall.Kill(-cmd.Process.Pid, sig); err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Wait(); err == nil {
+				t.Error("it did not end")
+			}
+			when := sig.String() + " at " + at
+			sameTree(t, when, m.tree(t), before)
+			m.nothingKept(t, when)
+		}
+	}
+}
+
+func TestTwoUpdatesAtOnceTakeTurns(t *testing.T) {
+	t.Parallel()
+	m := withFiles(t)
+	hold := filepath.Join(t.TempDir(), "hold")
+	first := m.cmd(t, "popcan-server", []string{m.conf}, "HERE=1", "HOLD_AT=image mount", "HOLD="+hold)
+	var said strings.Builder
+	first.Stdout, first.Stderr = &said, &said
+	if err := first.Start(); err != nil {
+		t.Fatal(err)
+	}
+	appears(t, "the first did not begin", func() bool { _, err := os.Stat(hold + ".in"); return err == nil })
+	second := m.cmd(t, "popcan-server", []string{m.conf}, "HERE=1")
+	out := filepath.Join(filepath.Dir(m.root), "second")
+	f, err := os.Create(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	second.Stdout, second.Stderr = f, f
+	if err := second.Start(); err != nil {
+		t.Fatal(err)
+	}
+	appears(t, "the second does not wait", func() bool { return strings.Contains(read(t, out), "waits for it") })
+	if calls := read(t, m.calls); strings.Contains(calls, "pull") || strings.Contains(calls, "create") {
+		t.Error("both work at once", calls)
+	}
+	write(t, hold+".go", "", 0o644)
+	if err := first.Wait(); err != nil {
+		t.Error(err, said.String())
+	}
+	if err := second.Wait(); err != nil {
+		t.Error(err, read(t, out))
+	}
+	m.isNew(t, "two at once")
+}
+
+func TestFilesThatDoNotEvenStartGoBack(t *testing.T) {
+	t.Parallel()
+	for name, text := range map[string]string{"a program with a slip": "#!/bin/sh\nif\n", "one that ends in the middle": "#!/bin/sh\nkill -9 $$\n"} {
+		m := withFiles(t)
+		host := filepath.Join(m.image, "usr/local/share/popcan/host/usr/local/sbin")
+		write(t, filepath.Join(host, "popcan-server"), text, 0o755)
+		write(t, filepath.Join(host, "popcan-files"), text, 0o755)
+		before := m.tree(t)
+		if _, out, err := m.server(t, "HERE=1"); err == nil {
+			t.Fatal(name, out)
+		}
+		sameTree(t, name, m.tree(t), before)
+		m.nothingKept(t, name)
+	}
+}
+
+func TestTheFilesGoBackOnAFullDisk(t *testing.T) {
+	t.Parallel()
+	m := withFiles(t)
+	before := m.tree(t)
+	if out, err := m.cmd(t, "popcan-files", []string{"take", "sha256:abc", m.root}).CombinedOutput(); err != nil {
+		t.Fatal(string(out))
+	}
+	if out, err := m.cmd(t, "popcan-files", []string{"back", m.root}, "NO_CP=.popcan-new").CombinedOutput(); err != nil {
+		t.Fatal(string(out))
+	}
+	sameTree(t, "a full disk", m.tree(t), before)
+	m.nothingKept(t, "a full disk")
+}
+
+func TestWhatACutLeftBesideTheFilesGoes(t *testing.T) {
+	t.Parallel()
+	m := withFiles(t)
+	write(t, filepath.Join(m.root, "var/lib/popcan-files/next/list"), "usr/local/sbin/popcan-docs\n", 0o644)
+	write(t, filepath.Join(m.root, "usr/local/sbin/popcan-docs.popcan-new"), "half", 0o644)
+	if _, out, err := m.server(t, "HERE=1"); err != nil {
+		t.Fatal(out)
+	}
+	m.isNew(t, "after a cut before the first name")
+}
+
+func TestAnImageWithMoreThanPlainFilesIsNotTaken(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(t *testing.T, m aMachineWithFiles, host string) error{
+		"a link": func(_ *testing.T, _ aMachineWithFiles, host string) error {
+			return os.Symlink("/etc/passwd", filepath.Join(host, "etc/more"))
+		},
+		"a link to a folder": func(_ *testing.T, _ aMachineWithFiles, host string) error {
+			return os.Symlink("/etc", filepath.Join(host, "usr/more"))
+		},
+		"a pipe": func(_ *testing.T, _ aMachineWithFiles, host string) error {
+			return syscall.Mkfifo(filepath.Join(host, "etc/more"), 0o644)
+		},
+		"a name of two lines": func(t *testing.T, _ aMachineWithFiles, host string) error {
+			write(t, filepath.Join(host, "etc/a\nb"), "", 0o644)
+			return nil
+		},
+		"a folder that leads out": func(t *testing.T, m aMachineWithFiles, host string) error {
+			out := filepath.Join(filepath.Dir(m.root), "out")
+			return errors.Join(os.Rename(host, out), os.Symlink(out, host))
+		},
+		"a file where a folder is": func(_ *testing.T, m aMachineWithFiles, _ string) error {
+			return os.MkdirAll(filepath.Join(m.root, "usr/local/sbin/popcan-more"), 0o755)
+		},
+	} {
+		m := withFiles(t)
+		if err := change(t, m, filepath.Join(m.image, "usr/local/share/popcan/host")); err != nil {
+			t.Fatal(err)
+		}
+		before := m.tree(t)
+		calls, out, err := m.server(t, "HERE=1")
+		if err == nil || !strings.Contains(out, "nothing changed") || strings.Contains(calls, "create") {
+			t.Errorf("%s: %v %s\n%s", name, err, out, calls)
+		}
+		sameTree(t, name, m.tree(t), before)
+		m.nothingKept(t, name)
+	}
+}
+
+func TestAStrangeModeInTheImageDoesNotCome(t *testing.T) {
+	t.Parallel()
+	m := withFiles(t)
+	if err := os.Chmod(filepath.Join(m.image, "usr/local/share/popcan/host/usr/local/sbin/popcan-more"), 0o777|fs.ModeSetuid); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, err := m.server(t, "HERE=1"); err != nil {
+		t.Fatal(out)
+	}
+	m.isNew(t, "a strange mode")
+	if st, err := os.Stat(filepath.Join(m.root, "usr/local/sbin/popcan-more")); err != nil || st.Mode() != 0o755 {
+		t.Error(st.Mode(), err)
+	}
+}
+
+func TestAnOlderImageBringsItsFilesBack(t *testing.T) {
+	t.Parallel()
+	m := withFiles(t)
+	apps := filepath.Join(m.root, "usr/local/sbin/popcan-apps")
+	older := read(t, apps)
+	if _, out, err := m.server(t, "HERE=1"); err != nil {
+		t.Fatal(out)
+	}
+	write(t, filepath.Join(m.image, "usr/local/share/popcan/host/usr/local/sbin/popcan-apps"), older, 0o755)
+	if _, out, err := m.server(t, "HERE=1"); err != nil {
+		t.Fatal(out)
+	}
+	if read(t, apps) != older {
+		t.Error("the files of the newer image stayed")
+	}
+	m.nothingKept(t, "the way back")
+}
+
+func TestEveryFileOfTheMachineCanComeWithAnImage(t *testing.T) {
+	t.Parallel()
+	if err := filepath.WalkDir("root", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && (!d.IsDir() && !d.Type().IsRegular() || strings.Trim(d.Name(), "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") != "") {
+			t.Errorf("popcan-files refuses an image with %s", p)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestAnImageWithoutFilesLeavesTheMachine(t *testing.T) {

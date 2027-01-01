@@ -278,6 +278,12 @@ func TestAMachineKeepsItsRole(t *testing.T) {
 			}
 		}
 	}
+	turned := t.TempDir()
+	write(t, filepath.Join(turned, "etc/conf.d/popcan"), read(t, "popcan.conf"), 0o644)
+	write(t, filepath.Join(turned, "etc/conf.d/popcan.role"), "helper\n", 0o644)
+	if out, err := setup(t, "check_role", turned, "helper"); err != nil {
+		t.Errorf("a server that helps now does not take the command of the panel: %v %s", err, out)
+	}
 	if out, err := setup(t, "check_role", t.TempDir(), "helper"); err != nil {
 		t.Errorf("a fresh machine: %v %s", err, out)
 	}

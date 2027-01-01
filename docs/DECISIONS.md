@@ -6412,6 +6412,8 @@ Decided by the agent and may be revisited. Before, only `setup.sh` brought them,
 
 - **The image carries `host/root` and the list of packages, and `popcan-server` takes them from exactly the image whose signature was checked**, by its ID and mounted read-only. Rejected: the network, which would need a second check, and the running container, whose process could have written them.
 - **All or none.** Each file is written beside its place and then renamed, and those of before are kept until the new server works. They go back with the old server. A cut in the middle is ended by the next run or the next start of the machine.
+- **One run at a time**, held by a lock, since the owner and a wish of the panel can begin one at the same moment. The process with the lock is the old script, so it can take back new ones that do not even start.
+- **An image with a link or anything but plain files there is refused as a whole.** Root writes these files, and a link could lead out of the image. This is no wall against who holds Podman's socket, who has the machine anyway.
 - **Nothing that runs is stopped for it:** neither the phone, nor the apps, nor a wish. `popcan-wishes` goes on as its new file once the wish at hand is done.
 - **The settings of the owner are never taken from the image**, even when one has such a file.
 - **A `popcan-server` from before does not know this.** Such a machine needs `setup.sh` once. Rejected: letting the server put the files there through Podman's socket. It can, but then what a broken-in server writes would be run by root as a matter of course.
@@ -6429,6 +6431,7 @@ Decided by the agent and may be revisited. Packages, services, the kernel with i
 Decided by the agent and may be revisited.
 
 - **`away` is only for what waiting can mend.** What an engine or a helper answered with a refusal is `refuses`: it is tried for a minute, since an engine can be busy, and for a quarter of an hour on the way back. On the way back it used to be tried for ever, which held the app without an end for a fault that does not pass.
+- **Neither says anything about the data of an app.** An app that is put away "as it is" goes without a proven copy only when the copy is torn, not when the engine was busy.
 - **A folder or a right of the setup that is missing is `host` and ends the job at once.** The answer names the setup and its command.
 - **Every status of the engine below 500 that is not "missing" is a refusal too.** It was called away before.
 - **The step that confirms a move goes on trying**, whatever refuses: the app is on its new server already.

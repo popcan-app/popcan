@@ -2,12 +2,13 @@
 # popcan-server starts the server of this machine, or its helper, on the newest image. popcan-server CONF DIGEST puts a
 # helper on that one; CONF.image then keeps it. popcan-server CONF "" server|helper changes between the two on the image
 # that runs; CONF.role then keeps that. Popcan's files on the machine come out of the same image, and then the new
-# popcan-server goes on with its ID as a fourth word.
+# popcan-server goes on with its ID as a fourth word. The fifth says that the one run at a time is this one.
 set -eu
 conf="${1:-/etc/conf.d/popcan}"
 digest="${2:-}"
 turn="${3:-}"
 here="${4:-}"
+locked="${5:-}"
 sbin="$(dirname "$0")"
 root="${sbin%/usr/local/sbin}"
 # A run out of a checkout, or with other settings, leaves the files of the machine alone.
@@ -64,17 +65,33 @@ if [ -d "$DATA" ] && [ ! -f "$DATA/popcan.db" ] && [ ! -d "$DATA/machine" ]; the
 fi
 
 tell() { "$sbin/popcan-system" tell "$conf" "" "$root/." || true; }
+# files_back takes the program of before, which wrote what is kept.
 files_back() {
-	[ -d "$kept" ] || return 0
-	"$sbin/popcan-files" back "$root" || say "the files of before could not be put back; run popcan-server again"
-	tell
+	by="$kept/files/usr/local/sbin/popcan-files"
+	[ -x "$by" ] || by="$sbin/popcan-files"
+	"$by" back "$root"
 }
+if [ -n "$own" ] && [ -z "$locked" ]; then
+	exec 9>"$root/run/popcan-server.lock"
+	flock -n 9 || { say "another popcan-server runs; this one waits for it"; flock 9; }
+	# The signal ends the run itself, and then this goes on.
+	trap : HUP INT TERM
+	code=0
+	# What the run starts does not have the file, or a container would hold the lock.
+	"$0" "$conf" "$digest" "$turn" "" locked 9>&- || code=$?
+	# While the container of before waits too, the next run or the next start of the machine ends both.
+	if [ "$code" != 0 ] && [ -d "$kept" ] && ! podman container exists popcan-before; then
+		files_back || say "the files of before could not be put back; run popcan-server again"
+		tell
+	fi
+	exit "$code"
+fi
 # A run that was cut off left files of two versions. Those of the server that worked last count, as with its container below.
 if [ -z "$here" ] && [ -n "$own" ] && [ -d "$kept" ]; then
 	if [ -z "$follows" ] && podman container exists popcan-before && [ "$(podman container inspect -f '{{.State.Running}}' popcan 2>/dev/null)" = true ]; then
 		"$sbin/popcan-files" drop "$root"
 	else
-		"$sbin/popcan-files" back "$root"
+		files_back
 	fi
 fi
 
@@ -99,10 +116,8 @@ esac
 if [ -n "$own" ] && [ -z "$here" ]; then
 	id="$(podman image inspect -f '{{.Id}}' "$IMAGE")" || die "there is no image $IMAGE here; nothing changed"
 	"$sbin/popcan-files" take "$id" "$root" || die "Popcan's files on this machine could not be renewed; nothing changed"
-	[ ! -d "$kept" ] || exec "$sbin/popcan-server" "$conf" "$digest" "$turn" "$id"
+	[ ! -d "$kept" ] || exec "$sbin/popcan-server" "$conf" "$digest" "$turn" "$id" locked
 fi
-trap files_back EXIT
-trap 'exit 1' HUP INT TERM
 if [ -n "$own" ]; then
 	"$sbin/popcan-apps" ground "$conf" "$root" || say "the ground for server apps is not whole"
 	tell
@@ -168,7 +183,6 @@ fi
 make() { podman create "$@" "$IMAGE" $command >/dev/null; }
 # shellcheck disable=SC2086
 make "$@" $range || die "the server could not be made; nothing changed"
-trap - EXIT HUP INT TERM
 
 # A run that was cut off leaves the last server that worked as popcan-before. A new helper has not shown yet that it works.
 if podman container exists popcan-before; then
@@ -228,7 +242,6 @@ if [ -z "$started" ]; then
 		[ -z "$own" ] || "$sbin/popcan-files" drop "$root"
 		die "the server did not start; mend $conf and run popcan-server again"
 	fi
-	files_back
 	podman rm -f popcan >/dev/null
 	podman rename popcan-before popcan
 	ports_are "${ports:-}"
