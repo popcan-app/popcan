@@ -83,7 +83,7 @@ func (b *Box) Templates(c Caller) []Resource {
 	var out []Resource
 	if b.readsWorkspace(c) {
 		out = append(out, Resource{URI: TemplateFile, Name: "workspace-file", Title: "File of the workspace", MIME: textPlain, Description: "One file of main by its path from the root. A long file is cut: go on with line."})
-		out = append(out, Resource{URI: TemplateExample, Name: "example", Title: "Example widget module", MIME: markdown, Description: "A tested widget module in the house style, all its files, by its id from examples_search."})
+		out = append(out, Resource{URI: TemplateExample, Name: "example", Title: "Example", MIME: markdown, Description: "A tested widget, page, skill or service, all its files, by its id from examples_search."})
 	}
 	if b.readsRuns(c) {
 		out = append(out, Resource{URI: TemplateTrace, Name: "run-trace", Title: "Trace of a run", MIME: textPlain, Description: "Steps, checkpoints and the failure of one of your runs, oldest first. A long trace is cut: go on with after."})

@@ -1,6 +1,7 @@
 package sketch
 
 import (
+	"encoding/json"
 	"net/url"
 	"strings"
 	"unicode"
@@ -12,7 +13,8 @@ var secretWords = map[string]bool{
 	"pass": true, "password": true, "passwd": true, "pwd": true, "passcode": true, "token": true, "secret": true,
 	"otp": true, "totp": true, "auth": true, "authorization": true, "cookie": true, "session": true, "sessionid": true, "sid": true,
 	"apikey": true, "cvv": true, "cvc": true, "pin": true, "credential": true, "credentials": true, "jwt": true, "bearer": true,
-	"signature": true, "privatekey": true,
+	"signature": true, "privatekey": true, "tokens": true, "secrets": true, "passwords": true,
+	"smscode": true, "logincode": true, "verificationcode": true,
 }
 
 // SecretKey reports whether a field name holds a credential: one of its words (split at
@@ -81,6 +83,26 @@ func isJWT(s string) bool {
 		}
 	}
 	return true
+}
+
+// maskText replaces the credentials inside a value: those of a link's query and of JSON kept as text.
+func maskText(s string) string {
+	if strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "http://") {
+		return MaskURL(s)
+	}
+	if !strings.HasPrefix(s, "{") && !strings.HasPrefix(s, "[") {
+		return s
+	}
+	v, ok := parseJSON([]byte(s))
+	if !ok {
+		return s
+	}
+	was, err := json.Marshal(v)
+	now, err2 := json.Marshal(Masked(v))
+	if err != nil || err2 != nil || string(was) == string(now) {
+		return s
+	}
+	return string(now)
 }
 
 // MaskForm replaces the values of credential fields of a form body, re-encoding it only then; a body that is not a form comes back empty.

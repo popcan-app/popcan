@@ -162,6 +162,13 @@ func TestAFlowIsReadAsItsShapeFirst(t *testing.T) {
 	}
 }
 
+func TestASketchOfAPageSaysHowToReadIt(t *testing.T) {
+	t.Parallel()
+	s := newShop(t)
+	id := s.ring.Add(traffic.Flow{Work: s.work.ID, Package: shopApp, Method: "GET", URL: "https://greenleaf.example/faq", Host: "greenleaf.example", Decrypted: true, Status: 200, RespHead: map[string]string{"Content-Type": "text/html"}, RespBody: []byte("<title>Questions</title>" + strings.Repeat("<p>Answer</p>", 300))})
+	s.has(s.say("traffic_get", `{"flow":`+itoa(id)+`}`), "Questions", "format text gives the body")
+}
+
 func TestASearchWithoutAMatchNamesWhatThereIs(t *testing.T) {
 	t.Parallel()
 	s := newShop(t)
@@ -195,7 +202,7 @@ func TestAnUnchangedScreenIsNotPrintedAgain(t *testing.T) {
 	s.dev.SetTree(shopScreen("Coupons"))
 	out := s.say("device_tap", `{"x":5,"y":5,"observe":"full"}`)
 	s.has(out, `text "Coupons row 23" id=row_title @420,2190`, "@540,2215")
-	same(`{}`, true)
+	s.has(same(`{}`, true), "Pictures and drawn content are not in it")
 	s.has(same(`{"full":true}`, false), "[0,100,1080,190] clickable")
 	same(`{}`, true)
 

@@ -11,7 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/agentcli/fake"
 )
 
-const nudge = "the owner has seen nothing yet"
+const nudge = "since the owner last got anything"
 
 func silent(id, name, input string) agent.Response {
 	r := toolUse(id, name, input)

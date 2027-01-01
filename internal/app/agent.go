@@ -441,7 +441,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 	a.wireMCPServices(ctx, now)
 	a.wireVisitors(forVisitors, now)
 
-	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget, AppName: a.appName, RunRef: a.runRef, Limit: a.Capacity.Limit, Hide: a.hideWritten, Hidden: signin.Hidden, Extract: ag.Models.Extract, Started: a.countChat, Refused: a.Stats.AgentFault, AboutApp: a.aboutApp}
+	deps := agent.Deps{Q: q, Box: ag.Box, Settings: a.agentSettings, Usage: ag.Usage, Now: now, Work: a.chatWork, Token: a.Auth.TokenPrincipal, Providers: models.Providers, Target: a.assistTarget, AppName: a.appName, RunRef: a.runRef, Limit: a.Capacity.Limit, Hide: a.hideWritten, Hidden: signin.Hidden, Extract: ag.Models.Extract, Restored: a.restored, Started: a.countChat, Refused: a.Stats.AgentFault, AboutApp: a.aboutApp}
 	if a.Works != nil {
 		deps.ScreenWait, deps.GiveScreen = a.screenWait, a.Works.Give
 	}
@@ -562,8 +562,8 @@ func (a *App) wireAgent(ctx context.Context) error {
 	})
 	ag.Tasks.Start(ctx, 20*time.Second)
 	a.closers = append(a.closers, ag.Tasks.Close)
-	ag.Agent.GoOnCut(ctx)
 	ag.Tasks.Fire(ctx, "server-started")
+	ag.Agent.GoOnCut(ctx)
 	return nil
 }
 

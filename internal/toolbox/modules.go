@@ -46,10 +46,10 @@ func moduleTools(d Deps) []Tool {
 	return []Tool{
 		{
 			Name: "examples_search", Scope: "skills.read",
-			Description: "Find tested widget modules in the house style to start a widget or page from: by words of what it shows or uses (weather, capture, check list, source, useAction). Without words, every example. examples_get has the files.",
+			Description: "Find tested examples to start from: widgets, pages, skills for apps and services, by words (weather, wallet, coupons, useAction). Without words, all. examples_get has the files.",
 			Schema: obj(map[string]prop{
 				"query": str("Words of what you want to build", 200),
-				"kind":  enum("Only widgets or only modules with pages", examples.Kinds...),
+				"kind":  enum("", examples.Kinds...),
 				"limit": integer("At most", 1, examples.MaxResults),
 			}),
 			Call: func(_ context.Context, _ Caller, args json.RawMessage) (Result, error) {
@@ -70,7 +70,7 @@ func moduleTools(d Deps) []Tool {
 		},
 		{
 			Name: "examples_get", Scope: "skills.read", Group: GroupSkill,
-			Description: "The files of one example: README.md says what it shows, index.tsx, test.ts and fixture.json are the module. Copy them into widgets/<slug>/ with skills_save and change them; keep test.ts and fixture.json up to date.",
+			Description: "The files of one example; README.md says what it is. Copy the code with its tests and fixtures with skills_save (a module into widgets/<slug>/) and change it.",
 			Schema:      obj(map[string]prop{"id": str("Id from examples_search", 48)}, "id"),
 			Call: func(_ context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {
@@ -109,8 +109,8 @@ func moduleTools(d Deps) []Tool {
 			},
 		},
 		{
-			Name: "docs_get", Scope: "skills.read", Group: GroupSkill,
-			Description: "Guides to writing for Popcan, by topic: modules (widget modules: render, sources, actions, links), style (the house style), sources, pages, variants, history, and skills (skills_guide). Without a topic, the list.",
+			Name: "docs_get", Scope: "skills.read",
+			Description: "Guides by topic: wallet (cards, offers, purchases, with a whole skill), modules (widgets: render, sources, actions, links), style, sources, pages, variants, history, and skills (skills_guide). Without a topic, the list.",
 			Schema:      obj(map[string]prop{"topic": str("A topic from the list", 40)}),
 			Call: func(_ context.Context, _ Caller, args json.RawMessage) (Result, error) {
 				in, err := decode[struct {

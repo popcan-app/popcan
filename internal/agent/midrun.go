@@ -15,7 +15,7 @@ import (
 // about 20 calls. After 25 the main part is there or something is missing.
 const looksBeforeNote = 25
 
-const lookNote = "\n\n[Popcan: %d steps of looking, and the owner has seen nothing yet. If you have the main part, put it where they see it now and tell them in a line or two. If not, tell them in one line what is missing. Then go on.]"
+const lookNote = "\n\n[Popcan: %d steps of looking since the owner last got anything. If you have the main part, put it where they see it now and tell them in a line or two. If not, tell them in one line what is missing. Then go on.]"
 
 // looks counts the calls of a run since the owner last got something from it.
 type looks struct {

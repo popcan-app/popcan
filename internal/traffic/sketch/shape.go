@@ -82,6 +82,7 @@ func (b *builder) add(s *shape, v any, key string, depth int) {
 			s.secret = true
 			return
 		}
+		x = maskText(x)
 		s.strs = true
 		if s.sample == "" {
 			s.sample = x

@@ -51,7 +51,7 @@ func withObserve(schema json.RawMessage) json.RawMessage {
 	if props == nil {
 		props = map[string]any{}
 	}
-	props["observe"] = enum("Report after the action: brief (default, what changed), full (the whole screen with the middle of each place, ready to tap, so no device_ui_tree after it, and the shapes of new answers) or none", "brief", "full", "none")
+	props["observe"] = enum("Report after it: brief (default), full (all there is to tap) or none", "brief", "full", "none")
 	m["properties"] = props
 	b, err := json.Marshal(m)
 	if err != nil {

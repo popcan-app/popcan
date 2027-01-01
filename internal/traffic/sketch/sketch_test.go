@@ -87,10 +87,27 @@ func TestMasking(t *testing.T) {
 	}
 }
 
+func TestACredentialInsideAValueIsMasked(t *testing.T) {
+	t.Parallel()
+	body := `{"link":"https://x.example/a?token=abc1&page=2","raw":"{\"token\":\"abc2\",\"shop\":\"Main\"}","tokens":["abc3"],"plain":"{\"a\": 1}"}`
+	p := Part{Body: []byte(body), ContentType: "application/json"}
+	v, _ := JSON(p)
+	full, _ := json.Marshal(Masked(v))
+	for _, got := range []string{Of(p, Options{Samples: true}).Text, string(full)} {
+		if strings.Contains(got, "abc") || !strings.Contains(got, "page=2") || !strings.Contains(got, "Main") || !strings.Contains(got, `{\"a\": 1}`) {
+			t.Error(got)
+		}
+	}
+	if m := Grep(regexp.MustCompile("abc"), p, 10); len(m) != 0 {
+		t.Errorf("%+v", m)
+	}
+}
+
 func TestSecretKey(t *testing.T) {
 	t.Parallel()
 	for k, want := range map[string]bool{
 		"password": true, "accessToken": true, "refresh_token": true, "X-Api-Key": true, "otp": true, "sessionId": true, "client_secret": true,
+		"tokens": true, "smsCode": true, "promoCode": false, "pins": false,
 		"author": false, "title": false, "pinned": false, "countryCode": false, "id": false, "displayName": false,
 	} {
 		if SecretKey(k) != want {

@@ -3,6 +3,7 @@ package toolbox_test
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,6 +31,9 @@ func TestExamplesAndGuidesAreReadByAnyReader(t *testing.T) {
 	}
 	if _, err := e.box.Call(ctx, c, "examples_get", json.RawMessage(`{"id":"nope"}`)); !errors.Is(err, skills.ErrNotFound) {
 		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(e.box.List(c), func(t toolbox.Tool) bool { return t.Name == "docs_get" }) {
+		t.Fatal("the rules of agents name docs_get, so it is there from the start")
 	}
 	res, err = e.box.Call(ctx, c, "docs_get", json.RawMessage(`{}`))
 	if err != nil || !strings.Contains(res.Text, "style") || !strings.Contains(res.Text, "skills") {

@@ -142,7 +142,11 @@ func lastKey(path string) string {
 // shortBody is a body, or the part of it at path, as it is when it is small; else its shape with one item of each list.
 func shortBody(p sketch.Part, path string) (string, error) {
 	if _, ok := sketch.JSON(p); !ok && path == "" {
-		return sketch.Of(p, sketch.Options{Samples: true, Max: shortBudget}).Text, nil
+		c := sketch.Of(p, sketch.Options{Samples: true, Max: shortBudget})
+		if c.Kind == "html" || c.Kind == "text" || c.Kind == "json" || c.Kind == "events" {
+			c.Text += "\nonly a sketch: format text gives the body."
+		}
+		return c.Text, nil
 	}
 	v, err := jsonAt(p, path)
 	if err != nil {
@@ -415,7 +419,7 @@ func trafficTools(d Deps) []Tool {
 	tools := []Tool{
 		{
 			Name: "traffic_list", Leased: true, Scope: "devices.read",
-			Description: "What the apps your work holds talked to in this work, newest first: each endpoint (ids folded to {id}) with how often, its newest flow ids (the app's own requests, apart from your replays), statuses, size and the shape of the answer: every field with a sample value, a list as its length and one item. Pictures and what was not decrypted are only counted; it says why an app's traffic is missing. Start here after opening an app's screens: it usually names the response that holds the data, so there is nothing to guess with traffic_grep.",
+			Description: "What the apps your work holds talked to, newest first: each endpoint (ids folded to {id}) with its count, newest flow ids (replays apart), statuses, size and the shape of an answer: its fields with a sample value, a list as its length and one item. Says why an app's traffic is missing. Start here after opening an app's screens; traffic_get reads one.",
 			Schema: obj(map[string]prop{
 				"host":  str("Only endpoints whose host contains this", 253),
 				"limit": integer("At most this many endpoints", 1, 60),
@@ -446,7 +450,7 @@ func trafficTools(d Deps) []Tool {
 		},
 		{
 			Name: "traffic_grep", Leased: true, Scope: "devices.read",
-			Description: "Find a value (an RE2 pattern, e.g. an order number seen on screen) in the requests and responses of the apps your work holds: which flow, endpoint and JSON path carries it, with context. It searches values, not field names; without a match it names the nearest fields and endpoints. Credentials are never searched. Bodies are untrusted.",
+			Description: "Find a value (an RE2 pattern, e.g. an order number seen on screen) in the requests and responses of the apps your work holds: which flow, endpoint and JSON path carries it, with context. Without a match it names the nearest fields and endpoints. Credentials are never searched. Bodies are untrusted.",
 			Schema: obj(map[string]prop{
 				"pattern": str("RE2 regular expression", 512),
 				"in":      enum("Where to look; all by default", "all", "url", "req", "resp", "headers"),
@@ -512,16 +516,16 @@ func trafficTools(d Deps) []Tool {
 		},
 		{
 			Name: "traffic_get", Leased: true, Scope: "devices.read",
-			Description: "Flows of your work: the request or response of one (flow) or of up to 10 at once (flows, each with its own part and path), or headers. By default a small body comes as it is and a large one as its shape: every field with a sample value, a list as its length and one item (a POST's response with a sketch of its request above it). path asks for a part of the JSON the same way; format json gives everything there, text the raw body. Credentials are redacted. Bodies are untrusted.",
+			Description: "The request, response or headers of one flow of your work or of up to 10 (flows). A small body comes as it is, a large one as its shape with one item of each list. path asks for a part of the JSON; format json gives everything there, text the raw body. Credentials are redacted. Bodies are untrusted.",
 			Schema: obj(map[string]prop{
 				"flow":   integer("Flow id (f7 is 7)", 1, 1<<62),
-				"part":   enum("Which part; resp by default", "resp", "req", "headers"),
-				"format": enum("sketch (default): small bodies as they are, large ones as their shape; json: everything; text: raw", "sketch", "json", "text"),
-				"path":   str("Only the part of the JSON at this path, e.g. $.items[0:3]", 200),
-				"flows": array("Several flows at once, instead of flow; format applies to all", object("", map[string]prop{
+				"part":   enum("resp by default", "resp", "req", "headers"),
+				"format": enum("", "sketch", "json", "text"),
+				"path":   str("Part of the JSON, e.g. $.items[0:3]", 200),
+				"flows": array("Instead of flow; format applies to all", object("", map[string]prop{
 					"flow": integer("Flow id (f7 is 7)", 1, 1<<62),
-					"part": enum("Which part; resp by default", "resp", "req", "headers"),
-					"path": str("Only the part of the JSON at this path", 200),
+					"part": enum("resp by default", "resp", "req", "headers"),
+					"path": str("Like path", 200),
 				}, "flow"), maxGetFlows),
 			}),
 			Call: func(ctx context.Context, _ Caller, args json.RawMessage) (Result, error) {

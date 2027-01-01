@@ -84,7 +84,7 @@ The turn after an answer (`GoOnAnswer`) stores what the model reads and, beside 
 
 ## After a restart
 
-A chat whose run the end of the server cut off is `failed` with `goes_on` (`restart.go`, DECISIONS 578). `GoOnCut`, called once everything is wired, lets each go on with the message that waits in it, or with a word of Popcan (`SaidRestarted`). Either brings a note for the agent: the last step may or may not have happened, and no yes counts twice. So does the owner's next message in a chat that rests.
+A chat whose run the end of the server cut off is `failed` with `goes_on` (`restart.go`, DECISIONS 578). `GoOnCut`, called once everything is wired, lets each go on with the message that waits in it, or with a word of Popcan (`SaidRestarted`). Either brings a note for the agent: the last step may or may not have happened, and no yes counts twice. So does the owner's next message in a chat that rests. After a restore of a backup (`Deps.Restored`) none goes on by itself: what it did after that backup is not in it.
 
 - It waits for room, for the agent app to be ready (30 minutes) and for an answer of the owner that is on its way to the chat.
 - A chat rests, and the panel offers Continue, when it went on by itself less than an hour ago, when it was cut off more than a day ago, when a newer chat of the same task exists, and when the agent may not or cannot run.

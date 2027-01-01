@@ -274,3 +274,18 @@ func TestACutChatOfAClientGoesOnForTheClient(t *testing.T) {
 	r.svc.GoOnCut(t.Context())
 	until(t, "it goes on", func() bool { return r.get(t, "chat_client").Status == agent.StatusIdle })
 }
+
+func TestNoChatGoesOnAfterARestore(t *testing.T) {
+	r := restartable(t)
+	r.deps.Restored = true
+	r.model.gate = make(chan struct{})
+	id := r.working(t, agent.SourceChat, "Order the cake")
+	_ = r.svc.Close()
+	r.model.gate, r.model.seen = nil, nil
+	r.again(t)
+	r.svc.GoOnCut(t.Context())
+	r.settled(t)
+	if c := r.get(t, id); c.Cut != agent.CutRests || len(r.model.seen) != 0 {
+		t.Fatalf("%+v, %d requests", c, len(r.model.seen))
+	}
+}

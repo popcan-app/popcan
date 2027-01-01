@@ -52,8 +52,9 @@ func (s *Service) GoOnCut(ctx context.Context) {
 	now := s.d.Now()
 	for _, r := range rows {
 		again := r.WentOnAt > now.Add(-cutAgain).Unix()
-		// A repair ended with the server, and a setup is led by what Popcan knows of the app.
-		if again || r.UpdatedAt < now.Add(-cutStale).Unix() || r.Source == SourceRepair || r.Source == SourceApp {
+		// A repair ended with the server, a setup is led by what Popcan knows of the app, and after a restore the chat may
+		// have ended long ago.
+		if s.d.Restored || again || r.UpdatedAt < now.Add(-cutStale).Unix() || r.Source == SourceRepair || r.Source == SourceApp {
 			s.rest(ctx, r.ID)
 			continue
 		}

@@ -6408,7 +6408,7 @@ Decided by the agent and may be revisited. Every round of a chat repeats the who
 Decided by the agent and may be revisited. Agents read `device_ui_tree` after nearly every action with `observe: full`, because the report had no places to tap and stopped at 40 nodes.
 
 - **`observe: full` lists the whole screen with the middle of every place**, in at most 5,000 bytes. `brief` stays the difference.
-- **`device_ui_tree` answers in one line when nothing changed.** It always reads the phone first and compares everything the device said with the screen the work was given last; one that was cut, still scrolled or was followed by another never counts. `full: true` prints it anyway, for agents whose context lost the earlier answer.
+- **`device_ui_tree` answers in one line when nothing changed.** It always reads the phone first and compares everything the device said with the screen the work was given last; one that was cut, still scrolled or was followed by another never counts. `full: true` prints it anyway, for agents whose context lost the earlier answer. The line says that pictures and drawn content are not in the tree.
 
 ## 577. The result comes first, and the owner is heard at the next step (2027-01-01)
 
@@ -6425,6 +6425,7 @@ Decided by the agent and may be revisited.
 - **Once an hour at most.** A chat that is cut off again sooner rests with a Continue button, so that one that brings the server down cannot do it in a loop.
 - **The agent is told, and nothing is repeated for it.** Popcan cannot know whether the last step happened. Questions and requests for a yes that were open are closed, and the agent asks again.
 - **Chats of tasks go on too**, unless the task has started a newer one. Runs of skills still end as failed, since a script cannot look before it repeats a step. Repairs and setups of apps keep their own ways.
+- **After a restore every such chat rests.** The backup may have been made in the middle of work that was finished, paid or sent long ago.
 - **A planned restart counts like a crash.** Before, it left chats as stopped, as if the owner had done it.
 
 ## 579. One catalogue holds every example, and a guide brings its code (2027-01-01, amends 217)
@@ -6432,6 +6433,6 @@ Decided by the agent and may be revisited.
 Decided by the agent and may be revisited.
 
 - **Skills and services are in the catalogue of `internal/examples` too.** `examples_search` knew widget modules only, so "wallet" found nothing although skills for apps were there, in folders of `internal/skills` that only the tree of the workspace showed. A test searches with the words agents use.
-- **`docs_get wallet` is the guide and the code of a whole skill in one answer**, under the 10000 bytes a program from outside takes at once. The code is put in from the example, which is checked, tested and run against a shop in memory.
+- **`docs_get wallet` is the guide and the code of a whole skill in one answer**, under the 10000 bytes a program from outside takes at once. `docs_get` is in the base set, since the rules name it, and using it or `examples_search` brings the tools for skills. The code is put in from the example, which is checked, tested and run against a shop in memory.
 - **A topic that is not there answers with the guide that fits best** and says so, with the list. Another list costs another round with the whole context.
 - **The example reads by replaying the one request the app makes at its start** and taps only to switch offers on, since a replay changes nothing. An offer that costs points, or whose price is missing, is left alone.

@@ -102,7 +102,7 @@ func (w *walker) walk(v any, path string) {
 			w.walk(e, path+"["+strconv.Itoa(i)+"]")
 		}
 	case string:
-		w.leaf(x, path, SecretValue(x))
+		w.leaf(maskText(x), path, SecretValue(x))
 	case json.Number:
 		w.leaf(x.String(), path, false)
 	case bool:
@@ -254,6 +254,7 @@ func mask(v any, depth int) any {
 		if SecretValue(x) {
 			return Redacted
 		}
+		return maskText(x)
 	}
 	return v
 }
