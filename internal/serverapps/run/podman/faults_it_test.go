@@ -216,7 +216,11 @@ func TestITServerAppsBringInWhatTheyKeptOutsideBefore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			c := b.service(b.main(), s, "before", s.Plan.Services[0], image, func(string) string { return "" })
+			g, err := b.groundOf("one")
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := b.service(g, s, "before", s.Plan.Services[0], image, func(string) string { return "" })
 			c.Declared = ""
 			if err := errors.Join(b.f.putPlan(s.Plan, hash, nil), b.create(ctx, c), b.act(ctx, c.Name, "start", nil), b.ask(ctx, c.Name, "echo real >"+place+"/x", io.Discard), b.act(ctx, c.Name, "stop", url.Values{"timeout": {"0"}})); err != nil {
 				t.Fatal(err)
