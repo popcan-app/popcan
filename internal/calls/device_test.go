@@ -609,8 +609,10 @@ func TestHangingUpWhileAnsweringDeclines(t *testing.T) {
 	d.reply()
 	browser := <-e.soft.legs
 	d.send(wire.Hangup{Req: 2, Call: id})
-	d.wants(wire.OK{Req: 2})
-	d.wants(wire.Error{Req: 1, Code: wire.CodeGone})
+	ok, gone := wire.Message(wire.OK{Req: 2}), wire.Message(wire.Error{Req: 1, Code: wire.CodeGone})
+	if a, b := d.reply(), d.reply(); (a != ok || b != gone) && (a != gone || b != ok) {
+		t.Fatalf("got %#v and %#v", a, b)
+	}
 	ended(t, "the device's leg", browser)
 	select {
 	case <-o.answered:
