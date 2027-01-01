@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 import type { Trouble } from "./words"
 import { bytes } from "../../lib/format"
 import { backupPlace, backupsServer, NOW, ownBackup, type BackupState } from "../../testing/backups"
+import { BIG, blank, COPIES, disk, diskServer, disksOf, mainDisk, restingDisk } from "../../testing/disks"
 import { taking } from "../../testing/main-move"
 import { copy, serverApp } from "../../testing/server-apps"
 import { button as named, byText, click, goTo, mount, press, until, type, type Mounted } from "../../testing/dom"
@@ -69,6 +70,7 @@ function open(over: Partial<BackupState> = {}, more: Record<string, Route> = {},
     "GET /settings": () =>
       Object.entries(settings).map(([key, value]) => ({ key, value, kind: "string", group: "x", isSet: true })),
     "PUT /settings/*": () => ({}),
+    "GET /disks": () => disksOf(diskServer()),
     ...more,
   })
   app = mount(
@@ -361,16 +363,92 @@ test("the list says where a backup is, keeps one for good and asks before it del
   await gone(t("backups.own.deletingHint"))
 })
 
-test("a disk is added with its name and its folder", async () => {
-  const b = open()
+test("a disk is chosen from those of the server and brings its name", async () => {
+  const b = open(
+    {},
+    {
+      "GET /disks": () =>
+        disksOf(
+          diskServer({ machine: "m", name: "Attic", main: false, disks: [disk({ id: "far", name: "Far" })] }),
+          diskServer({ disks: [mainDisk(), disk(), disk({ id: "x", name: "Full one", low: "stops" }), restingDisk()] }),
+        ),
+    },
+  )
   await click(await named(t("backups.places.add")))
   await row(t("backups.places.disk"))
-  await type("[role=dialog] input[name=name]", "USB disk")
-  await type("[role=dialog] input[name=folder]", "usb")
+  await shows(t("backups.disk.away"))
+  const radios = [...(await dialog()).querySelectorAll<HTMLElement>("[role=radio]")]
+  expect(radios.map((r) => [r.getAttribute("value"), r.hasAttribute("disabled")])).toEqual([
+    [BIG, false],
+    ["x", true],
+    [COPIES, true],
+  ])
+  await shows(t("backups.disk.house"))
   await click(await inDialog(t("common.action.add")))
-  expect(await sent("POST", "/backups-places")).toEqual({ kind: "disk", name: "USB disk", folder: "usb" })
-  await shows("USB disk")
-  expect(b.state.plan.places).toHaveLength(2)
+  expect(await sent("POST", "/backups-places")).toEqual({ kind: "disk", name: "Big", disk: BIG })
+  await until(() => b.state.places.length === 2, "the place")
+})
+
+test("the page of a new disk leads straight to it as a place", async () => {
+  const other = disk({ id: COPIES, name: "Copies" })
+  open(
+    {},
+    { "GET /disks": () => disksOf(diskServer({ disks: [mainDisk(), disk({ usedFor: "backups" }), other] })) },
+    <Backups match={{ params: {}, query: new URLSearchParams({ disk: COPIES }) }} />,
+  )
+  await until(() => document.querySelector(`[role=radio][value="${COPIES}"][aria-checked=true]`), "the disk")
+  await click(await inDialog(t("common.action.add")))
+  expect(await sent("POST", "/backups-places")).toEqual({ kind: "disk", name: "Copies", disk: COPIES })
+  await until(() => !document.querySelector("[role=dialog]"), "the page")
+})
+
+for (const [what, server, words, go, to] of [
+  ["no second disk", { disks: [mainDisk()] }, "backups.disk.none", "backups.disk.open", "/settings/system/disks"],
+  [
+    "a new one",
+    { disks: [mainDisk()], new: [blank()] },
+    "backups.disk.fresh",
+    "disks.new.see",
+    `/settings/system/drive/${"d".repeat(64)}`,
+  ],
+  [
+    "disks nobody can see",
+    { disks: [], state: "unknown" },
+    "backups.disk.unseen",
+    "backups.disk.open",
+    "/settings/system/disks",
+  ],
+] as const)
+  test(`without a disk for backups the form says what comes first: ${what}`, async () => {
+    open(
+      {},
+      {
+        "GET /disks": () =>
+          disksOf(diskServer({ ...server, disks: [...server.disks], new: "new" in server ? [...server.new] : [] })),
+      },
+    )
+    await click(await named(t("backups.places.add")))
+    await row(t("backups.places.disk"))
+    await shows(t(words))
+    const add = byText("[role=dialog] button", t("common.action.add"))
+    expect(add?.hasAttribute("disabled")).toBe(true)
+    await click(await inDialog(t(go)))
+    expect(location.pathname).toBe(to)
+  })
+
+test("a disk that is a place already keeps its choice while it is not connected", async () => {
+  const at = backupPlace({ id: "usb", kind: "disk", name: "USB", disk: COPIES, error: "away" })
+  open(
+    { places: [backupPlace(), at] },
+    { "GET /disks": () => disksOf(diskServer({ disks: [mainDisk(), disk(), restingDisk()] })) },
+  )
+  await row("USB")
+  await shows(t("backups.disk.away"))
+  expect((await dialog()).querySelector(`a[href="/settings/system/disk/${COPIES}"]`)).not.toBeNull()
+  await click(await inDialog(t("backups.places.change")))
+  await type("[role=dialog] input[name=name]", "USB disk")
+  await click(await inDialog(t("common.action.save")))
+  expect(await sent("PUT", "/backups-places/usb")).toEqual({ kind: "disk", name: "USB disk", disk: COPIES })
 })
 
 test("a NAS shows its key and Popcan's line before anything is saved", async () => {
@@ -480,13 +558,12 @@ test("a new place gets the phone's backups too unless the owner says no", async 
     await click(await named(t("backups.places.add")))
     await row(t("backups.places.disk"))
     await type("[role=dialog] input[name=name]", "USB")
-    await type("[role=dialog] input[name=folder]", "usb")
     await shows(t("backups.places.phoneSize", { size: bytes(3_000_000_000) }))
     if (!too) await click((await dialog()).querySelector("[role=checkbox]")!)
     const before = b.state.places.length
     await click(await inDialog(t("common.action.add")))
     await until(() => b.state.places.length === before + 1, "the place")
-    const input = { kind: "disk", name: "USB", folder: "usb" }
+    const input = { kind: "disk", name: "USB", disk: BIG }
     expect(await sent("POST", "/backups-places")).toEqual(too ? { ...input, phone: true } : input)
     await until(() => !document.querySelector("[role=dialog]"), "the page")
   }

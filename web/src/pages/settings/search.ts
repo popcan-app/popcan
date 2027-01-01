@@ -153,6 +153,7 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     ["settings.storage.free.label", "settings.map.find.free"],
     ["settings.danger.reset.label", "settings.map.find.erase"],
   ),
+  ...rows("system/disks", ["disks.looked.label", "settings.map.find.disks"]),
   ...rows("components", "speech.hear.title", "speech.speak.title", "speech.versions.title", "speech.thanks.title"),
   ...rows("components/languages", ["speech.languages.add", "settings.map.find.languages"]),
   ...rows(

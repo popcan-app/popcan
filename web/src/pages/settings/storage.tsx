@@ -10,6 +10,7 @@ import { navigate } from "../../lib/router"
 import { useQuery } from "../../lib/use-query"
 import type { BodyProps } from "./body"
 import { Erase } from "./erase"
+import { settingsPath } from "./map"
 import { cleanable, diskFull, restOfDisk, storageParts, usedPercent } from "./model"
 import { Act, dayOptions, Group, OpenRow, Quiet, SettingPick } from "./quiet"
 
@@ -51,6 +52,7 @@ function Disk({ usage: u }: { usage: StorageUsage }) {
       />
       {u.incomplete && <Quiet>{t("settings.storage.incomplete")}</Quiet>}
       <div className="grid divide-y divide-border border-y border-border">
+        <OpenRow label={t("disks.link.all")} hint={t("disks.link.hint")} href={settingsPath("system/disks")} />
         <OpenRow label={t("settings.storage.phone")} hint={t("settings.storage.phoneHint")} href="/phone/space" />
         <OpenRow label={t("settings.links.backups")} hint={t("settings.storage.backupsHint")} href={BACKUPS} />
       </div>

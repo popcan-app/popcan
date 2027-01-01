@@ -19,6 +19,7 @@ import { useShellStatus } from "../../shell/status"
 import type { BodyProps } from "../settings/body"
 import { phonePath } from "../phone-view"
 import { serverAppPath } from "../server-apps/paths"
+import { settingsPath } from "../settings/map"
 import { Act, Ask, Flip, Group, NoRows, OpenRow, Row } from "../settings/quiet"
 import { saidWhen } from "../settings/said"
 import { machineOf, SetupCommand, UpdateActs, UpdateRows, useUpdates } from "../settings/system-updates"
@@ -65,6 +66,7 @@ function Room({ m, now }: { m: MachineServer; now: number }) {
           </div>
         )
       })}
+      <OpenRow label={t("disks.link.all")} hint={t("disks.link.hint")} href={settingsPath("system/disks")} />
     </Group>
   )
 }

@@ -173,7 +173,8 @@ function BackupsPage({ match }: Partial<RouteProps>) {
   const [restored, setRestored] = useState(readRestored)
   const [read, setRead] = useState(() => readFailed("own"))
   const [keyAsk, setKeyAsk] = useState<KeyAsk>()
-  const [asked, setAsked] = useState<Asked>()
+  const wanted = match?.query.get("disk") ?? undefined
+  const [asked, setAsked] = useState<Asked | undefined>(wanted ? { kind: "add" } : undefined)
   const choosing = asked?.kind === "add" || asked?.kind === "change"
   const servers = useQuery(`backups-servers:${several && choosing}`, () =>
     several && choosing ? machinesList() : Promise.resolve([]),
@@ -205,7 +206,10 @@ function BackupsPage({ match }: Partial<RouteProps>) {
     for (const q of [status, list, places, key, plan]) q.reload()
   }
   const run = (what: () => Promise<unknown>) => void ask(what).finally(reload)
-  const close = () => setAsked(undefined)
+  const close = () => {
+    setAsked(undefined)
+    if (wanted) navigate(PATH, true)
+  }
   const { done, broken } = splitDone(items)
   const shown = items.filter((b) => b.status === "done" || b.status === "deleting")
   const held = working || pending !== undefined || busy
@@ -431,6 +435,7 @@ function BackupsPage({ match }: Partial<RouteProps>) {
         <PlaceForm
           of={placeOf}
           again={asked.kind === "change" && asked.again}
+          disk={asked.kind === "add" ? wanted : undefined}
           phone={all?.phone}
           machines={servers.data?.filter((m) => !m.main && m.state === "works")}
           onSaved={() => {

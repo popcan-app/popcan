@@ -22,6 +22,9 @@ import { Agents } from "./agents"
 import { Appearance } from "./appearance"
 import type { BodyProps } from "./body"
 import { Components } from "./components"
+import { Disks } from "./disks"
+import { NewDrive } from "./disks-new"
+import { OneDisk } from "./disks-one"
 import { General } from "./general"
 import { GitAccess } from "./git"
 import { HeadContext, type Head } from "./head"
@@ -87,6 +90,9 @@ const BODIES: Readonly<Record<SettingsPageId, ComponentType<BodyProps>>> = {
   system: System,
   "system/night": Upkeep,
   "system/storage": Storage,
+  "system/disks": Disks,
+  "system/disk": OneDisk,
+  "system/drive": NewDrive,
   "system/log": Log,
   "system/holes": Holes,
   "system/hole": OneHole,

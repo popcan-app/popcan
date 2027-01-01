@@ -25,6 +25,7 @@ import { phonePath } from "../phone-view"
 import type { BodyProps } from "./body"
 import { doctorName } from "./doctor"
 import { settingsPath } from "./map"
+import { DisksMark, useDisks } from "./disks-parts"
 import { HolesMark, useHoles } from "./holes"
 import { diskFull } from "./model"
 import { Act, Ask, Group, OpenRow, PageRow, Row } from "./quiet"
@@ -162,6 +163,7 @@ export function System({ s, now }: BodyProps) {
   const updates = useUpdates(now)
   const release = useRelease()
   const holes = useHoles().data
+  const disks = useDisks().data
   const [asking, setAsking] = useState(false)
 
   const machine = machineOf(updates.machines)
@@ -284,6 +286,7 @@ export function System({ s, now }: BodyProps) {
       <Group title={t("settings.system.server")}>
         {checks && checks.length > 0 && <Health checks={checks} />}
         <PageRow page="system/holes" value={holes && <HolesMark r={holes} />} />
+        <PageRow page="system/disks" value={disks && <DisksMark all={disks} now={now} />} />
         <PageRow page="system/storage" value={usage && t("settings.system.free", { size: bytes(usage.diskFree) })} />
         <OpenRow
           label={t("settings.links.backups")}

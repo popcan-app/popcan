@@ -31,9 +31,11 @@ import { t, type MessageKey } from "../../i18n"
 import { kitProps } from "../../i18n/kit.gen"
 import { bytes } from "../../lib/format"
 import { useQuery } from "../../lib/use-query"
+import { diskPath } from "../settings/disks-model"
 import { ask } from "./ask"
 import { Act, alertClass, Command, Dlg, momentOf, Note, Open, Row, Rows, Section } from "./bits"
 import { CloudForm } from "./cloud"
+import { DiskForm } from "./disk"
 import { Failed, PhoneToo, Testing } from "./place-bits"
 import { isCloud, PLACE_KIND, placeName, troubleText, VENDOR, type Cloud } from "./words"
 
@@ -101,7 +103,6 @@ export function PlaceRows({
 }
 
 function whereOf(p: BackupPlace): string {
-  if (p.kind === "disk") return `${DISKS}/${p.folder ?? ""}`
   if (p.kind === "sftp") return [`${p.user ?? ""}@${p.host ?? ""}`, p.folder].filter(Boolean).join(", ")
   if (p.kind === "webdav") return [p.address, p.user, p.folder].filter(Boolean).join(", ")
   if (p.kind !== "s3") return p.account ?? ""
@@ -213,7 +214,13 @@ export function PlaceDialog({
               )
             }
           />
-          {p.kind === "here" ? null : <Row label={t(PLACE_KIND[p.kind])} hint={<bdi dir="ltr">{whereOf(p)}</bdi>} />}
+          {p.kind === "here" ? null : p.kind === "disk" ? (
+            p.disk ? (
+              <Open label={t(PLACE_KIND.disk)} hint={t("backups.disk.show")} href={diskPath(p.disk)} />
+            ) : null
+          ) : (
+            <Row label={t(PLACE_KIND[p.kind])} hint={<bdi dir="ltr">{whereOf(p)}</bdi>} />
+          )}
           {p.room ? (
             <Row
               label={t("backups.phone.space")}
@@ -453,6 +460,8 @@ type FormProps = {
   of?: BackupPlace
   /** Only its sign-in at the cloud is renewed. */
   again?: boolean
+  /** The disk a new place is for, when another page already chose it. */
+  disk?: string
   phone?: BackupPhoneToo
   /** Servers of this Popcan that can keep backups. */
   machines?: readonly Pick<MachineServer, "id" | "name">[]
@@ -462,8 +471,8 @@ type FormProps = {
 
 /** A new place, or changes to one. */
 export function PlaceForm(props: FormProps) {
-  const { of, machines = NONE, onClose } = props
-  const [kind, setKind] = useState<Kind | undefined>(of && of.kind !== "here" ? of.kind : undefined)
+  const { of, disk, machines = NONE, onClose } = props
+  const [kind, setKind] = useState<Kind | undefined>(of && of.kind !== "here" ? of.kind : disk ? "disk" : undefined)
   const asked = useQuery("backups-places-clouds", () => backupsPlacesClouds())
   const clouds = asked.data?.items ?? []
   const ownToo = asked.data?.own ?? false
@@ -481,6 +490,7 @@ export function PlaceForm(props: FormProps) {
     )
   if (isCloud(kind))
     return <CloudForm {...props} cloud={kind} known={clouds.includes(kind)} ownToo={ownToo} onBack={back} />
+  if (kind === "disk") return <DiskForm {...props} onBack={back} />
   return <FieldsForm {...props} kind={kind} onBack={back} />
 }
 
@@ -493,7 +503,7 @@ function FieldsForm({
   onBack,
   onClose,
 }: {
-  kind: Exclude<Kind, Cloud>
+  kind: Exclude<Kind, Cloud | "disk">
   onBack: () => void
   of?: BackupPlace
   machines?: readonly Pick<MachineServer, "id" | "name">[]
@@ -608,7 +618,7 @@ function FieldsForm({
     )
 
   const hints: Partial<Record<FieldId, string>> = {
-    folder: t(kind === "disk" ? "backups.places.folderDiskHint" : "backups.places.folderHint"),
+    folder: t("backups.places.folderHint"),
     address: v.address.trim().startsWith("http://")
       ? t("backups.places.addressHttp")
       : kind === "webdav"
@@ -656,7 +666,7 @@ function FieldsForm({
         id === "password" && byKey ? null : (
           <Field
             key={id}
-            label={id === "folder" && kind === "disk" ? t("backups.places.folderDisk", { path: DISKS }) : t(FIELDS[id])}
+            label={t(FIELDS[id])}
             description={hints[id]}
             error={wrong.has(id) ? t("backups.places.wrong") : undefined}
           >

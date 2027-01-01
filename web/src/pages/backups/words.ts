@@ -56,7 +56,9 @@ export const isCloud = (kind: PlaceKind): kind is Cloud => Object.hasOwn(VENDOR,
 
 /** What is wrong at a place, where the kind of place changes what to do about it. */
 export const troubleText = (why: Trouble, kind: PlaceKind): string =>
-  why === "no-space" && isCloud(kind) ? t("backups.cloud.full", { cloud: VENDOR[kind] }) : t(TROUBLE[why])
+  why === "no-space" && isCloud(kind)
+    ? t("backups.cloud.full", { cloud: VENDOR[kind] })
+    : t(why === "away" && kind === "disk" ? "backups.disk.away" : TROUBLE[why])
 
 /** Why no backup can be made, with what to do. */
 export function blockedText(why: NonNullable<OwnBackupStatus["blocked"]>): MessageKey {
