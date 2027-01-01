@@ -10,6 +10,7 @@ Apps write into these folders, so every name below may be a link. Each part of a
 - `Look` says what an image has at a place: a folder, a file or nothing, and the names of its users. `Seed` fills an empty folder from there or from a volume, with owners, rights, times, links and attributes. It works beside the folder and renames, so a cut leaves it empty and never half full.
 - `Hand` writes a file under a hidden name (`HandedPrefix`), gives it the owner of the folder and mode 664 and renames it when it is whole, never over another file (`HandName` cleans the name, a taken one gets a number). What a cut left is removed by a later one after an hour. `Handed` waits until the file is gone from there.
 - `Erase` empties the data of all apps and all shared folders.
+- `Device` is the file system the folders of the apps have to lie on; another one, or none, is `ErrAway` before anything else is done.
 - `Mounted` reads what the kernel mounted in the container whose processes this one sees, and compares it with the folders themselves. Where a folder is mounted is not compared, because a link of the image can be on the way (`/var/run`).
 
 The package compiles everywhere and works on Linux.

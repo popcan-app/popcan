@@ -518,7 +518,7 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 	if err != nil {
 		return err
 	}
-	if before, bad := r.f.plan(name, was.Next); bad == nil && s.Placement == was.Placement && !was.Removed {
+	if before, bad := r.f.plan(name, was.Next); bad == nil && was.Laid == s.Placement {
 		if err := r.still(ctx, g, before, s.Placement); err != nil {
 			return err
 		}
@@ -566,6 +566,9 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 	}
 	if err := r.put(name, func(x *record) {
 		x.Next, x.NextMark, x.Address = hash, m, s.Address
+		if x.Seat != "" {
+			x.Laid = s.Placement
+		}
 		if x.Since.IsZero() {
 			x.Since = r.c.Now()
 		}

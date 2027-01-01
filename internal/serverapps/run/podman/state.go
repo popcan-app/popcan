@@ -22,6 +22,8 @@ type record struct {
 	Before bool `json:"before,omitempty"`
 	// Seat is the disk of the folders, empty for the main one.
 	Seat string `json:"seat,omitempty"`
+	// Laid is the placement whose folders were made on a further disk, so they have to be there from then on.
+	Laid int64 `json:"laid,omitempty"`
 	// Next is the plan prepared last, Runs the one started last. A mark also tells other secrets for the same plan.
 	Next     string `json:"next"`
 	NextMark string `json:"nextMark"`

@@ -6695,3 +6695,13 @@ Decided by the agent and may be revisited. This is the contract; until its parts
 - **The server lists the disks to choose from and says why one cannot be taken.** The list is absent while no server has a second disk, so nobody with one disk is asked. Disks that come and go are left out. At most one is suggested.
 - **Only the owner chooses a disk**, and only the owner sees the list.
 - **A storage changes its disk through a second storage that follows the first.** The old one keeps working until every bucket has moved.
+
+## 592. What runs apps asks for the disk, never for its folder (2027-01-01, amends 381)
+
+Decided by the agent and may be revisited.
+
+- **The number of the file system decides, not the path.** The server reads it before each work and each start, and a container compares it with what the engine mounted. Rejected: a look whether the folder exists, which is wrong in the moment a disk goes.
+- **An app whose disk went is ended after 10 seconds and stays wanted.** What it ended with does not count as a crash. A trial ends for good, or the app could run on two servers.
+- **A card beside the apps of a disk names each of them.** An app whose card or folder is gone does not start empty; it comes back from its backup under a new installation number.
+- **Erasing all server apps leaves other disks alone.** One yes for a server is not a yes for each disk in it.
+- **A full disk stops only what grew on that disk.** An app of another disk is stopped for the main one only when its containers themselves grew there.

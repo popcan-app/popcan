@@ -187,6 +187,10 @@ func TestITServerAppsThatAreGoneFromTheirDiskDoNotBeginEmpty(t *testing.T) {
 		}
 	}
 	s.Placement = 2
+	// A cut after the new number was written down, with the plan of the old one still there.
+	if err := b.put("one", func(x *record) { x.Placement = 2 }); err != nil {
+		t.Fatal(err)
+	}
 	if err := errors.Join(b.Prepare(t.Context(), s), b.Start(t.Context(), "one", 2, 0)); err != nil {
 		t.Fatal("under a new number it is a new app:", err)
 	}
