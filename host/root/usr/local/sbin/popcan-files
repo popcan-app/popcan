@@ -41,7 +41,8 @@ take() {
 	umask 022
 	[ ! -d "$before" ] || { echo "popcan-files: another update is not over" >&2; return 1; }
 	trap 'exit 1' HUP INT TERM
-	trap 'podman image unmount "$image" >/dev/null 2>&1 || true; unfinished' EXIT
+	# By force, since a full disk or a cut can keep an earlier one.
+	trap 'podman image unmount -f "$image" >/dev/null 2>&1 || true; unfinished' EXIT
 	at="$(podman image mount "$image")"
 	from="$at/usr/local/share/popcan/host"
 	# An image from before this has none, and the files here stay.

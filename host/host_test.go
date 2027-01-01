@@ -468,7 +468,7 @@ func TestATakenPortAtBootDoesNotKeepTheServerOff(t *testing.T) {
 		log := filepath.Join(root, "var/log/popcan-setup.log")
 		write(t, log, "", 0o600)
 		cmd := exec.Command("sh", "root/etc/local.d/popcan-ports.start", root)
-		cmd.Env = programs(t, map[string]string{"podman": "echo '" + c.state + "'"})
+		cmd.Env = programs(t, map[string]string{"podman": `[ "$2" != exists ] || exit 1; echo '` + c.state + "'"})
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatal(string(out), err)
 		}

@@ -133,8 +133,11 @@ addresses() {
 	[ "$before" = "$(cat "$conf.address" 2>/dev/null || true)" ] || settled=$((rounds + 300))
 }
 
-# An update that the machine was turned off in left files of two versions. Its output can have the setup link.
-if [ -d "$kept" ]; then
+# is_off says that popcan-off turned the server off for good.
+is_off() { for c in popcan popcan-before; do podman container inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$c" 2>/dev/null || true; done | grep -qx no; }
+# An update that the machine was turned off in left files of two versions or no server. Its output can have the setup link.
+# While the lock is held somebody's update is at work.
+if flock -n "${here%/usr/local/sbin}/run/popcan-server.lock" true 2>/dev/null && { [ -d "$kept" ] || podman container exists popcan-before; } && ! is_off; then
 	(umask 077; exec "$here/popcan-server" "$conf" >>"${here%/usr/local/sbin}/var/log/popcan-setup.log" 2>&1) || true
 fi
 

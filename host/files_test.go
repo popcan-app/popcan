@@ -84,7 +84,7 @@ func (m aMachineWithFiles) cmd(t *testing.T, script string, args []string, env .
 	}
 	if runtime.GOOS == "darwin" {
 		// A Mac has none. This asks for the same lock on the same file.
-		stubs["flock"] = `how=2; [ "$1" != -n ] || { how=6; shift; }; exec perl -e 'open(F, ">&=", $ARGV[0]) && flock(F, $ARGV[1]) or exit 1' "$1" "$how"`
+		stubs["flock"] = `how=2; [ "$1" != -n ] || { how=6; shift; }; exec perl -e 'open(F, $ARGV[0] =~ /^\d+$/ ? ">&=" : ">>", $ARGV[0]) && flock(F, $ARGV[1]) or exit 1' "$1" "$how"`
 	}
 	cmd.Env = append(programs(t, stubs), append([]string{"CALLS=" + m.calls, "IMAGE_AT=" + m.image, "KEPT=1", "LINK=", "NO_MV=none", "NO_CP=none", "HOLD=", "HOLD_AT=none"}, env...)...)
 	return cmd
@@ -273,6 +273,39 @@ func TestAnUpdateThatWasCutOffIsEnded(t *testing.T) {
 	m.isNew(t, "the next start of the machine")
 	if st, err := os.Stat(filepath.Join(m.root, "var/log/popcan-setup.log")); err != nil || st.Mode().Perm() != 0o600 {
 		t.Error("the setup link is in a log everybody reads", st, err)
+	}
+}
+
+func TestAServerLeftAsideByACutComesBackAtTheNextStart(t *testing.T) {
+	t.Parallel()
+	for _, busy := range []bool{false, true} {
+		m := withFiles(t)
+		if err := os.RemoveAll(filepath.Join(m.image, "usr")); err != nil {
+			t.Fatal(err)
+		}
+		hold := filepath.Join(t.TempDir(), "hold")
+		first := m.cmd(t, "popcan-server", []string{m.conf}, "HERE=1", "HOLD_AT=create ", "HOLD="+hold)
+		if busy {
+			if err := first.Start(); err != nil {
+				t.Fatal(err)
+			}
+			appears(t, "it did not begin", func() bool { _, err := os.Stat(hold + ".in"); return err == nil })
+		}
+		if out, err := m.cmd(t, "popcan-wishes", []string{m.conf, "once"}, "ASIDE=1").CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
+		if came := strings.Contains(read(t, m.calls), "rename popcan-before popcan\n"); came == busy {
+			t.Errorf("while an update runs: %v, it came back: %v", busy, came)
+		}
+		if out, err := m.cmd(t, "popcan-wishes", []string{m.conf, "once"}, "ASIDE=1", "RUNS=no").CombinedOutput(); err != nil || strings.Contains(read(t, m.calls), "rename ") {
+			t.Errorf("what popcan-off turned off came back: %v %s", err, out)
+		}
+		if busy {
+			write(t, hold+".go", "", 0o644)
+			if err := first.Wait(); err != nil {
+				t.Error(err)
+			}
+		}
 	}
 }
 

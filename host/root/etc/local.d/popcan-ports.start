@@ -3,7 +3,7 @@
 # starts it without them.
 root="${1:-}"
 # popcan-wishes ends an update that was cut off.
-[ ! -d "$root/var/lib/popcan-files/before" ] || exit 0
+[ ! -d "$root/var/lib/popcan-files/before" ] && ! podman container exists popcan-before || exit 0
 [ "$(cat "$root/etc/conf.d/popcan.app-ports" 2>/dev/null)" = open ] || exit 0
 [ "$(podman container inspect -f '{{.State.Running}} {{.HostConfig.RestartPolicy.Name}}' popcan 2>/dev/null)" = "false unless-stopped" ] || exit 0
 umask 077
