@@ -65,7 +65,7 @@ export const shops = defineWallet({
   render: () => data.tables.orders.find({}, { orderBy: "id" }).map((o) => ({
     key: o.shop, kind: "card", title: o.shop,
     offers: [{ key: o.shop + ".offer", title: "Coffee" }],
-    table: { title: "Orders", table: "orders", columns: ["sum"], where: { shop: o.shop } },
+    table: { title: "Orders", table: "orders", columns: ["sum", "shop"], where: { shop: o.shop }, row: { title: "shop", amount: "sum" } },
   })),
 })
 `
@@ -358,11 +358,11 @@ func TestWalletItemsFollowTheirView(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 	tables, err := e.views.Tables(ctx)
-	if err != nil || tables["shop"]["Corner"].View != "shops" {
+	if err != nil || tables["shop"]["Corner"].View != "shops" || !tables["shop"]["Corner"].Inline {
 		t.Fatalf("%+v %v", tables, err)
 	}
 	p, err := e.views.Page(ctx, views.TableRequest{Skill: "shop", View: "shops", Item: "Corner"})
-	if err != nil || p.Total != 1 || p.Rows[0][0] != 4.5 {
+	if err != nil || p.Total != 1 || p.Rows[0][0] != 4.5 || p.Row == nil || p.Row.Amount != "sum" {
 		t.Fatalf("%+v %v", p, err)
 	}
 	e.exec(t, "shop", "UPDATE orders SET shop = 'wal_bad' WHERE id = '1'")

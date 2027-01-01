@@ -55,7 +55,7 @@ func (a *App) wireViews(ctx context.Context) {
 				if err != nil || !ok {
 					return nil
 				}
-				return &wallet.WalletTable{Skill: slug, View: t.View, Item: key, Title: t.Title}
+				return &wallet.WalletTable{Skill: slug, View: t.View, Item: key, Title: t.Title, Inline: t.Inline}
 			}
 		})
 	}

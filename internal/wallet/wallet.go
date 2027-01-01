@@ -75,6 +75,9 @@ const (
 	maxStarted  = 256
 	actWindow   = time.Minute
 	maxDetails  = 4000
+
+	maxCategories = 40
+	maxCategoryID = 64
 )
 
 const LocalKeepTrial = "keepTrial"
@@ -136,6 +139,22 @@ type WalletData struct {
 	Image         string  `json:"image,omitempty" doc:"asset:<sha256> of an offer's or promo's picture"`
 	Logo          string  `json:"logo,omitempty" doc:"asset:<sha256> of a card's logo"`
 	Details       string  `json:"details,omitempty" doc:"Longer text: what the offer gives and how to use it"`
+
+	Type       string           `json:"type,omitempty" enum:"product,coupon,challenge,points,ticket," doc:"Of an offer; product when left out"`
+	Category   string           `json:"category,omitempty" doc:"Of an offer: the id of one of its card's categories"`
+	OldPrice   string           `json:"oldPrice,omitempty" doc:"As the shop prints it"`
+	Discount   int              `json:"discount,omitempty" doc:"Percent, 1 to 99"`
+	Points     int              `json:"points,omitempty" doc:"What a challenge gives, or an offer of the type points costs"`
+	State      string           `json:"state,omitempty" enum:"on,off," doc:"Only when the shop wants the offer switched on"`
+	Personal   bool             `json:"personal,omitempty"`
+	From       int64            `json:"from,omitempty" doc:"Unix seconds; the offer cannot be used before"`
+	Categories []WalletCategory `json:"categories,omitempty" doc:"Of a card: the categories of its offers in the order of the shop"`
+}
+
+type WalletCategory struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Image string `json:"image,omitempty" doc:"asset:<sha256>; stands in for an offer without a picture"`
 }
 
 type WalletActor struct {
@@ -188,6 +207,8 @@ type WalletTable struct {
 	View  string `json:"view"`
 	Item  string `json:"item"`
 	Title string `json:"title,omitempty"`
+	// Inline: the table says what its rows are, so the page shows the last ones itself.
+	Inline bool `json:"inline,omitempty" doc:"Its last rows are shown on the page of the item; without it the table opens with a button"`
 }
 
 type WalletTx struct {
@@ -411,6 +432,31 @@ func cleanData(d WalletData) (WalletData, error) {
 		Trial: d.Trial, TrialKept: d.TrialKept && d.Trial, Usage: textcap.Line(d.Usage, 120), IdleDays: min(max(d.IdleDays, 0), 3650),
 		Spent: textcap.Line(d.Spent, 40), YearTotal: textcap.Line(d.YearTotal, 40), Badge: textcap.Line(d.Badge, 12),
 		Live: d.Live, Found: textcap.Line(d.Found, 120), Details: textcap.Clean(d.Details, maxDetails),
+
+		Category: textcap.Line(d.Category, maxCategoryID), OldPrice: textcap.Line(d.OldPrice, 40), Points: max(d.Points, 0),
+		Personal: d.Personal, From: max(d.From, 0),
+	}
+	if slices.Contains(OfferTypes, d.Type) {
+		out.Type = d.Type
+	}
+	if d.State == "on" || d.State == "off" {
+		out.State = d.State
+	}
+	if d.Discount >= 1 && d.Discount <= 99 {
+		out.Discount = d.Discount
+	}
+	if len(d.Categories) > maxCategories {
+		return WalletData{}, invalid(fmt.Sprintf("a card has at most %d categories", maxCategories))
+	}
+	for _, c := range d.Categories {
+		c = WalletCategory{ID: textcap.Line(c.ID, maxCategoryID), Name: textcap.Line(c.Name, 60), Image: c.Image}
+		if c.ID == "" || c.Name == "" {
+			return WalletData{}, invalid("a category has an id and a name")
+		}
+		if _, ok := assets.ParseRef(c.Image); c.Image != "" && !ok {
+			return WalletData{}, invalid("the image of a category is an asset:<sha256> reference from assets_save")
+		}
+		out.Categories = append(out.Categories, c)
 	}
 	for _, ref := range []struct {
 		in  string
@@ -742,7 +788,11 @@ func (s *Service) checkAssets(ctx context.Context, d WalletData) error {
 	if a == nil {
 		return nil
 	}
-	for _, ref := range []string{d.Image, d.Logo} {
+	refs := []string{d.Image, d.Logo}
+	for _, c := range d.Categories {
+		refs = append(refs, c.Image)
+	}
+	for _, ref := range refs {
 		id, ok := assets.ParseRef(ref)
 		if !ok {
 			continue

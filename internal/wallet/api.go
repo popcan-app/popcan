@@ -136,6 +136,24 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 			}
 			return &itemOut{Body: WithCode(it)}, nil
 		})
+	api.Register(s, op("wallet-offers", http.MethodGet, "/api/v1/wallet/items/{id}/offers", "The live offers of a card, filtered, sorted and counted by the server", "wallet.read"),
+		func(ctx context.Context, in *struct {
+			ID       string `path:"id" maxLength:"40"`
+			Type     string `query:"type" enum:"product,coupon,challenge,points,ticket"`
+			Category string `query:"category" maxLength:"64"`
+			Q        string `query:"q" maxLength:"200"`
+			Sort     string `query:"sort" enum:"you,discount,ends,name" doc:"you, the default: personal ones, then the biggest discount, then the nearest end"`
+			Ready    bool   `query:"ready" doc:"Only those ready for the owner: first what can be turned on, then what is on, then personal ones"`
+			Offset   int    `query:"offset" minimum:"0" maximum:"100000"`
+			Limit    int    `query:"limit" minimum:"0" maximum:"100" doc:"48 when left out"`
+		},
+		) (*struct{ Body WalletOffers }, error) {
+			r, err := svc.Offers(ctx, in.ID, OffersQuery{Type: in.Type, Category: in.Category, Q: in.Q, Sort: in.Sort, Ready: in.Ready, Offset: in.Offset, Limit: in.Limit})
+			if err != nil {
+				return nil, apiErr(err)
+			}
+			return &struct{ Body WalletOffers }{Body: r}, nil
+		})
 	api.Register(s, op("wallet-create", http.MethodPost, "/api/v1/wallet/items", "Add an item", "wallet.write"),
 		func(ctx context.Context, in *struct{ Body WalletInput }) (*itemOut, error) {
 			if err := runsNothing(ctx, in.Body); err != nil {

@@ -10638,6 +10638,16 @@ export type TableColumn = {
   name: string
 }
 
+export type TableLine = {
+  amount: string
+  /** Not a column: the currency of amount and saved when they are numbers, such as EUR */
+  currency?: string
+  date?: string
+  note?: string
+  saved?: string
+  title: string
+}
+
 export type TablePage = {
   columns: TableColumn[]
   /** The columns it can be filtered by */
@@ -10646,6 +10656,8 @@ export type TablePage = {
   keys?: unknown[]
   /** Whether a row opens its child table */
   opens?: boolean
+  /** Which columns make a row one line, when the view says so */
+  row?: TableLine
   /** One value for each column */
   rows: unknown[][]
   /** Whether it can be searched */
@@ -11500,6 +11512,13 @@ export type WalletActor = {
   name?: string
 }
 
+export type WalletCategory = {
+  id: string
+  /** asset:<sha256>; stands in for an offer without a picture */
+  image?: string
+  name: string
+}
+
 export type WalletChanges = {
   /** Changes whenever an item, an offer or a transaction is written */
   stamp: string
@@ -11520,10 +11539,18 @@ export type WalletCode = {
 export type WalletData = {
   badge?: string
   carrier?: string
+  /** Of a card: the categories of its offers in the order of the shop */
+  categories?: WalletCategory[]
+  /** Of an offer: the id of one of its card's categories */
+  category?: string
   /** Longer text: what the offer gives and how to use it */
   details?: string
+  /** Percent, 1 to 99 */
+  discount?: number
   fields?: WalletPair[]
   found?: string
+  /** Unix seconds; the offer cannot be used before */
+  from?: number
   headline?: string
   idleDays?: number
   /** asset:<sha256> of an offer's or promo's picture */
@@ -11537,13 +11564,20 @@ export type WalletData = {
   note?: string
   of?: number
   offerKind?: "activate" | "code" | "coupon" | "info" | ""
+  /** As the shop prints it */
+  oldPrice?: string
   period?: "month" | "year" | ""
+  personal?: boolean
   pickupDays?: number
+  /** What a challenge gives, or an offer of the type points costs */
+  points?: number
   price?: string
   progress?: number
   returnDays?: number
   spent?: string
   stamps?: number[]
+  /** Only when the shop wants the offer switched on */
+  state?: "on" | "off" | ""
   step?: number
   steps?: string[]
   terms?: string[]
@@ -11554,6 +11588,8 @@ export type WalletData = {
   tracking?: string
   trial?: boolean
   trialKept?: boolean
+  /** Of an offer; product when left out */
+  type?: "product" | "coupon" | "challenge" | "points" | "ticket" | ""
   usage?: string
   warranty?: string
   warrantyUntil?: number
@@ -11650,6 +11686,53 @@ export type WalletLook = {
   icon?: string
 }
 
+export type WalletOffer = {
+  badge?: string
+  /** It is off and wallet-act with activate turns it on */
+  canTurnOn?: boolean
+  category?: string
+  color?: string
+  deadline?: number
+  discount?: number
+  from?: number
+  /** It has a code of its own to show at the till */
+  hasCode?: boolean
+  id: string
+  image?: string
+  key?: string
+  oldPrice?: string
+  personal?: boolean
+  points?: number
+  price?: string
+  progress?: number
+  state?: "on" | "off"
+  status: "active" | "done" | "later" | "expired" | "archived"
+  subtitle?: string
+  title: string
+  type: "product" | "coupon" | "challenge" | "points" | "ticket"
+}
+
+export type WalletOfferCount = {
+  count: number
+  id: string
+}
+
+export type WalletOffers = {
+  /** Live offers of the card, whatever was asked for */
+  all: number
+  /** Of all: those that can be turned on */
+  canTurnOn: number
+  /** Matches of q, ready and type for each category, in the order of the card */
+  categories: WalletOfferCount[]
+  items: WalletOffer[]
+  /** Of all: on, personal, or to be turned on */
+  ready: number
+  /** How many match the whole request */
+  total: number
+  /** Matches of q and ready for each type; a type without any is left out */
+  types: WalletOfferCount[]
+}
+
 export type WalletPair = {
   label: string
   qty?: string
@@ -11678,6 +11761,8 @@ export type WalletSummary = {
 }
 
 export type WalletTable = {
+  /** Its last rows are shown on the page of the item; without it the table opens with a button */
+  inline?: boolean
   item: string
   skill: string
   title?: string
@@ -16144,6 +16229,11 @@ export function walletGet(params: { id: string }, options?: RequestOptions): Pro
 /** List items of one kind, newest first */
 export function walletList(params: { kind: "card" | "order" | "ticket" | "subscription" | "receipt" | "giftcard" | "pass" | "promo" | "offer"; parent?: string; cursor?: string; limit?: number; live?: boolean }, options?: RequestOptions): Promise<WalletListResult> {
   return request<WalletListResult>("GET", `/api/v1/wallet/items`, { "kind": params.kind, "parent": params.parent, "cursor": params.cursor, "limit": params.limit, "live": params.live }, undefined, options)
+}
+
+/** The live offers of a card, filtered, sorted and counted by the server */
+export function walletOffers(params: { id: string; type?: "product" | "coupon" | "challenge" | "points" | "ticket"; category?: string; q?: string; sort?: "you" | "discount" | "ends" | "name"; ready?: boolean; offset?: number; limit?: number }, options?: RequestOptions): Promise<WalletOffers> {
+  return request<WalletOffers>("GET", `/api/v1/wallet/items/${encodeURIComponent(String(params.id))}/offers`, { "type": params.type, "category": params.category, "q": params.q, "sort": params.sort, "ready": params.ready, "offset": params.offset, "limit": params.limit }, undefined, options)
 }
 
 /** Open the item's app on the phone (owner session only) */

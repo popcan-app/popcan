@@ -108,6 +108,7 @@ type TablePage struct {
 	Total   int64         `json:"total"`
 	Search  bool          `json:"search,omitempty" doc:"Whether it can be searched"`
 	Filter  []string      `json:"filter,omitempty" doc:"The columns it can be filtered by"`
+	Row     *TableLine    `json:"row,omitempty" doc:"Which columns make a row one line, when the view says so"`
 }
 
 func (s *Service) table(ctx context.Context, in TableRequest) (*Table, error) {
@@ -152,7 +153,7 @@ func (s *Service) Page(ctx context.Context, in TableRequest) (TablePage, error) 
 			return TablePage{}, err
 		}
 	}
-	q, cols, title, filter, key := t.query(nil), t.Columns, t.Title, t.Filter, t.Key != ""
+	q, cols, title, filter, key, line := t.query(nil), t.Columns, t.Title, t.Filter, t.Key != "", t.Row
 	if in.Parent != nil {
 		if t.Child == nil {
 			return TablePage{}, ErrNotFound
@@ -162,7 +163,7 @@ func (s *Service) Page(ctx context.Context, in TableRequest) (TablePage, error) 
 		default:
 			return TablePage{}, fmt.Errorf("%w: parent is the key of a row", ErrInvalid)
 		}
-		q, cols, title, filter, key = t.Child.query(in.Parent), t.Child.Columns, t.Child.Title, t.Child.Filter, false
+		q, cols, title, filter, key, line = t.Child.query(in.Parent), t.Child.Columns, t.Child.Title, t.Child.Filter, false, t.Child.Row
 	}
 	for _, f := range in.Filter {
 		if !slices.Contains(filter, f.Column) {
@@ -181,7 +182,7 @@ func (s *Service) Page(ctx context.Context, in TableRequest) (TablePage, error) 
 	if err != nil {
 		return TablePage{}, err
 	}
-	out := TablePage{Title: title, Columns: cols, Opens: in.Parent == nil && t.Child != nil, Rows: [][]any{}, Total: r.Total, Search: len(q.SearchIn) > 0, Filter: filter}
+	out := TablePage{Title: title, Columns: cols, Opens: in.Parent == nil && t.Child != nil, Rows: [][]any{}, Total: r.Total, Search: len(q.SearchIn) > 0, Filter: filter, Row: line}
 	for _, row := range r.Rows {
 		if key {
 			out.Keys = append(out.Keys, row[len(cols)])
@@ -257,6 +258,8 @@ func (s *Service) Tables(ctx context.Context) (map[string]map[string]Opens, erro
 type Opens struct {
 	View  string
 	Title string
+	// Inline: the table names its row.
+	Inline bool
 }
 
 func add(out map[string]map[string]Opens, r db.ListViewTablesRow) {
@@ -268,6 +271,6 @@ func add(out map[string]map[string]Opens, r db.ListViewTablesRow) {
 		out[r.Skill] = map[string]Opens{}
 	}
 	for k, t := range all {
-		out[r.Skill][k] = Opens{View: r.Name, Title: t.Title}
+		out[r.Skill][k] = Opens{View: r.Name, Title: t.Title, Inline: t.Row != nil}
 	}
 }

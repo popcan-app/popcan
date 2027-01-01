@@ -98,6 +98,7 @@ type Upserted struct {
 	Item       WalletItem `json:"item"`
 	Created    bool       `json:"created"`
 	SecretKept bool       `json:"secretKept,omitempty"`
+	KeptBy     string     `json:"keptBy,omitempty" doc:"The slug of the skill that keeps the card of this app; nothing was written"`
 }
 
 type OffersResult struct {

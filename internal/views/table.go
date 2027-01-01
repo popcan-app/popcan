@@ -67,6 +67,16 @@ func (s *Sort) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// TableLine names the columns that make a row of a table one line on the page of a Wallet item: a purchase.
+type TableLine struct {
+	Title    string `json:"title" maxLength:"63"`
+	Amount   string `json:"amount" maxLength:"63"`
+	Date     string `json:"date,omitempty" maxLength:"63"`
+	Note     string `json:"note,omitempty" maxLength:"63"`
+	Saved    string `json:"saved,omitempty" maxLength:"63"`
+	Currency string `json:"currency,omitempty" maxLength:"3" doc:"Not a column: the currency of amount and saved when they are numbers, such as EUR"`
+}
+
 // Child is the table opened from a row: its rows whose parent column holds the key of that row.
 type Child struct {
 	Title   string        `json:"title,omitempty"`
@@ -76,6 +86,7 @@ type Child struct {
 	Order   Sort          `json:"order,omitempty"`
 	Search  []string      `json:"search,omitempty"`
 	Filter  []string      `json:"filter,omitempty"`
+	Row     *TableLine    `json:"row,omitempty"`
 }
 
 // Table names a table instead of carrying its rows: the server pages, filters and searches it itself.
@@ -91,6 +102,7 @@ type Table struct {
 	Filter  []string       `json:"filter,omitempty"`
 	Where   map[string]any `json:"where,omitempty"`
 	Child   *Child         `json:"child,omitempty"`
+	Row     *TableLine     `json:"row,omitempty"`
 }
 
 func (s Sort) MarshalJSON() ([]byte, error) {

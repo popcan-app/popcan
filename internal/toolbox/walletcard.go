@@ -29,6 +29,31 @@ type walletCardPair struct {
 	Value string `json:"value"`
 }
 
+// walletCardOffer is an offer in the strip under a loyalty card.
+type walletCardOffer struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Picture  string `json:"picture,omitempty"`
+	Badge    string `json:"badge,omitempty"`
+	Price    string `json:"price,omitempty"`
+	OldPrice string `json:"oldPrice,omitempty"`
+	Discount int    `json:"discount,omitempty"`
+}
+
+type walletCardCounts struct {
+	Offers    int `json:"offers"`
+	Ready     int `json:"ready"`
+	CanTurnOn int `json:"canTurnOn"`
+	Purchases int `json:"purchases,omitempty"`
+}
+
+// walletCardShop is the card whose offers the answer lists.
+type walletCardShop struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Category string `json:"category,omitempty"`
+}
+
 type walletCardItem struct {
 	ID           string             `json:"id"`
 	Key          string             `json:"key,omitempty"`
@@ -56,12 +81,23 @@ type walletCardItem struct {
 	Fields       []walletCardPair   `json:"fields,omitempty"`
 	Number       string             `json:"number,omitempty"`
 	Code         *wallet.WalletCode `json:"code,omitempty"`
+	Type         string             `json:"type,omitempty"`
+	Category     string             `json:"category,omitempty"`
+	OldPrice     string             `json:"oldPrice,omitempty"`
+	Discount     int                `json:"discount,omitempty"`
+	Points       int                `json:"points,omitempty"`
+	State        string             `json:"state,omitempty"`
+	Personal     bool               `json:"personal,omitempty"`
+	From         int64              `json:"from,omitempty"`
+	Strip        []walletCardOffer  `json:"strip,omitempty"`
+	Counts       *walletCardCounts  `json:"counts,omitempty"`
 	// InPopcan: the item has a code or a sealed value this data leaves out.
 	InPopcan bool `json:"inPopcan"`
 }
 
 type walletCardView struct {
 	Items []walletCardItem `json:"items"`
+	Shop  *walletCardShop  `json:"shop,omitempty"`
 	Total int              `json:"total"`
 	More  bool             `json:"more"`
 	// Next is the cursor of the text answer: a client may give its model only this data.
@@ -137,6 +173,10 @@ func walletCardOf(it wallet.WalletItem) walletCardItem {
 	out.Title, out.Subtitle, out.App = hide(it.Title), hide(it.Subtitle), hide(it.App)
 	out.Balance, out.Unit, out.BalanceValue = hide(it.Balance), hide(it.Unit), hide(it.BalanceValue)
 	out.Tier, out.Badge, out.Headline, out.Total, out.Price = hide(d.Tier), hide(d.Badge), hide(d.Headline), hide(d.Total), hide(d.Price)
+	if it.Kind == wallet.KindOffer {
+		out.Type, out.Category, out.OldPrice, out.Discount = d.Type, hide(d.Category), hide(d.OldPrice), d.Discount
+		out.Points, out.State, out.Personal, out.From = d.Points, d.State, d.Personal, d.From
+	}
 	out.Note, _, _ = strings.Cut(hide(d.Note), "\n")
 	for _, s := range d.Steps {
 		out.Steps = append(out.Steps, hide(s))

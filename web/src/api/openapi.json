@@ -38316,6 +38316,41 @@
         ],
         "type": "object"
       },
+      "TableLine": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "currency": {
+            "description": "Not a column: the currency of amount and saved when they are numbers, such as EUR",
+            "maxLength": 3,
+            "type": "string"
+          },
+          "date": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "saved": {
+            "maxLength": 63,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 63,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "amount"
+        ],
+        "type": "object"
+      },
       "TablePage": {
         "additionalProperties": false,
         "properties": {
@@ -38340,6 +38375,10 @@
           "opens": {
             "description": "Whether a row opens its child table",
             "type": "boolean"
+          },
+          "row": {
+            "$ref": "#/components/schemas/TableLine",
+            "description": "Which columns make a row one line, when the view says so"
           },
           "rows": {
             "description": "One value for each column",
@@ -41490,6 +41529,26 @@
         ],
         "type": "object"
       },
+      "WalletCategory": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "description": "asset:\u003csha256\u003e; stands in for an offer without a picture",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "WalletChanges": {
         "additionalProperties": false,
         "properties": {
@@ -41553,9 +41612,25 @@
           "carrier": {
             "type": "string"
           },
+          "categories": {
+            "description": "Of a card: the categories of its offers in the order of the shop",
+            "items": {
+              "$ref": "#/components/schemas/WalletCategory"
+            },
+            "type": "array"
+          },
+          "category": {
+            "description": "Of an offer: the id of one of its card's categories",
+            "type": "string"
+          },
           "details": {
             "description": "Longer text: what the offer gives and how to use it",
             "type": "string"
+          },
+          "discount": {
+            "description": "Percent, 1 to 99",
+            "format": "int64",
+            "type": "integer"
           },
           "fields": {
             "items": {
@@ -41565,6 +41640,11 @@
           },
           "found": {
             "type": "string"
+          },
+          "from": {
+            "description": "Unix seconds; the offer cannot be used before",
+            "format": "int64",
+            "type": "integer"
           },
           "headline": {
             "type": "string"
@@ -41614,6 +41694,10 @@
             ],
             "type": "string"
           },
+          "oldPrice": {
+            "description": "As the shop prints it",
+            "type": "string"
+          },
           "period": {
             "enum": [
               "month",
@@ -41622,7 +41706,15 @@
             ],
             "type": "string"
           },
+          "personal": {
+            "type": "boolean"
+          },
           "pickupDays": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "points": {
+            "description": "What a challenge gives, or an offer of the type points costs",
             "format": "int64",
             "type": "integer"
           },
@@ -41646,6 +41738,15 @@
               "type": "integer"
             },
             "type": "array"
+          },
+          "state": {
+            "description": "Only when the shop wants the offer switched on",
+            "enum": [
+              "on",
+              "off",
+              ""
+            ],
+            "type": "string"
           },
           "step": {
             "format": "int64",
@@ -41692,6 +41793,18 @@
           },
           "trialKept": {
             "type": "boolean"
+          },
+          "type": {
+            "description": "Of an offer; product when left out",
+            "enum": [
+              "product",
+              "coupon",
+              "challenge",
+              "points",
+              "ticket",
+              ""
+            ],
+            "type": "string"
           },
           "usage": {
             "type": "string"
@@ -42076,6 +42189,178 @@
         },
         "type": "object"
       },
+      "WalletOffer": {
+        "additionalProperties": false,
+        "properties": {
+          "badge": {
+            "type": "string"
+          },
+          "canTurnOn": {
+            "description": "It is off and wallet-act with activate turns it on",
+            "type": "boolean"
+          },
+          "category": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "deadline": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "discount": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "hasCode": {
+            "description": "It has a code of its own to show at the till",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "oldPrice": {
+            "type": "string"
+          },
+          "personal": {
+            "type": "boolean"
+          },
+          "points": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "price": {
+            "type": "string"
+          },
+          "progress": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "done",
+              "later",
+              "expired",
+              "archived"
+            ],
+            "type": "string"
+          },
+          "subtitle": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "product",
+              "coupon",
+              "challenge",
+              "points",
+              "ticket"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "type",
+          "status"
+        ],
+        "type": "object"
+      },
+      "WalletOfferCount": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "count"
+        ],
+        "type": "object"
+      },
+      "WalletOffers": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "description": "Live offers of the card, whatever was asked for",
+            "format": "int64",
+            "type": "integer"
+          },
+          "canTurnOn": {
+            "description": "Of all: those that can be turned on",
+            "format": "int64",
+            "type": "integer"
+          },
+          "categories": {
+            "description": "Matches of q, ready and type for each category, in the order of the card",
+            "items": {
+              "$ref": "#/components/schemas/WalletOfferCount"
+            },
+            "type": "array"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WalletOffer"
+            },
+            "type": "array"
+          },
+          "ready": {
+            "description": "Of all: on, personal, or to be turned on",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "description": "How many match the whole request",
+            "format": "int64",
+            "type": "integer"
+          },
+          "types": {
+            "description": "Matches of q and ready for each type; a type without any is left out",
+            "items": {
+              "$ref": "#/components/schemas/WalletOfferCount"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "all",
+          "ready",
+          "canTurnOn",
+          "types",
+          "categories"
+        ],
+        "type": "object"
+      },
       "WalletPair": {
         "additionalProperties": false,
         "properties": {
@@ -42185,6 +42470,10 @@
       "WalletTable": {
         "additionalProperties": false,
         "properties": {
+          "inline": {
+            "description": "Its last rows are shown on the page of the item; without it the table opens with a button",
+            "type": "boolean"
+          },
           "item": {
             "type": "string"
           },
@@ -85736,6 +86025,141 @@
           }
         ],
         "summary": "Run one of the item's actions (a skill function, 403 until the owner approved it; owner session only; a recent sign-in for checkout, extend, redeem and topUp; a repeat within a minute is 409); keepTrial is handled here",
+        "tags": [
+          "Wallet"
+        ]
+      }
+    },
+    "/api/v1/wallet/items/{id}/offers": {
+      "get": {
+        "operationId": "wallet-offers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "enum": [
+                "product",
+                "coupon",
+                "challenge",
+                "points",
+                "ticket"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "category",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "you, the default: personal ones, then the biggest discount, then the nearest end",
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "description": "you, the default: personal ones, then the biggest discount, then the nearest end",
+              "enum": [
+                "you",
+                "discount",
+                "ends",
+                "name"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only those ready for the owner: first what can be turned on, then what is on, then personal ones",
+            "explode": false,
+            "in": "query",
+            "name": "ready",
+            "schema": {
+              "description": "Only those ready for the owner: first what can be turned on, then what is on, then personal ones",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "48 when left out",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "description": "48 when left out",
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WalletOffers"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "wallet.read"
+            ]
+          }
+        ],
+        "summary": "The live offers of a card, filtered, sorted and counted by the server",
         "tags": [
           "Wallet"
         ]
