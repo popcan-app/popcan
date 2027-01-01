@@ -144,7 +144,7 @@ func TestITServerAppsHoldBusyConnectionsBothWays(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.until(t, "one", "up", func(s run.AppState) bool { return s.State == run.Healthy })
-	if err := os.WriteFile(filepath.Join(DefaultFolders, "data/one/data/go"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(b.where, "data/one/data/go"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for range conns {
@@ -333,7 +333,7 @@ func TestITServerAppsKarakeepKeepsItsFilesInABucket(t *testing.T) {
 	if len(in) != 1 || !strings.Contains(in[0], "/karakeep-files/") || !strings.Contains(in[0], sent.AssetID) {
 		t.Fatal("the picture is not in the bucket", in)
 	}
-	if left := holding(t, filepath.Join(DefaultFolders, "data", app), picture); len(left) != 0 {
+	if left := holding(t, filepath.Join(b.where, "data", app), picture); len(left) != 0 {
 		t.Error("the picture is in the folder of the app too", left)
 	}
 	t.Logf("in the bucket: %s", strings.TrimPrefix(in[0], dir))

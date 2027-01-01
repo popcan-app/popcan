@@ -149,7 +149,7 @@ func TestITServerAppsHaveFilesOfTheirOwner(t *testing.T) {
 	if got := b.page(t, ownApp, "/token"); got != ownValue {
 		t.Fatalf("the value was not put in: %q", got)
 	}
-	settings := DefaultFolders + "/data/" + ownApp + "/data/settings.ini"
+	settings := b.where + "/data/" + ownApp + "/data/settings.ini"
 	read := func() string {
 		t.Helper()
 		b, err := os.ReadFile(settings)

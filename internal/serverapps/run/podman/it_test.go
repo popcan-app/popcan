@@ -758,7 +758,11 @@ func TestITServerAppsLeaveNoImages(t *testing.T) {
 	if err := b.start(t, b.shell("one", "ls /data; echo end; sleep 1000", nil)); err != nil {
 		t.Fatal(err)
 	}
-	if got := b.saying(t, "one", "end\n"); got != "end\n" {
+	want := "end\n"
+	if b.seat != "" {
+		want = "x\nend\n"
+	}
+	if got := b.saying(t, "one", "end\n"); got != want {
 		t.Errorf("a new app of the name finds %q", got)
 	}
 }
