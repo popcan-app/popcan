@@ -2,10 +2,12 @@ import { afterEach, expect, mock, spyOn, test } from "bun:test"
 import type { ServerAppMessages } from "../../api/api.gen"
 import { appPosts } from "../../testing/app-posts"
 import { click, mount, settle, until, type Mounted } from "../../testing/dom"
-import { named, restore, serve, type Sent } from "../../testing/page"
+import { named, openPage, restore, serve, type Sent } from "../../testing/page"
+import { detail } from "../../testing/server-apps"
 
 void mock.module("../../lib/capture.worklet.ts?worker&url", () => ({ default: "" }))
 const { AppMessages } = await import("./messages")
+const { default: Apps } = await import("../apps")
 
 const { pages, job } = appPosts()
 let app: Mounted | undefined
@@ -159,4 +161,16 @@ test("the Inbox leads to this part of the page", async () => {
   await until(() => seen.length > 0, "the part in view")
   expect(seen).toEqual(["messages"])
   scroll.mockRestore()
+})
+
+test("the page of an app has this part", async () => {
+  const on = { key: "serverapps.enabled", value: "true", kind: "string", group: "x", isSet: true }
+  sent = serve({
+    "/settings": [on],
+    "/server-apps": [],
+    "/server-apps/jellyfin": detail({ id: "jellyfin" }),
+    "/server-apps/jellyfin/messages": pages.working,
+  })
+  app = await openPage("/apps/server/app/jellyfin", Apps)
+  await has("Where do they reach you?")
 })

@@ -45,6 +45,7 @@ import { Include } from "./include"
 import type { Uses } from "./include-model"
 import { isPlain, updateNow } from "./install"
 import { JobSteps } from "./job"
+import { AppMessages } from "./messages"
 import { MissingData } from "./missing"
 import { KnownPassword } from "./known"
 import { AppLog } from "./log"
@@ -680,6 +681,7 @@ export function AppHome({ detail, reload }: { detail: ServerAppDetail; reload: (
           {!busy && <SharedOffer detail={detail} />}
           <HowToOpen detail={detail} reload={reload} />
           <SignInRow detail={detail} reload={reload} />
+          <AppMessages detail={detail} />
           {detail.web && !(detail.web.signIn === "app" && detail.web.outside) && (
             <AppKeys app={{ id: detail.id, title }} />
           )}
