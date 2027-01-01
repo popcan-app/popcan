@@ -31,6 +31,8 @@ const (
 var (
 	errRefused = errors.New("serverapps: the app refused the sign-in that Popcan made")
 	errSilent  = errors.New("no answer")
+	// errUnsure: the app was too busy, or had a fault, to say whether it takes the password.
+	errUnsure = errors.New("no answer about the password")
 )
 
 // signsIn tries the sign-in Popcan made, as the shelf describes it: after the first installation, where a refusal restarts
@@ -136,6 +138,9 @@ func (g *guest) follows(ctx context.Context, steps []shelf.Request) error {
 		if err := q.Takes(a.status, a.body, g.words); err != nil {
 			if q.Holds("password") && refuses(a.status) {
 				return errors.Join(errRefused, err)
+			}
+			if a.status == http.StatusTooManyRequests || a.status == http.StatusLocked || a.status >= http.StatusInternalServerError {
+				return errors.Join(errUnsure, err)
 			}
 			return err
 		}

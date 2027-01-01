@@ -70,11 +70,21 @@ func (x *arranging) makes(ctx context.Context, v Visit) error {
 			return err
 		}
 	}
-	good, err := x.makesAs(ctx, v, who.Name, *l, password)
+	note := func(good int64) error {
+		defer x.m.ring()
+		_, err := x.m.o.Store.Q.PersonLoginMade(context.WithoutCancel(ctx), db.PersonLoginMadeParams{GoodAt: good, Person: l.Person, App: l.App, Secret: l.Secret})
+		return err
+	}
+	taken := l.GoodAt == store.LoginTaken
+	if taken {
+		// The name may be free now. Cut off behind that, the account would be there and nobody would try its password.
+		if err := note(store.LoginToMake); err != nil {
+			return err
+		}
+	}
+	good, err := x.makesAs(ctx, v, who.Name, *l, password, taken)
 	if good != 0 {
-		_, noted := x.m.o.Store.Q.PersonLoginMade(context.WithoutCancel(ctx), db.PersonLoginMadeParams{GoodAt: good, Person: l.Person, App: l.App, Secret: l.Secret})
-		err = errors.Join(err, noted)
-		x.m.ring()
+		err = errors.Join(err, note(good))
 	}
 	return err
 }
@@ -112,14 +122,18 @@ func (x *arranging) newLogin(ctx context.Context, who db.Person, password string
 	return &db.PeopleLogin{Person: who.ID, App: x.w.app, Login: login, Secret: id, GoodAt: store.LoginToMake}, nil
 }
 
-// makesAs asks the app for the account. good is what becomes of the login, 0 when nobody can say yet.
-func (x *arranging) makesAs(ctx context.Context, v Visit, name string, l db.PeopleLogin, password string) (good int64, err error) {
+// makesAs asks the app for the account. good is what becomes of the login, 0 when nobody can say yet. refused says that the
+// app did not take this password before: another try would count against whoever has the account, and apps shut those.
+func (x *arranging) makesAs(ctx context.Context, v Visit, name string, l db.PeopleLogin, password string, refused bool) (good int64, err error) {
+	if refused {
+		good = store.LoginTaken
+	}
 	o, err := x.owner(ctx, v.Address)
 	if errors.Is(err, errRefused) || errors.Is(err, ErrNoSignIn) {
-		return 0, errors.Join(err, x.say(OneSignInWaits, CodeOneAccount, ""))
+		return good, errors.Join(err, x.say(OneSignInWaits, CodeOneAccount, ""))
 	}
 	if err != nil {
-		return 0, err
+		return good, err
 	}
 	defer o.leave()
 	o.words = x.wordsOf(ctx, o.words, v.Address, l)
@@ -127,19 +141,27 @@ func (x *arranging) makesAs(ctx context.Context, v Visit, name string, l db.Peop
 	o.given = append(o.given, "ownerpassword", "name")
 	before, after := aroundMaking(x.p.OneSignIn.Person)
 	words := maps.Clone(o.words)
-	if err := o.goes(ctx, before[:len(before)-1], words); err != nil {
-		return 0, err
+	asked := o.goes(ctx, before[:len(before)-1], words)
+	if asked != nil && !errors.Is(asked, errSaysNo) {
+		return good, asked
 	}
-	if made := o.goes(ctx, before[len(before)-1:], words); made != nil {
+	made := asked
+	if made == nil {
+		made = o.goes(ctx, before[len(before)-1:], words)
+	}
+	if made != nil {
 		if ctx.Err() != nil || errors.Is(made, errSilent) {
 			return 0, made
+		}
+		if refused {
+			return store.LoginTaken, errors.Join(errNoAccount, made)
 		}
 		// It may be there from a try that was cut off. Only then the app takes this password.
 		s, err := x.m.byRecipe(ctx, x.r, x.t, Visit{Person: v.Person, Address: v.Address}, l.Login, password, nil)
 		switch {
 		case err == nil:
 			s.leave()
-		case ctx.Err() != nil || errors.Is(err, errSilent):
+		case ctx.Err() != nil || errors.Is(err, errSilent) || errors.Is(err, errUnsure):
 			return 0, err
 		default:
 			return store.LoginTaken, errors.Join(errNoAccount, made)
@@ -214,7 +236,7 @@ func (m *Manager) makesAgain(ctx context.Context, r record, t shelf.Test, v Visi
 		return err
 	}
 	x := &arranging{m: m, w: &work{m: m, app: r.ID}, r: r, t: t, p: r.runs.plan, row: row, outer: context.WithoutCancel(ctx)}
-	_, err = x.makesAs(ctx, v, who.Name, l, password)
+	_, err = x.makesAs(ctx, v, who.Name, l, password, true)
 	return err
 }
 

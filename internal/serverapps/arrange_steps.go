@@ -30,6 +30,7 @@ const (
 
 var (
 	errUnlike = errors.New("serverapps: the app does not answer as described")
+	errSaysNo = fmt.Errorf("it says no: %w", errUnlike)
 	errWho    = errors.New("serverapps: the app takes the sign-in with Popcan for somebody else")
 	errAsks   = errors.New("serverapps: the app does not ask Popcan at its own address")
 )
@@ -263,12 +264,12 @@ func answersTo(q spec.Step, a answered, words map[string]string) error {
 	}
 	for _, x := range q.Has {
 		if !has(x) {
-			return fmt.Errorf("%q is missing: %w", x, errUnlike)
+			return fmt.Errorf("%q is missing: %w", x, errSaysNo)
 		}
 	}
 	for _, x := range q.Lacks {
 		if has(x) {
-			return fmt.Errorf("%q is there: %w", x, errUnlike)
+			return fmt.Errorf("%q is there: %w", x, errSaysNo)
 		}
 	}
 	if err := keepWords(q.Keep, a.body, words); err != nil {

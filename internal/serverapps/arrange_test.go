@@ -94,6 +94,8 @@ type library struct {
 	hangs bool
 	// loads is what the app answers as one that is not up yet.
 	loads string
+	// shut is a login that had too many wrong passwords.
+	shut string
 }
 
 func (l *library) add(name, password, sub string) *account {
@@ -124,6 +126,8 @@ func (l *library) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		l.open = false
 		l.add(r.FormValue("user"), r.FormValue("password"), "")
 		w.WriteHeader(http.StatusCreated)
+	case what == "POST /login" && l.shut != "" && r.FormValue("user") == l.shut:
+		w.WriteHeader(http.StatusTooManyRequests)
 	case what == "POST /login":
 		a := l.first(func(a *account) bool {
 			return a.name == r.FormValue("user") && a.password != "" && a.password == r.FormValue("password")
@@ -186,6 +190,8 @@ func (l *library) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			panic(http.ErrAbortHandler)
 		}
 		w.WriteHeader(http.StatusCreated)
+	case what == "GET /users":
+		_, _ = fmt.Fprintf(w, "found=%t", l.first(func(a *account) bool { return strings.EqualFold(a.name, r.FormValue("name")) }) != nil)
 	case what == "GET /conf":
 		_, _ = io.WriteString(w, l.conf)
 	case what == "PUT /conf":

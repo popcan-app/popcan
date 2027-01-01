@@ -132,13 +132,13 @@ func TestAnAccountSomebodyMadeByHandIsNobodyElses(t *testing.T) {
 	a.arrange(true)
 	a.invited("ben", "Ben")
 	a.l.change(func() { a.l.add("ben", "by hand", "") })
-	for range 2 {
+	for i := range 3 {
 		before := a.l.times("POST /login")
 		if e, err := a.comes("ben"); err == nil || errors.Is(err, serverapps.ErrNoSignIn) {
 			t.Fatalf("%+v %v", e, err)
 		}
-		if n := a.l.times("POST /login") - before; n != 2 {
-			t.Error("signed in", n, "times, for the owner and to see whose it is")
+		if n := a.l.times("POST /login") - before; n != max(1, 2-i) {
+			t.Error("signed in", n, "times: for the owner, and once to see whose it is")
 		}
 		if s := a.now(); !slices.Equal(s.NotJoined, []string{"Ben"}) || s.State != serverapps.OneSignInOn {
 			t.Errorf("%+v", s)
@@ -370,10 +370,75 @@ func TestWhoeverChangedTheirPasswordInTheAppKeepsTheirAccount(t *testing.T) {
 	was, _ := a.loginOf("ben")
 	a.advance(time.Hour)
 	a.l.change(func() { a.l.accounts[1].password = "his own" })
-	if e, err := a.comes("ben"); err == nil {
-		t.Errorf("%+v", e)
+	before := a.l.times("POST /login")
+	if e, err := a.comes("ben"); err == nil || a.l.times("POST /login") != before+2 {
+		t.Errorf("%+v, signed in %d times, not once as him and once as the owner", e, a.l.times("POST /login")-before)
 	}
 	if l, _ := a.loginOf("ben"); l != was || len(a.l.accounts) != 2 || a.l.accounts[1].password != "his own" || len(a.now().NotJoined) != 0 {
 		t.Errorf("%+v, %d accounts", l, len(a.l.accounts))
+	}
+}
+
+const asksFirst = `
+  signin:
+    way: accounts
+    person:
+      - {path: "/users?name={login}", heads: {Authorization: "Bearer {token}"}, has: [found=false]}
+      - {path: /users, heads: {Authorization: "Bearer {token}", X-Password: "{ownerpassword}"}, body: '{"name":"{login}","password":"{password}"}', status: 201}
+`
+
+func TestANameIsTakenWhenTheAppSaysSoBeforeItIsAsked(t *testing.T) {
+	t.Parallel()
+	a := arranges(t, asksFirst)
+	a.arrange(true)
+	a.invited("ben", "Ben")
+	a.l.change(func() { a.l.add("Ben", "by hand", "") })
+	if e, err := a.comes("ben"); err == nil || a.l.times("POST /users") != 0 || !slices.Equal(a.now().NotJoined, []string{"Ben"}) {
+		t.Errorf("%+v %v %+v", e, err, a.now())
+	}
+	a.l.change(func() { a.l.accounts, a.l.hangs = a.l.accounts[:1], true })
+	if _, err := a.comes("ben"); err == nil {
+		t.Fatal("it went well")
+	}
+	a.cookie("ben", "pw-u2")
+	if l, _ := a.loginOf("ben"); l.GoodAt <= 0 || a.l.times("POST /users") != 1 || len(a.now().NotJoined) != 0 {
+		t.Errorf("%+v", l)
+	}
+	a.invited("eva", "Eva")
+	a.l.change(func() { a.l.fails = map[string]bool{"GET /users": true} })
+	if _, err := a.comes("eva"); err == nil || len(a.now().NotJoined) != 0 {
+		t.Errorf("a fault is no answer: %v %+v", err, a.now())
+	}
+}
+
+func TestAnAppThatIsTooBusySaysNothingAboutAName(t *testing.T) {
+	t.Parallel()
+	a := arranges(t, forEach)
+	a.arrange(true)
+	a.invited("ben", "Ben")
+	a.l.change(func() { a.l.hangs = true })
+	if _, err := a.comes("ben"); err == nil {
+		t.Fatal("it went well")
+	}
+	a.l.change(func() { a.l.shut = "ben" })
+	if _, err := a.comes("ben"); err == nil || len(a.now().NotJoined) != 0 {
+		t.Errorf("%v %+v", err, a.now())
+	}
+	a.l.change(func() { a.l.shut = "" })
+	a.cookie("ben", "pw-u2")
+}
+
+func TestATakenNameStaysNamedWhileTheAppCannotBeAsked(t *testing.T) {
+	t.Parallel()
+	a := arranges(t, forEach)
+	a.arrange(true)
+	a.invited("ben", "Ben")
+	a.l.change(func() { a.l.add("ben", "by hand", "") })
+	if _, err := a.comes("ben"); err == nil {
+		t.Fatal("it went well")
+	}
+	a.l.change(func() { a.l.loads = "POST /login" })
+	if _, err := a.comes("ben"); err == nil || !slices.Equal(a.now().NotJoined, []string{"Ben"}) {
+		t.Errorf("%v %+v", err, a.now())
 	}
 }
