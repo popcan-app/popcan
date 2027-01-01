@@ -285,3 +285,19 @@ func TestWhichBucketGoesOver(t *testing.T) {
 		}
 	}
 }
+
+func TestAStorageOnAForgottenDiskCanBeRemoved(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	id := r.onBig("Pictures")
+	r.must(r.st.Q.DiskPut(t.Context(), db.DiskPutParams{ID: big, Name: "Big", Drives: "[]", State: "away"}))
+	r.engine.Unplug(big)
+	r.once()
+	r.is(r.RemoveStorage(t.Context(), id), objects.ErrDiskAway)
+	_, err := r.st.Q.DiskDelete(t.Context(), big)
+	r.must(err)
+	r.must(r.RemoveStorage(t.Context(), id))
+	if _, err := r.Card(t.Context(), id); !errors.Is(err, objects.ErrNotFound) {
+		t.Fatal(err)
+	}
+}

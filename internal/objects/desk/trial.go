@@ -743,7 +743,14 @@ func (d *Desk) erase(ctx context.Context, row db.StoragePlace) error {
 	if err := rt.Stop(ctx, app, row.Placement); err != nil && !errors.Is(err, run.ErrNotFound) {
 		return away(err)
 	}
-	if err := rt.Remove(ctx, app, row.Placement, true); err != nil && !errors.Is(err, run.ErrNotFound) {
+	err = rt.Remove(ctx, app, row.Placement, true)
+	if errors.Is(err, run.ErrAway) {
+		// Of a disk the owner took off the list nothing can be deleted any more.
+		if _, known := d.o.Store.Q.DiskGet(ctx, row.Disk); errors.Is(known, errNoRows) {
+			err = rt.Remove(ctx, app, row.Placement, false)
+		}
+	}
+	if err != nil && !errors.Is(err, run.ErrNotFound) {
 		return away(err)
 	}
 	return nil
