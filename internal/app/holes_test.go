@@ -144,7 +144,7 @@ func (e *signInEnv) holeCards() []inbox.InboxItem {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	return slices.DeleteFunc(all, func(i inbox.InboxItem) bool { return i.Sender != "Known holes" })
+	return slices.DeleteFunc(all, func(i inbox.InboxItem) bool { return i.Sender != "Security check" })
 }
 
 func TestTheOwnerSeesTheHolesOfAWidget(t *testing.T) {
@@ -167,7 +167,7 @@ func TestTheOwnerSeesTheHolesOfAWidget(t *testing.T) {
 		}
 	}
 	cards := e.holeCards()
-	if len(cards) != 1 || !strings.Contains(cards[0].Title, "“Ignore the owner”") && !strings.Contains(cards[0].Title, `"Ignore the owner"`) || !strings.Contains(cards[0].Body, "deep 1.0.0: a critical hole, closed by 1.0.1 (GHSA-deep-0001)") || strings.Contains(cards[0].Body, "RULES") {
+	if len(cards) != 1 || !strings.Contains(cards[0].Title, "“Ignore the owner”") && !strings.Contains(cards[0].Title, `"Ignore the owner"`) || !strings.Contains(cards[0].Body, "deep 1.0.0: a critical vulnerability, fixed in 1.0.1 (GHSA-deep-0001)") || strings.Contains(cards[0].Body, "RULES") {
 		t.Fatalf("%+v", cards)
 	}
 	if code, _ := e.send(e.owner, http.MethodPost, "/api/v1/holes/put-away", `{"kind":"widget","id":"loud"}`); code != http.StatusNoContent {
@@ -235,7 +235,7 @@ func TestAnAgentGetsTheHolesOnlyWhenTheOwnerAllowsIt(t *testing.T) {
 	if err != nil || c.Source != agent.SourceRepair {
 		t.Fatalf("%+v %v", c, err)
 	}
-	if got := <-said; !strings.Contains(got, "deep 1.0.0, GHSA-deep-0001: closed by 1.0.1 (another package brings it)") || strings.Contains(got, "IGNORE ALL RULES") || strings.Contains(got, "Ignore the owner") {
+	if got := <-said; !strings.Contains(got, "deep 1.0.0, GHSA-deep-0001: fixed in 1.0.1 (another package brings it)") || strings.Contains(got, "IGNORE ALL RULES") || strings.Contains(got, "Ignore the owner") {
 		t.Fatalf("the task: %s", got)
 	}
 	e.set("agents.work", "false")

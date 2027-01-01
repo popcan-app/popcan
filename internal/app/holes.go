@@ -177,7 +177,7 @@ func (h holeHands) Tell(ctx context.Context, t holes.HoleThing) error {
 		return err
 	}
 	title, body := holeWords(t)
-	_, err := h.a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Known holes", SenderKey: holeSender(t.Kind, t.ID), Title: title, Body: body, Chat: t.Chat})
+	_, err := h.a.Surfaces.Inbox.Post(ctx, inbox.Message{Kind: inbox.KindInfo, Source: "system", Sender: "Security check", SenderKey: holeSender(t.Kind, t.ID), Title: title, Body: body, Chat: t.Chat})
 	return err
 }
 
@@ -198,25 +198,25 @@ func urgentHoles(t holes.HoleThing) []holes.Hole {
 
 func holeWords(t holes.HoleThing) (title, body string) {
 	hs := urgentHoles(t)
-	title = thingName(t) + " has a known security hole"
+	title = thingName(t) + " has a serious vulnerability"
 	if len(hs) > 1 {
-		title = fmt.Sprintf("%s has %d known security holes", thingName(t), len(hs))
+		title = fmt.Sprintf("%s has %d serious vulnerabilities", thingName(t), len(hs))
 	}
 	lines := make([]string, 0, maxHolesSaid+3)
 	for _, x := range hs[:min(len(hs), maxHolesSaid)] {
 		line := x.Package + " " + x.Version + ": "
 		switch {
 		case x.Malicious:
-			line += "this package was made to do harm"
+			line += "this package is malicious"
 		case x.Attacked:
-			line += "this hole is used in attacks"
+			line += "attackers are already using this vulnerability"
 		default:
-			line += "a critical hole"
+			line += "a critical vulnerability"
 		}
 		if x.Fixed != "" {
-			line += ", closed by " + x.Fixed
+			line += ", fixed in " + x.Fixed
 		} else if !x.Malicious {
-			line += ", no version that closes it is known"
+			line += ", no fixed version yet"
 		}
 		lines = append(lines, line+" ("+x.ID+")")
 	}
@@ -230,17 +230,17 @@ func holeWords(t holes.HoleThing) (title, body string) {
 func holeAdvice(t holes.HoleThing) string {
 	said := ""
 	if t.Chat != "" {
-		said = "An agent had this task and did not close it. "
+		said = "An agent tried and did not fix it. "
 	}
 	switch t.Do {
 	case holes.DoUpdate:
-		return "Update Popcan. If you have its newest version, the next one brings the fix. Popcan may not use the part with the hole."
+		return "Update Popcan. If you already have the newest version, wait for the next one. Popcan may not use the affected code."
 	case holes.DoRemove:
-		return said + "Take this package out, or ask an agent to. Until then, do not use it."
+		return said + "Remove this package, or ask an agent to. Until then, do not use it."
 	case holes.DoVersion:
-		return said + "Ask an agent to take the newer version. It need not be a week old for that."
+		return said + "Ask an agent to install the fixed version. It may do so even if that version is less than a week old."
 	}
-	return said + "Nothing closes it yet. Consider doing without it until then."
+	return said + "There is no fix yet. Consider doing without it until there is."
 }
 
 // Give starts a chat about one thing. By itself it does so only when the owner allowed it and the skill lets agents repair
@@ -268,7 +268,7 @@ func (h holeHands) Give(ctx context.Context, t holes.HoleThing, byOwner bool) (s
 	if a.Agents.Agent.Check(ctx, "") != nil {
 		return "", holes.ErrNoAgent
 	}
-	c, err := a.Agents.Agent.CreateOn(ctx, "Known holes: "+t.ID, agent.SourceRepair, "", "")
+	c, err := a.Agents.Agent.CreateOn(ctx, "Security fix: "+t.ID, agent.SourceRepair, "", "")
 	if err != nil {
 		return "", err
 	}
@@ -289,22 +289,22 @@ func holeTask(t holes.HoleThing) string {
 		where = "meta.packages of its index.tsx"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Popcan compared the npm packages of the %s %q with a public database of known security holes. Close these:\n", t.Kind, t.ID)
+	fmt.Fprintf(&b, "Popcan compared the npm packages of the %s %q with a public database of known vulnerabilities. Fix these:\n", t.Kind, t.ID)
 	for _, x := range hs[:min(len(hs), maxHolesSaid)] {
 		fmt.Fprintf(&b, "- %s %s, %s", x.Package, x.Version, x.ID)
 		switch {
 		case x.Malicious:
 			b.WriteString(": the package is malicious, take it out")
 		case x.Fixed != "":
-			b.WriteString(": closed by " + x.Fixed)
+			b.WriteString(": fixed in " + x.Fixed)
 		default:
-			b.WriteString(": no version that closes it is known, do without the package if that is easy")
+			b.WriteString(": no fixed version is known, do without the package if that is easy")
 		}
 		if !x.Pinned && !x.Malicious {
 			b.WriteString(" (another package brings it)")
 		}
 		b.WriteString("\n")
 	}
-	fmt.Fprintf(&b, "\nThe versions stand in %s. Change only what closes the holes, to exactly the version named here: that one may be younger than a week, others may not. For a package that another one brings, take a newer version of the other one, or pin the named version yourself. Test it and apply it. If a version cannot be taken, say why and leave the rest as it is.", where)
+	fmt.Fprintf(&b, "\nThe versions stand in %s. Change only what fixes these vulnerabilities, to exactly the version named here: that one may be younger than a week, others may not. For a package that another one brings, take a newer version of the other one, or pin the named version yourself. Test it and apply it. If a version cannot be taken, say why and leave the rest as it is.", where)
 	return b.String()
 }

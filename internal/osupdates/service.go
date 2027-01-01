@@ -637,12 +637,12 @@ func (s *Service) tell(ctx context.Context, m Machine) {
 	}
 	switch {
 	case len(holes) > 0:
-		body := "Updates for " + where + " close known security holes. Install them in Settings, under System; the phone goes on."
+		body := "Updates for " + where + " fix known vulnerabilities. Install them in Settings, under System; the phone goes on."
 		if len(kernel) > 0 {
 			body += " A new kernel waits too and needs a restart."
 		}
 		say(append(holes, kernel...), "Security updates wait", body)
 	case len(kernel) > 0:
-		say(kernel, "A new kernel waits", "It is installed with a restart of "+where+". Start that in Settings, under System, or let it happen in service time. Alpine does not say which security holes a kernel closes.")
+		say(kernel, "A new kernel waits", "It is installed with a restart of "+where+". Start that in Settings, under System, or let it happen in service time. Alpine does not say which vulnerabilities a kernel fixes.")
 	}
 }

@@ -204,7 +204,7 @@ function OneThing({ x, reload }: { x: HoleThing; reload: () => void }) {
             {t("settings.holes.chat")}
           </Act>
         ) : x.do === "update" ? (
-          <Act variant="neutral" onClick={() => navigate(settingsPath("system"))}>
+          <Act variant={open ? "neutral" : undefined} onClick={() => navigate(settingsPath("system"))}>
             {t("settings.holes.toPopcan")}
           </Act>
         ) : (

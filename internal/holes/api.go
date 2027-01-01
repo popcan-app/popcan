@@ -24,9 +24,9 @@ func apiErr(err error) error {
 	case errors.Is(err, ErrNotFound):
 		return huma.Error404NotFound("nothing like that is installed")
 	case errors.Is(err, ErrOff):
-		return api.Coded(http.StatusConflict, "off", "the check for known holes is off")
+		return api.Coded(http.StatusConflict, "off", "the check for known vulnerabilities is off")
 	case errors.Is(err, ErrNothing):
-		return api.Coded(http.StatusConflict, "nothing", "no change of its code closes a known hole")
+		return api.Coded(http.StatusConflict, "nothing", "no change of its code fixes a known vulnerability")
 	case errors.Is(err, ErrNoAgent):
 		return api.Coded(http.StatusConflict, "no-agent", "no agent can take this now; check the agent and its model in Settings")
 	case errors.Is(err, ErrLater):
