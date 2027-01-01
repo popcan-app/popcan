@@ -11,7 +11,6 @@ import (
 )
 
 const (
-	offersRead  = 1000
 	offersLimit = 48
 	maxOffersAt = 100
 )
@@ -137,18 +136,15 @@ func (s *Service) Offers(ctx context.Context, card string, q OffersQuery) (Walle
 	if c.Kind != string(KindCard) {
 		return WalletOffers{}, invalid("only a card has offers")
 	}
-	rows, err := s.st.Q.WalletList(ctx, db.WalletListParams{Kind: string(KindOffer), ParentID: card, Live: 1, BeforeAt: math.MaxInt64, Lim: offersRead})
+	now := s.now().Unix()
+	rows, err := s.st.Q.WalletLiveOffers(ctx, db.WalletLiveOffersParams{ParentID: card, Now: now})
 	if err != nil {
 		return WalletOffers{}, err
 	}
-	now := s.now().Unix()
 	out := WalletOffers{Items: []WalletOffer{}, Types: []WalletOfferCount{}, Categories: []WalletOfferCount{}}
 	types, categories := map[string]int{}, map[string]int{}
 	words := strings.ToLower(strings.TrimSpace(q.Q))
 	for _, r := range rows {
-		if r.Deadline > 0 && r.Deadline <= now {
-			continue
-		}
 		o := tileOf(toItem(r), now)
 		ready := o.ready(now)
 		out.All++

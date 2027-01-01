@@ -108,6 +108,7 @@ func Register(s *api.Server, svc *Service, auth Auth) {
 			withCodes(r.Needs)
 			return &struct{ Body WalletSummary }{Body: r}, nil
 		})
+	s.Mux.Handle("GET /api/v1/wallet/events", s.Raw("wallet.read", svc.stream))
 	api.Register(s, op("wallet-changes", http.MethodGet, "/api/v1/wallet/changes", "A stamp that changes whenever the Wallet is written; the panel polls it to refresh", "wallet.read"),
 		func(_ context.Context, _ *struct{}) (*struct{ Body WalletChanges }, error) {
 			return &struct{ Body WalletChanges }{Body: svc.Changes()}, nil

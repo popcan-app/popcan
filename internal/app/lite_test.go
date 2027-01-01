@@ -586,7 +586,7 @@ func TestALiteTokenReachesOnlyTheListedOperations(t *testing.T) {
 	want := []string{
 		"calendar-create", "calendar-delete", "calendar-get", "calendar-range", "calendar-sources", "calendar-update",
 		"contacts-create", "contacts-delete", "contacts-get", "contacts-labels", "contacts-list", "contacts-update",
-		"wallet-changes", "wallet-create", "wallet-delete", "wallet-get", "wallet-list", "wallet-status", "wallet-summary", "wallet-tx-add", "wallet-tx-list", "wallet-update",
+		"wallet-changes", "wallet-create", "wallet-delete", "wallet-get", "wallet-list", "wallet-offers", "wallet-status", "wallet-summary", "wallet-tx-add", "wallet-tx-list", "wallet-update",
 	}
 	var got []string
 	blank := regexp.MustCompile(`\{[^}]+\}`)
@@ -609,7 +609,7 @@ func TestALiteTokenReachesOnlyTheListedOperations(t *testing.T) {
 	if code, body := ask(dev, "GET", "/api/v1/skills"); code != http.StatusOK {
 		t.Fatalf("a developer's token lost an operation: %d %s", code, body)
 	}
-	for _, path := range []string{"/api/v1/device/displays/0/stream", "/api/v1/widgets/events", "/api/v1/agent/chats/1/events"} {
+	for _, path := range []string{"/api/v1/device/displays/0/stream", "/api/v1/widgets/events", "/api/v1/wallet/events", "/api/v1/agent/chats/1/events"} {
 		if code, _ := ask(token, "GET", path); code != http.StatusForbidden {
 			t.Errorf("%s: %d", path, code)
 		}

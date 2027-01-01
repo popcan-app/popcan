@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/secrets/memory"
 )
 
@@ -243,11 +243,8 @@ func TestRemoveOnlyOwnKeys(t *testing.T) {
 
 type fakeAssets map[string]bool
 
-func (f fakeAssets) Get(_ context.Context, id string) (assets.Asset, error) {
-	if f[id] {
-		return assets.Asset{ID: id}, nil
-	}
-	return assets.Asset{}, assets.ErrNotFound
+func (f fakeAssets) Missing(_ context.Context, ids []string) ([]string, error) {
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return f[id] }), nil
 }
 
 func TestImagesMustBeStored(t *testing.T) {

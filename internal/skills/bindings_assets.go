@@ -60,7 +60,7 @@ func scanCodes(a []any) (any, error) {
 	return found, nil
 }
 
-const MaxImageURLsPerRun = 100
+const MaxImageURLsPerRun = 600
 
 func imageURL(args []any, i int) (string, bool) {
 	if i >= len(args) {

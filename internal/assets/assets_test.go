@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -362,4 +363,20 @@ func FuzzNormalize(f *testing.F) {
 			t.Fatalf("normalized to %s %dx%d", mime, cfg.Width, cfg.Height)
 		}
 	})
+}
+
+func TestMissingImagesAreNamed(t *testing.T) {
+	t.Parallel()
+	_, svc, _, _ := setup(t)
+	a, err := svc.Save(t.Context(), "skill:shop", pngBytes(t, pic(4, 4, color.White)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	none := strings.Repeat("a", 64)
+	if got, err := svc.Missing(t.Context(), []string{none, a.ID}); err != nil || !slices.Equal(got, []string{none}) {
+		t.Fatal(got, err)
+	}
+	if got, err := svc.Missing(t.Context(), nil); err != nil || len(got) != 0 {
+		t.Fatal(got, err)
+	}
 }

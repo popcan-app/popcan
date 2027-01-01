@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"regexp"
 	"slices"
@@ -16,8 +17,9 @@ import (
 )
 
 const (
-	MaxOffers = 100
-	endedKeep = 14 * 24 * time.Hour
+	// MaxOffers is how many offers one card takes.
+	MaxOffers = 600
+	endedKeep = 24 * time.Hour
 )
 
 var keyRe = regexp.MustCompile(`^[A-Za-z0-9_.:@/-]{1,100}$`)
@@ -183,6 +185,17 @@ func (s *Service) Upsert(ctx context.Context, owner string, in Keyed, by WalletA
 	}
 	r, err := s.byKey(ctx, owner, in.Key)
 	if errors.Is(err, ErrNotFound) {
+		if r, err := keeper(ctx, s.st.Q, owner, in, by); err != nil {
+			return Upserted{}, err
+		} else if r != nil {
+			it, err := s.Get(ctx, r.ID)
+			return Upserted{Item: it, KeptBy: keptBy(*r)}, err
+		}
+		if r, err := cardToTake(ctx, s.st.Q, owner, in, true); err != nil {
+			return Upserted{}, err
+		} else if r != nil {
+			return s.takeCard(ctx, owner, *r, in, by)
+		}
 		it, err := s.create(ctx, in.WalletInput, by, owner, in.Key)
 		return Upserted{Item: it, Created: err == nil}, err
 	}
@@ -195,12 +208,7 @@ func (s *Service) Upsert(ctx context.Context, owner string, in Keyed, by WalletA
 	if in.ParentID != r.ParentID {
 		return Upserted{}, invalid("the key belongs to an offer of another card")
 	}
-	if in.Status == "" {
-		in.Status = r.Status
-		if r.Status == "expired" && r.EndedAt > 0 {
-			in.Status = "active"
-		}
-	}
+	in.Status = in.statusOver(r)
 	kept := false
 	if in.Secret != nil && by.Kind != "you" && (r.SecretID != "" || *in.Secret == "") {
 		in.Secret, kept = nil, r.SecretID != ""
@@ -223,78 +231,86 @@ func (s *Service) Upsert(ctx context.Context, owner string, in Keyed, by WalletA
 	return Upserted{Item: it, SecretKept: kept}, nil
 }
 
-func (s *Service) SetOffers(ctx context.Context, owner, card string, offers []Keyed, by WalletActor) (OffersResult, error) {
-	if len(offers) > MaxOffers {
-		return OffersResult{}, invalid("at most 100 offers in one call")
+// takeCard puts what a skill writes in the place of a card an agent put in by hand.
+func (s *Service) takeCard(ctx context.Context, owner string, r db.WalletItem, in Keyed, by WalletActor) (Upserted, error) {
+	ch, err := plan(in, &r, true, by)
+	if err != nil {
+		return Upserted{}, err
 	}
+	if err := s.checkAssets(ctx, ch.c.data); err != nil {
+		return Upserted{}, err
+	}
+	changes := []change{ch}
+	sealed, err := s.sealAll(ctx, changes, by)
+	if err != nil {
+		return Upserted{}, err
+	}
+	err = s.st.Tx(ctx, func(q *db.Queries) error {
+		if err := take(ctx, q, r, owner, in.Key); err != nil {
+			return err
+		}
+		_, err := changes[0].write(ctx, q, owner, by, s.now().Unix())
+		return err
+	})
+	sealed(err != nil)
+	if err != nil {
+		return Upserted{}, err
+	}
+	s.touch()
+	s.ensureLook(ctx, r.ID)
+	it, err := s.Get(ctx, r.ID)
+	return Upserted{Item: it, SecretKept: ch.kept}, err
+}
+
+func dataOf(items []Keyed) []WalletData {
+	out := make([]WalletData, 0, len(items))
+	for _, k := range items {
+		out = append(out, k.Data)
+	}
+	return out
+}
+
+// SetOffers makes offers the offers owner keeps on a card, all or none of them.
+func (s *Service) SetOffers(ctx context.Context, owner, card string, offers []Keyed, by WalletActor) (OffersResult, error) {
 	c, err := s.Resolve(ctx, owner, card)
 	if err != nil || c.Kind != string(KindCard) {
 		return OffersResult{}, invalid("no card with that id or key")
 	}
-	seen := map[string]bool{}
-	for i := range offers {
-		o := &offers[i]
-		if o.Kind != "" && o.Kind != KindOffer {
-			return OffersResult{}, invalid("every entry is an offer")
-		}
-		if o.ParentID != "" || o.ParentKey != "" {
-			return OffersResult{}, invalid("offers take their card from the call, not parentId or parentKey")
-		}
-		o.Kind, o.ParentID = KindOffer, c.ID
-		if !ValidKey(o.Key) || seen[o.Key] {
-			return OffersResult{}, invalid("every offer needs its own key")
-		}
-		seen[o.Key] = true
-		cl, err := normalize(o.WalletInput)
-		if err != nil {
-			return OffersResult{}, err
-		}
-		if err := s.checkAssets(ctx, cl.data); err != nil {
-			return OffersResult{}, err
-		}
-		if r, err := s.byKey(ctx, owner, o.Key); err == nil && (r.Kind != string(KindOffer) || r.ParentID != c.ID) {
-			return OffersResult{}, invalid("the key " + o.Key + " belongs to another item")
-		} else if err != nil && !errors.Is(err, ErrNotFound) {
-			return OffersResult{}, err
-		}
-	}
-	res := OffersResult{Card: c.ID, Added: []string{}, Updated: []string{}, Ended: []string{}, IDs: map[string]string{}}
-	for _, o := range offers {
-		u, err := s.Upsert(ctx, owner, o, by)
-		if err != nil {
-			return res, err
-		}
-		res.IDs[o.Key] = u.Item.ID
-		if u.Created {
-			res.Added = append(res.Added, u.Item.ID)
-		} else {
-			res.Updated = append(res.Updated, u.Item.ID)
-		}
-	}
-	owned, err := s.st.Q.WalletOwnedOffers(ctx, db.WalletOwnedOffersParams{ParentID: c.ID, ExtOwner: owner})
+	p, err := s.planOffers(ctx, s.st.Q, owner, c, offers, by, false, false)
 	if err != nil {
-		return res, err
+		return OffersResult{}, err
 	}
-	for _, r := range owned {
-		if seen[r.ExtKey] || (r.Status != "active" && r.Status != "later") {
-			continue
-		}
-		if _, err := s.st.Q.WalletEndOffer(ctx, db.WalletEndOfferParams{At: s.now().Unix(), ID: r.ID}); err != nil {
-			return res, err
-		}
-		res.Ended = append(res.Ended, r.ID)
+	if err := s.checkAssets(ctx, dataOf(offers)...); err != nil {
+		return OffersResult{}, err
 	}
-	pruned, err := s.st.Q.WalletPruneEnded(ctx, db.WalletPruneEndedParams{ParentID: c.ID, ExtOwner: owner, Before: s.now().Add(-endedKeep).Unix()})
-	if len(res.Ended) > 0 || pruned > 0 {
+	sealed, err := s.sealAll(ctx, p.changes, by)
+	if err != nil {
+		return OffersResult{}, err
+	}
+	var res OffersResult
+	changed := false
+	err = s.st.Tx(ctx, func(q *db.Queries) (err error) {
+		res, changed, err = p.write(ctx, q, owner, by, s.now().Unix())
+		return err
+	})
+	sealed(err != nil)
+	if err != nil {
+		return OffersResult{}, err
+	}
+	if changed {
 		s.touch()
+		s.ensureOfferLooks(ctx, p, by)
 	}
-	return res, err
+	return res, nil
 }
 
 func (s *Service) Remove(ctx context.Context, owner, ref string, by WalletActor) error {
 	r, err := s.Resolve(ctx, owner, ref)
 	if err != nil {
 		return err
+	}
+	if r.ExtOwner != owner && strings.HasPrefix(r.ExtOwner, skillPrefix) && by.Kind != "skill" {
+		return fmt.Errorf("%w: the skill %s keeps this item, so it stays", ErrOwnerOnly, keptBy(r))
 	}
 	if r.ExtOwner != owner || r.ExtKey == "" {
 		return ErrNotFound

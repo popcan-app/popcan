@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 // MaxDrawn is how many items one view of a skill keeps in the Wallet, their offers not counted.
@@ -33,55 +36,128 @@ func (d *Drawn) UnmarshalJSON(b []byte) error {
 // DrawnIDs are the items of a view by their key.
 type DrawnIDs map[string]string
 
-// Publish stores the items a view drew, all or none by its checks, and removes those of was it no longer draws.
-func (s *Service) Publish(ctx context.Context, owner string, items []Drawn, was []string, by WalletActor) (_ DrawnIDs, err error) {
+// Publish makes items what a view keeps in the Wallet, all or none, and removes those of was it no longer draws. What a
+// view draws is whole: a field it leaves out is empty. A new card takes the place of the one an agent put in by hand.
+func (s *Service) Publish(ctx context.Context, owner string, items []Drawn, was []string, by WalletActor) (DrawnIDs, error) {
 	if len(items) > MaxDrawn {
 		return nil, invalid(fmt.Sprintf("a view draws at most %d items", MaxDrawn))
 	}
 	keys := map[string]bool{}
 	for _, it := range items {
-		if err := s.checkDrawn(ctx, owner, it, keys); err != nil {
+		if err := checkDrawn(it, keys); err != nil {
+			return nil, fmt.Errorf("item %q: %w", it.Key, err)
+		}
+		if err := s.checkAssets(ctx, append(dataOf(it.Offers), it.Data)...); err != nil {
 			return nil, fmt.Errorf("item %q: %w", it.Key, err)
 		}
 	}
-	ids := DrawnIDs{}
-	var made []string
-	defer func() {
-		if err == nil {
-			return
+	drawn, plans, changed := DrawnIDs{}, []offersPlan{}, false
+	err := s.st.Tx(ctx, func(q *db.Queries) error {
+		now := s.now().Unix()
+		for _, it := range items {
+			id, wrote, err := publishItem(ctx, q, owner, it.Keyed, items, by, now)
+			if err != nil {
+				return fmt.Errorf("item %q: %w", it.Key, err)
+			}
+			drawn[it.Key], changed = id, changed || wrote
+			if it.Offers == nil {
+				continue
+			}
+			card, err := rowOf(ctx, q, id)
+			if err != nil {
+				return err
+			}
+			p, err := s.planOffers(ctx, q, owner, card, it.Offers, by, true, false)
+			if err != nil {
+				return fmt.Errorf("offers of %q: %w", it.Key, err)
+			}
+			_, wrote, err = p.write(ctx, q, owner, by, now)
+			if err != nil {
+				return fmt.Errorf("offers of %q: %w", it.Key, err)
+			}
+			plans, changed = append(plans, p), changed || wrote
 		}
-		// Nobody would know these as drawn, so nothing would ever take them away.
-		for _, k := range made {
-			_ = s.Remove(context.WithoutCancel(ctx), owner, k, by)
+		for _, k := range was {
+			if _, still := drawn[k]; still || !ValidKey(k) {
+				continue
+			}
+			gone, err := publishGone(ctx, q, owner, k, by)
+			if err != nil {
+				return err
+			}
+			changed = changed || gone
 		}
-	}()
-	for _, it := range items {
-		u, err := s.Upsert(ctx, owner, it.Keyed, by)
-		if err != nil {
-			return nil, fmt.Errorf("item %q: %w", it.Key, err)
-		}
-		if ids[it.Key] = u.Item.ID; u.Created {
-			made = append(made, it.Key)
-		}
-		if it.Offers == nil {
-			continue
-		}
-		if _, err := s.SetOffers(ctx, owner, u.Item.ID, it.Offers, by); err != nil {
-			return nil, fmt.Errorf("offers of %q: %w", it.Key, err)
-		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	for _, k := range was {
-		if _, still := ids[k]; still {
-			continue
-		}
-		if err := s.Remove(ctx, owner, k, by); err != nil && !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrOwnerOnly) {
-			return nil, err
-		}
+	if !changed {
+		return drawn, nil
 	}
-	return ids, nil
+	s.touch()
+	for _, id := range drawn {
+		s.ensureLook(ctx, id)
+	}
+	for _, p := range plans {
+		s.ensureOfferLooks(ctx, p, by)
+	}
+	return drawn, nil
 }
 
-func (s *Service) checkDrawn(ctx context.Context, owner string, it Drawn, keys map[string]bool) error {
+func publishItem(ctx context.Context, q *db.Queries, owner string, in Keyed, all []Drawn, by WalletActor, now int64) (string, bool, error) {
+	old, err := keyOf(ctx, q, owner, in.Key)
+	if err != nil {
+		return "", false, err
+	}
+	taken := false
+	if old == nil {
+		mine := shopOf(in.WalletInput)
+		others := slices.ContainsFunc(all, func(d Drawn) bool {
+			return d.Key != in.Key && d.Kind == KindCard && mine.sameApp(shopOf(d.WalletInput))
+		})
+		if old, err = cardToTake(ctx, q, owner, in, !others); err != nil {
+			return "", false, err
+		}
+		if old != nil {
+			taken = true
+			if err := take(ctx, q, *old, owner, in.Key); err != nil {
+				return "", false, err
+			}
+		}
+	}
+	if old != nil && in.Kind != Kind(old.Kind) {
+		return "", false, invalid("the key belongs to an item of another kind")
+	}
+	ch, err := plan(in, old, true, by)
+	if err != nil {
+		return "", false, err
+	}
+	if old == nil {
+		if err := room(ctx, q, in.Kind, 1); err != nil {
+			return "", false, err
+		}
+	}
+	wrote, err := ch.write(ctx, q, owner, by, now)
+	return ch.id, wrote || taken, err
+}
+
+func publishGone(ctx context.Context, q *db.Queries, owner, key string, by WalletActor) (bool, error) {
+	r, err := keyOf(ctx, q, owner, key)
+	if err != nil || r == nil {
+		return false, err
+	}
+	if n, err := q.WalletForeignChildren(ctx, db.WalletForeignChildrenParams{ParentID: r.ID, ExtOwner: owner}); err != nil || n > 0 {
+		return false, err
+	}
+	_, err = remove(ctx, q, r.ID, by)
+	if errors.Is(err, ErrOwnerOnly) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func checkDrawn(it Drawn, keys map[string]bool) error {
 	for _, k := range append([]Keyed{it.Keyed}, it.Offers...) {
 		switch {
 		case !ValidKey(k.Key):
@@ -98,13 +174,8 @@ func (s *Service) checkDrawn(ctx context.Context, owner string, it Drawn, keys m
 	if it.Kind == KindOffer {
 		return invalid("an offer goes into the offers of its card")
 	}
-	u, err := s.CheckUpsert(ctx, owner, it.Keyed)
-	if err != nil || it.Offers == nil {
-		return err
-	}
-	if it.Kind != KindCard {
+	if it.Offers != nil && it.Kind != KindCard {
 		return invalid("only a card has offers")
 	}
-	_, err = s.CheckOffers(ctx, owner, it.Key, it.Offers, u.Created)
-	return err
+	return nil
 }

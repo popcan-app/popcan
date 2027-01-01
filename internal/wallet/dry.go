@@ -3,6 +3,9 @@ package wallet
 import (
 	"context"
 	"errors"
+	"strings"
+
+	"github.com/popcan-app/popcan/internal/store/db"
 )
 
 // CheckUpsert answers what Upsert would, writing nothing: skills' dry runs use it.
@@ -22,13 +25,26 @@ func (s *Service) CheckUpsert(ctx context.Context, owner string, in Keyed) (Upse
 	}
 	r, err := s.byKey(ctx, owner, in.Key)
 	if errors.Is(err, ErrNotFound) {
+		if old, err := cardToTake(ctx, s.st.Q, owner, in, true); err != nil {
+			return Upserted{}, err
+		} else if old != nil {
+			ch, err := plan(in, old, true, WalletActor{Kind: "skill"})
+			if err != nil {
+				return Upserted{}, err
+			}
+			return Upserted{Item: toItem(*old)}, s.checkAssets(ctx, ch.c.data)
+		}
 		c, err := normalize(in.WalletInput)
 		if err != nil {
 			return Upserted{}, err
 		}
 		if in.Kind == KindOffer {
-			if p, err := s.st.Q.WalletGet(ctx, in.ParentID); err != nil || p.Kind != string(KindCard) {
+			p, err := s.st.Q.WalletGet(ctx, in.ParentID)
+			if err != nil || p.Kind != string(KindCard) {
 				return Upserted{}, invalid("an offer needs parentId of a card")
+			}
+			if err := inCategories(p, c.data.Category); err != nil {
+				return Upserted{}, err
 			}
 		} else if in.ParentID != "" {
 			return Upserted{}, invalid("only offers have a parent")
@@ -67,55 +83,25 @@ func (s *Service) CheckUpsert(ctx context.Context, owner string, in Keyed) (Upse
 
 // CheckOffers answers what SetOffers would, writing nothing. A card the dry run has only pretended to make is pending.
 func (s *Service) CheckOffers(ctx context.Context, owner, card string, offers []Keyed, pending bool) (OffersResult, error) {
-	if len(offers) > MaxOffers {
-		return OffersResult{}, invalid("at most 100 offers in one call")
-	}
-	res := OffersResult{Card: card, Added: []string{}, Updated: []string{}, Ended: []string{}, IDs: map[string]string{}}
+	by, c := WalletActor{Kind: "skill", Name: strings.TrimPrefix(owner, skillPrefix)}, db.WalletItem{ID: card}
 	if !pending {
-		c, err := s.Resolve(ctx, owner, card)
-		if err != nil || c.Kind != string(KindCard) {
+		var err error
+		if c, err = s.Resolve(ctx, owner, card); err != nil || c.Kind != string(KindCard) {
 			return OffersResult{}, invalid("no card with that id or key")
 		}
-		res.Card = c.ID
 	}
-	seen := map[string]bool{}
-	for _, o := range offers {
-		if o.Kind != "" && o.Kind != KindOffer {
-			return OffersResult{}, invalid("every entry is an offer")
-		}
-		if o.ParentID != "" || o.ParentKey != "" {
-			return OffersResult{}, invalid("offers take their card from the call, not parentId or parentKey")
-		}
-		if !ValidKey(o.Key) || seen[o.Key] {
-			return OffersResult{}, invalid("every offer needs its own key")
-		}
-		seen[o.Key] = true
-		o.Kind = KindOffer
-		in := o.WalletInput
-		r, err := s.byKey(ctx, owner, o.Key)
-		switch {
-		case err == nil && (r.Kind != string(KindOffer) || r.ParentID != res.Card):
-			return OffersResult{}, invalid("the key " + o.Key + " belongs to another item")
-		case err == nil:
-			if in, err = o.merged(r); err != nil {
-				return OffersResult{}, err
-			}
-			in.Kind = KindOffer
-			res.Updated = append(res.Updated, r.ID)
-			res.IDs[o.Key] = r.ID
-		case errors.Is(err, ErrNotFound):
-			res.Added = append(res.Added, o.Key)
-			res.IDs[o.Key] = ""
-		default:
-			return OffersResult{}, err
-		}
-		cl, err := normalize(in)
-		if err != nil {
-			return OffersResult{}, err
-		}
-		if err := s.checkAssets(ctx, cl.data); err != nil {
-			return OffersResult{}, err
+	p, err := s.planOffers(ctx, s.st.Q, owner, c, offers, by, false, pending)
+	if err != nil {
+		return OffersResult{}, err
+	}
+	res := OffersResult{Card: c.ID, Added: []string{}, Updated: []string{}, Ended: []string{}, IDs: map[string]string{}}
+	for _, ch := range p.changes {
+		res.IDs[ch.key] = ch.id
+		if ch.old == nil {
+			res.Added = append(res.Added, ch.key)
+		} else {
+			res.Updated = append(res.Updated, ch.id)
 		}
 	}
-	return res, nil
+	return res, s.checkAssets(ctx, dataOf(offers)...)
 }

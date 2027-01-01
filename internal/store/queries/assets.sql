@@ -30,3 +30,6 @@ SELECT id FROM assets WHERE owner = ? AND last_used < ? ORDER BY last_used, id;
 
 -- name: ListAssetsByOwner :many
 SELECT id, size FROM assets WHERE owner = ? ORDER BY id;
+
+-- name: ListAssetsAmong :many
+SELECT id FROM assets WHERE id IN (sqlc.slice(ids));

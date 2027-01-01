@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"strings"
 )
 
 const countAssets = `-- name: CountAssets :one
@@ -95,6 +96,43 @@ SELECT id FROM assets ORDER BY id
 
 func (q *Queries) ListAssetIDs(ctx context.Context) ([]string, error) {
 	rows, err := q.db.QueryContext(ctx, listAssetIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAssetsAmong = `-- name: ListAssetsAmong :many
+SELECT id FROM assets WHERE id IN (/*SLICE:ids*/?)
+`
+
+func (q *Queries) ListAssetsAmong(ctx context.Context, ids []string) ([]string, error) {
+	query := listAssetsAmong
+	var queryParams []interface{}
+	if len(ids) > 0 {
+		for _, v := range ids {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:ids*/?", strings.Repeat(",?", len(ids))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
 	if err != nil {
 		return nil, err
 	}

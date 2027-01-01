@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"strings"
 )
 
 const walletAddTx = `-- name: WalletAddTx :exec
@@ -30,6 +31,41 @@ func (q *Queries) WalletAddTx(ctx context.Context, arg WalletAddTxParams) error 
 		arg.Amount,
 	)
 	return err
+}
+
+const walletAgentsChildren = `-- name: WalletAgentsChildren :many
+SELECT id, ext_key FROM wallet_items
+WHERE parent_id = ?1 AND parent_id != '' AND by_kind IN ('agent', 'mcp', 'task')
+  AND ext_owner NOT LIKE 'skill:%' AND ext_owner NOT LIKE 'owner:%'
+ORDER BY id
+`
+
+type WalletAgentsChildrenRow struct {
+	ID     string
+	ExtKey string
+}
+
+func (q *Queries) WalletAgentsChildren(ctx context.Context, parentID string) ([]WalletAgentsChildrenRow, error) {
+	rows, err := q.db.QueryContext(ctx, walletAgentsChildren, parentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WalletAgentsChildrenRow{}
+	for rows.Next() {
+		var i WalletAgentsChildrenRow
+		if err := rows.Scan(&i.ID, &i.ExtKey); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const walletAssetData = `-- name: WalletAssetData :many
@@ -192,8 +228,70 @@ func (q *Queries) WalletBySource(ctx context.Context, sourceRef string) (WalletI
 	return i, err
 }
 
+const walletCards = `-- name: WalletCards :many
+SELECT id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, "action", action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref, secret_id, ext_owner, ext_key, ended_at, code_value, balance_value, look, look_at, profile FROM wallet_items WHERE kind = 'card' AND status != 'archived' ORDER BY updated_at DESC, id
+`
+
+func (q *Queries) WalletCards(ctx context.Context) ([]WalletItem, error) {
+	rows, err := q.db.QueryContext(ctx, walletCards)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WalletItem{}
+	for rows.Next() {
+		var i WalletItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.ParentID,
+			&i.Title,
+			&i.Subtitle,
+			&i.App,
+			&i.Color,
+			&i.Number,
+			&i.CodeFormat,
+			&i.Balance,
+			&i.Unit,
+			&i.Status,
+			&i.Deadline,
+			&i.Action,
+			&i.ActionRef,
+			&i.StashSlug,
+			&i.Data,
+			&i.ByKind,
+			&i.ByName,
+			&i.Device,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Actions,
+			&i.Package,
+			&i.SourceRef,
+			&i.SecretID,
+			&i.ExtOwner,
+			&i.ExtKey,
+			&i.EndedAt,
+			&i.CodeValue,
+			&i.BalanceValue,
+			&i.Look,
+			&i.LookAt,
+			&i.Profile,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const walletCount = `-- name: WalletCount :one
-SELECT COUNT(*) FROM wallet_items
+SELECT COUNT(*) FROM wallet_items WHERE kind != 'offer'
 `
 
 func (q *Queries) WalletCount(ctx context.Context) (int64, error) {
@@ -216,7 +314,7 @@ func (q *Queries) WalletDelete(ctx context.Context, id string) (int64, error) {
 }
 
 const walletDeleteChildren = `-- name: WalletDeleteChildren :exec
-DELETE FROM wallet_items WHERE parent_id = ?
+DELETE FROM wallet_items WHERE parent_id = ? AND parent_id != ''
 `
 
 func (q *Queries) WalletDeleteChildren(ctx context.Context, parentID string) error {
@@ -242,7 +340,7 @@ func (q *Queries) WalletEndOffer(ctx context.Context, arg WalletEndOfferParams) 
 }
 
 const walletForeignChildren = `-- name: WalletForeignChildren :one
-SELECT COUNT(*) FROM wallet_items WHERE parent_id = ?1 AND (ext_owner != ?2 OR ext_key = '')
+SELECT COUNT(*) FROM wallet_items WHERE parent_id = ?1 AND parent_id != '' AND (ext_owner != ?2 OR ext_key = '')
 `
 
 type WalletForeignChildrenParams struct {
@@ -378,7 +476,7 @@ func (q *Queries) WalletInsert(ctx context.Context, arg WalletInsertParams) erro
 }
 
 const walletKeyedChildren = `-- name: WalletKeyedChildren :many
-SELECT id, ext_key FROM wallet_items WHERE parent_id = ?1 AND ext_owner = ?2 AND ext_key != '' ORDER BY id
+SELECT id, ext_key FROM wallet_items WHERE parent_id = ?1 AND parent_id != '' AND ext_owner = ?2 AND ext_key != '' ORDER BY id
 `
 
 type WalletKeyedChildrenParams struct {
@@ -414,8 +512,53 @@ func (q *Queries) WalletKeyedChildren(ctx context.Context, arg WalletKeyedChildr
 	return items, nil
 }
 
+const walletKeysTaken = `-- name: WalletKeysTaken :many
+SELECT ext_key FROM wallet_items WHERE ext_owner = ?1 AND ext_key IN (/*SLICE:keys*/?)
+`
+
+type WalletKeysTakenParams struct {
+	ExtOwner string
+	Keys     []string
+}
+
+func (q *Queries) WalletKeysTaken(ctx context.Context, arg WalletKeysTakenParams) ([]string, error) {
+	query := walletKeysTaken
+	var queryParams []interface{}
+	queryParams = append(queryParams, arg.ExtOwner)
+	if len(arg.Keys) > 0 {
+		for _, v := range arg.Keys {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:keys*/?", strings.Repeat(",?", len(arg.Keys))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:keys*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var ext_key string
+		if err := rows.Scan(&ext_key); err != nil {
+			return nil, err
+		}
+		items = append(items, ext_key)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const walletKindCounts = `-- name: WalletKindCounts :many
-SELECT kind, COUNT(*) AS n FROM wallet_items WHERE status != 'archived' GROUP BY kind ORDER BY kind
+SELECT kind, COUNT(*) AS n FROM wallet_items
+WHERE status != 'archived' AND (kind != 'offer' OR status != 'expired' AND (deadline = 0 OR deadline > ?1))
+GROUP BY kind ORDER BY kind
 `
 
 type WalletKindCountsRow struct {
@@ -423,8 +566,8 @@ type WalletKindCountsRow struct {
 	N    int64
 }
 
-func (q *Queries) WalletKindCounts(ctx context.Context) ([]WalletKindCountsRow, error) {
-	rows, err := q.db.QueryContext(ctx, walletKindCounts)
+func (q *Queries) WalletKindCounts(ctx context.Context, now int64) ([]WalletKindCountsRow, error) {
+	rows, err := q.db.QueryContext(ctx, walletKindCounts, now)
 	if err != nil {
 		return nil, err
 	}
@@ -449,8 +592,7 @@ func (q *Queries) WalletKindCounts(ctx context.Context) ([]WalletKindCountsRow, 
 const walletList = `-- name: WalletList :many
 SELECT id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, "action", action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref, secret_id, ext_owner, ext_key, ended_at, code_value, balance_value, look, look_at, profile FROM wallet_items
 WHERE kind = ?1
-  AND (CAST(?2 AS TEXT) = '' OR parent_id = ?2)
-  AND (CAST(?3 AS INTEGER) = 0 OR status NOT IN ('expired', 'archived'))
+  AND (CAST(?2 AS INTEGER) = 0 OR status NOT IN ('expired', 'archived') AND (kind != 'offer' OR deadline = 0 OR deadline > ?3))
   AND (created_at < ?4 OR (created_at = ?4 AND id < ?5))
 ORDER BY created_at DESC, id DESC
 LIMIT ?6
@@ -458,8 +600,8 @@ LIMIT ?6
 
 type WalletListParams struct {
 	Kind     string
-	ParentID string
 	Live     int64
+	Now      int64
 	BeforeAt int64
 	BeforeID string
 	Lim      int64
@@ -468,8 +610,8 @@ type WalletListParams struct {
 func (q *Queries) WalletList(ctx context.Context, arg WalletListParams) ([]WalletItem, error) {
 	rows, err := q.db.QueryContext(ctx, walletList,
 		arg.Kind,
-		arg.ParentID,
 		arg.Live,
+		arg.Now,
 		arg.BeforeAt,
 		arg.BeforeID,
 		arg.Lim,
@@ -530,10 +672,183 @@ func (q *Queries) WalletList(ctx context.Context, arg WalletListParams) ([]Walle
 	return items, nil
 }
 
+const walletListOf = `-- name: WalletListOf :many
+SELECT id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, "action", action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref, secret_id, ext_owner, ext_key, ended_at, code_value, balance_value, look, look_at, profile FROM wallet_items
+WHERE +kind = CAST(?1 AS TEXT) AND parent_id = ?2 AND parent_id != ''
+  AND (CAST(?3 AS INTEGER) = 0 OR status NOT IN ('expired', 'archived') AND (deadline = 0 OR deadline > ?4))
+  AND (created_at < ?5 OR (created_at = ?5 AND id < ?6))
+ORDER BY created_at DESC, id DESC
+LIMIT ?7
+`
+
+type WalletListOfParams struct {
+	Kind     string
+	ParentID string
+	Live     int64
+	Now      int64
+	BeforeAt int64
+	BeforeID string
+	Lim      int64
+}
+
+func (q *Queries) WalletListOf(ctx context.Context, arg WalletListOfParams) ([]WalletItem, error) {
+	rows, err := q.db.QueryContext(ctx, walletListOf,
+		arg.Kind,
+		arg.ParentID,
+		arg.Live,
+		arg.Now,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WalletItem{}
+	for rows.Next() {
+		var i WalletItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.ParentID,
+			&i.Title,
+			&i.Subtitle,
+			&i.App,
+			&i.Color,
+			&i.Number,
+			&i.CodeFormat,
+			&i.Balance,
+			&i.Unit,
+			&i.Status,
+			&i.Deadline,
+			&i.Action,
+			&i.ActionRef,
+			&i.StashSlug,
+			&i.Data,
+			&i.ByKind,
+			&i.ByName,
+			&i.Device,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Actions,
+			&i.Package,
+			&i.SourceRef,
+			&i.SecretID,
+			&i.ExtOwner,
+			&i.ExtKey,
+			&i.EndedAt,
+			&i.CodeValue,
+			&i.BalanceValue,
+			&i.Look,
+			&i.LookAt,
+			&i.Profile,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const walletLiveOffers = `-- name: WalletLiveOffers :many
+SELECT id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, "action", action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref, secret_id, ext_owner, ext_key, ended_at, code_value, balance_value, look, look_at, profile FROM wallet_items
+WHERE kind = 'offer' AND parent_id = ?1 AND parent_id != ''
+  AND status NOT IN ('expired', 'archived') AND (deadline = 0 OR deadline > ?2)
+`
+
+type WalletLiveOffersParams struct {
+	ParentID string
+	Now      int64
+}
+
+func (q *Queries) WalletLiveOffers(ctx context.Context, arg WalletLiveOffersParams) ([]WalletItem, error) {
+	rows, err := q.db.QueryContext(ctx, walletLiveOffers, arg.ParentID, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []WalletItem{}
+	for rows.Next() {
+		var i WalletItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.ParentID,
+			&i.Title,
+			&i.Subtitle,
+			&i.App,
+			&i.Color,
+			&i.Number,
+			&i.CodeFormat,
+			&i.Balance,
+			&i.Unit,
+			&i.Status,
+			&i.Deadline,
+			&i.Action,
+			&i.ActionRef,
+			&i.StashSlug,
+			&i.Data,
+			&i.ByKind,
+			&i.ByName,
+			&i.Device,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Actions,
+			&i.Package,
+			&i.SourceRef,
+			&i.SecretID,
+			&i.ExtOwner,
+			&i.ExtKey,
+			&i.EndedAt,
+			&i.CodeValue,
+			&i.BalanceValue,
+			&i.Look,
+			&i.LookAt,
+			&i.Profile,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const walletLiveOffersCount = `-- name: WalletLiveOffersCount :one
+SELECT COUNT(*) FROM wallet_items
+WHERE kind = 'offer' AND parent_id = ?1 AND parent_id != ''
+  AND status NOT IN ('expired', 'archived') AND (deadline = 0 OR deadline > ?2)
+`
+
+type WalletLiveOffersCountParams struct {
+	ParentID string
+	Now      int64
+}
+
+func (q *Queries) WalletLiveOffersCount(ctx context.Context, arg WalletLiveOffersCountParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, walletLiveOffersCount, arg.ParentID, arg.Now)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const walletLooksDue = `-- name: WalletLooksDue :many
-SELECT id FROM wallet_items
-WHERE package != '' AND look_at < ?1
-ORDER BY look_at, id
+SELECT wallet_items.id FROM wallet_items
+WHERE wallet_items.package != '' AND wallet_items.look_at < ?1
+  AND (wallet_items.kind != 'offer' OR wallet_items.package != (SELECT c.package FROM wallet_items c WHERE c.id = wallet_items.parent_id))
+ORDER BY wallet_items.look_at, wallet_items.id
 LIMIT ?2
 `
 
@@ -630,9 +945,20 @@ func (q *Queries) WalletNeeds(ctx context.Context, limit int64) ([]WalletItem, e
 	return items, nil
 }
 
+const walletOffersCount = `-- name: WalletOffersCount :one
+SELECT COUNT(*) FROM wallet_items WHERE kind = 'offer'
+`
+
+func (q *Queries) WalletOffersCount(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, walletOffersCount)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const walletOwnedOffers = `-- name: WalletOwnedOffers :many
 SELECT id, kind, parent_id, title, subtitle, app, color, number, code_format, balance, unit, status, deadline, "action", action_ref, stash_slug, data, by_kind, by_name, device, created_at, updated_at, actions, package, source_ref, secret_id, ext_owner, ext_key, ended_at, code_value, balance_value, look, look_at, profile FROM wallet_items
-WHERE kind = 'offer' AND parent_id = ?1 AND ext_owner = ?2 AND ext_key != ''
+WHERE +kind = 'offer' AND parent_id = ?1 AND parent_id != '' AND ext_owner = ?2 AND ext_key != ''
 ORDER BY created_at, id
 `
 
@@ -701,7 +1027,7 @@ func (q *Queries) WalletOwnedOffers(ctx context.Context, arg WalletOwnedOffersPa
 
 const walletPruneEnded = `-- name: WalletPruneEnded :execrows
 DELETE FROM wallet_items
-WHERE kind = 'offer' AND parent_id = ?1 AND ext_owner = ?2 AND ext_key != ''
+WHERE kind = 'offer' AND parent_id = ?1 AND parent_id != '' AND ext_owner = ?2 AND ext_key != ''
   AND status = 'expired' AND ended_at > 0 AND ended_at < ?3 AND secret_id = ''
 `
 
@@ -734,7 +1060,7 @@ func (q *Queries) WalletPruneTx(ctx context.Context, arg WalletPruneTxParams) er
 }
 
 const walletSecretIDs = `-- name: WalletSecretIDs :many
-SELECT secret_id FROM wallet_items WHERE (id = ?1 OR parent_id = ?1) AND secret_id != ''
+SELECT secret_id FROM wallet_items WHERE (id = ?1 OR parent_id = ?1 AND parent_id != '') AND secret_id != ''
 `
 
 func (q *Queries) WalletSecretIDs(ctx context.Context, id string) ([]string, error) {
@@ -829,17 +1155,23 @@ func (q *Queries) WalletSetLook(ctx context.Context, arg WalletSetLookParams) (i
 
 const walletSetOfferLooks = `-- name: WalletSetOfferLooks :execrows
 UPDATE wallet_items SET look = ?1, look_at = ?2
-WHERE parent_id = ?3 AND kind = 'offer' AND package = '' AND look != ?1
+WHERE parent_id = ?3 AND parent_id != '' AND kind = 'offer' AND (package = '' OR package = ?4) AND look != ?1
 `
 
 type WalletSetOfferLooksParams struct {
 	Look     string
 	LookAt   int64
 	ParentID string
+	Package  string
 }
 
 func (q *Queries) WalletSetOfferLooks(ctx context.Context, arg WalletSetOfferLooksParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, walletSetOfferLooks, arg.Look, arg.LookAt, arg.ParentID)
+	result, err := q.db.ExecContext(ctx, walletSetOfferLooks,
+		arg.Look,
+		arg.LookAt,
+		arg.ParentID,
+		arg.Package,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -898,6 +1230,21 @@ func (q *Queries) WalletSetStatus(ctx context.Context, arg WalletSetStatusParams
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const walletTake = `-- name: WalletTake :exec
+UPDATE wallet_items SET ext_owner = ?1, ext_key = ?2 WHERE id = ?3
+`
+
+type WalletTakeParams struct {
+	ExtOwner string
+	ExtKey   string
+	ID       string
+}
+
+func (q *Queries) WalletTake(ctx context.Context, arg WalletTakeParams) error {
+	_, err := q.db.ExecContext(ctx, walletTake, arg.ExtOwner, arg.ExtKey, arg.ID)
+	return err
 }
 
 const walletTx = `-- name: WalletTx :many

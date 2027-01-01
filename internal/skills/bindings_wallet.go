@@ -44,8 +44,11 @@ func walletOffers(a []any) (string, []wallet.Keyed, error) {
 		return "", nil, err
 	}
 	var offers []wallet.Keyed
-	if err := into(a, 1, &offers); err != nil || len(offers) > wallet.MaxOffers {
+	if err := into(a, 1, &offers); err != nil {
 		return "", nil, errArgs
+	}
+	if n := len(offers); n > wallet.MaxOffers {
+		return "", nil, fmt.Errorf("%w: a card takes at most %d offers, these are %d", scripthost.ErrScript, wallet.MaxOffers, n)
 	}
 	return card, offers, nil
 }
@@ -204,8 +207,14 @@ func testWalletModule() scripthost.Module {
 			if err != nil {
 				return nil, err
 			}
+			mu.Lock()
+			of, known := items[card]
+			mu.Unlock()
 			ids := map[string]string{}
 			for _, o := range offers {
+				if c := o.Data.Category; known && c != "" && !slices.ContainsFunc(of.Data.Categories, func(k wallet.WalletCategory) bool { return k.ID == c }) {
+					return nil, fmt.Errorf("%w: offer %q: the card has no category %q", scripthost.ErrScript, o.Key, c)
+				}
 				o.Kind, o.ParentID = wallet.KindOffer, "wal_"+card
 				if err := check(o); err != nil {
 					return nil, err

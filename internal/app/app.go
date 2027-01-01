@@ -359,6 +359,7 @@ func (a *App) Serve(ctx context.Context) error {
 	defer endRequests()
 	srv := &http.Server{Addr: a.Config.Listen, Handler: a.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 120 * time.Second, BaseContext: func(net.Listener) context.Context { return requests }}
 	srv.RegisterOnShutdown(a.Agents.Widgets.CloseStreams)
+	srv.RegisterOnShutdown(a.Surfaces.Wallet.CloseStreams)
 	srv.RegisterOnShutdown(a.Agents.CloseStreams)
 	srv.RegisterOnShutdown(a.Agents.Agent.CloseStreams)
 	srv.RegisterOnShutdown(a.Workspaces.CloseStreams)

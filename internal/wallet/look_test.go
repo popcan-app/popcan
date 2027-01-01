@@ -228,3 +228,32 @@ func TestAStaleLookDoesNotOverwriteANewerPackage(t *testing.T) {
 		t.Fatalf("a slow look of the old app won: %+v", got.Look)
 	}
 }
+
+func TestOffersOfTheCardsAppAreNotReadAgain(t *testing.T) {
+	ctx := context.Background()
+	s, f, now := lookSvc(t)
+	f.set(greenleaf, WalletLook{Color: "#006633"})
+	f.set("lt.other", WalletLook{Color: "#aa0000"})
+	offers := weekly(3, "w1")
+	for i := range offers {
+		offers[i] = withPackage(offers[i], greenleaf)
+	}
+	offers = append(offers, withPackage(offer("x", "X"), "lt.other"), withPackage(offer("y", "Y"), "lt.other"))
+	id := draw(t, s, drawn(shopCard("card", "1"), offers...))["card"]
+	if n := f.count(); n != 2 {
+		t.Fatal("two apps were read", n, "times")
+	}
+	l, err := s.List(ctx, KindOffer, id, "", 0, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range l.Items {
+		if want := map[string]string{greenleaf: "#006633", "lt.other": "#aa0000"}[it.Package]; it.Look == nil || it.Look.Color != want {
+			t.Errorf("%s: %+v", it.Key, it.Look)
+		}
+	}
+	*now = now.Add(LookEvery + time.Hour)
+	if n, err := s.RefreshLooks(ctx, 50); err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+}

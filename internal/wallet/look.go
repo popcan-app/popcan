@@ -101,7 +101,7 @@ func (s *Service) setLook(ctx context.Context, r db.WalletItem, raw string, at i
 	}
 	changed := raw != r.Look
 	if r.Kind == string(KindCard) {
-		if n, err := s.st.Q.WalletSetOfferLooks(ctx, db.WalletSetOfferLooksParams{Look: raw, LookAt: at, ParentID: r.ID}); err == nil && n > 0 {
+		if n, err := s.st.Q.WalletSetOfferLooks(ctx, offerLooks(r, raw, at)); err == nil && n > 0 {
 			changed = true
 		}
 	}
@@ -109,6 +109,15 @@ func (s *Service) setLook(ctx context.Context, r db.WalletItem, raw string, at i
 		s.touch()
 	}
 	return true
+}
+
+// offerLooks gives a card's look to its offers of the same app.
+func offerLooks(card db.WalletItem, look string, at int64) db.WalletSetOfferLooksParams {
+	p := db.WalletSetOfferLooksParams{Look: look, LookAt: at, ParentID: card.ID}
+	if parseLook(look).Package == card.Package {
+		p.Package = card.Package
+	}
+	return p
 }
 
 func (s *Service) lookUp(ctx context.Context, l Looker, r db.WalletItem) bool {

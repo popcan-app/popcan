@@ -31,8 +31,8 @@ var (
 const (
 	MaxBytes      = 8 << 20
 	MaxSide       = 4096
-	MaxPerOwner   = 500
-	MaxTotal      = 5000
+	MaxPerOwner   = 1500
+	MaxTotal      = 20000
 	MaxTotalBytes = 2 << 30
 	KeepUnused    = 30 * 24 * time.Hour
 	// ReclaimAfter: an owner at MaxPerOwner gets back its own images nothing references after this long.
@@ -273,6 +273,18 @@ func (s *Service) Get(ctx context.Context, id string) (Asset, error) {
 		return Asset{}, err
 	}
 	return view(row), nil
+}
+
+// Missing answers which of the images are not stored, in the order asked.
+func (s *Service) Missing(ctx context.Context, ids []string) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	stored, err := s.q.ListAssetsAmong(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return slices.Contains(stored, id) }), nil
 }
 
 func (s *Service) Open(ctx context.Context, id string) (Asset, *os.File, error) {

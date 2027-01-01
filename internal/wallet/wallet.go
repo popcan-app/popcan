@@ -19,6 +19,7 @@ import (
 
 	"github.com/popcan-app/popcan/internal/assets"
 	"github.com/popcan-app/popcan/internal/barcode"
+	"github.com/popcan-app/popcan/internal/bell"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/ids"
 	"github.com/popcan-app/popcan/internal/page"
@@ -60,21 +61,22 @@ var Kinds = []Kind{KindCard, KindOrder, KindTicket, KindSubscription, KindReceip
 var statuses = []string{"active", "done", "later", "expired", "archived"}
 
 const (
-	maxItems    = 5000
-	maxData     = 16 << 10
-	maxFields   = 24
-	maxSteps    = 12
-	maxLines    = 100
-	keepTx      = 200
-	maxNeeds    = 20
-	maxNumber   = 128
-	maxCode     = 1024
-	actionRefRe = 200
-	maxSecret   = 256
-	maxAmount   = 1e12
-	maxStarted  = 256
-	actWindow   = time.Minute
-	maxDetails  = 4000
+	maxItems     = 5000 // without offers
+	maxAllOffers = 20000
+	maxData      = 16 << 10
+	maxFields    = 24
+	maxSteps     = 12
+	maxLines     = 100
+	keepTx       = 200
+	maxNeeds     = 20
+	maxNumber    = 128
+	maxCode      = 1024
+	actionRefRe  = 200
+	maxSecret    = 256
+	maxAmount    = 1e12
+	maxStarted   = 256
+	actWindow    = time.Minute
+	maxDetails   = 4000
 
 	maxCategories = 40
 	maxCategoryID = 64
@@ -277,6 +279,7 @@ type Service struct {
 
 	boot    string
 	changes atomic.Int64
+	bell    bell.Bell
 }
 
 type WalletChanges struct {
@@ -286,8 +289,6 @@ type WalletChanges struct {
 func (s *Service) Changes() WalletChanges {
 	return WalletChanges{Stamp: s.boot + "-" + strconv.FormatInt(s.changes.Load(), 10)}
 }
-
-func (s *Service) touch() { s.changes.Add(1) }
 
 func (s *Service) SetHealth(h func(ctx context.Context, refs []string) map[string]bool) {
 	s.mu.Lock()
@@ -452,6 +453,9 @@ func cleanData(d WalletData) (WalletData, error) {
 		c = WalletCategory{ID: textcap.Line(c.ID, maxCategoryID), Name: textcap.Line(c.Name, 60), Image: c.Image}
 		if c.ID == "" || c.Name == "" {
 			return WalletData{}, invalid("a category has an id and a name")
+		}
+		if slices.ContainsFunc(out.Categories, func(o WalletCategory) bool { return o.ID == c.ID }) {
+			return WalletData{}, invalid(fmt.Sprintf("two categories have the id %q", c.ID))
 		}
 		if _, ok := assets.ParseRef(c.Image); c.Image != "" && !ok {
 			return WalletData{}, invalid("the image of a category is an asset:<sha256> reference from assets_save")
@@ -631,16 +635,22 @@ func (s *Service) create(ctx context.Context, in WalletInput, by WalletActor, ow
 		if err != nil || p.Kind != string(KindCard) {
 			return WalletItem{}, invalid("an offer needs parentId of a card")
 		}
+		if err := inCategories(p, c.data.Category); err != nil {
+			return WalletItem{}, err
+		}
+		if n, err := s.st.Q.WalletLiveOffersCount(ctx, db.WalletLiveOffersCountParams{ParentID: p.ID, Now: s.now().Unix()}); err != nil {
+			return WalletItem{}, err
+		} else if n >= MaxOffers {
+			return WalletItem{}, invalid(fmt.Sprintf("a card takes at most %d offers", MaxOffers))
+		}
 	} else if in.ParentID != "" {
 		return WalletItem{}, invalid("only offers have a parent")
 	}
 	if err := s.checkAssets(ctx, c.data); err != nil {
 		return WalletItem{}, err
 	}
-	if n, err := s.st.Q.WalletCount(ctx); err != nil {
+	if err := room(ctx, s.st.Q, in.Kind, 1); err != nil {
 		return WalletItem{}, err
-	} else if n >= maxItems {
-		return WalletItem{}, ErrFull
 	}
 	sid := ""
 	if in.Secret != nil && *in.Secret != "" {
@@ -651,13 +661,7 @@ func (s *Service) create(ctx context.Context, in WalletInput, by WalletActor, ow
 	now := s.now().Unix()
 	id := ids.New("wal_")
 	err = s.st.Tx(ctx, func(q *db.Queries) error {
-		if err := q.WalletInsert(ctx, db.WalletInsertParams{
-			ID: id, Kind: string(in.Kind), ParentID: in.ParentID, Title: c.title, Subtitle: c.subtitle, App: c.app, Color: c.color,
-			Number: c.number, CodeFormat: c.format, Balance: c.balance, Unit: c.unit, Status: c.status, Deadline: in.Deadline,
-			Action: c.action, ActionRef: c.ref, StashSlug: c.slug, Data: jsonOf(c.data), ByKind: by.Kind, ByName: textcap.Line(by.Name, 120),
-			Device: "", Profile: int64(c.profile), CreatedAt: now, UpdatedAt: now, Actions: c.actions, Package: c.pkg, SourceRef: c.source,
-			ExtOwner: owner, ExtKey: key, CodeValue: c.codeValue, BalanceValue: c.balanceValue,
-		}); err != nil {
+		if err := q.WalletInsert(ctx, c.insert(id, in.Kind, in.ParentID, in.Deadline, now, by, owner, key)); err != nil {
 			return err
 		}
 		if sid == "" {
@@ -771,8 +775,9 @@ func drawCode(format, number string) *WalletCode {
 	return &WalletCode{Format: string(c.Format), Modules: c.Modules, Bars: c.Bars, Version: c.Version, ECLevel: c.ECLevel}
 }
 
+// AssetChecker answers which of the images are not stored.
 type AssetChecker interface {
-	Get(ctx context.Context, id string) (assets.Asset, error)
+	Missing(ctx context.Context, ids []string) ([]string, error)
 }
 
 func (s *Service) SetAssets(a AssetChecker) {
@@ -781,29 +786,33 @@ func (s *Service) SetAssets(a AssetChecker) {
 	s.mu.Unlock()
 }
 
-func (s *Service) checkAssets(ctx context.Context, d WalletData) error {
+func (s *Service) checkAssets(ctx context.Context, all ...WalletData) error {
 	s.mu.RLock()
 	a := s.assets
 	s.mu.RUnlock()
 	if a == nil {
 		return nil
 	}
-	refs := []string{d.Image, d.Logo}
-	for _, c := range d.Categories {
-		refs = append(refs, c.Image)
-	}
-	for _, ref := range refs {
-		id, ok := assets.ParseRef(ref)
-		if !ok {
-			continue
-		}
-		if _, err := a.Get(ctx, id); errors.Is(err, assets.ErrNotFound) {
-			return invalid("the image " + ref + " is not stored; save it with assets_save first")
-		} else if err != nil {
-			return err
+	seen := map[string]bool{}
+	var want []string
+	add := func(ref string) {
+		if id, ok := assets.ParseRef(ref); ok && !seen[id] {
+			seen[id] = true
+			want = append(want, id)
 		}
 	}
-	return nil
+	for _, d := range all {
+		add(d.Image)
+		add(d.Logo)
+		for _, c := range d.Categories {
+			add(c.Image)
+		}
+	}
+	missing, err := a.Missing(ctx, want)
+	if err == nil && len(missing) > 0 {
+		err = invalid("the image " + assets.Ref(missing[0]) + " is not stored; save it with assets_save first")
+	}
+	return err
 }
 
 func actionMap(raw string) map[string]string {
@@ -856,24 +865,20 @@ func (s *Service) Update(ctx context.Context, id string, in WalletInput, by Wall
 		return WalletItem{}, ErrOwnerOnly
 	}
 	in.Kind = Kind(r.Kind)
-	if in.ActionRef == nil {
-		in.ActionRef = &r.ActionRef
-	}
-	if in.Package == nil {
-		in.Package = &r.Package
-	}
-	if in.SourceRef == nil {
-		in.SourceRef = &r.SourceRef
-	}
-	if in.Actions == nil {
-		in.Actions = actionMap(r.Actions)
-	}
+	keepRefs(&in, r)
 	if toItem(r).Data.TrialKept {
 		in.Data.TrialKept = true
 	}
 	c, err := normalize(in)
 	if err != nil {
 		return WalletItem{}, err
+	}
+	if in.Kind == KindOffer && c.data.Category != "" && c.data.Category != toItem(r).Data.Category {
+		if p, err := s.row(ctx, r.ParentID); err != nil {
+			return WalletItem{}, err
+		} else if err := inCategories(p, c.data.Category); err != nil {
+			return WalletItem{}, err
+		}
 	}
 	if err := s.checkAssets(ctx, c.data); err != nil {
 		return WalletItem{}, err
@@ -890,12 +895,7 @@ func (s *Service) Update(ctx context.Context, id string, in WalletInput, by Wall
 	}
 	now := s.now().Unix()
 	err = s.st.Tx(ctx, func(q *db.Queries) error {
-		if err := q.WalletUpdate(ctx, db.WalletUpdateParams{
-			Title: c.title, Subtitle: c.subtitle, App: c.app, Color: c.color, Number: c.number, CodeFormat: c.format, Balance: c.balance,
-			Unit: c.unit, Status: c.status, Deadline: in.Deadline, Action: c.action, ActionRef: c.ref, StashSlug: c.slug,
-			Data: jsonOf(c.data), Device: "", Profile: int64(c.profile), UpdatedAt: now, Actions: c.actions, Package: c.pkg, SourceRef: c.source, ID: id,
-			CodeValue: c.codeValue, BalanceValue: c.balanceValue,
-		}); err != nil {
+		if err := q.WalletUpdate(ctx, c.update(id, in.Deadline, now)); err != nil {
 			return err
 		}
 		if sid == r.SecretID {
@@ -935,25 +935,9 @@ func (s *Service) SetStatus(ctx context.Context, id, status string) error {
 
 func (s *Service) Delete(ctx context.Context, id string, by WalletActor) error {
 	var sealed []string
-	err := s.st.Tx(ctx, func(q *db.Queries) error {
-		var err error
-		if sealed, err = q.WalletSecretIDs(ctx, id); err != nil {
-			return err
-		}
-		if len(sealed) > 0 && by.Kind != "you" {
-			if _, err := q.WalletGet(ctx, id); errors.Is(err, sql.ErrNoRows) {
-				return ErrNotFound
-			}
-			return ErrOwnerOnly
-		}
-		n, err := q.WalletDelete(ctx, id)
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return ErrNotFound
-		}
-		return q.WalletDeleteChildren(ctx, id)
+	err := s.st.Tx(ctx, func(q *db.Queries) (err error) {
+		sealed, err = remove(ctx, q, id, by)
+		return err
 	})
 	if err != nil {
 		return err
@@ -963,6 +947,28 @@ func (s *Service) Delete(ctx context.Context, id string, by WalletActor) error {
 		s.unseal(ctx, sid)
 	}
 	return nil
+}
+
+// remove deletes an item with its offers and answers the sealed codes that go with them.
+func remove(ctx context.Context, q *db.Queries, id string, by WalletActor) ([]string, error) {
+	sealed, err := q.WalletSecretIDs(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(sealed) > 0 && by.Kind != "you" {
+		if _, err := rowOf(ctx, q, id); err != nil {
+			return nil, err
+		}
+		return nil, ErrOwnerOnly
+	}
+	n, err := q.WalletDelete(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if n == 0 {
+		return nil, ErrNotFound
+	}
+	return sealed, q.WalletDeleteChildren(ctx, id)
 }
 
 type WalletListResult struct {
@@ -986,7 +992,14 @@ func (s *Service) List(ctx context.Context, kind Kind, parent, cursor string, li
 	if live {
 		alive = 1
 	}
-	rows, err := s.st.Q.WalletList(ctx, db.WalletListParams{Kind: string(kind), ParentID: parent, Live: alive, BeforeAt: c.At, BeforeID: c.ID, Lim: int64(lim) + 1})
+	now := s.now().Unix()
+	var rows []db.WalletItem
+	var err error
+	if parent == "" {
+		rows, err = s.st.Q.WalletList(ctx, db.WalletListParams{Kind: string(kind), Live: alive, Now: now, BeforeAt: c.At, BeforeID: c.ID, Lim: int64(lim) + 1})
+	} else {
+		rows, err = s.st.Q.WalletListOf(ctx, db.WalletListOfParams{Kind: string(kind), ParentID: parent, Live: alive, Now: now, BeforeAt: c.At, BeforeID: c.ID, Lim: int64(lim) + 1})
+	}
 	if err != nil {
 		return WalletListResult{}, err
 	}
@@ -1012,7 +1025,7 @@ type WalletSummary struct {
 
 func (s *Service) Summary(ctx context.Context) (WalletSummary, error) {
 	out := WalletSummary{Counts: map[string]int{}, Needs: []WalletItem{}}
-	counts, err := s.st.Q.WalletKindCounts(ctx)
+	counts, err := s.st.Q.WalletKindCounts(ctx, s.now().Unix())
 	if err != nil {
 		return out, err
 	}
@@ -1084,11 +1097,7 @@ func (s *Service) Transactions(ctx context.Context, id string, limit int) ([]Wal
 }
 
 func (s *Service) row(ctx context.Context, id string) (db.WalletItem, error) {
-	r, err := s.st.Q.WalletGet(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return r, ErrNotFound
-	}
-	return r, err
+	return rowOf(ctx, s.st.Q, id)
 }
 
 func (s *Service) RunAction(ctx context.Context, id, action string) error {

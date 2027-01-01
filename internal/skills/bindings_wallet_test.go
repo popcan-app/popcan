@@ -3,7 +3,9 @@ package skills
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -190,5 +192,38 @@ func TestSkillTakesOverTheCardItsCallerFilledByHand(t *testing.T) {
 	l, err := svc.List(ctx, wallet.KindCard, "", "", 10, false)
 	if err != nil || len(l.Items) != 3 {
 		t.Fatalf("%d cards %v", len(l.Items), err)
+	}
+}
+
+func TestOffersOfASkillAreCheckedWithAReason(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	st, err := store.Open(ctx, ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	svc := wallet.New(st, func() time.Time { return time.Unix(1_800_000_000, 0) })
+	many := make([]any, wallet.MaxOffers+1)
+	for i := range many {
+		many[i] = map[string]any{"key": fmt.Sprintf("o%d", i), "title": "Milk"}
+	}
+	card := map[string]any{"key": "c", "kind": "card", "title": "Greenleaf", "data": map[string]any{"categories": []any{map[string]any{"id": "dairy", "name": "Dairy"}}}}
+	of := func(category string) []any {
+		return []any{map[string]any{"key": "o", "title": "Milk", "data": map[string]any{"category": category}}}
+	}
+	for name, m := range map[string]scripthost.Module{"run": walletModule(svc, "greenleaf"), "test": testWalletModule()} {
+		if _, err := m["upsert"].Call(ctx, []any{card}); err != nil {
+			t.Fatal(name, err)
+		}
+		if _, err := m["offers"].Call(ctx, []any{"c", of("dairy")}); err != nil {
+			t.Error(name, err)
+		}
+		if _, err := m["offers"].Call(ctx, []any{"c", of("toys")}); !errors.Is(err, scripthost.ErrScript) || !strings.Contains(err.Error(), `no category "toys"`) {
+			t.Error(name, err)
+		}
+		if _, err := m["offers"].Call(ctx, []any{"c", many}); !errors.Is(err, scripthost.ErrScript) || !strings.Contains(err.Error(), "at most 600 offers") {
+			t.Error(name, err)
+		}
 	}
 }
