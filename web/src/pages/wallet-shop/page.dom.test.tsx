@@ -153,7 +153,7 @@ test("396 offers put 12 tiles in the page, and a press brings the next with the 
   await click(named("Show more")!)
   await until(() => tiles().length === 60, "the next tiles")
   await until(() => document.activeElement?.closest("li") === tiles()[12], "the focus")
-  expect(section("Offers")?.textContent).toContain("60 of 380")
+  await until(() => section("Offers")?.textContent?.includes("60 of 380") ?? false, "the new count")
 })
 
 test("a category and the search change the request and the address", async () => {
