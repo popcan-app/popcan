@@ -158,6 +158,15 @@ func (r *Runtime) fits(ctx context.Context, g ground, size int64) error {
 	return nil
 }
 
+// tooFull looks once more before something is refused: whoever made room presses Start at once.
+func (r *Runtime) tooFull(ctx context.Context, g ground) bool {
+	if !r.almostFull(g.seat) {
+		return false
+	}
+	free, all, ok := r.free(ctx, g)
+	return !ok || levelOf(g.seat, free, all).empty
+}
+
 func (r *Runtime) Rooms(ctx context.Context) ([]run.Room, error) {
 	if err := r.ready(); err != nil {
 		return nil, err

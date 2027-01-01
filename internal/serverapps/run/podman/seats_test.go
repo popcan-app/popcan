@@ -281,6 +281,11 @@ func TestEachDiskHasItsOwnRoom(t *testing.T) {
 	if err := r.fits(t.Context(), g, 0); !errors.Is(err, run.ErrDisk) {
 		t.Error(err)
 	}
+	roomy := g
+	roomy.disk.Free = -1
+	if free, _, _ := r.free(t.Context(), roomy); !r.tooFull(t.Context(), g) || free > seatFloor && r.tooFull(t.Context(), roomy) {
+		t.Errorf("with %d free it is asked no second time", free)
+	}
 	if r.keepLevels([]ground{r.main()}); r.full(big) {
 		t.Error("a disk that went holds something back")
 	}

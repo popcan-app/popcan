@@ -535,7 +535,7 @@ func (r *Runtime) Prepare(ctx context.Context, s run.Slot) error {
 			return err
 		}
 	}
-	if r.almostFull("") || r.almostFull(g.seat) {
+	if r.tooFull(ctx, r.main()) || r.tooFull(ctx, g) {
 		return run.ErrDisk
 	}
 	kept, err := r.keeps(ctx, g, s.Plan, was, images, s.Came)
