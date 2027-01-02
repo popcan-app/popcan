@@ -6814,6 +6814,7 @@ Decided by the agent and may be revisited.
 - **A step can have a question before it** (`unless`), since most apps add one more notification each time they are asked to. It is allowed in these two blocks alone.
 - **They run within the step `settings`** and never fail the job. An open way makes the containers anew, so `mark` counts it.
 - **One operation sets up, with a pack and without** (`server-apps-messages-setup`). Without one it opens the ways and the owner enters the address in the app.
+- **Without its disk or its data an app is neither set up nor tested**, and a disk that goes meanwhile is no failure of the way and no try. An app that begins empty is set up anew.
 
 ## 615. Mail of apps stays on the server (2027-01-01)
 

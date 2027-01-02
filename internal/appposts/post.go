@@ -21,6 +21,8 @@ var (
 	ErrNothing     = errors.New("appposts: the app sends nothing Popcan can set up")
 	ErrElsewhere   = errors.New("appposts: the app is on another machine")
 	ErrBusy        = errors.New("appposts: the app is being worked on")
+	ErrDiskAway    = errors.New("appposts: the disk of the app is not connected")
+	ErrNoData      = errors.New("appposts: the data of the app is missing")
 	ErrNotBuilt    = errors.New("appposts: not built")
 )
 

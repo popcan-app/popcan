@@ -26,6 +26,10 @@ func errHTTP(err error) error {
 		return api.Coded(http.StatusConflict, "elsewhere", "only apps on the server Popcan runs on can write to it")
 	case errors.Is(err, ErrBusy):
 		return api.Coded(http.StatusConflict, "busy", "the app is being worked on")
+	case errors.Is(err, ErrDiskAway):
+		return api.Coded(http.StatusConflict, "disk-away", "the disk is not connected")
+	case errors.Is(err, ErrNoData):
+		return api.Coded(http.StatusConflict, "no-data", "the data of the app is not on this server; bring it back from a copy first")
 	case errors.Is(err, ErrNotBuilt):
 		return api.Coded(http.StatusNotImplemented, CodeNotBuilt, "this version of Popcan cannot do this yet")
 	}

@@ -27,10 +27,14 @@ const choices = () => [...document.querySelectorAll("[role=radio]")]
 const ben = () => document.querySelector("[role=switch][aria-label=Ben]:not(:disabled)")
 const PAGE = "/server-apps/mealie/messages"
 
-async function open(page: ServerAppMessages | (() => ServerAppMessages), more: Parameters<typeof serve>[0] = {}) {
+async function open(
+  page: ServerAppMessages | (() => ServerAppMessages),
+  more: Parameters<typeof serve>[0] = {},
+  code = "",
+) {
   app?.unmount()
   sent = serve({ [PAGE]: page, ...more })
-  app = mount(<AppMessages detail={{ id: "mealie", title: "Mealie" }} />)
+  app = mount(<AppMessages detail={{ id: "mealie", title: "Mealie", code }} />)
   await has("Messages and mail")
 }
 
@@ -77,6 +81,25 @@ for (const [name, want] of Object.entries(STATES))
     for (const words of want.says) expect(text()).toContain(words)
     expect(choices()).toHaveLength(want.choice ? 3 : 0)
     expect(buttons().map((b) => b || "Copy")).toEqual(want.buttons)
+  })
+
+for (const code of ["disk-away", "disk-trouble", "no-data"])
+  test(`an app with ${code} is neither set up nor tested, and what it wrote still has its place`, async () => {
+    await open(pages.working, {}, code)
+    expect(choices()).toHaveLength(3)
+    expect(ben()).not.toBeNull()
+    expect(buttons()).toEqual([])
+    expect(text()).not.toContain("Working.")
+    app?.unmount()
+    for (const page of [pages.new, pages.begun, pages.silent, pages.hand]) {
+      let asked = false
+      serve({ [PAGE]: () => ((asked = true), page) })
+      app = mount(<AppMessages detail={{ id: "mealie", title: "Mealie", code }} />)
+      await until(() => asked, "the question")
+      await settle()
+      expect(text()).toBe("")
+      app.unmount()
+    }
   })
 
 test("only what the app has is shown", async () => {

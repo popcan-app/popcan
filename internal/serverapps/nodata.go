@@ -161,6 +161,11 @@ func (m *Manager) StartEmpty(ctx context.Context, app string, by By) (ServerJob,
 		return ServerJob{}, err
 	}
 	m.o.Empty(ctx, app)
+	if r.runs != nil {
+		if err := m.waysAgain(ctx, app, r.runs.plan); err != nil {
+			return j, err
+		}
+	}
 	_, err = m.o.Store.Q.ServerAppOwnedSet(ctx, db.ServerAppOwnedSetParams{ID: app})
 	return j, err
 }

@@ -57,6 +57,9 @@ func (r *rig) installDemo(again bool) serverapps.ServerJob {
 		offer := did[serverapps.ServerAppOffered](r.t)(r.m.Offered(r.t.Context(), "demo"))
 		in.Plan = did[serverapps.ServerAppCheck](r.t)(r.m.PutDraft(r.t.Context(), "demo", offer.Files, owner)).Plan.Hash
 	}
+	if len(r.seats) > 1 {
+		in.Seat = r.seats[1].Disk
+	}
 	return r.good(did[serverapps.ServerAppApplied](r.t)(r.m.Apply(r.t.Context(), "demo", in, owner)).Job.ID)
 }
 

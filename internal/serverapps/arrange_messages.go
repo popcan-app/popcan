@@ -39,7 +39,8 @@ func (m *Manager) withWays(ctx context.Context, s *run.Slot, machine string) err
 			if err != nil {
 				return err
 			}
-			is = w.State == appposts.Hand
+			// By hand it becomes Working with the first one that arrives, and has to stay open.
+			is = w.State == appposts.Hand || w.State == appposts.Working
 		}
 		if is {
 			open = append(open, k.way)
@@ -74,17 +75,23 @@ func (m *Manager) waysTroubled(ctx context.Context, app string, p spec.Plan, mac
 	return false, nil
 }
 
-// waysAgain has the app asked again: older data may have older settings.
+// waysAgain has the app asked again: older data may have older settings, and an app that begins empty has none.
 func (m *Manager) waysAgain(ctx context.Context, app string, p spec.Plan) error {
+	return m.waysWanted(ctx, app, p, appposts.Begun, appposts.Waiting, appposts.Working, appposts.Failed, appposts.Yours)
+}
+
+// waysWanted has the ways in one of the states set up again. What the owner entered by hand they have to enter again.
+func (m *Manager) waysWanted(ctx context.Context, app string, p spec.Plan, from ...appposts.State) error {
 	if m.o.Ways == nil {
 		return nil
 	}
 	for _, k := range postKinds {
-		if len(p.Sendings(k.way)) == 0 {
-			continue
-		}
 		w, err := m.o.Ways.Way(ctx, app, k.kind)
-		if err == nil && slices.Contains([]appposts.State{appposts.Begun, appposts.Waiting, appposts.Working, appposts.Failed}, w.State) {
+		switch {
+		case err != nil || !slices.Contains(from, w.State):
+		case len(p.Sendings(k.way)) == 0:
+			err = m.o.Ways.SetWay(ctx, app, k.kind, appposts.Hand, "")
+		default:
 			err = m.o.Ways.SetWay(ctx, app, k.kind, appposts.Wanted, "")
 		}
 		if err != nil {
@@ -109,7 +116,20 @@ func (x *arranging) sends(ctx context.Context) error {
 			x.m.warn(x.outer, "an app was not told to write to Popcan", x.w.app, err)
 		}
 	}
-	return nil
+	if !x.m.lostDisk(x.outer, x.w.app) {
+		return nil
+	}
+	return x.m.waysWanted(x.outer, x.w.app, x.p, appposts.Begun, appposts.Failed)
+}
+
+// lostDisk says that the disk of an app is away, so that what went wrong there is no fault of the app.
+func (m *Manager) lostDisk(ctx context.Context, app string) bool {
+	row, err := m.o.Store.Q.ServerAppGet(ctx, app)
+	if err != nil || row.Seat == "" {
+		return false
+	}
+	st, err := m.stateOf(ctx, row.Machine, app)
+	return err == nil && errors.Is(hasData(st), run.ErrAway)
 }
 
 func (x *arranging) sendsKind(ctx context.Context, kind appposts.Kind, all []spec.Sending) error {
@@ -332,6 +352,9 @@ func (p postsOf) Setup(ctx context.Context, app string) (string, error) {
 	if len(to) == 0 {
 		return "", appposts.ErrNothing
 	}
+	if err := p.m.present(ctx, r); err != nil {
+		return "", ofPosts(err)
+	}
 	j, err := p.m.write(ctx, app, Restart, By{Key: ownersKey, Owner: true}, func(q *db.Queries, now db.ServerApp) (jobData, error) {
 		if !slices.Contains([]State{Running, Starting, Failing}, State(now.State)) || now.Plan != r.Plan || now.Machine != "" {
 			return jobData{}, ErrState
@@ -344,7 +367,7 @@ func (p postsOf) Setup(ctx context.Context, app string) (string, error) {
 		_, err := q.ServerAppWantedSet(ctx, db.ServerAppWantedSetParams{Wanted: 1, ID: app})
 		return jobData{Plan: now.Plan, Placement: now.Placement, Wanted: true, Was: State(now.State)}, err
 	})
-	return j.ID, orBusy(err)
+	return j.ID, ofPosts(err)
 }
 
 func (p postsOf) Try(ctx context.Context, app string) (string, error) {
@@ -369,6 +392,9 @@ func (p postsOf) Try(ctx context.Context, app string) (string, error) {
 	if !can {
 		return "", appposts.ErrNothing
 	}
+	if err := p.m.present(ctx, r); err != nil {
+		return "", ofPosts(err)
+	}
 	j, err := p.m.orderPart(ctx, app, Arrange, By{Key: ownersKey, Owner: true}, func(_ *db.Queries, now db.ServerApp, d *jobData) error {
 		if now.Plan != r.Plan || now.Machine != "" {
 			return ErrState
@@ -376,12 +402,17 @@ func (p postsOf) Try(ctx context.Context, app string) (string, error) {
 		d.Arrange = &arrangeData{Try: true}
 		return nil
 	}, Running)
-	return j.ID, orBusy(err)
+	return j.ID, ofPosts(err)
 }
 
-func orBusy(err error) error {
-	if errors.Is(err, ErrBusy) || errors.Is(err, ErrState) {
+func ofPosts(err error) error {
+	switch {
+	case errors.Is(err, ErrBusy), errors.Is(err, ErrState):
 		return appposts.ErrBusy
+	case errors.Is(err, run.ErrAway):
+		return appposts.ErrDiskAway
+	case errors.Is(err, ErrNoData):
+		return appposts.ErrNoData
 	}
 	return err
 }

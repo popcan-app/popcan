@@ -298,11 +298,18 @@ func (m *Manager) arrangeEnded(ctx context.Context, w *work) {
 		m.forgetTries(w.app)
 		return
 	}
+	away := m.lostDisk(ctx, w.app)
 	m.mu.Lock()
 	t := m.arranged[w.app]
 	if t == nil || t.key != w.d.Arrange.Key {
 		t = &arrangeTry{key: w.d.Arrange.Key}
 		m.arranged[w.app] = t
+	}
+	if away {
+		// It counts as no try, and begins once the disk is back.
+		t.next = m.o.Now().Add(arrangeRests[0])
+		m.mu.Unlock()
+		return
 	}
 	if t.failed++; t.failed <= len(arrangeRests) {
 		t.next = m.o.Now().Add(arrangeRests[t.failed-1])

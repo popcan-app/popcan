@@ -23,7 +23,7 @@ import { atText } from "../requests/app-post-model"
 import { Act } from "../settings/quiet"
 import { tried } from "./bits"
 import { MESSAGES_PART } from "./messages-path"
-import { works } from "./model"
+import { isDiskAway, lacksData, works } from "./model"
 
 const SLOW_MS = 30_000
 const JOB_MS = 2_000
@@ -243,20 +243,34 @@ function Ways({
   title,
   change,
   busy,
+  still,
   step: { doing, go },
 }: {
   page: ServerAppMessages
   app: string
   title: string
   busy: boolean
+  still: boolean
   change: (change: ServerAppMessagesChange) => void
   step: ReturnType<typeof useStep>
 }) {
   const { messages, mail, hand } = page
   const ways = [messages, mail]
   const is = (state: AppPostWay["state"]) => ways.some((w) => w.state === state)
+  const live = ways.some(arrives)
   const setup = () => go("setup", () => serverAppsMessagesSetup({ app }))
   const test = () => go("test", () => serverAppsMessagesTry({ app }))
+  if (still)
+    return (
+      <>
+        <Where place={page.place} busy={busy} onChange={(place) => change({ place })} />
+        {arrives(messages) && page.people.length > 1 && (
+          <Part title={t("appposts.setup.messages")}>
+            <Readers title={title} people={page.people} busy={busy} onChange={(people) => change({ people })} />
+          </Part>
+        )}
+      </>
+    )
   if (doing === "setup" || is("begun")) return <p role="status">{t("appposts.setup.begun")}</p>
   if (is("elsewhere")) return <Calm>{t("appposts.setup.elsewhere", { app: title })}</Calm>
   if (ways.every((w) => w.state === "none")) return <Calm>{t("appposts.setup.none", { app: title })}</Calm>
@@ -271,7 +285,6 @@ function Ways({
         </Act>
       </div>
     )
-  const live = ways.some(arrives)
   const again = (way: AppPostWay) => (way.why === "silent" && way.tests ? test : setup)
   return (
     <>
@@ -317,8 +330,10 @@ function Ways({
 }
 
 /** Whether what an app writes reaches Popcan, where it goes and who gets it. */
-export function AppMessages({ detail }: { detail: Pick<ServerAppDetail, "id" | "title"> }) {
+export function AppMessages({ detail }: { detail: Pick<ServerAppDetail, "id" | "title"> & { code?: string } }) {
   const { id: app } = detail
+  // Without its disk or its data an app can neither be set up nor asked for a test.
+  const still = isDiskAway(detail) || lacksData(detail)
   const q = useQuery(`server-app-messages:${app}`, () => serverAppsMessages({ app }), SLOW_MS)
   const step = useStep(q.reload)
   const [busy, setBusy] = useState(false)
@@ -329,7 +344,7 @@ export function AppMessages({ detail }: { detail: Pick<ServerAppDetail, "id" | "
   useEffect(() => {
     if (ready && window.location.hash === `#${MESSAGES_PART}`) section.current?.scrollIntoView({ block: "start" })
   }, [ready])
-  if (!page) return null
+  if (!page || (still && ![page.messages, page.mail].some(arrives))) return null
   const change = (to: ServerAppMessagesChange) => {
     setBusy(true)
     void tried(() => serverAppsMessagesSet({ app }, to).then((next) => setAnswer({ page: next, at: q.updated }))).then(
@@ -344,7 +359,7 @@ export function AppMessages({ detail }: { detail: Pick<ServerAppDetail, "id" | "
       className="grid min-w-0 scroll-mt-4 gap-3 text-sm"
     >
       <h3 className="text-title font-medium">{t("appposts.setup.both")}</h3>
-      <Ways page={page} app={app} title={detail.title || app} change={change} busy={busy} step={step} />
+      <Ways page={page} app={app} title={detail.title || app} change={change} busy={busy} still={still} step={step} />
     </section>
   )
 }

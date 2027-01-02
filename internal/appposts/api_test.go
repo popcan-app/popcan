@@ -127,6 +127,7 @@ func TestTheOwnerAndAMemberEachReachTheirOwn(t *testing.T) {
 	for err, want := range map[error]int{
 		appposts.ErrNotFound: http.StatusNotFound, appposts.ErrNoApp: http.StatusNotFound, appposts.ErrInvalid: http.StatusUnprocessableEntity,
 		appposts.ErrNothing: http.StatusConflict, appposts.ErrElsewhere: http.StatusConflict, appposts.ErrBusy: http.StatusConflict,
+		appposts.ErrDiskAway: http.StatusConflict, appposts.ErrNoData: http.StatusConflict,
 	} {
 		svc.err = err
 		if w := ask("DELETE /me/messages/a", "", api.MemberCookie, anna); w.Code != want {
