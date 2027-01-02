@@ -50,6 +50,12 @@ func TestFind(t *testing.T) {
 		{"tl", "fil", "fil"},
 		{"sr-RS", "sr-Latn sr", "sr"},
 		{"sr-Latn-RS", "sr", ""},
+		{"cmn-Hans-CN", "zh-Hant zh-Hans", "zh-Hans"},
+		{"cmn-TW", "zh-Hans zh-Hant", "zh-Hant"},
+		{"cmn-Hant", "zh-Hans zh-Hant", "zh-Hant"},
+		{"cmn", "zh-Hant zh", "zh"},
+		{"arb-EG", "ar", "ar"},
+		{"mul", "mul en", ""},
 		{"", "en", ""},
 		{"*", "en", ""},
 		{"xx", "xx en", ""},
@@ -84,7 +90,7 @@ func TestFindAll(t *testing.T) {
 
 func TestLanguagesOfTheSetting(t *testing.T) {
 	for value, ok := range map[string]bool{
-		"": true, "ru-RU,lt-LT,en-US": true, "en": true, "zh-TW": true, "zh-Hans-TW": true, "sr-Latn": true, "es-419": true,
+		"mul": false, "zxx": false, "cmn-CN": false, "": true, "ru-RU,lt-LT,en-US": true, "en": true, "zh-TW": true, "zh-Hans-TW": true, "sr-Latn": true, "es-419": true,
 		"ru-RU,ru-RU": false, "ru_RU": false, "ru-ru": false, "ru, lt": false, "ru,": false, ",": false, "xx": false, "*": false, "iw": false,
 		"zh-Hant-TW": false, "en-US-u-hc-h12": false, "not a culture!": false, "en\n": false, "../en": false,
 		"ru,lt,en,de,fr,es,it,pl,uk,lv":    true,
@@ -191,6 +197,8 @@ func TestHabits(t *testing.T) {
 		"ER": {MDY, DMY, Monday, Hours12},
 		"EG": {DMY, DMY, Saturday, Hours12},
 		"PH": {MDY, MDY, Sunday, Hours12},
+		"AS": {MDY, MDY, Sunday, Hours12},
+		"WS": {DMY, DMY, Sunday, Hours12},
 	} {
 		if got, ok := HabitsOf(country); !ok || got != want {
 			t.Errorf("%s: %+v", country, got)

@@ -108,7 +108,7 @@ async function order(tag: string, locales: ReadonlySet<string>): Promise<string>
     `${language}-${script}`,
     language === "en" && country !== "US" ? "en-001" : language,
   ].find((l) => locales.has(l))
-  if (locale === undefined) return "DMY"
+  if (locale === undefined) return language === "en" ? "DMY" : order(`en-Latn-${country}`, locales)
   const d = await json<{
     main: Record<
       string,

@@ -28,9 +28,15 @@ func parse(tag string) (code, bool) {
 	if err != nil {
 		return code{}, false
 	}
-	b, _, r := t.Raw()
-	if b.String() == "und" {
+	b, script, r := t.Raw()
+	switch b.String() {
+	case "und", "mul", "mis", "zxx":
 		return code{}, false
+	case "cmn", "arb":
+		if t, err = language.Compose(language.Make(map[string]string{"cmn": "zh", "arb": "ar"}[b.String()]), script, r); err != nil {
+			return code{}, false
+		}
+		b, _, r = t.Raw()
 	}
 	s, _ := t.Script()
 	c := code{base: b.String(), script: s.String()}
