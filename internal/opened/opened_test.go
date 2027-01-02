@@ -201,10 +201,10 @@ func TestWhatTheOwnerOpensWhileAChainGoesStays(t *testing.T) {
 		opened        bool
 		want          []string
 	}{
-		"before the chain opens it, on the main screen":        {before: 0, opened: true},
+		"before the chain opens it, on the main screen":        {before: 0, after: -1, opened: true},
 		"help on the display of the chain":                     {before: -1, after: 3, opened: true, want: []string{shop}},
 		"the chain's app on the main screen":                   {before: -1, after: 0, opened: true},
-		"what the chain reached through a link on its display": {before: 3, want: []string{shop}},
+		"what the chain reached through a link on its display": {before: 3, after: -1, want: []string{shop}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -217,6 +217,8 @@ func TestWhatTheOwnerOpensWhileAChainGoesStays(t *testing.T) {
 			}
 			if c.opened {
 				e.Launching(ctx, "task:a", shop)
+			}
+			if c.after >= 0 {
 				e.Touched(ctx, shop, c.after)
 			}
 			e.Over(ctx, "task:a", []opened.Shown{{App: shop, Display: 3}})
