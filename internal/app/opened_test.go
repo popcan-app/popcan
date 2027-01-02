@@ -16,15 +16,18 @@ import (
 
 	"github.com/popcan-app/popcan/internal/agent"
 	"github.com/popcan-app/popcan/internal/agenttools"
+	"github.com/popcan-app/popcan/internal/appposts"
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/config"
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/deviceapi/deviceapitest"
 	"github.com/popcan-app/popcan/internal/fleet"
+	"github.com/popcan-app/popcan/internal/inbox"
 	"github.com/popcan-app/popcan/internal/opened"
 	"github.com/popcan-app/popcan/internal/runs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/scripthost/runner/runnertest"
+	"github.com/popcan-app/popcan/internal/serverapps"
 	"github.com/popcan-app/popcan/internal/signin"
 	"github.com/popcan-app/popcan/internal/skills"
 	"github.com/popcan-app/popcan/internal/slots"
@@ -990,6 +993,50 @@ func TestTheOwnerKeepsTheAppOfANotificationTheyOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.stays("the owner opened its notification")
+}
+
+func TestWhatAnAppSaidWaitsForTheOwnerWhenItCloses(t *testing.T) {
+	t.Parallel()
+	e := newOpenedEnv(t)
+	ctx := t.Context()
+	if err := e.a.Store.Q.ServerAppCreate(ctx, db.ServerAppCreateParams{ID: "notes", Title: "Notes", State: "running"}); err != nil {
+		t.Fatal(err)
+	}
+	e.set(serverapps.Setting, "true")
+	e.task(tasks.Input{Ref: "com-example-shop#wait"})
+	e.fires()
+	r := e.runIs(runs.StatusWaiting)
+	said := deviceapi.Notification{Key: "0|shop|7", Package: ruledApp, ID: 7, Title: "Your parcel is at the door"}
+	e.dev.Update(func(s *deviceapitest.State) { s.Notifications = append(s.Notifications, said) })
+	e.dev.Emit("notification.posted", said)
+	if err := e.a.posts.Take(ctx, appposts.Post{App: "notes", Kind: appposts.Message, Title: "A paper is in"}); err != nil {
+		t.Fatal(err)
+	}
+	waiting := func() (ids []string) {
+		t.Helper()
+		l, _, err := e.a.Surfaces.Inbox.List(ctx, inbox.FilterAll, "", 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range l {
+			if it.Title == said.Title || it.Posts != nil {
+				ids = append(ids, it.ID)
+			}
+		}
+		return ids
+	}
+	e.until("both are in the Inbox", func() bool { return len(waiting()) == 2 })
+	before := waiting()
+	e.codes(r.ID)
+	e.closes("the automation is over")
+	if now := waiting(); !slices.Equal(now, before) {
+		t.Fatalf("waiting before %v, after %v", before, now)
+	}
+	if code, body := e.send(e.owner, http.MethodPost, "/api/v1/device/apps/"+ruledApp+"/launch", `{"display":0}`); code != http.StatusOK {
+		t.Fatal(code, body)
+	}
+	e.dev.Update(func(s *deviceapitest.State) { s.CloseCalls = nil })
+	e.stays("the owner opened it after reading")
 }
 
 func TestAnOrderlyStopClosesNothingThatGoesOn(t *testing.T) {
