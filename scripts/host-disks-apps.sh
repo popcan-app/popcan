@@ -167,7 +167,7 @@ for minutes in 0 4; do
 	is "$B" away
 	app diary failing disk-away
 	storage disk-away
-	! put two.jpg || fail "a storage without its disk takes a file"
+	! put "away$minutes.jpg" || fail "a storage without its disk takes a file"
 	in_vm "! pidof postgres >/dev/null" || fail "the database still runs without its disk"
 	sleep $((minutes * 60))
 	app diary failing disk-away 10
@@ -178,7 +178,7 @@ for minutes in 0 4; do
 	is "$B" here
 	whole "$last"
 	storage works
-	put two.jpg && same_picture one.jpg && same_picture two.jpg || fail "the storage does not go on: $got"
+	put "back$minutes.jpg" && same_picture one.jpg && same_picture "back$minutes.jpg" || fail "the storage does not go on: $got"
 done
 
 step "the second disk gets full"
