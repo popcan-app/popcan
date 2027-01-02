@@ -72,10 +72,14 @@ func TestTheNightTestsEveryProcessorTheAppsName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, line, _ := strings.Cut(string(night), " arch: [")
+	line, _, _ = strings.Cut(line, "]")
+	tested := strings.Split(line, ", ")
 	for _, k := range realPacks(t) {
-		a := k.App
-		if line := "arch: [" + strings.Join(a.Processors, ", ") + "]"; !strings.Contains(string(night), line) {
-			t.Errorf("%s names the processors %v, and the workflow Shelf tests others", a.Name, a.Processors)
+		for _, p := range k.App.Processors {
+			if !slices.Contains(tested, p) {
+				t.Errorf("%s names the processor %s, and the workflow Shelf tests %v", k.App.Name, p, tested)
+			}
 		}
 	}
 }

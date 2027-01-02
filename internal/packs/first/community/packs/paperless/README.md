@@ -34,6 +34,10 @@ Reads your scanned papers, so that you find each one by a word in it.
 - 988 MB to download, and 4 GB on the disk to begin with
 - Any usual server (amd64 or arm64)
 
+## Similar apps
+
+- [Papra](../papra/README.md): Paperless learns from you who sent a paper and what kind it is; Papra is smaller and gives tags by rules you write.
+
 ## Who makes it
 
 Paperless-ngx is made by the Paperless-ngx project under the licence GPL-3.0. [Page](https://docs.paperless-ngx.com), [source](https://github.com/paperless-ngx/paperless-ngx).
@@ -49,4 +53,4 @@ The name and the logo belong to the maker of the program. This pack only install
 | [setup.yaml](setup.yaml) | What Popcan does in the app after the start |
 | [test.json](test.json) | How a machine tries it |
 
-Version 4.
+Version 5.

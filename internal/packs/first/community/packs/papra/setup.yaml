@@ -1,0 +1,7 @@
+signin:
+  way: accounts
+  person:
+    - run:
+        service: web
+        args: [node, /popcan/accounts.mjs, person, "{login}", "{name}"]
+        input: "{password}"

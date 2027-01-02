@@ -1,0 +1,89 @@
+{
+  "signIn": [
+    {
+      "method": "POST",
+      "path": "/api/auth/sign-in/email",
+      "body": "{\"email\":\"{login}@example.com\",\"password\":\"{password}\"}",
+      "status": 200
+    }
+  ],
+  "write": [
+    {
+      "method": "GET",
+      "path": "/api/organizations",
+      "status": 200,
+      "keep": {
+        "org": "\"id\":\"(org_[a-z0-9]+)\",\"name\":\"Papers\""
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/sign-up/email",
+      "body": "{\"name\":\"Stranger\",\"email\":\"stranger@example.com\",\"password\":\"Shelf-test-0123456789\"}",
+      "status": 400
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/request-password-reset",
+      "body": "{\"email\":\"{login}@example.com\",\"redirectTo\":\"/reset-password\"}",
+      "status": 400
+    },
+    {
+      "method": "POST",
+      "path": "/api/organizations/{org}/documents",
+      "heads": {
+        "Content-Type": "multipart/form-data; boundary=shelf"
+      },
+      "body": "--shelf\r\nContent-Disposition: form-data; name=\"file\"; filename=\"shelf.txt\"\r\nContent-Type: text/plain\r\n\r\nPopcan shelf\r\n--shelf--\r\n",
+      "status": 200
+    }
+  ],
+  "read": [
+    {
+      "method": "GET",
+      "path": "/api/organizations",
+      "status": 200,
+      "keep": {
+        "org": "\"id\":\"(org_[a-z0-9]+)\",\"name\":\"Papers\""
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/organizations/{org}/documents",
+      "status": 200,
+      "has": [
+        "shelf.txt"
+      ],
+      "keep": {
+        "paper": "\"id\":\"(doc_[a-z0-9]+)\""
+      }
+    },
+    {
+      "method": "GET",
+      "path": "/api/organizations/{org}/documents/{paper}/file",
+      "status": 200,
+      "has": [
+        "Popcan shelf"
+      ]
+    }
+  ],
+  "enter": {
+    "steps": [
+      {
+        "method": "POST",
+        "path": "/api/auth/sign-in/email",
+        "body": "{\"email\":\"{login}@example.com\",\"password\":\"{password}\"}",
+        "status": 200
+      }
+    ],
+    "alive": {
+      "method": "GET",
+      "path": "/api/users/me",
+      "status": 200,
+      "has": [
+        "\"email\":\"{login}@example.com\""
+      ]
+    },
+    "frame": true
+  }
+}

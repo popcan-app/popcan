@@ -40,11 +40,12 @@ A setup of an app of the packs in the binary needs no agent as long as everythin
 | jellyfin, memos, navidrome | made by Popcan at the installation, one more for each person                                        | recipe                                    | with its database             |
 | freshrss                   | made at the installation with a password of the Stash, one more for each person by Popcan           | recipe                                    | with its database             |
 | filebrowser                | the same                                                                                            | recipe                                    | folders, no database is named |
+| papra                      | made by Popcan at the first start, as `owner@example.com`, one more for each person                 | recipe                                    | with its database             |
 | mealie                     | comes with one everybody knows (`enter.old`), which is replaced, one more for each person by Popcan | recipe                                    | with its database             |
 | vaultwarden                | the owner makes it                                                                                  | none, the master password is theirs alone | with its database             |
 | films-and-series           | has none                                                                                            | the door of Popcan alone                  | with its databases            |
 
-`vaultwarden` needs a secure address first, and its report leaves the account to the owner. `filebrowser` names no database in `copies`. `audiobookshelf`, `immich`, `karakeep`, `nextcloud` and `paperless` ask Popcan who somebody is. In `filebrowser`, `freshrss`, `jellyfin`, `mealie`, `memos` and `navidrome` Popcan makes an account when somebody first opens it, and signs them in with it. `films-and-series` has nothing that downloads at first, so its setup begins once the owner chose Torrents or Usenet.
+`vaultwarden` needs a secure address first, and its report leaves the account to the owner. `filebrowser` names no database in `copies`. `audiobookshelf`, `immich`, `karakeep`, `nextcloud` and `paperless` ask Popcan who somebody is. In `filebrowser`, `freshrss`, `jellyfin`, `mealie`, `memos`, `navidrome` and `papra` Popcan makes an account when somebody first opens it, and signs them in with it. `films-and-series` has nothing that downloads at first, so its setup begins once the owner chose Torrents or Usenet.
 
 ## The list
 

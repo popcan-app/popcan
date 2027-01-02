@@ -25,6 +25,7 @@ import (
 	"github.com/popcan-app/popcan/internal/auth"
 	"github.com/popcan-app/popcan/internal/oidc"
 	"github.com/popcan-app/popcan/internal/packs"
+	"github.com/popcan-app/popcan/internal/packs/packfile"
 	"github.com/popcan-app/popcan/internal/people"
 	"github.com/popcan-app/popcan/internal/people/peopletest"
 	"github.com/popcan-app/popcan/internal/serverapps"
@@ -176,7 +177,11 @@ func newScene(t *testing.T, way spec.SignInWay) *scene {
 }
 
 func planOf(a shelf.App) spec.Plan {
-	p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose)}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
+	own := map[string]compose.Own{}
+	for name, b := range a.Files {
+		own[name] = packfile.OwnFile(b)
+	}
+	p, _ := compose.Read(compose.Files{Compose: []byte(a.Compose), Own: own}, compose.Vars{PUID: "1000", PGID: "1000", TZ: "UTC"})
 	return p
 }
 

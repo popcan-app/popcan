@@ -19,7 +19,7 @@ func TestWhichCheckedAppsNeedNoAgent(t *testing.T) {
 	usual := way{signsIn: true, databases: true}
 	want := map[string]way{
 		"audiobookshelf": usual, "freshrss": usual, "immich": usual, "jellyfin": usual, "karakeep": usual, "memos": usual,
-		"navidrome": usual, "nextcloud": usual, "paperless": usual,
+		"navidrome": usual, "nextcloud": usual, "paperless": usual, "papra": usual,
 		"films-and-series": {databases: true},
 		"filebrowser":      {signsIn: true},
 		"mealie":           {signsIn: true, replaces: true, databases: true},

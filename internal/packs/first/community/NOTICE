@@ -38,6 +38,8 @@ packs/nextcloud/icon.webp
   https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Nextcloud/icon.png
 packs/paperless/icon.webp
   https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/paperless-ngx.png
+packs/papra/icon.webp
+  https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/papra.png
 packs/vaultwarden/icon.webp
   https://raw.githubusercontent.com/IceWhaleTech/CasaOS-AppStore/330930fffbbf3c9b7f066e8ed1bf100d44f51bb8/Apps/Vaultwarden/icon.png
 -- end of icons --

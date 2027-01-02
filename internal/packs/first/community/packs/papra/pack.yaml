@@ -1,0 +1,67 @@
+format: 1
+version: 1
+name: Papra
+text: Keeps your papers in one quiet place, and finds each one by a word in it.
+authors:
+  - github: popcan-app
+    name: Popcan
+popcan: 0.1.0
+from:
+  - address: https://raw.githubusercontent.com/homarr-labs/dashboard-icons/a3b1928ca23eb004d33577c7473474aeb0d58bef/png/papra.png
+    licence: Apache-2.0
+    what: The picture icon.webp, made smaller and square.
+steps:
+  - Drag a scan, a photo or a file onto its page.
+  - Make a few tags, such as Invoices. Under Tagging rules you say which new papers get one by themselves.
+know:
+  - Popcan makes your account when it installs the app. You are the administrator, and the password is in your Stash. If you type it yourself, your address in Papra is owner@example.com.
+  - Everyone you let in gets an account and a place for papers of their own, which the others do not see. Nobody can make an account by themselves.
+  - To share papers, make an organization in Papra. Under Members you invite people by address, such as maria@example.com. They accept under Invitations. You see all addresses under Users in Papra admin.
+  - Files in the folder for new papers come into your place Papers. Then they lie in ingestion-done, which you may empty. What it cannot take, such as a file over 25 MB, goes to ingestion-error.
+  - It reads scans in English. If the internet is away at the first scan, Papra starts again and the scan stays without words. Open it later and press Reprocess.
+similar:
+  paperless: Papra is smaller and gives tags by rules you write; Paperless learns from you who sent a paper and what kind it is.
+server:
+  purpose: documents
+  words:
+    - scan
+    - ocr
+    - archive
+    - papers
+    - invoices
+    - receipts
+  replaces:
+    - Evernote
+  download:
+    web: 311
+  disk: 1500
+  processors:
+    - amd64
+  does:
+    - You upload a scan, a photo or a file, and Papra reads the words in it.
+    - You find a paper by any word in it or by its tag.
+    - Rules you write give new papers their tags.
+    - Everyone you let in has papers of their own, and you share some with those you choose.
+  made_by:
+    - name: Papra
+      site: https://papra.app
+      code: https://github.com/papra-hq/papra
+      maker: Corentin Thomasset
+      licence: AGPL-3.0
+      service: web
+  reach:
+    internet: It fetches what it needs to read English when the first scan comes.
+    own: Your papers and the words read from them.
+  pictures:
+    - address: https://raw.githubusercontent.com/papra-hq/papra/8475d32791d0bc3bb5f45c8da9daf164d6ff3c0c/.github/papra-screenshot.png
+      sha256: 638fc051db557d7d24a82c3207beb587af9b022f6add002e9ffdc8c87d0bdbb3
+      width: 1178
+      height: 799
+    - address: https://raw.githubusercontent.com/papra-hq/papra/8475d32791d0bc3bb5f45c8da9daf164d6ff3c0c/apps/website/src/content/blog/_images/papra-03/papra-03-tagging-rules.png
+      sha256: 6beb126dffb54abb8490f044838975b1d83ced93e394ada0acd89d6b82c56450
+      width: 1407
+      height: 834
+    - address: https://raw.githubusercontent.com/papra-hq/papra/8475d32791d0bc3bb5f45c8da9daf164d6ff3c0c/apps/website/src/content/blog/_images/papra-05/papra-05-members.png
+      sha256: 786c85371c04ed4e2a59cba13e14410a2025451e2ccb4b5b31422344f1a32d88
+      width: 1920
+      height: 1280

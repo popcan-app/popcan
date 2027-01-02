@@ -1,0 +1,46 @@
+name: papra
+services:
+  web:
+    image: ghcr.io/papra-hq/papra:26.8.0-rootless@sha256:05f71d94948fb63b3db76154e292cf5a81521ee15f9f0289a39633b6f2f5e678
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - node /popcan/accounts.mjs before && pnpm migrate:up:prod && node /popcan/accounts.mjs owner && exec pnpm start
+    environment:
+      APP_BASE_URL: $PopcanAddress
+      AUTH_SECRET: $AUTH_SECRET
+      AUTH_IS_REGISTRATION_ENABLED: "false"
+      AUTH_FIRST_USER_AS_ADMIN: "true"
+      # Papra has no mail here and would write the link for a new password into its log.
+      AUTH_IS_PASSWORD_RESET_ENABLED: "false"
+      PAPRA_PASSWORD: $PAPRA_PASSWORD
+      INGESTION_FOLDER_IS_ENABLED: "true"
+      INGESTION_FOLDER_ROOT_PATH: /app/ingestion
+      INGESTION_FOLDER_POST_PROCESSING_STRATEGY: move
+      INGESTION_FOLDER_WATCHER_FILE_STABILITY_THRESHOLD_MS: "10000"
+      TASKS_PERSISTENCE_DRIVER: libsql
+      TASKS_PERSISTENCE_DRIVERS_LIBSQL_URL: file:./app-data/db/tasks.sqlite
+      TZ: $TZ
+    volumes:
+      - ./data:/app/app-data
+      - ./consume:/app/consume
+      - ./files/accounts.mjs:/popcan/accounts.mjs:ro
+x-popcan:
+  version: 1
+  takes: consume
+  web:
+    service: web
+    port: 1221
+  secrets:
+    AUTH_SECRET:
+      make: key
+    PAPRA_PASSWORD:
+      make: password
+  admin:
+    login: owner
+    password: stash:papra/PAPRA_PASSWORD
+  copies:
+    databases:
+      - service: web
+        kind: sqlite
