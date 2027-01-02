@@ -183,6 +183,9 @@ vendor-check:
 label:
 	bash scripts/label.sh vendor $(LABEL_DIR)
 
+region:
+	$(BUN) scripts/region.ts
+
 translations:
 	bash scripts/translations.sh vendor $(TRANSLATIONS_DIR)
 

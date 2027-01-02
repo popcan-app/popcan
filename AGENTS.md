@@ -30,6 +30,7 @@ Open work: [docs/PLAN.md](docs/PLAN.md). Run `make check` before considering a c
 - `internal/bell`: the one stream of events that tells open panels to read a list or a chat again
 - `internal/binder`: which binder the host's kernel has, for the provider and the doctor alike
 - `internal/telephony/fritzbox`: a FRITZ!Box in the home network, its numbers, SMS, telephones and second confirmation; `fritzboxtest` is a box in memory; `internal/numbers/homebox` is the contract of its setup and `homebox/setup` the service, joined in `internal/app/homebox.go`
+- `internal/region`: the owner's languages and country, what follows from the country (order of dates, week, clock), and how a language finds its code in an app; `tables.json` is written by `make region` (DECISIONS 636)
 - `internal/weather`: the weather for views, from one source, only for a place the owner chose (DECISIONS 154)
 - `internal/opened`: which apps automations opened, to close them when the automation is over; `internal/slots/close.go` closes, `internal/app/opened.go` joins them (DECISIONS 640)
 - `internal/workspace`: layout, imports, merge and editing rules of the git repository agents write in; `internal/skills` stores it (DECISIONS 142)
@@ -107,6 +108,7 @@ Go module `github.com/popcan-app/popcan`; images `ghcr.io/popcan-app/popcan`.
 - `make strings-check`: words nobody uses, part of `make check`; run it after a change that drops or replaces a text
 - `make gen`: sqlc, the OpenAPI document, the TypeScript client, `web/src/pages/server-apps/fields.gen.ts`, `web/src/i18n/kit.gen.ts`, `kit-widgets.gen.ts`, `internal/skills/widget-fit.gen.js`, `internal/widgetimage/scene.gen.js` with its vectors, and the kit path vectors in `internal/widgetdef/testdata/path-vectors.json`
 - `make web`: build the panel into `internal/webui/static` and the chat cards into `internal/cards/static`; `make release` builds the panel and the binary
+- `make region`: the tables of countries and time zones in `internal/region`, from CLDR and the time zone data at the versions in `scripts/region.ts`; needs the internet
 - `make label`, `make translations`: re-vendor the kit and the strings from the sibling checkouts
 - `make agents`: rebuild the skill runner's bundle for tests from a commit of the sibling `agents` checkout (skills run in `ghcr.io/popcan-app/agents`; `go test` needs the `bun` of `mise.toml`)
 - `make it`: the integration tests of a container engine at `POPCAN_IT_DOCKER_SOCKET`

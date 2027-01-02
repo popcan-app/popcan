@@ -11,6 +11,7 @@ import (
 	"github.com/popcan-app/popcan/internal/deviceapi"
 	"github.com/popcan-app/popcan/internal/exitspeed"
 	"github.com/popcan-app/popcan/internal/npmget"
+	"github.com/popcan-app/popcan/internal/region"
 	"github.com/popcan-app/popcan/internal/release"
 	"github.com/popcan-app/popcan/internal/sendlimits"
 	"github.com/popcan-app/popcan/internal/upkeep"
@@ -34,10 +35,12 @@ var Builtin = []Def{
 	{Key: "server.proxy", Kind: String, Default: "", Group: "server", Owner: true, Check: proxyAddress},
 	{Key: "server.ownerName", Kind: String, Default: "", Group: "server"},
 	{Key: "server.timeZone", Kind: Zone, Default: "", Group: "server"},
+	{Key: "region.languages", Kind: String, Default: "", Group: "server", Check: region.CheckLanguages},
+	{Key: "region.country", Kind: String, Default: "", Group: "server", Check: region.CheckCountry},
 	{Key: "weather.place", Kind: String, Default: "", Group: "server", Owner: true, Check: weather.CheckName},
 	{Key: "weather.at", Kind: String, Default: "", Group: "server", Owner: true, Check: weather.CheckPosition},
 	{Key: "panel.language", Kind: Enum, Default: "en", Options: []string{"en"}, Group: "panel"},
-	{Key: "panel.weekStart", Kind: Enum, Default: "mon", Options: []string{"mon", "sun"}, Group: "panel"},
+	{Key: "panel.weekStart", Kind: Enum, Default: "mon", Options: []string{"mon", "sun", "sat", "fri"}, Group: "panel"},
 	{Key: "panel.timeFormat", Kind: Enum, Default: "24", Options: []string{"24", "12"}, Group: "panel"},
 	{Key: "panel.openOn", Kind: Enum, Default: "overview", Options: []string{"overview", "phone", "inbox", "last"}, Group: "panel"},
 	{Key: "panel.pinned", Kind: String, Default: "wallet,mail,calls,contacts,calendar,files,storage,vault", Group: "panel", Check: listOf(pinnable)},

@@ -6823,6 +6823,16 @@ Decided by the agent and may be revisited.
 - **Nothing is sent on, and the app is told "accepted".** It never learns who is known here. So a mail to a stranger is always shown to the owner.
 - **A pack leaves mail off where that would mislead people**, such as an app that offers to send documents by mail.
 
+## 636. Popcan knows the owner's languages in order and one country (2027-01-02)
+
+Decided by the agent and may be revisited. Each app on the server asks for languages, a time zone and an order of dates, and somebody had to type them every time.
+
+- **Two settings, `region.languages` and `region.country`**, are what apps are filled in from. The time zone names the country before the browser does, since many browsers are in American English elsewhere.
+- **Order of dates, first day of the week and clock come from the country**, out of CLDR, and no table of them is typed by hand.
+- **Dates read from papers have a rule of their own.** Lithuania writes the year first, but 20/01/26 on a paper there is a day in 2026. So the year comes first only in five countries, and the month only where the country writes so in all it writes.
+- **One function finds the code of an app for a language**, and gives one of the app's own codes or nothing. Another script or the other Portuguese counts as nothing.
+- **An empty time zone means the zone of the computer, for Popcan and for its apps.** Before, the apps got UTC.
+
 ## 640. An app an automation opened closes with the automation (2027-01-02, amends 338)
 
 The owner: apps that were started by automations pile up open, and nobody needs them.
