@@ -228,12 +228,7 @@ func (a *App) netApplyOptions(n *network.Service, eg *Egress) netapply.Options {
 			return a.Settings.Get(ctx, "network.speedTestDownload"), a.Settings.Get(ctx, "network.speedTestUpload")
 		},
 		Blocklists: savedLists{dir: eg.Blocklists},
-		Location: func(ctx context.Context) string {
-			if l := a.Settings.Location(ctx).String(); l != "Local" {
-				return l
-			}
-			return "UTC"
-		},
+		Location:   a.Settings.Zone,
 	}
 }
 

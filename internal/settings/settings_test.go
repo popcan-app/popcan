@@ -36,6 +36,11 @@ func TestSettings(t *testing.T) {
 		{"server.timeZone", "../../etc/passwd"},
 		{"server.timeZone", "/etc/localtime"},
 		{"security.sessionDays", "365"},
+		{"region.languages", "ru_RU"},
+		{"region.languages", "ru-RU,ru-RU"},
+		{"region.languages", "not a culture!"},
+		{"region.country", "Lithuania"},
+		{"region.country", "lt"},
 		{"network.speedTestDownload", ""},
 		{"network.speedTestDownload", "ftp://speed.example.com/x"},
 		{"network.speedTestUpload", "https://user:pw@speed.example.com/up"},
@@ -49,7 +54,7 @@ func TestSettings(t *testing.T) {
 	if err := s.Set(ctx, "server.timeZone", "Asia/Tokyo"); err != nil || s.Location(ctx).String() != "Asia/Tokyo" {
 		t.Fatalf("zone: %v", err)
 	}
-	if err := s.Reset(ctx, "server.timeZone"); err != nil || s.Location(ctx) != time.Local || seen != "server.timeZone=" {
+	if err := s.Reset(ctx, "server.timeZone"); err != nil || s.Zone(ctx) != hostZone() || s.Location(ctx).String() != hostZone() || seen != "server.timeZone=" {
 		t.Fatalf("zone reset: %v %q", err, seen)
 	}
 	for k, v := range map[string]string{"network.speedTestUpload": "", "network.speedTestDownload": "http://192.0.2.10:8080/down"} {

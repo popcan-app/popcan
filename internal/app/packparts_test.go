@@ -2,14 +2,20 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/packs"
 	"github.com/popcan-app/popcan/internal/scripthost"
 	"github.com/popcan-app/popcan/internal/serverapps"
+	"github.com/popcan-app/popcan/internal/serverapps/runtest"
+	"github.com/popcan-app/popcan/internal/serverapps/serverappstest"
+	"github.com/popcan-app/popcan/internal/serverapps/spec"
 	"github.com/popcan-app/popcan/internal/store"
 	"github.com/popcan-app/popcan/internal/store/db"
 )
@@ -125,6 +131,47 @@ func TestAPhoneThatDoesNotAnswerIsLeftAloneForAWhile(t *testing.T) {
 	a.language.lost = time.Now().Add(-packLanguageAgain)
 	if a.phoneLanguage(ctx) == "" {
 		t.Fatal("it is never asked again")
+	}
+}
+
+func TestAppsHaveTheZoneOfTheComputerWhileNobodyChoseOne(t *testing.T) {
+	t.Parallel()
+	d := openDoor(t, func(a *App) {
+		a.serverSide.ground = &serverAppGround{runtimes: serverappstest.Runtimes{"": runtest.NewFake(time.Now)}, digests: &serverappstest.Digests{}}
+	})
+	ctx := t.Context()
+	d.a.Settings.OnHost("Asia/Tokyo")
+	d.turn(t, "true")
+	files := serverapps.ServerAppFiles{Compose: strings.Replace(notesFile, "{KEY: $KEY}", "{KEY: $KEY, TZ: $TZ}", 1)}
+	zone := func(p spec.Plan) string {
+		t.Helper()
+		for _, s := range p.Services {
+			for _, v := range s.Env {
+				if v.Name == "TZ" {
+					return fmt.Sprint(v.Value)
+				}
+			}
+		}
+		t.Fatalf("no zone in %+v", p)
+		return ""
+	}
+	want := fmt.Sprint(spec.Plain("Asia/Tokyo"))
+	p, lines := packServer{d.a}.read(ctx, "notes", files)
+	if got := zone(p); got != want {
+		t.Errorf("an app of a pack has %s: %v", got, lines)
+	}
+	if _, err := d.a.serverSide.apps.PutDraft(ctx, "notes", files, serverapps.By{Owner: true}); err != nil {
+		t.Fatal(err)
+	}
+	row, err := d.a.Store.Q.ServerAppPlanNewest(ctx, "notes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(row.Plan), &p); err != nil {
+		t.Fatal(err)
+	}
+	if got := zone(p); got != want {
+		t.Errorf("an app on the server has %s", got)
 	}
 }
 

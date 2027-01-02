@@ -73,7 +73,7 @@ func (a *App) newServerApps(ctx context.Context, g serverAppGround) *serverapps.
 		Machines: a.appMachines, Ready: a.farReady, Seats: a.Disks.Rooms,
 		Secrets: stash.New(a.Surfaces.Stash), Shown: stash.NewShown(a.Surfaces.Stash),
 		On:   a.serverAppsOn,
-		Zone: func(ctx context.Context) string { return a.Settings.Get(ctx, "server.timeZone") },
+		Zone: a.Settings.Zone,
 		Hide: a.hideText, Tell: a.tellServerApp, Decided: a.serverAppDecided, Held: a.serverAppHeld, Waits: a.serverAppWaits, Empty: a.serverAppEmpty, Now: time.Now, Log: a.Log,
 		Agreed: shop.agreed, Picture: shop.picture,
 		Copier: g.copies(a.appCopier()), Tags: a.appTags(), Carry: a.carrier(), LineSpeed: a.lineSpeed, EngineAgain: g.again, OneSignIn: a.serverSide.oneSignIn, Lasting: a.lastingLogin, Ways: a.posts,

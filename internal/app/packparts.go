@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -279,7 +278,7 @@ func (s packServer) read(ctx context.Context, app string, f serverapps.ServerApp
 	}
 	return compose.Read(
 		compose.Files{Compose: []byte(f.Compose), Override: []byte(f.Override), Own: own},
-		compose.Vars{App: app, TZ: cmp.Or(s.a.Settings.Get(ctx, "server.timeZone"), "UTC"), PUID: packAppUser, PGID: packAppUser, Answers: f.Answers},
+		compose.Vars{App: app, TZ: s.a.Settings.Zone(ctx), PUID: packAppUser, PGID: packAppUser, Answers: f.Answers},
 	)
 }
 

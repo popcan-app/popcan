@@ -83,6 +83,7 @@ func (d Def) Validate(v string) error {
 type Store struct {
 	q    *db.Queries
 	now  func() time.Time
+	host func() string
 	defs map[string]Def
 
 	mu    sync.RWMutex
@@ -96,7 +97,7 @@ func New(q *db.Queries, now func() time.Time, defs []Def) *Store {
 	for _, d := range defs {
 		m[d.Key] = d
 	}
-	return &Store{q: q, now: now, defs: m, cache: map[string]string{}}
+	return &Store{q: q, now: now, host: hostZone, defs: m, cache: map[string]string{}}
 }
 
 func (s *Store) Defs() []Def {
@@ -201,15 +202,6 @@ func (s *Store) Reset(ctx context.Context, key string) error {
 		f(key, d.Default)
 	}
 	return nil
-}
-
-func (s *Store) Location(ctx context.Context) *time.Location {
-	if v := s.Get(ctx, "server.timeZone"); v != "" {
-		if loc, err := time.LoadLocation(v); err == nil {
-			return loc
-		}
-	}
-	return time.Local
 }
 
 func (s *Store) Subscribe(f func(key, value string)) {
