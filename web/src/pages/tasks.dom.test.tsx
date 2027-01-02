@@ -192,6 +192,53 @@ test("another change leaves the values of a function as they are, whatever their
   }
 })
 
+const settingsOf = async () => {
+  await click(await until(() => holding(t("tasks.edit.profile")), "the row"))
+  const box = await until(() => document.querySelector('[role="dialog"]'), "the settings")
+  return { box, leave: await until(() => box.querySelector<HTMLElement>('[role="switch"]'), "the switch") }
+}
+
+for (const [kind, of] of [
+  ["a prompt", {}],
+  ["a function", script],
+] as const)
+  test(`the app of ${kind} is left open only when the owner says so`, async () => {
+    setNarrow(true)
+    const sent = tasks(of)
+    app = await openPage("/tasks/task_1", Tasks)
+    const { box, leave } = await settingsOf()
+    expect(document.querySelector(`label[for="${leave.id}"]`)?.textContent).toBe(t("tasks.edit.leaveOpen"))
+    expect(leave.getAttribute("aria-checked")).toBe("false")
+    await click(named(t("common.action.save"), "button", box)!)
+    const plain = await until(() => sent.find((s) => s.method === "PUT"), "the first save")
+    expect(plain.body).not.toHaveProperty("leaveOpen")
+    await until(() => !document.querySelector('[role="dialog"]'), "the end of the first save")
+    const again = await settingsOf()
+    await click(again.leave)
+    await click(named(t("common.action.save"), "button", again.box)!)
+    const put = await until(() => sent.filter((s) => s.method === "PUT")[1], "the second save")
+    expect(put.body).toMatchObject({ leaveOpen: true, name: task.name })
+  })
+
+test("a task that leaves its app open says so, keeps it through another change, and can stop doing it", async () => {
+  setNarrow(false)
+  const sent = tasks({ leaveOpen: true })
+  app = await openPage("/tasks/task_1", Tasks)
+  await until(() => holding(t("tasks.edit.leaveOpen")), "the choice in the row")
+  await click(await until(() => named(t("common.action.edit")), "Edit"))
+  const text = await until(() => document.querySelector('[role="dialog"]'), "the text")
+  await click(named(t("common.action.save"), "button", text)!)
+  const kept = await until(() => sent.find((s) => s.method === "PUT"), "the first save")
+  expect(kept.body).toMatchObject({ leaveOpen: true })
+  await until(() => !document.querySelector('[role="dialog"]'), "the end of the first save")
+  const { box, leave } = await settingsOf()
+  expect(leave.getAttribute("aria-checked")).toBe("true")
+  await click(leave)
+  await click(named(t("common.action.save"), "button", box)!)
+  const put = await until(() => sent.filter((s) => s.method === "PUT")[1], "the second save")
+  expect(put.body).not.toHaveProperty("leaveOpen")
+})
+
 const recent = (id: string, title: string, state: string) => ({ kind: "chat", id, at: 1, title, state })
 
 test("work that waits for the owner stands first, then what goes on", async () => {

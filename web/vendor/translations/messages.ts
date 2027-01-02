@@ -12569,6 +12569,8 @@ export type MessageKey =
   | "tasks.edit.agentNote"
   | "tasks.edit.badParams"
   | "tasks.edit.fileNote"
+  | "tasks.edit.leaveOpen"
+  | "tasks.edit.leaveOpenHint"
   | "tasks.edit.profile"
   | "tasks.edit.profileHint"
   | "tasks.edit.skillNote"

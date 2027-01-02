@@ -12554,6 +12554,8 @@ const messages: Messages = {
   "tasks.edit.agentNote": "{name} wrote what this task runs. Renaming it or changing when it runs keeps it theirs. If you change what it runs, the task becomes yours and runs with your rights.",
   "tasks.edit.badParams": "Parameters must be a JSON object.",
   "tasks.edit.fileNote": "Kept in {path} of your skills. A change in either place shows in the other.",
+  "tasks.edit.leaveOpen": "Leave the app open",
+  "tasks.edit.leaveOpenHint": "Normally Popcan closes the apps this task opened when it is done.",
   "tasks.edit.profile": "Profile",
   "tasks.edit.profileHint": "Leave on Main (0) unless targeting another Android profile.",
   "tasks.edit.skillNote": "The skill {slug} declares this, so you change it there. Here you can turn it off.",

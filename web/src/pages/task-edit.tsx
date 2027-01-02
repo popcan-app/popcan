@@ -11,6 +11,7 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
+  Switch,
   Textarea,
   formatTimeInput,
   parseTimeInput,
@@ -95,6 +96,7 @@ function inputOf(task: Task): TaskInput {
     prompt: task.prompt,
     profile: task.profile,
     display: task.display,
+    leaveOpen: task.leaveOpen,
   }
 }
 
@@ -331,6 +333,7 @@ function TaskFields({
   const [values, setValues] = useState(() => valueRows(shown.params))
   const [prompt, setPrompt] = useState(shown.prompt ?? "")
   const [profile, setProfile] = useState(String(shown.profile ?? 0))
+  const [leaveOpen, setLeaveOpen] = useState(shown.leaveOpen === true)
   const [schedule, setSchedule] = useState<Schedule>(() => scheduleOf(shown))
   const events = scheduleEvents()
   const [start, setStart] = useState<Start>(() => startOf(shown))
@@ -344,7 +347,7 @@ function TaskFields({
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [limits, setLimits] = useState(() => limitsDraft(shown.sendLimits))
-  const fields = JSON.stringify([ref, values, prompt, profile, schedule, start, every, hook, model, limits])
+  const fields = JSON.stringify([ref, values, prompt, profile, leaveOpen, schedule, start, every, hook, model, limits])
   const [saved, setSaved] = useState(fields)
   const dirty = fields !== saved
   useEffect(() => onDirty(dirty), [onDirty, dirty])
@@ -360,6 +363,7 @@ function TaskFields({
       const user = Number(profile)
       return {
         profile: Number.isInteger(user) && user >= 0 && user <= 999 ? user : 0,
+        leaveOpen: leaveOpen || undefined,
         model: task.kind === "agent" && model === "fast" ? "fast" : undefined,
         ...(retyped && parsed.ok ? { params: parsed.value } : {}),
       }
@@ -496,6 +500,9 @@ function TaskFields({
                       ))}
                     </SelectContent>
                   </Select>
+                </Field>
+                <Field label={t("tasks.edit.leaveOpen")} description={t("tasks.edit.leaveOpenHint")} layout="row">
+                  <Switch checked={leaveOpen} onCheckedChange={setLeaveOpen} />
                 </Field>
                 {task.kind === "script" && (
                   <TaskValues

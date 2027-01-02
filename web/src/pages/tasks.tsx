@@ -380,6 +380,7 @@ function TaskPage({ id }: { id: string }) {
                           task.kind === "agent" &&
                             (task.model === "fast" ? t("tasks.agent.modelFast") : t("tasks.agent.modelAgent")),
                           `${t("tasks.edit.profile")}: ${profileLabel(task.profile, profileList)}`,
+                          task.leaveOpen && t("tasks.edit.leaveOpen"),
                           task.kind === "script" && valuesText(task.params),
                         ]
                           .filter(Boolean)
