@@ -14882,7 +14882,6 @@ export interface MessageArgs {
   "disks.contents.part": { size: string | number; what: string | number }
   "disks.done.title": { name: string | number }
   "disks.drive.serial": { serial: string | number }
-  "disks.erase.do": { name: string | number }
   "disks.erase.folders": { names: string | number }
   "disks.erase.on": { what: string | number }
   "disks.erase.size": { size: string | number }

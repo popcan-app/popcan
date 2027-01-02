@@ -86,7 +86,7 @@ function EraseDialog({
       footer={
         <DlgActions
           onCancel={onClose}
-          label={t("disks.erase.do", { name })}
+          label={t("disks.erase.do")}
           form="disk-erase"
           danger
           busy={busy}
