@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -15,6 +16,9 @@ import (
 const (
 	// startWait is longer than the phone takes to say that an app which ended at once stays away.
 	startWait = 6 * time.Second
+	// goneWait is the least time between an end and the word of the phone, followed the most between a start and that word.
+	goneWait  = 3 * time.Second
+	followed  = 20 * time.Second
 	maxStarts = 1000
 )
 
@@ -22,6 +26,69 @@ const (
 type appStarts struct {
 	mu   sync.Mutex
 	last map[string]appStart
+	// shut are the apps Popcan closed a moment ago: some end themselves when their window goes.
+	shut map[string]shutApp
+	now  func() time.Time
+}
+
+type shutApp struct{ from, opened time.Time }
+
+func (s *appStarts) time() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+func (s *appStarts) closing(app string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.time()
+	if s.shut == nil {
+		s.shut = map[string]shutApp{}
+	}
+	maps.DeleteFunc(s.shut, func(_ string, x shutApp) bool { return now.Sub(x.from) > followed })
+	s.shut[app] = shutApp{from: now}
+}
+
+func (s *appStarts) leftOpen(app string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	delete(s.shut, app)
+	s.mu.Unlock()
+}
+
+func (s *appStarts) opens(app string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if x, ok := s.shut[app]; ok {
+		x.opened = s.time()
+		s.shut[app] = x
+	}
+}
+
+// byPopcan says whether an end that is told now comes from closing the app, and not from before that or from a later start.
+func (s *appStarts) byPopcan(app string) bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	x, ok := s.shut[app]
+	if !ok {
+		return false
+	}
+	now := s.time()
+	gone := now.Add(-goneWait)
+	return !gone.Before(x.from) && now.Sub(x.from) <= followed && (x.opened.IsZero() || gone.Before(x.opened))
 }
 
 type appStart struct {
@@ -106,6 +173,7 @@ func (d agentDevices) startApp(ctx context.Context, pkg string, user int, call f
 		return d.do(ctx, call)
 	}
 	defer stop()
+	d.starts.opens(app)
 	tells := false
 	if err := d.do(ctx, func(c *deviceapi.Client) error {
 		tells = c.Hello().Has(deviceapi.FeatureAppEnded)
@@ -133,7 +201,7 @@ func (d agentDevices) startApp(ctx context.Context, pkg string, user int, call f
 					return nil
 				}
 			case deviceapi.EventAppEnded:
-				if c, err := deviceapi.DecodeAppEnded(ev.Data); err == nil && c.Target() == app {
+				if c, err := deviceapi.DecodeAppEnded(ev.Data); err == nil && c.Target() == app && !d.starts.byPopcan(app) {
 					return closedError(c)
 				}
 			}

@@ -74,6 +74,9 @@ func (b *bridge) ensure(ctx context.Context, _ fleet.Device) {
 }
 
 func (b *bridge) watch(ctx context.Context, ch <-chan deviceapi.Event, tick <-chan time.Time) {
+	if b.a.Workspaces != nil {
+		b.a.Workspaces.Forget("")
+	}
 	b.a.wakeFiles()
 	b.resync(ctx)
 	if p := b.a.presence.Load(); p != nil {
@@ -139,7 +142,7 @@ func (b *bridge) event(ctx context.Context, ev deviceapi.Event) {
 			b.a.Workspaces.Forget(s.Target())
 		}
 	case deviceapi.EventAppEnded:
-		if c, err := deviceapi.DecodeAppEnded(ev.Data); err == nil && b.a.Workspaces != nil {
+		if c, err := deviceapi.DecodeAppEnded(ev.Data); err == nil && b.a.Workspaces != nil && !b.a.starts.byPopcan(c.Target()) {
 			b.a.starts.closed(c)
 			b.a.Workspaces.Closed(ctx, c)
 		}

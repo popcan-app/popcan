@@ -824,7 +824,7 @@ func TestPopcanAndTheBrowserAreNeverNoted(t *testing.T) {
 	e.a.Opened.Begin(ctx, "task:x", "", 0, false, func() ([]opened.Shown, error) { return nil, nil })
 	for _, app := range []string{deviceShell, agenttools.Browser} {
 		e.a.Opened.Launching(ctx, "task:x", app)
-		if kept, err := (fleetProfiles{e.a.Fleet}).CloseApp(ctx, app, 0, nil); !errors.Is(err, slots.ErrAwake) || kept != "" {
+		if kept, err := (fleetProfiles{m: e.a.Fleet}).CloseApp(ctx, app, 0, nil); !errors.Is(err, slots.ErrAwake) || kept != "" {
 			t.Errorf("%s: %q %v", app, kept, err)
 		}
 	}

@@ -80,6 +80,7 @@ func (a *App) openingApp(ctx context.Context, target string) {
 		a.Opened.OwnerHas(ctx, target)
 	}
 	a.afterClosing(ctx, target)
+	a.starts.opens(target)
 }
 
 // ownerOpened is told of an app the owner opens in the panel, or a program with a key of the owner.
@@ -88,6 +89,7 @@ func (a *App) ownerOpened(ctx context.Context, target string) {
 		ctx = context.WithoutCancel(ctx)
 		a.Opened.OwnerHas(ctx, target)
 		a.afterClosing(ctx, target)
+		a.starts.opens(target)
 	}
 }
 

@@ -32,7 +32,10 @@ func (f fleetDisplays) RemoveDisplay(ctx context.Context, display int) error {
 	return f.m.Do(ctx, func(c *deviceapi.Client) error { return c.RemoveDisplay(ctx, display) })
 }
 
-type fleetProfiles struct{ m *fleet.Manager }
+type fleetProfiles struct {
+	m      *fleet.Manager
+	starts *appStarts
+}
 
 func (f fleetProfiles) EnsureClone(ctx context.Context, slotName, pkg string) (int, error) {
 	var user int
@@ -88,7 +91,12 @@ func (f fleetProfiles) CloseApp(ctx context.Context, pkg string, user int, watch
 		if !c.Hello().Has(deviceapi.FeatureAppClose) {
 			return slots.ErrCannot
 		}
+		app := deviceapi.FormatAppTarget(pkg, user)
+		f.starts.closing(app)
 		r, err := c.CloseApp(ctx, pkg, user, watched)
+		if r.Kept != "" || deviceapi.Code(err) != "" {
+			f.starts.leftOpen(app)
+		}
 		switch {
 		case deviceapi.Code(err) == "not_found":
 			return slots.ErrGone
@@ -131,7 +139,7 @@ func (f fleetProfiles) Shown(ctx context.Context, display int) (pkg string, user
 
 func (a *App) wireSlots(ctx context.Context) error {
 	s := slots.NewManager(fleetDisplays{a.Fleet}, time.Now)
-	s.SetProfileOps(fleetProfiles{a.Fleet})
+	s.SetProfileOps(fleetProfiles{a.Fleet, &a.starts})
 	s.OnTakeover(func() { a.Stats.Mark(stats.PhoneTakeover) })
 	a.Slots = s
 	if err := a.wireOpened(ctx); err != nil {
