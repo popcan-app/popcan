@@ -755,14 +755,14 @@ func TestITServerAppsLeaveNoImages(t *testing.T) {
 	if err != nil || len(sizes.Apps)+len(sizes.Shared) != 0 {
 		t.Errorf("%v %+v", err, sizes)
 	}
-	err = b.start(t, b.shell("one", "ls /data; echo end; sleep 1000", nil))
+	after := b.shell("one", "ls /data; echo end; sleep 1000", nil)
 	if b.seat != "" {
-		if !errors.Is(err, run.ErrLeft) {
+		if err := errors.Join(b.Pull(t.Context(), []spec.Image{busybox}, nil), b.Prepare(t.Context(), after)); !errors.Is(err, run.ErrLeft) {
 			t.Errorf("a new app of the name on a disk that kept the files of the old one: %v", err)
 		}
 		return
 	}
-	if err != nil {
+	if err := b.start(t, after); err != nil {
 		t.Fatal(err)
 	}
 	if got := b.saying(t, "one", "end\n"); got != "end\n" {
