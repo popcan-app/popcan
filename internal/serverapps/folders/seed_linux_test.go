@@ -83,3 +83,39 @@ func TestAFolderIsFilledOnceWithWhatAnImageHas(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 }
+
+func TestARenameElsewhereStopsNoLookIntoAnImage(t *testing.T) {
+	t.Parallel()
+	tr := ground(t)
+	image := filepath.Join(tr.images, "0")
+	if err := errors.Join(os.MkdirAll(filepath.Join(image, "a/b"), 0o755), os.WriteFile(filepath.Join(image, "a/users"), []byte("x"), 0o600),
+		os.Symlink("../a/b/../users", filepath.Join(image, "etc/passwd"))); err != nil {
+		t.Fatal(err)
+	}
+	one, two := filepath.Join(tr.shared, "one"), filepath.Join(tr.shared, "two")
+	if err := os.Mkdir(one, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				_ = errors.Join(os.Rename(one, two), os.Rename(two, one))
+			}
+		}
+	}()
+	defer func() { close(stop); <-done }()
+	for range 20_000 {
+		if b, err := tr.fromImage(0, "etc/passwd"); err != nil || string(b) != "x" {
+			t.Fatalf("%q %v", b, err)
+		}
+		r := tr.run(Job{Look: &Look{Places: []Place{{"0", "/a/b/../users"}}}})
+		if r.Fault() != nil || len(r.Other) != 1 {
+			t.Fatalf("%+v", r)
+		}
+	}
+}

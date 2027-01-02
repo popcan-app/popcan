@@ -21,7 +21,7 @@ func (t tree) inside(p Place) (fd int, st unix.Stat_t, err error) {
 		return -1, st, err
 	}
 	defer func() { _ = unix.Close(root) }()
-	fd, err = unix.Openat2(root, p.Path, &unix.OpenHow{Flags: unix.O_PATH | unix.O_CLOEXEC, Resolve: unix.RESOLVE_IN_ROOT | unix.RESOLVE_NO_MAGICLINKS})
+	fd, err = inRoot(root, p.Path, unix.O_PATH)
 	if errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ENOTDIR) || errors.Is(err, unix.ELOOP) {
 		return -1, st, nil
 	}

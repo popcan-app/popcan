@@ -260,6 +260,18 @@ func (t tree) numbers(u User) (uid, gid int, err error) {
 	return who(u.Name, files[0], files[1])
 }
 
+// inRoot opens a name whose links lead no further than root. The kernel answers EAGAIN to a ".." on the way while anything
+// is renamed or mounted anywhere on the machine.
+func inRoot(root int, name string, flags uint64) (int, error) {
+	how := unix.OpenHow{Flags: flags | unix.O_CLOEXEC, Resolve: unix.RESOLVE_IN_ROOT | unix.RESOLVE_NO_MAGICLINKS}
+	for {
+		fd, err := unix.Openat2(root, name, &how)
+		if !errors.Is(err, unix.EAGAIN) && !errors.Is(err, unix.EINTR) {
+			return fd, err
+		}
+	}
+}
+
 func (t tree) fromImage(image int, name string) ([]byte, error) {
 	root, err := unix.Open(t.images+"/"+strconv.Itoa(image), unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if errors.Is(err, unix.ENOENT) {
@@ -269,9 +281,7 @@ func (t tree) fromImage(image int, name string) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = unix.Close(root) }()
-	fd, err := unix.Openat2(root, name, &unix.OpenHow{
-		Flags: unix.O_RDONLY | unix.O_CLOEXEC | unix.O_NONBLOCK, Resolve: unix.RESOLVE_IN_ROOT | unix.RESOLVE_NO_MAGICLINKS,
-	})
+	fd, err := inRoot(root, name, unix.O_RDONLY|unix.O_NONBLOCK)
 	if err != nil {
 		return nil, nil
 	}
