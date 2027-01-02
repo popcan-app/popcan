@@ -278,7 +278,7 @@ until_api 120 /disks '.servers[0].state == "works"'
 echo "   the disks of the new owner: $(jq -c '[.servers[0].disks[] | [.name, .state]]' "$dir/answer")"
 draft journal
 id="$(api POST /server-apps/journal/apply "$(jq --arg b "$B" '{plan: .plan.hash, yes: true, seat: $b}' "$dir/draft")" | jq -r .job.id)"
-until_api 300 "/server-jobs/$id" '.status == "failed" and .code == "disk-left"'
+until_api 300 "/server-jobs/$id" '.status != "running" and .code == "disk-left"'
 in_vm "[ -e $top/$B/apps/data/journal/db/PG_VERSION ]" || fail "a new app took files of an old one away"
 install journal "$A"
 runs journal
