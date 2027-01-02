@@ -11,7 +11,7 @@ type Clock struct {
 	now time.Time
 }
 
-func NewClock() *Clock { return &Clock{now: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)} }
+func NewClock() *Clock { return &Clock{now: time.Now().UTC().Truncate(time.Second)} }
 
 func (c *Clock) Now() time.Time {
 	c.mu.Lock()
