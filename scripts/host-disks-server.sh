@@ -64,6 +64,8 @@ main_is_clean() {
 	in_vm "mkdir -p /mnt/main && mount --bind / /mnt/main && ls -A /mnt/main$top; umount /mnt/main" >"$dir/below"
 	[ ! -s "$dir/below" ] || fail "the main disk got $(cat "$dir/below")"
 }
+# holds LINE FILE waits for a line in a file of a disk: after a start the server says what it knew until root has looked.
+holds() { in_vm "for i in \$(seq 60); do ! grep -qsx $1 $2 || exit 0; sleep 1; done; exit 1"; }
 phone_answers() { until_api 900 /device '.state == "running" and .ready'; }
 app_runs() { until_api 300 /server-apps/notes '.state == "running" or .app.state == "running"'; }
 server_starts() {
@@ -293,7 +295,7 @@ answers
 signs_in
 is "$A" here
 is "$B" here
-in_vm "grep -qx film $top/$B/apps/data/film" || fail "a disk shows the files of the other"
+holds film "$top/$B/apps/data/film" || fail "a disk shows the files of the other"
 backed_up "$P"
 
 step "the kernel of before opens the disks, and so does it after an update that is taken back"
@@ -318,7 +320,7 @@ with_disks() {
 	signs_in
 	is "$A" here
 	is "$B" here
-	in_vm "grep -qx film $top/$B/apps/data/film" || fail "a file is gone"
+	holds film "$top/$B/apps/data/film" || fail "a file is gone"
 }
 off
 with_disks
@@ -336,14 +338,14 @@ answers
 signs_in
 is "$A" here
 is "$B" here
-in_vm "grep -qx by-the-older $top/$B/apps/data/older && echo by-the-newer >$top/$B/apps/data/newer && sync" || fail "the newer kernel does not show the disk"
+holds by-the-older "$top/$B/apps/data/older" && in_vm "echo by-the-newer >$top/$B/apps/data/newer && sync" || fail "the newer kernel does not show the disk"
 for _ in $(seq 500); do [ "$(in_vm uname -r 2>/dev/null)" != "$old" ] || break; sleep 2; done
 [ "$(in_vm uname -r)" = "$old" ] || fail "the kernel of before did not come back: $(in_vm tail -n 20 /var/log/popcan-system.log)"
 answers
 signs_in
 is "$A" here
 is "$B" here
-in_vm "grep -qx by-the-newer $top/$B/apps/data/newer" || fail "the kernel of before does not show the disk"
+holds by-the-newer "$top/$B/apps/data/newer" || fail "the kernel of before does not show the disk"
 in_vm "grep -q ': the machine does not work after kernel' /var/log/popcan-system.log && rc-update -q del no-binder boot && rm /etc/init.d/no-binder" || fail "the kernel of before came back for another reason"
 backed_up "$P"
 
@@ -395,5 +397,5 @@ until_api 60 /settings '[.. | objects | select(.key? == "server.name")][0].value
 is "$A" here
 is "$B" closed
 ends ok POST "/disks/$B/use" '{}'
-in_vm "grep -qx film $top/$B/apps/data/film" || fail "the other disk lost a file"
+holds film "$top/$B/apps/data/film" || fail "the other disk lost a file"
 echo "host-disks: with the server all is as it should be"
