@@ -6830,8 +6830,9 @@ The owner: apps that were started by automations pile up open, and nobody needs 
 - **The end of the automation closes, not the end of a lease.** A run that waits for the owner gives its lease back, and a repair takes a failed run over; the app is still needed in both. So everything one automation does in one go is a chain (`internal/opened`), and its apps close when nothing of it is at work or waits. Done, failed and stopped are the same.
 - **It is a swipe in the recent apps (`apps.close`), never a force-stop**, which would take messages and alarms from the app until the owner opens it.
 - **The server decides who may close, the phone what only it can see**: a call, sound, a download or navigation, the home screen, a keyboard, an app in front on a display somebody looks at. What the phone keeps runs on and is asked about again every 15 seconds.
-- **What was open before stays.** That is noted when the automation first gets the phone. When the phone could not say, nothing of that automation is closed.
-- **All of it is stored**, before the app opens. After a restart of the server a chain with nothing at work in two looks in a row is over.
+- **What was open before stays.** That is noted when the automation first gets the phone. When the phone could not say, Popcan asks once more before the next app opens; until it can say, nothing of that automation is closed.
+- **All of it is stored**, before the app opens. After a restart of the server a chain with nothing at work in two looks in a row is over. An orderly stop ends none.
+- **An app of two automations closes after the last of them.**
 - **Freezing stays** for works somebody asked for, and for a phone whose image cannot close yet.
 
 ## 641. What somebody asked for live stays open (2027-01-02)
@@ -6839,8 +6840,9 @@ The owner: apps that were started by automations pile up open, and nobody needs 
 Decided by the agent and may be revisited.
 
 - Runs the owner starts, taps on widgets and pages, messages in a chat and programs with a key of the owner have no chain, and nothing they open is closed. An app they open belongs to no automation any more.
+- **A run or a chat keeps what it was.** What goes on after the owner's answer or a restart is live when it began live, and a skill an agent calls belongs to the automation of its chat.
 - **Run now is live**: whoever presses it wants to look at the result. An automation that leaves its app open behaves the same with either start.
-- Help with a sign-in on the phone is no wish to keep the app. Only what the owner opens or touches after the automation is over stays.
+- Help with a sign-in on the phone is no wish to keep the app. What the owner opens in the panel, through a notification or by hand on a display the automation does not use stays, also while it goes on; so does what they touch after it is over.
 
 ## 642. An app that is due again within ten minutes only rests (2027-01-02)
 
@@ -6853,3 +6855,7 @@ Decided by the agent and may be revisited. A cold start costs more battery and t
 ## 644. The pile from before is closed once (2027-01-02)
 
 Decided by the agent and may be revisited. At the first start of this version Popcan closes the apps of the main profile that are frozen and were last opened by a task, a hook, a source or a daily check, unless the owner opened or paused them since. The records do not say more than that, so any doubt leaves an app open.
+
+## 645. A foreground service keeps an app running for 30 minutes (2027-01-02)
+
+Decided by the agent and may be revisited. The phone cannot tell a download or navigation from the service a messenger never ends. An app with nothing else to keep it is left alone for 30 minutes. After that it is frozen on a display of its own, which may then go, as before 640; on the main screen it stays as it is. Popcan asks about it every ten minutes instead of every 15 seconds. Rejected: taking the display earlier when another run waits for one, because that would cut off a real download.

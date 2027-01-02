@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -186,6 +187,13 @@ type fakeProfiles struct {
 	closed  []string
 	watched [][]int
 	closing func(target string) (string, error)
+	looks   []int
+}
+
+func (f *fakeProfiles) Watched() []int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.looks)
 }
 
 func (f *fakeProfiles) CloseApp(_ context.Context, pkg string, user int, watched []int) (string, error) {

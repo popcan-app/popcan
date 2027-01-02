@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -27,6 +28,8 @@ type ProfileOps interface {
 	CloseApp(ctx context.Context, pkg string, user int, watched []int) (kept string, err error)
 	// Open are the apps with a task and the displays they are on.
 	Open(ctx context.Context) (map[string][]int, error)
+	// Watched are the displays somebody looks at now.
+	Watched() []int
 }
 
 // Opened knows what automations left open (internal/opened). Apps are package or package@user.
@@ -35,9 +38,12 @@ type Opened interface {
 	// Waits says whether an app still waits to be closed: somebody may have opened it since Due.
 	Waits(app string) bool
 	Closed(ctx context.Context, app string)
-	Touched(ctx context.Context, app string)
+	// Touched is told of the app in front on a display somebody worked on by hand.
+	Touched(ctx context.Context, app string, display int)
 	Owner(ctx context.Context)
 	Any() bool
+	// Follows says whether it matters what somebody opens by hand.
+	Follows() bool
 }
 
 type Manager struct {
@@ -58,6 +64,13 @@ type Manager struct {
 	// kept are the apps the phone would not close when it was asked last, stays those an automation leaves open. Neither
 	// is frozen, and a display with one of them stays.
 	kept, stays map[copyOf]bool
+	// serves are the apps that only a foreground service keeps.
+	serves map[copyOf]serving
+	// closing is the app the phone is asked to close now, and closed ends with that.
+	closing copyOf
+	closed  chan struct{}
+	// taken are the displays the owner took over, and when they were last touched or looked at.
+	taken map[int]time.Time
 	// touched are the displays whose app in front is looked at, and whether somebody worked there by hand since the last look.
 	touched map[int]bool
 }
@@ -73,6 +86,8 @@ func NewManager(ops DisplayOps, now func() time.Time) *Manager {
 		touched: map[int]bool{},
 		kept:    map[copyOf]bool{},
 		stays:   map[copyOf]bool{},
+		serves:  map[copyOf]serving{},
+		taken:   map[int]time.Time{},
 	}
 }
 
@@ -369,6 +384,13 @@ func (m *Manager) Shows(ctx context.Context, apps []string) (string, bool) {
 	return "", false
 }
 
+// Rests says whether an app is frozen.
+func (m *Manager) Rests(target string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.placed[copyFrom(target)].frozen
+}
+
 func (m *Manager) AppHolder(pkg string) (Holder, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -431,8 +453,14 @@ func (m *Manager) OwnerAction(display int, a Action) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	pin := a == ActionTakeover || a == ActionRelease
-	if a == ActionTakeover {
+	switch a {
+	case ActionTakeover:
 		m.ownerLocked()
+		if display != MainDisplay {
+			m.taken[display] = m.now()
+		}
+	case ActionRelease, ActionResume:
+		delete(m.taken, display)
 	}
 	if pin && display == 0 {
 		m.core.PinOwner(a == ActionTakeover)
@@ -474,6 +502,7 @@ func (m *Manager) DisplaysPresent(present []int) []string {
 		m.core.AddDisplay(id)
 	}
 	lost := m.core.DisplaysLost(present)
+	maps.DeleteFunc(m.taken, func(d int, _ time.Time) bool { return !slices.Contains(present, d) })
 	for a, p := range m.placed {
 		if !slices.Contains(present, p.display) {
 			m.placed[a] = place{frozen: p.frozen}
@@ -487,12 +516,14 @@ func (m *Manager) DisplaysPresent(present []int) []string {
 func (m *Manager) Sweep(ctx context.Context) {
 	needed, known := m.inUse(ctx)
 	m.mu.Lock()
+	m.lookingLocked()
 	var displays []int
 	for _, disp := range m.core.Idle(m.now()) {
 		if needed[disp] || !known {
 			continue
 		}
 		m.core.Forget(disp)
+		delete(m.taken, disp)
 		displays = append(displays, disp)
 	}
 	m.deliver(m.core.Pump(m.now()))

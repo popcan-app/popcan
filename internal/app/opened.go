@@ -19,12 +19,12 @@ import (
 )
 
 const (
-	openedLook = 5 * time.Second
+	openedLook  = 5 * time.Second
+	closingWait = 6 * time.Second
 	// againSoon: a cold start costs more than an app that rests for this long.
 	againSoon = 10 * time.Minute
 	// overdue is how long a start that is due may still come.
 	overdue     = 2 * time.Minute
-	maxResumed  = 8
 	pileSetting = "opened.pile"
 )
 
@@ -63,7 +63,7 @@ func (a *App) workGranted(w *work.Work) {
 		return
 	}
 	ctx := context.Background()
-	a.Opened.Begin(ctx, w.Chain(), w.Chat(), display, a.Slots.Snapshot().OwnerPresent, func() ([]opened.Shown, error) { return a.openTasks(ctx) })
+	a.Opened.Begin(ctx, w.Chain(), w.ChainChat(), display, a.Slots.Snapshot().OwnerPresent, func() ([]opened.Shown, error) { return a.openTasks(ctx) })
 }
 
 // openingApp is told of every app an agent or a skill is about to open.
@@ -74,50 +74,55 @@ func (a *App) openingApp(ctx context.Context, target string) {
 	}
 	ctx = context.WithoutCancel(ctx)
 	if chain := w.Chain(); chain != "" {
+		a.Opened.Know(ctx, chain, func() ([]opened.Shown, error) { return a.openTasks(ctx) })
 		a.Opened.Launching(ctx, chain, target)
 	} else {
 		a.Opened.OwnerHas(ctx, target)
 	}
+	a.afterClosing(ctx, target)
 }
 
 // ownerOpened is told of an app the owner opens in the panel, or a program with a key of the owner.
 func (a *App) ownerOpened(ctx context.Context, target string) {
 	if a.Opened != nil {
-		a.Opened.OwnerHas(context.WithoutCancel(ctx), target)
+		ctx = context.WithoutCancel(ctx)
+		a.Opened.OwnerHas(ctx, target)
+		a.afterClosing(ctx, target)
 	}
 }
 
-// chainOf names the automation that a caller works for; who asked live has none.
-func (a *App) chainOf(ctx context.Context, c skills.Caller, task, resumeOf string) string {
-	for range maxResumed {
-		switch {
-		case c.Kind == skills.CallerSource:
-			return opened.Source(c.ID)
-		case c.Kind == skills.CallerCheck:
-			return opened.Check(c.ID)
-		case c.Kind == "task" && task != "":
-			return opened.Task(task)
-		case c.Kind != "agent" || resumeOf == "":
-			return ""
-		}
-		// A repair goes on with a run of somebody else.
-		r, err := a.Store.Q.GetRun(ctx, resumeOf)
-		if err != nil {
-			return ""
-		}
-		c, task, resumeOf = skills.Caller{Kind: r.CallerKind, ID: r.CallerID}, r.TaskID, r.ResumeOf
-	}
-	return ""
+// afterClosing lets an app that is just being closed close first, or it would be gone right after it was opened.
+func (a *App) afterClosing(ctx context.Context, target string) {
+	ctx, cancel := context.WithTimeout(ctx, closingWait)
+	defer cancel()
+	a.Slots.Settled(ctx, target)
 }
 
-func (a *App) runChain(ctx context.Context, req runs.Request) string {
+// runChain names the automation a run belongs to, and the chat that does it; who asked live has none.
+func (a *App) runChain(ctx context.Context, req runs.Request) (chain, chat string) {
 	if req.Work != nil {
-		return req.Work.Chain()
+		return req.Work.Chain(), req.Work.ChainChat()
 	}
-	if req.ByHand && !a.leavesOpen(ctx, req.TaskID) {
-		return ""
+	switch req.Caller.Kind {
+	case skills.CallerSource:
+		return opened.Source(req.Caller.ID), ""
+	case skills.CallerCheck:
+		return opened.Check(req.Caller.ID), ""
 	}
-	return a.chainOf(ctx, req.Caller, req.TaskID, req.ResumeOf)
+	if w, ok := work.From(ctx); ok {
+		return w.Chain(), w.ChainChat()
+	}
+	if req.ResumeOf != "" {
+		old, err := a.Agents.Runs.Get(ctx, req.ResumeOf)
+		if err != nil {
+			return "", ""
+		}
+		return old.Chain, ""
+	}
+	if req.Caller.Kind == "task" && req.TaskID != "" && (!req.ByHand || a.leavesOpen(ctx, req.TaskID)) {
+		return opened.Task(req.TaskID), ""
+	}
+	return "", ""
 }
 
 func (a *App) chatChain(ctx context.Context, c agent.Chat) string {
@@ -127,11 +132,12 @@ func (a *App) chatChain(ctx context.Context, c agent.Chat) string {
 	switch {
 	case c.Source == agent.SourceTask && c.TaskID != "":
 		chain := opened.Task(c.TaskID)
-		if c.ByHand && !a.leavesOpen(ctx, c.TaskID) || !c.Asked.IsZero() && !a.Opened.Goes(chain) {
+		// The owner who writes instead of pressing an answer goes on with the automation.
+		if on, _ := a.Opened.Chain(chain); c.ByHand && on.Chat != c.ID && !a.leavesOpen(ctx, c.TaskID) {
 			return ""
 		}
 		return chain
-	case c.Source == agent.SourceRepair && c.Asked.IsZero():
+	case c.Source == agent.SourceRepair && !c.ByHand:
 		return opened.Repair(c.ID)
 	}
 	return ""
@@ -152,7 +158,7 @@ func (a *App) chainGoes(ctx context.Context, c opened.Chain, ending string) bool
 	}
 	running, queued := a.Agents.Runs.Active()
 	for _, r := range slices.Concat(running, queued, a.Agents.Runs.Waiting(ctx)) {
-		if a.chainOf(ctx, skills.Caller{Kind: r.CallerKind, ID: r.CallerID}, r.TaskID, r.ResumeOf) == c.Name {
+		if r.Chain == c.Name {
 			return true
 		}
 	}
@@ -195,18 +201,21 @@ func (a *App) chainOver(ctx context.Context, c opened.Chain, holder string) {
 	}
 	var shown []opened.Shown
 	if len(c.Displays) > 0 {
-		shown, _ = a.openTasks(ctx)
+		var err error
+		// What it reached through a link is only known from the phone, so settleChains ends the chain once it answers.
+		if shown, err = a.openTasks(ctx); err != nil {
+			return
+		}
 	}
 	a.Opened.Over(ctx, c.Name, shown)
 }
 
 // runOver ends the chain of a run that held no phone when it ended, as one does that waited for the owner.
 func (a *App) runOver(ctx context.Context, r runs.SkillRun) {
-	if r.Status == runs.StatusWaiting {
+	if r.Status == runs.StatusWaiting || !a.chainsKnown.Load() {
 		return
 	}
-	name := a.chainOf(ctx, skills.Caller{Kind: r.CallerKind, ID: r.CallerID}, r.TaskID, r.ResumeOf)
-	c, ok := a.Opened.Chain(name)
+	c, ok := a.Opened.Chain(r.Chain)
 	if !ok || a.chainGoes(ctx, c, "") {
 		return
 	}
@@ -269,15 +278,35 @@ func (a *App) neededSoon(ctx context.Context) func(app, chain string) bool {
 
 const maxUpcoming = 500
 
+func (a *App) setPile(frozen []string) {
+	a.pileMu.Lock()
+	a.pile = append([]string{}, frozen...)
+	a.pileMu.Unlock()
+}
+
 // takePile takes, once, the apps that automations left frozen before Popcan noted what they open. Any doubt leaves an app
 // alone: the audit log does not say which copy an entry is about, and the owner can pause an app too.
-func (a *App) takePile(ctx context.Context, frozen []string) {
+func (a *App) takePile(ctx context.Context) {
+	a.pileMu.Lock()
+	defer a.pileMu.Unlock()
+	if a.pile == nil || !a.chainsKnown.Load() {
+		return
+	}
+	frozen := a.pile
+	a.pile = nil
 	q := a.Store.Q
 	if _, err := q.GetSetting(ctx, pileSetting); !errors.Is(err, sql.ErrNoRows) {
 		return
 	}
+	waited := map[string]bool{}
+	for _, r := range a.Agents.Runs.Waiting(ctx) {
+		list, _, _ := a.Agents.Skills.Lease(ctx, r.Ref)
+		for _, target := range list {
+			waited[target] = true
+		}
+	}
 	for _, target := range frozen {
-		if _, user, ok := deviceapi.ParseAppTarget(target); !ok || user != 0 || !a.leftByAutomation(ctx, target) {
+		if _, user, ok := deviceapi.ParseAppTarget(target); !ok || user != 0 || waited[target] || !a.Slots.Rests(target) || !a.leftByAutomation(ctx, target) {
 			continue
 		}
 		a.Opened.Adopt(ctx, target)
@@ -292,10 +321,16 @@ func (a *App) leftByAutomation(ctx context.Context, target string) bool {
 	if err != nil {
 		return false
 	}
+	if x := a.Surfaces; x.SignIn.Waiting(ctx, e.Chat) || x.Asks.Waiting(ctx, e.Chat) {
+		return false
+	}
 	automatic := e.StartedBy == apphistory.StartedTask || e.StartedBy == apphistory.StartedHook
-	if !automatic && e.Run != "" {
+	if e.Run != "" {
 		r, err := a.Store.Q.GetRun(ctx, e.Run)
-		automatic = err == nil && (r.CallerKind == skills.CallerSource || r.CallerKind == skills.CallerCheck)
+		if err == nil && r.Status == runs.StatusWaiting {
+			return false
+		}
+		automatic = automatic || err == nil && (r.CallerKind == skills.CallerSource || r.CallerKind == skills.CallerCheck)
 	}
 	if !automatic {
 		return false

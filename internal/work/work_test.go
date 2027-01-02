@@ -697,7 +697,7 @@ func TestAChainHearsOfItsPhoneAndItsEnd(t *testing.T) {
 	}
 	s.End(live)
 	w := begin(t, s, KindTask)
-	w.SetChain("task:a")
+	w.SetChain("task:a", "")
 	if !s.InChain("task:a") || s.InChain("task:b") {
 		t.Fatal("chains are mixed up")
 	}
@@ -713,7 +713,7 @@ func TestAChainHearsOfItsPhoneAndItsEnd(t *testing.T) {
 func TestARenewedWorkStaysInItsChain(t *testing.T) {
 	s, _, _ := setup(t)
 	w := begin(t, s, KindChat)
-	w.SetChain("task:a")
+	w.SetChain("task:a", "")
 	ctx := WithTurn(t.Context(), w)
 	s.End(w)
 	next, err := s.Renew(ctx)

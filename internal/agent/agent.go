@@ -205,7 +205,7 @@ type Chat struct {
 	UpdatedAt    int64  `json:"updatedAt"`
 	// Asked is when the owner wrote the message this run answers; zero when somebody or something else started it.
 	Asked time.Time `json:"-"`
-	// ByHand says that somebody started the task of this run now and waits for it.
+	// ByHand says that somebody asked live for what the chat does: with a message, or by starting its task now.
 	ByHand bool `json:"-"`
 	// external says that an external agent has worked in this chat.
 	external bool
@@ -318,7 +318,7 @@ func (s *Service) forget(ctx context.Context, chat string) {
 }
 
 func fromRow(r db.AgentChat) Chat {
-	return Chat{ID: r.ID, Title: r.Title, TitleBy: r.TitleBy, Source: r.Source, App: r.App, TaskID: r.TaskID, Event: r.Event, Client: r.Client, Token: r.TokenID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, Cut: cutOf(r), InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CachedTokens: r.CachedTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, external: r.SessionConnection != ""}
+	return Chat{ID: r.ID, Title: r.Title, TitleBy: r.TitleBy, Source: r.Source, App: r.App, TaskID: r.TaskID, Event: r.Event, Client: r.Client, Token: r.TokenID, Connection: r.Connection, Observe: r.Observe, Status: r.Status, Error: r.Error, Cut: cutOf(r), InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CachedTokens: r.CachedTokens, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ByHand: r.ByHand != 0, external: r.SessionConnection != ""}
 }
 
 // OnAgentApp says that an agent app has worked in this chat, which only the owner may let go on.
@@ -868,7 +868,10 @@ func (s *Service) send(ctx context.Context, id string, o outgoing) (Chat, error)
 	if !goOn && wrote {
 		chat.Asked = asked
 	}
-	chat.ByHand, _ = ctx.Value(byHandKey{}).(bool)
+	if !goOn && !o.cut {
+		byHand, _ := ctx.Value(byHandKey{}).(bool)
+		chat.ByHand = byHand || wrote
+	}
 	rctx, cancel := context.WithCancel(s.base)
 	name := p.agentName()
 	if chat.byClient() {
@@ -905,6 +908,9 @@ func (s *Service) send(ctx context.Context, id string, o outgoing) (Chat, error)
 	}
 	if o.cut {
 		_, _ = s.d.Q.SetAgentChatWentOn(ctx, db.SetAgentChatWentOnParams{WentOnAt: s.d.Now().Unix(), ID: id})
+	}
+	if chat.ByHand != (r.ByHand != 0) {
+		_ = s.d.Q.SetAgentChatByHand(ctx, db.SetAgentChatByHandParams{ByHand: 1 - r.ByHand, ID: id})
 	}
 	_ = s.d.Q.SetAgentChatStatus(ctx, db.SetAgentChatStatusParams{ID: id, Status: StatusRunning, Error: "", UpdatedAt: s.d.Now().Unix()})
 	s.Ring(id)

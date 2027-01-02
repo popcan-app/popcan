@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"github.com/popcan-app/popcan/internal/agenttools"
@@ -89,11 +88,6 @@ func (f fleetProfiles) CloseApp(ctx context.Context, pkg string, user int, watch
 		if !c.Hello().Has(deviceapi.FeatureAppClose) {
 			return slots.ErrCannot
 		}
-		for _, d := range f.m.Watched() {
-			if !slices.Contains(watched, d) {
-				watched = append(watched, d)
-			}
-		}
 		r, err := c.CloseApp(ctx, pkg, user, watched)
 		switch {
 		case deviceapi.Code(err) == "not_found":
@@ -108,6 +102,8 @@ func (f fleetProfiles) CloseApp(ctx context.Context, pkg string, user int, watch
 	})
 	return kept, err
 }
+
+func (f fleetProfiles) Watched() []int { return f.m.Watched() }
 
 func (f fleetProfiles) Open(ctx context.Context) (map[string][]int, error) {
 	out := map[string][]int{}
@@ -196,7 +192,7 @@ func (a *App) syncSlots(ctx context.Context) {
 			}
 		}
 		if procs != nil {
-			a.takePile(ctx, frozen)
+			a.setPile(frozen)
 		}
 		if hasProfiles {
 			a.Slots.SetBudget(slots.HeadlessProfile(d.Resources.MemoryMiB, d.Resources.CPUMillis, 8))
@@ -205,6 +201,7 @@ func (a *App) syncSlots(ctx context.Context) {
 		}
 		if err == nil {
 			a.Slots.DisplaysPresent(present)
+			a.takePile(ctx)
 			a.settleChains(ctx)
 		}
 	}

@@ -105,9 +105,12 @@ type App struct {
 	openedNow  func() time.Time
 	// chainsKnown says that whoever knows what an automation still waits for is there. Until then none is over.
 	chainsKnown atomic.Bool
-	tidyApps    chan struct{}
-	drives      drives
-	Works       *work.Service
+	// pile are the apps that were frozen at the start, until they are looked through.
+	pile     []string
+	pileMu   sync.Mutex
+	tidyApps chan struct{}
+	drives   drives
+	Works    *work.Service
 	// Sessions are the separate sessions of the phone's browser.
 	Sessions *browsersessions.Service
 	Traces   *trace.Store

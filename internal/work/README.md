@@ -24,6 +24,6 @@ HTTP: `works-list` (`devices.read`) shows every live work with its leases, named
 
 `Queued` says why (`reason`), how long the owner keeps the main screen at most (`freeInMs`) and what works now (`next`). `ForChat` ties a work to a chat and to the time the owner wrote there, `OwnerWait` says that a chat waits for the owner, `Give` hands it the main screen, and `Waits` hears when a wait begins or ends (DECISIONS 452).
 
-`SetChain` ties a work to the automation it belongs to (`internal/opened`); `Renew` keeps it. `Granted` hears that such a work got the phone, before whoever asked for it does, `Ending` that it is over while it still holds its lease, and `InChain` says whether another live work belongs to the same automation (DECISIONS 640).
+`SetChain` ties a work to the automation it belongs to (`internal/opened`) and to the chat that does it; `Renew` keeps it. `Granted` hears that such a work got the phone, before whoever asked for it does, `Ending` that it is over while it still holds its lease, and `InChain` says whether another live work belongs to the same automation (DECISIONS 640).
 
 `Pause` lets a lease go while a work waits for something outside the phone, and answers how to take the same lease back (DECISIONS 151). A work that others run in, that queues or that holds nothing keeps what it has.

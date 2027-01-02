@@ -223,7 +223,9 @@ type Work struct {
 	endLater bool
 	chat     string
 	chain    string
-	asked    time.Time
+	// chainChat is the chat of the chain.
+	chainChat string
+	asked     time.Time
 }
 
 func (w *Work) Attached(mk func() any) any {
@@ -333,7 +335,7 @@ func (s *Service) Renew(ctx context.Context) (*Work, error) {
 		return nil, err
 	}
 	old.mu.Lock()
-	w.attached, w.chat, w.asked, w.chain = old.attached, old.chat, old.asked, old.chain
+	w.attached, w.chat, w.asked, w.chain, w.chainChat = old.attached, old.chat, old.asked, old.chain, old.chainChat
 	old.mu.Unlock()
 	st.w = w
 	s.record(w.ID, "lease", map[string]string{"event": "renewed", "from": old.ID})

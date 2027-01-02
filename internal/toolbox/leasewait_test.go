@@ -18,6 +18,7 @@ type front struct{ pkg string }
 func (front) EnsureClone(context.Context, string, string) (int, error) { return 0, nil }
 func (front) FreezeApp(context.Context, string, int, bool) error       { return nil }
 func (front) Open(context.Context) (map[string][]int, error)           { return nil, nil }
+func (front) Watched() []int                                           { return nil }
 func (front) CloseApp(context.Context, string, int, []int) (string, error) {
 	return "", slots.ErrCannot
 }

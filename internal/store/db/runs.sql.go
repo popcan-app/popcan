@@ -20,7 +20,7 @@ func (q *Queries) FailInterruptedRuns(ctx context.Context, finishedAt int64) err
 }
 
 const getRun = `-- name: GetRun :one
-SELECT id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile, continued_as, for_task, event, app_version, draft FROM runs WHERE id = ?
+SELECT id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile, continued_as, for_task, event, app_version, draft, chain FROM runs WHERE id = ?
 `
 
 func (q *Queries) GetRun(ctx context.Context, id string) (Run, error) {
@@ -55,13 +55,14 @@ func (q *Queries) GetRun(ctx context.Context, id string) (Run, error) {
 		&i.Event,
 		&i.AppVersion,
 		&i.Draft,
+		&i.Chain,
 	)
 	return i, err
 }
 
 const insertRun = `-- name: InsertRun :exec
-INSERT INTO runs (id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile, event, for_task, app_version, draft)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO runs (id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile, event, for_task, app_version, draft, chain)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET status = excluded.status, steps = excluded.steps, logs = excluded.logs, result = excluded.result,
   error = excluded.error, started_at = excluded.started_at, finished_at = excluded.finished_at, work_id = excluded.work_id, failure = excluded.failure, display = excluded.display, app_version = excluded.app_version
 `
@@ -94,6 +95,7 @@ type InsertRunParams struct {
 	ForTask    string
 	AppVersion string
 	Draft      int64
+	Chain      string
 }
 
 func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) error {
@@ -125,6 +127,7 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) error {
 		arg.ForTask,
 		arg.AppVersion,
 		arg.Draft,
+		arg.Chain,
 	)
 	return err
 }
@@ -216,7 +219,7 @@ func (q *Queries) LastRunsByRef(ctx context.Context, refs []string) ([]LastRunsB
 }
 
 const listRuns = `-- name: ListRuns :many
-SELECT id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile, continued_as, for_task, event, app_version, draft FROM runs WHERE (CAST(?1 AS TEXT) = '' OR skill = ?1) AND (CAST(?2 AS TEXT) = '' OR task_id = ?2)
+SELECT id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile, continued_as, for_task, event, app_version, draft, chain FROM runs WHERE (CAST(?1 AS TEXT) = '' OR skill = ?1) AND (CAST(?2 AS TEXT) = '' OR task_id = ?2)
 AND (CAST(?3 AS TEXT) = '' OR caller_id = ?3)
 ORDER BY queued_at DESC, rowid DESC LIMIT ?4
 `
@@ -271,6 +274,7 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, erro
 			&i.Event,
 			&i.AppVersion,
 			&i.Draft,
+			&i.Chain,
 		); err != nil {
 			return nil, err
 		}
@@ -286,7 +290,7 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]Run, erro
 }
 
 const listRunsBefore = `-- name: ListRunsBefore :many
-SELECT id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile, continued_as, for_task, event, app_version, draft FROM runs WHERE (CAST(?1 AS TEXT) = '' OR caller_id = ?1)
+SELECT id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile, continued_as, for_task, event, app_version, draft, chain FROM runs WHERE (CAST(?1 AS TEXT) = '' OR caller_id = ?1)
 AND queued_at <= ?2 AND (queued_at < ?2 OR id < CAST(?3 AS TEXT))
 ORDER BY queued_at DESC, id DESC LIMIT ?4
 `
@@ -341,6 +345,7 @@ func (q *Queries) ListRunsBefore(ctx context.Context, arg ListRunsBeforeParams) 
 			&i.Event,
 			&i.AppVersion,
 			&i.Draft,
+			&i.Chain,
 		); err != nil {
 			return nil, err
 		}
@@ -516,7 +521,7 @@ func (q *Queries) RunsForReport(ctx context.Context, queuedAt int64) ([]RunsForR
 }
 
 const waitingRuns = `-- name: WaitingRuns :many
-SELECT id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile, continued_as, for_task, event, app_version, draft FROM runs WHERE status = 'waiting' ORDER BY queued_at LIMIT 500
+SELECT id, ref, skill, function, caller, caller_kind, task_id, device, display, status, steps, logs, result, error, queued_at, started_at, finished_at, caller_id, work_id, params, failure, resume_of, profile, continued_as, for_task, event, app_version, draft, chain FROM runs WHERE status = 'waiting' ORDER BY queued_at LIMIT 500
 `
 
 func (q *Queries) WaitingRuns(ctx context.Context) ([]Run, error) {
@@ -557,6 +562,7 @@ func (q *Queries) WaitingRuns(ctx context.Context) ([]Run, error) {
 			&i.Event,
 			&i.AppVersion,
 			&i.Draft,
+			&i.Chain,
 		); err != nil {
 			return nil, err
 		}

@@ -35,7 +35,13 @@ type chain struct {
 	before   map[string]bool
 	known    bool
 	displays []int
-	idle     bool
+	// claims are the apps it opened while they were another chain's. The first of them that is not over has the row.
+	claims map[string]bool
+	idle   bool
+}
+
+func (c *chain) on(display int) bool {
+	return slices.Contains(c.displays, display) || display == mainDisplay && slices.Contains(c.displays, ownersMain)
 }
 
 type app struct {
@@ -75,13 +81,17 @@ func New(ctx context.Context, o Options) (*Service, error) {
 		return nil, err
 	}
 	for _, r := range chains {
-		c := &chain{chat: r.Chat, before: map[string]bool{}}
-		var before []string
+		c := &chain{chat: r.Chat, before: map[string]bool{}, claims: map[string]bool{}}
+		var before, claims []string
 		c.known = json.Unmarshal([]byte(r.Before), &before) == nil && before != nil
 		for _, a := range before {
 			c.before[a] = true
 		}
 		_ = json.Unmarshal([]byte(r.Displays), &c.displays)
+		_ = json.Unmarshal([]byte(r.Claims), &claims)
+		for _, a := range claims {
+			c.claims[a] = true
+		}
 		s.chains[r.Chain] = c
 	}
 	apps, err := o.Q.OpenedApps(ctx)
@@ -106,7 +116,8 @@ func (s *Service) putChain(ctx context.Context, name string, c *chain) {
 		before, _ = json.Marshal(append([]string{}, slices.Sorted(maps.Keys(c.before))...))
 	}
 	displays, _ := json.Marshal(append([]int{}, c.displays...))
-	s.kept("chain", s.o.Q.PutAppChain(ctx, db.PutAppChainParams{Chain: name, Chat: c.chat, Before: string(before), Displays: string(displays)}))
+	claims, _ := json.Marshal(append([]string{}, slices.Sorted(maps.Keys(c.claims))...))
+	s.kept("chain", s.o.Q.PutAppChain(ctx, db.PutAppChainParams{Chain: name, Chat: c.chat, Before: string(before), Displays: string(displays), Claims: string(claims)}))
 }
 
 func (s *Service) putApp(ctx context.Context, name string, a app) {
@@ -136,15 +147,10 @@ func (s *Service) Begin(ctx context.Context, name, chat string, display int, own
 	s.mu.Unlock()
 	fresh := c == nil
 	if fresh {
-		c = &chain{before: map[string]bool{}}
+		c = &chain{before: map[string]bool{}, claims: map[string]bool{}}
 		list, err := open()
-		c.known = err == nil
 		s.mu.Lock()
-		for _, x := range list {
-			if _, ours := s.apps[x.App]; !ours {
-				c.before[x.App] = true
-			}
-		}
+		s.saw(c, list, err)
 		s.mu.Unlock()
 	}
 	s.mu.Lock()
@@ -169,7 +175,35 @@ func (s *Service) Begin(ctx context.Context, name, chat string, display int, own
 	s.putChain(ctx, name, c)
 }
 
-// Launching notes an app right before a chain opens it. What another automation has open and still needs stays that one's.
+func (s *Service) saw(c *chain, list []Shown, err error) {
+	c.known = err == nil
+	for _, x := range list {
+		if _, ours := s.apps[x.App]; !ours {
+			c.before[x.App] = true
+		}
+	}
+}
+
+// Know looks once more for a chain that could not when it began, before it opens an app.
+func (s *Service) Know(ctx context.Context, name string, open func() ([]Shown, error)) {
+	s.mu.Lock()
+	c := s.chains[name]
+	blind := c != nil && !c.known
+	s.mu.Unlock()
+	if !blind {
+		return
+	}
+	list, err := open()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err == nil && s.chains[name] == c && !c.known {
+		s.saw(c, list, nil)
+		s.putChain(ctx, name, c)
+	}
+}
+
+// Launching notes an app right before a chain opens it. What another automation has open and still needs is the chain's
+// only after that one.
 func (s *Service) Launching(ctx context.Context, name, target string) {
 	if s.o.Skip(target) {
 		return
@@ -185,33 +219,52 @@ func (s *Service) note(ctx context.Context, name, target string) {
 		return
 	}
 	if a, ok := s.apps[target]; ok && a.over == 0 && (a.chain == name || s.chains[a.chain] != nil) {
+		if a.chain != name && !c.claims[target] {
+			c.claims[target] = true
+			s.putChain(ctx, name, c)
+		}
 		return
 	}
 	s.putApp(ctx, target, app{chain: name})
 }
 
-// OwnerHas is told of an app that somebody opened themselves, or had opened while they wait for it. No automation closes it.
+// OwnerHas is told of an app that somebody opens or works with themselves: it is no automation's any more.
 func (s *Service) OwnerHas(ctx context.Context, target string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.free(ctx, target)
+}
+
+// free takes an app from every chain. Those that go on find it open as if it had been before them.
+func (s *Service) free(ctx context.Context, target string) {
 	s.dropApp(ctx, target)
+	if s.o.Skip(target) {
+		return
+	}
 	for name, c := range s.chains {
-		if c.known && !c.before[target] {
+		if !c.before[target] || c.claims[target] {
 			c.before[target] = true
+			delete(c.claims, target)
 			s.putChain(ctx, name, c)
 		}
 	}
 }
 
-// Touched is told which app is in front after somebody worked on the phone by hand. While its automation goes on that is
-// help, such as a sign-in, and says nothing about the app.
-func (s *Service) Touched(ctx context.Context, target string) {
+// Touched is told which app is in front on a display after somebody worked there by hand. On a display of its automation
+// that is help, such as a sign-in, and says nothing about the app.
+func (s *Service) Touched(ctx context.Context, target string, display int) {
 	s.mu.Lock()
-	over := s.apps[target].over > 0
-	s.mu.Unlock()
-	if over {
-		s.OwnerHas(ctx, target)
+	defer s.mu.Unlock()
+	a, noted := s.apps[target]
+	for name, c := range s.chains {
+		mine := noted && a.over == 0 && (a.chain == name || c.claims[target])
+		// What a chain reached through a link on its own display is not noted yet.
+		linked := !noted && display != mainDisplay
+		if (mine || linked) && c.on(display) {
+			return
+		}
 	}
+	s.free(ctx, target)
 }
 
 // Owner is told that the owner uses the main screen. From then on only what a chain is known to have opened there is its.
@@ -281,25 +334,48 @@ func (s *Service) Over(ctx context.Context, name string, shown []Shown) {
 	}
 	now := s.o.Now().Unix()
 	for _, target := range slices.Sorted(maps.Keys(s.apps)) {
-		if a := s.apps[target]; a.chain == name && a.over == 0 {
-			s.putApp(ctx, target, app{chain: name, over: now})
+		if a := s.apps[target]; a.chain != name || a.over > 0 {
+			continue
 		}
+		if next := s.claimant(name, target); next != "" {
+			s.putApp(ctx, target, app{chain: next})
+			delete(s.chains[next].claims, target)
+			s.putChain(ctx, next, s.chains[next])
+			continue
+		}
+		s.putApp(ctx, target, app{chain: name, over: now})
 	}
 	s.dropChain(ctx, name)
+}
+
+// claimant is another chain that goes on and opened the app too.
+func (s *Service) claimant(name, target string) string {
+	for _, other := range slices.Sorted(maps.Keys(s.chains)) {
+		if other != name && s.chains[other].claims[target] {
+			return other
+		}
+	}
+	return ""
 }
 
 // Leave ends a chain whose apps stay open, and says which they are.
 func (s *Service) Leave(ctx context.Context, name string) []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var out []string
-	for _, target := range slices.Sorted(maps.Keys(s.apps)) {
-		if s.apps[target].chain == name {
-			s.dropApp(ctx, target)
+	out := []string{}
+	if c := s.chains[name]; c != nil {
+		out = slices.AppendSeq(out, maps.Keys(c.claims))
+	}
+	for target, a := range s.apps {
+		if a.chain == name {
 			out = append(out, target)
 		}
 	}
+	slices.Sort(out)
 	s.dropChain(ctx, name)
+	for _, target := range out {
+		s.free(ctx, target)
+	}
 	return out
 }
 
@@ -327,6 +403,14 @@ func (s *Service) Any() bool {
 		}
 	}
 	return false
+}
+
+// Follows says whether it matters which app somebody opens by hand.
+func (s *Service) Follows() bool {
+	s.mu.Lock()
+	going := len(s.chains) > 0
+	s.mu.Unlock()
+	return going || s.Any()
 }
 
 // Waits says whether an app waits to be closed.

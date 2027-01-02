@@ -14,15 +14,22 @@ type fakeOpened struct {
 	due     []string
 	touched []string
 	owner   int
+	going   bool
+	// soon are due, but needed again within minutes.
+	soon []string
 }
 
 func (o *fakeOpened) Due(context.Context) []string {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return slices.Clone(o.due)
+	return slices.DeleteFunc(slices.Clone(o.due), func(a string) bool { return slices.Contains(o.soon, a) })
 }
 
-func (o *fakeOpened) Waits(app string) bool { return slices.Contains(o.Due(context.Background()), app) }
+func (o *fakeOpened) Waits(app string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return slices.Contains(o.due, app)
+}
 
 func (o *fakeOpened) Closed(_ context.Context, app string) {
 	o.mu.Lock()
@@ -30,7 +37,7 @@ func (o *fakeOpened) Closed(_ context.Context, app string) {
 	o.due = slices.DeleteFunc(o.due, func(a string) bool { return a == app })
 }
 
-func (o *fakeOpened) Touched(ctx context.Context, app string) {
+func (o *fakeOpened) Touched(ctx context.Context, app string, _ int) {
 	o.Closed(ctx, app)
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -40,6 +47,8 @@ func (o *fakeOpened) Touched(ctx context.Context, app string) {
 func (o *fakeOpened) Owner(context.Context) { o.mu.Lock(); o.owner++; o.mu.Unlock() }
 
 func (o *fakeOpened) Any() bool { o.mu.Lock(); defer o.mu.Unlock(); return len(o.due) > 0 }
+
+func (o *fakeOpened) Follows() bool { return o.going || o.Any() }
 
 func (o *fakeOpened) add(apps ...string) { o.mu.Lock(); o.due = append(o.due, apps...); o.mu.Unlock() }
 
@@ -277,4 +286,170 @@ func TestAnAppTheOwnerOpensAfterwardsStays(t *testing.T) {
 	if len(prof.closed) > 0 {
 		t.Fatal("closed what the owner looks at")
 	}
+}
+
+func TestTheOwnerIsFollowedWhileAnAutomationGoes(t *testing.T) {
+	t.Parallel()
+	m, prof, o := closer(t)
+	o.going = true
+	prof.show(target)
+	m.Touched(0)
+	waitFor(t, func() bool { o.mu.Lock(); defer o.mu.Unlock(); return slices.Contains(o.touched, target) })
+}
+
+// keeper has an app on a display of its own that the phone would not close.
+func keeper(t *testing.T, why string) (m *Manager, prof *fakeProfiles, o *fakeOpened, c *clock, display int) {
+	t.Helper()
+	prof, c, o = &fakeProfiles{}, &clock{t: t0}, &fakeOpened{}
+	m = NewManager(&fakeOps{}, c.now)
+	m.SetProfileOps(prof)
+	m.SetBudget(HeadlessProfile(0, 0, 2))
+	m.SetOpened(o)
+	h := take(t, m, "a", SurfaceAny, target)
+	l, _ := h.Lease()
+	prof.open = map[string][]int{target: {l.Display}}
+	prof.closing = func(string) (string, error) { return why, nil }
+	o.add(target)
+	h.Release()
+	return m, prof, o, c, l.Display
+}
+
+func has(m *Manager, display int) bool {
+	return slices.ContainsFunc(m.Snapshot().Displays, func(d Display) bool { return d.ID == display })
+}
+
+func TestWhatPlaysKeepsItsDisplayWhenItIsNeededAgainSoon(t *testing.T) {
+	t.Parallel()
+	for name, then := range map[string]func(prof *fakeProfiles, o *fakeOpened){
+		"due again soon": func(_ *fakeProfiles, o *fakeOpened) { o.soon = []string{target} },
+		"the phone is silent": func(prof *fakeProfiles, _ *fakeOpened) {
+			prof.closing = func(string) (string, error) { return "", errors.New("slow") }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m, prof, o, c, display := keeper(t, "playing")
+			then(prof, o)
+			m.Tidy(t.Context())
+			c.add(3 * time.Minute)
+			m.Sweep(t.Context())
+			if !has(m, display) || prof.stopped(target) {
+				t.Fatal("its display went, or it was frozen")
+			}
+			prof.closing = nil
+			m.Tidy(t.Context())
+			c.add(3 * time.Minute)
+			m.Sweep(t.Context())
+			if has(m, display) || o.Any() {
+				t.Fatal("nothing ended once it was silent")
+			}
+		})
+	}
+}
+
+func TestAServiceThatNeverEndsOnlyRests(t *testing.T) {
+	t.Parallel()
+	m, prof, o, c, display := keeper(t, "service")
+	pass := func() {
+		m.Tidy(t.Context())
+		m.Sweep(t.Context())
+	}
+	asked := func() int { return len(prof.watched) }
+	c.add(29 * time.Minute)
+	pass()
+	if prof.stopped(target) || !has(m, display) {
+		t.Fatal("a download of half an hour was cut off")
+	}
+	c.add(time.Minute)
+	pass()
+	if !prof.stopped(target) || !o.Any() || has(m, display) {
+		t.Fatalf("frozen %v, noted %v, display %v", prof.stopped(target), o.Any(), has(m, display))
+	}
+	n := asked()
+	c.add(9 * time.Minute)
+	pass()
+	if asked() != n {
+		t.Fatal("asked again within ten minutes")
+	}
+	prof.closing = nil
+	c.add(time.Minute)
+	pass()
+	if asked() != n+1 || o.Any() {
+		t.Fatal("not closed once the service ended")
+	}
+}
+
+func TestAServiceOnTheMainScreenIsNotFrozen(t *testing.T) {
+	t.Parallel()
+	m, prof, _, c, _ := keeper(t, "service")
+	prof.open = map[string][]int{target: {0}}
+	c.add(time.Hour)
+	m.Tidy(t.Context())
+	if prof.stopped(target) {
+		t.Fatal("frozen")
+	}
+}
+
+func TestADisplayTheOwnerTookStaysTheirsAfterTheRun(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		then func(m *Manager, prof *fakeProfiles, c *clock, display int)
+		want bool
+	}{
+		"at once":       {func(*Manager, *fakeProfiles, *clock, int) {}, true},
+		"given back":    {func(m *Manager, _ *fakeProfiles, _ *clock, d int) { _ = m.OwnerAction(d, ActionRelease) }, false},
+		"after a while": {func(_ *Manager, _ *fakeProfiles, c *clock, _ int) { c.add(ownerPresence) }, false},
+		"touched in the while": {func(m *Manager, _ *fakeProfiles, c *clock, d int) {
+			c.add(time.Minute)
+			m.Touched(d)
+			c.add(90 * time.Second)
+		}, true},
+		"looked at until just now": {func(m *Manager, prof *fakeProfiles, c *clock, d int) {
+			prof.looks = []int{d}
+			c.add(time.Hour)
+			m.Sweep(context.Background())
+			prof.looks = nil
+			c.add(time.Minute)
+		}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m, prof, o := closer(t)
+			clk := &clock{t: t0}
+			m.now = clk.now
+			h := take(t, m, "a", SurfaceAny, target)
+			l, _ := h.Lease()
+			if err := m.OwnerAction(l.Display, ActionTakeover); err != nil {
+				t.Fatal(err)
+			}
+			c.then(m, prof, clk, l.Display)
+			o.add(target)
+			h.Release()
+			if len(prof.watched) != 1 || slices.Contains(prof.watched[0], l.Display) != c.want {
+				t.Fatalf("watched %v, display %d", prof.watched, l.Display)
+			}
+		})
+	}
+}
+
+func TestWhoOpensAnAppWaitsForItsClosing(t *testing.T) {
+	t.Parallel()
+	m, prof, o := closer(t)
+	o.add(target)
+	in, out := make(chan struct{}), make(chan struct{})
+	prof.closing = func(string) (string, error) { close(in); <-out; return "", nil }
+	done := make(chan struct{})
+	go func() { m.Tidy(context.Background()); close(done) }()
+	<-in
+	m.Settled(t.Context(), "com.example.other")
+	opens := make(chan struct{})
+	go func() { m.Settled(context.Background(), target); close(opens) }()
+	select {
+	case <-opens:
+		t.Fatal("opened while it is being closed")
+	case <-time.After(30 * time.Millisecond):
+	}
+	close(out)
+	<-opens
+	<-done
 }

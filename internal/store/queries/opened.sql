@@ -2,8 +2,8 @@
 SELECT * FROM app_chains ORDER BY chain;
 
 -- name: PutAppChain :exec
-INSERT INTO app_chains (chain, chat, before, displays) VALUES (?, ?, ?, ?)
-ON CONFLICT (chain) DO UPDATE SET chat = excluded.chat, before = excluded.before, displays = excluded.displays;
+INSERT INTO app_chains (chain, chat, before, displays, claims) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (chain) DO UPDATE SET chat = excluded.chat, before = excluded.before, displays = excluded.displays, claims = excluded.claims;
 
 -- name: DropAppChain :exec
 DELETE FROM app_chains WHERE chain = ?;

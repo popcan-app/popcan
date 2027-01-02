@@ -297,7 +297,7 @@ func (a *App) wireAgent(ctx context.Context) error {
 		}
 	})
 
-	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Workers: capacity.Max + capacity.Half(capacity.Max), Units: a.Capacity.Runs(), UnitWait: runLeaseWait, Outside: capacity.NewSem(func() int { return capacity.Half(a.Capacity.Limit()) }), Leases: runLeases{works: a.Works, skills: ag.Skills, sessions: a.Sessions, begun: a.runBegun, chain: a.runChain, leaves: a.leavesOpen}, Hide: a.hide, TaskOf: a.chatTask, AppVersion: a.skillAppVersion})
+	ag.Runs = runs.New(q, ag.Skills, now, runs.Config{Workers: capacity.Max + capacity.Half(capacity.Max), Units: a.Capacity.Runs(), UnitWait: runLeaseWait, Outside: capacity.NewSem(func() int { return capacity.Half(a.Capacity.Limit()) }), Leases: runLeases{works: a.Works, skills: ag.Skills, sessions: a.Sessions, begun: a.runBegun, leaves: a.leavesOpen}, Hide: a.hide, TaskOf: a.chatTask, Chain: a.runChain, AppVersion: a.skillAppVersion})
 	ag.VisitorRuns = runs.New(q, ag.Skills, now, runs.Config{Workers: visitorWorkers, Queue: visitorQueue, Hide: a.hide})
 	// Starting fails what the last server left unfinished, so both start before anything can run.
 	ag.VisitorRuns.Start(ctx)
@@ -577,6 +577,8 @@ func (a *App) wireAgent(ctx context.Context) error {
 	ag.Tasks.Fire(ctx, "server-started")
 	ag.Agent.GoOnCut(ctx)
 	a.chainsKnown.Store(true)
+	// Closed first: what the stop cuts off goes on after the start, so no automation is over because of it.
+	a.closers = append(a.closers, func() error { a.chainsKnown.Store(false); return nil })
 	return nil
 }
 

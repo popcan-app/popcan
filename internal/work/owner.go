@@ -46,10 +46,11 @@ func (s *Service) ForChat(w *Work, chat string, asked time.Time) {
 	w.mu.Unlock()
 }
 
-// SetChain says which automation a work belongs to (internal/opened). Without one somebody asked for it live.
-func (w *Work) SetChain(chain string) {
+// SetChain says which automation a work belongs to (internal/opened), and the chat that does it, if one does. Without
+// one somebody asked for it live.
+func (w *Work) SetChain(chain, chat string) {
 	w.mu.Lock()
-	w.chain = chain
+	w.chain, w.chainChat = chain, chat
 	w.mu.Unlock()
 }
 
@@ -57,6 +58,13 @@ func (w *Work) Chain() string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.chain
+}
+
+// ChainChat is the chat of the work's automation, also for a run that the chat started.
+func (w *Work) ChainChat() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.chainChat
 }
 
 // Chat is the chat a work is for, if it is for one.

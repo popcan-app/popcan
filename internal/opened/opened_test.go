@@ -150,7 +150,7 @@ func TestTheOwnersUseKeepsAnApp(t *testing.T) {
 	ctx := t.Context()
 	e.begin("task:a", 0)
 	e.Launching(ctx, "task:a", shop)
-	e.Touched(ctx, shop)
+	e.Touched(ctx, shop, 0)
 	e.Launching(ctx, "task:a", notes)
 	e.OwnerHas(ctx, notes)
 	e.Launching(ctx, "task:a", notes)
@@ -159,7 +159,7 @@ func TestTheOwnersUseKeepsAnApp(t *testing.T) {
 	e.begin("task:a", 0)
 	e.Over(ctx, "task:a", []opened.Shown{{App: "com.example.theirs", Display: 0}})
 	e.due(shop)
-	e.Touched(ctx, shop)
+	e.Touched(ctx, shop, 0)
 	e.due()
 }
 
@@ -192,4 +192,94 @@ func TestIdleTwiceInARow(t *testing.T) {
 	if e.Idle("task:a", true) || e.Idle("task:unknown", true) {
 		t.Fatal("over right after it got the phone again")
 	}
+}
+
+func TestWhatTheOwnerOpensWhileAChainGoesStays(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		before, after int
+		opened        bool
+		want          []string
+	}{
+		"before the chain opens it, on the main screen":        {before: 0, opened: true},
+		"help on the display of the chain":                     {before: -1, after: 3, opened: true, want: []string{shop}},
+		"the chain's app on the main screen":                   {before: -1, after: 0, opened: true},
+		"what the chain reached through a link on its display": {before: 3, want: []string{shop}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := setup(t)
+			ctx := t.Context()
+			e.begin("task:a", 3)
+			if c.before >= 0 {
+				e.Touched(ctx, shop, c.before)
+				e.again()
+			}
+			if c.opened {
+				e.Launching(ctx, "task:a", shop)
+				e.Touched(ctx, shop, c.after)
+			}
+			e.Over(ctx, "task:a", []opened.Shown{{App: shop, Display: 3}})
+			e.due(c.want...)
+		})
+	}
+}
+
+func TestAnAppOfTwoChainsStaysUntilBothAreOver(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	ctx := t.Context()
+	for i, name := range []string{"task:a", "task:b", "task:c"} {
+		e.begin(name, i+1)
+		e.Launching(ctx, name, shop)
+	}
+	for _, name := range []string{"task:a", "task:b"} {
+		e.again()
+		e.Over(ctx, name, nil)
+		e.due()
+	}
+	e.again()
+	e.Over(ctx, "task:c", nil)
+	e.due(shop)
+}
+
+func TestAnAppLeftOpenIsNoOtherChains(t *testing.T) {
+	t.Parallel()
+	for name, first := range map[string]string{"it opened the app": "task:radio", "it opened the app second": "task:other"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := setup(t)
+			ctx := t.Context()
+			second := map[string]string{"task:radio": "task:other", "task:other": "task:radio"}[first]
+			e.begin(first, 1)
+			e.Launching(ctx, first, shop)
+			e.begin(second, 2)
+			if second == "task:radio" {
+				e.Launching(ctx, second, shop)
+			}
+			if got := e.Leave(ctx, "task:radio"); !slices.Equal(got, []string{shop}) {
+				t.Fatal(got)
+			}
+			e.again()
+			e.Launching(ctx, "task:other", shop)
+			e.Over(ctx, "task:other", []opened.Shown{{App: shop, Display: 2}})
+			e.due()
+		})
+	}
+}
+
+func TestAChainLooksAgainBeforeItOpensAnApp(t *testing.T) {
+	t.Parallel()
+	e := setup(t)
+	ctx := t.Context()
+	blind := func() ([]opened.Shown, error) { return nil, errors.New("gone") }
+	e.Begin(ctx, "task:a", "", 0, false, blind)
+	e.Know(ctx, "task:a", blind)
+	e.Know(ctx, "task:a", func() ([]opened.Shown, error) { return []opened.Shown{{App: notes}}, nil })
+	e.Know(ctx, "task:a", func() ([]opened.Shown, error) { t.Error("looked a third time"); return nil, nil })
+	e.again()
+	e.Launching(ctx, "task:a", notes)
+	e.Launching(ctx, "task:a", shop)
+	e.Over(ctx, "task:a", nil)
+	e.due(shop)
 }

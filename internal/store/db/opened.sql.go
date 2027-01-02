@@ -10,7 +10,7 @@ import (
 )
 
 const appChains = `-- name: AppChains :many
-SELECT chain, chat, "before", displays FROM app_chains ORDER BY chain
+SELECT chain, chat, "before", displays, claims FROM app_chains ORDER BY chain
 `
 
 func (q *Queries) AppChains(ctx context.Context) ([]AppChain, error) {
@@ -27,6 +27,7 @@ func (q *Queries) AppChains(ctx context.Context) ([]AppChain, error) {
 			&i.Chat,
 			&i.Before,
 			&i.Displays,
+			&i.Claims,
 		); err != nil {
 			return nil, err
 		}
@@ -87,8 +88,8 @@ func (q *Queries) OpenedApps(ctx context.Context) ([]OpenedApp, error) {
 }
 
 const putAppChain = `-- name: PutAppChain :exec
-INSERT INTO app_chains (chain, chat, before, displays) VALUES (?, ?, ?, ?)
-ON CONFLICT (chain) DO UPDATE SET chat = excluded.chat, before = excluded.before, displays = excluded.displays
+INSERT INTO app_chains (chain, chat, before, displays, claims) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (chain) DO UPDATE SET chat = excluded.chat, before = excluded.before, displays = excluded.displays, claims = excluded.claims
 `
 
 type PutAppChainParams struct {
@@ -96,6 +97,7 @@ type PutAppChainParams struct {
 	Chat     string
 	Before   string
 	Displays string
+	Claims   string
 }
 
 func (q *Queries) PutAppChain(ctx context.Context, arg PutAppChainParams) error {
@@ -104,6 +106,7 @@ func (q *Queries) PutAppChain(ctx context.Context, arg PutAppChainParams) error 
 		arg.Chat,
 		arg.Before,
 		arg.Displays,
+		arg.Claims,
 	)
 	return err
 }

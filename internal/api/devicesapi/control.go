@@ -358,7 +358,20 @@ func (h *Handler) registerControl(s *api.Server) {
 	api.Register(s, op("devices-notifications-open", http.MethodPost, "/api/v1/device/notifications/{key}/open", "Open a notification", scopeWrite),
 		func(ctx context.Context, in *NotificationPath) (*Empty, error) {
 			h.use(0)
-			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error { return c.OpenNotification(ctx, in.Key, in.User) })
+			return &Empty{}, h.do(ctx, func(ctx context.Context, c *deviceapi.Client) error {
+				if h.launched != nil {
+					list, err := c.Notifications(ctx)
+					if err != nil {
+						return err
+					}
+					for _, n := range list {
+						if n.Key == in.Key && n.User == in.User {
+							h.launched(ctx, deviceapi.FormatAppTarget(n.Package, n.User))
+						}
+					}
+				}
+				return c.OpenNotification(ctx, in.Key, in.User)
+			})
 		})
 	api.Register(s, op("devices-notifications-action", http.MethodPost, "/api/v1/device/notifications/{key}/action", "Run a notification action", scopeWrite),
 		func(ctx context.Context, in *struct {

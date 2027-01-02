@@ -70,6 +70,7 @@ type AgentChat struct {
 	GoesOn            int64
 	WentOnAt          int64
 	CachedTokens      int64
+	ByHand            int64
 }
 
 type AgentConnection struct {
@@ -187,6 +188,7 @@ type AppChain struct {
 	Chat     string
 	Before   string
 	Displays string
+	Claims   string
 }
 
 type AppEvent struct {
@@ -1679,6 +1681,7 @@ type Run struct {
 	Event       string
 	AppVersion  string
 	Draft       int64
+	Chain       string
 }
 
 type SavedFile struct {

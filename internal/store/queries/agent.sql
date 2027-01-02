@@ -32,6 +32,9 @@ DELETE FROM agent_chats WHERE id = ?;
 -- name: SetAgentChatStatus :exec
 UPDATE agent_chats SET status = ?, error = ?, updated_at = ?, goes_on = 0 WHERE id = ?;
 
+-- name: SetAgentChatByHand :exec
+UPDATE agent_chats SET by_hand = ? WHERE id = ?;
+
 -- name: AddAgentChatUsage :exec
 UPDATE agent_chats SET input_tokens = input_tokens + ?, output_tokens = output_tokens + ?, cached_tokens = cached_tokens + ?, updated_at = ? WHERE id = ?;
 

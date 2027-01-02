@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,17 +36,19 @@ import (
 const openingSkill = `import { fn, hooks, signin, step, switchTo } from "popcan"
 const N = ["devices", "devices.control", "notifications", "apps:com.example.shop"]
 export const meta = { name: "Shop", app: "com.example.shop", needs: N }
+const O = N.filter((x) => x !== "notifications")
 const open = () => switchTo("com.example.shop")
-export const visit = fn({ why: "Look at the shop", mutates: true, needs: N }, () => { open(); return "seen" })
-export const fail = fn({ why: "Look and fail", mutates: true, needs: N }, () => { open(); throw new Error("boom") })
+export const visit = fn({ why: "Look at the shop", mutates: true, needs: O }, () => { open(); return "seen" })
+export const fail = fn({ why: "Look and fail", mutates: true, needs: O }, () => { open(); throw new Error("boom") })
 export const hold = fn({ why: "Look for long", mutates: true, needs: N }, () => {
   open()
   hooks.waitNotification({ app: "com.example.shop", words: "shipped" }, { timeoutMs: 20000 })
   return "shipped"
 })
 const code = () => step("sign in", () => signin.request({ app: "com.example.shop", fields: ["code"], reason: "To look" }))
-export const wait = fn({ why: "Look after a sign-in", mutates: true, needs: N }, () => { step("open", open); code(); return "seen" })
-export const waitFail = fn({ why: "Look and fail after a sign-in", mutates: true, needs: N }, () => { step("open", open); code(); throw new Error("boom") })
+export const wait = fn({ why: "Look after a sign-in", mutates: true, needs: O }, () => { step("open", open); code(); return "seen" })
+export const waitFirst = fn({ why: "Look once signed in", mutates: true, needs: O }, () => { code(); step("open", open); return "seen" })
+export const waitFail = fn({ why: "Look and fail after a sign-in", mutates: true, needs: O }, () => { step("open", open); code(); throw new Error("boom") })
 `
 
 type openedEnv struct{ *signInEnv }
@@ -79,6 +83,33 @@ func (e openedEnv) ready() {
 		_, err := e.a.Store.Q.GetDevicePackage(e.t.Context(), db.GetDevicePackageParams{Device: fleet.PhoneID, Package: ruledApp})
 		return err == nil
 	})
+}
+
+// deaf has the phone answer no question for its tasks until the returned func is called.
+func (e openedEnv) deaf() (hears func()) {
+	old := e.dev.Handler("tasks.list")
+	e.dev.Handle("tasks.list", func(*deviceapitest.Call) (any, error) { return nil, errors.New("not now") })
+	return func() { e.dev.Handle("tasks.list", old) }
+}
+
+// codes answers the sign-in of a waiting run.
+func (e openedEnv) codes(run string) {
+	e.t.Helper()
+	l := e.a.Surfaces.SignIn.OfRun(e.t.Context(), run)
+	if len(l) != 1 {
+		e.t.Fatalf("%+v", l)
+	}
+	e.answer(l[0].ID, signin.Answer{Values: map[string]string{"code": "4711"}})
+}
+
+// lastChat is the chat of the last start of an agent task, once it has nothing to do.
+func (e openedEnv) lastChat(task string) agent.Chat {
+	e.t.Helper()
+	got, err := e.a.Agents.Tasks.Get(e.t.Context(), task)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return e.idle(got.LastRunID)
 }
 
 func newOpenedEnv(t *testing.T) openedEnv {
@@ -659,7 +690,24 @@ func TestThePileIsClosedOnce(t *testing.T) {
 	}
 	exec("INSERT INTO audit (at, actor, action, target, detail) VALUES (200, 'owner', 'devices-apps-freeze', 'com.pile.paused', '200')")
 	exec("DELETE FROM settings WHERE key = ?", pileSetting)
-	e.a.takePile(ctx, frozen)
+	exec("INSERT INTO app_events (app, action, kind, started_by, at, until, run) VALUES ('com.pile.waits', 'used', 'skill', 'task', 100, 100, 'run_waits')")
+	exec("INSERT INTO runs (id, ref, skill, function, caller, caller_kind, device, status, steps, logs, queued_at) VALUES ('run_waits', 'com-example-shop#wait', 'com-example-shop', 'wait', 'Shop', 'task', 'phone', 'waiting', '[]', '[]', 100)")
+	exec("INSERT INTO app_events (app, action, kind, started_by, at, until) VALUES (?, 'used', 'skill', 'task', 100, 100)", ruledApp)
+	frozen = append(frozen, "com.pile.waits", ruledApp, "com.pile.woken")
+	exec("INSERT INTO app_events (app, action, kind, started_by, at, until) VALUES ('com.pile.woken', 'used', 'skill', 'task', 100, 100)")
+	for _, target := range frozen {
+		if pkg, user, _ := deviceapi.ParseAppTarget(target); pkg != "com.pile.woken" {
+			e.a.Slots.Frozen(pkg, user)
+		}
+	}
+	e.a.setPile(frozen)
+	e.a.chainsKnown.Store(false)
+	e.a.takePile(ctx)
+	if e.a.Opened.Any() {
+		t.Fatal("taken before the server knows what waits")
+	}
+	e.a.chainsKnown.Store(true)
+	e.a.takePile(ctx)
 	rows, err := q.OpenedApps(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -677,7 +725,8 @@ func TestThePileIsClosedOnce(t *testing.T) {
 	for _, app := range got {
 		e.a.Opened.Closed(ctx, app)
 	}
-	e.a.takePile(ctx, frozen)
+	e.a.setPile(frozen)
+	e.a.takePile(ctx)
 	if e.a.Opened.Any() {
 		t.Fatal("taken twice")
 	}
@@ -779,5 +828,194 @@ func TestPopcanAndTheBrowserAreNeverNoted(t *testing.T) {
 	e.a.Opened.Over(ctx, "task:x", []opened.Shown{{App: deviceShell}, {App: agenttools.Browser}})
 	if e.a.Opened.Any() {
 		t.Fatal("noted")
+	}
+}
+
+func TestWhatTheOwnerOpensByHandMeanwhileStays(t *testing.T) {
+	t.Parallel()
+	e := newOpenedEnv(t)
+	task := e.task(tasks.Input{Ref: "com-example-shop#waitFirst"})
+	e.fires()
+	r := e.runIs(runs.StatusWaiting)
+	e.home(deviceapi.Task{TaskID: 2, Package: ruledApp, Top: ruledApp + "/.Main"})
+	e.a.Slots.Touched(0)
+	e.until("it is the owner's", func() bool {
+		l, err := e.a.Store.Q.AppChains(t.Context())
+		return err == nil && len(l) == 1 && l[0].Chain == opened.Task(task.ID) && strings.Contains(l[0].Before, ruledApp)
+	})
+	e.codes(r.ID)
+	e.runIs(runs.StatusDone)
+	e.stays("the owner opened it before the run did")
+}
+
+func TestASkillInsideAnAgentTaskClosesItsApp(t *testing.T) {
+	t.Parallel()
+	e := newOpenedEnv(t)
+	m := e.model()
+	task := e.task(tasks.Input{Kind: tasks.KindAgent, Prompt: "Look at the shop"})
+	calls := func(fn string) string { return use("skills_call", map[string]any{"ref": "com-example-shop#" + fn}) }
+
+	m.push(calls("visit"))
+	e.fires()
+	e.lastChat(task.ID)
+	e.runIs(runs.StatusDone)
+	e.closes("the only call of the task is over")
+
+	for name, end := range map[string]func(run string){
+		"answered": func(run string) { e.codes(run); e.runIs(runs.StatusDone) },
+		"stopped": func(run string) {
+			if _, err := e.a.Agents.Runs.Cancel(t.Context(), run); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		e.home()
+		m.push(calls("wait"))
+		e.fires()
+		r := e.runIs(runs.StatusWaiting)
+		e.lastChat(task.ID)
+		e.dev.Update(func(s *deviceapitest.State) { s.CloseCalls = nil })
+		e.stays("the run inside waits for the owner")
+		end(r.ID)
+		e.closes("the run inside was " + name)
+	}
+
+	e.home()
+	m.push(calls("visit"), use("ask_owner", map[string]any{"question": "Which size?", "options": []string{"M", "L"}}))
+	e.fires()
+	c := e.lastChat(task.ID)
+	e.dev.Update(func(s *deviceapitest.State) { s.CloseCalls = nil })
+	e.stays("the chat waits for an answer")
+	e.reply(e.card(c.ID), `{"q1":"M"}`)
+	e.closes("the chat is over")
+}
+
+func TestASkillInsideARepairClosesItsApp(t *testing.T) {
+	t.Parallel()
+	e := newOpenedEnv(t)
+	ctx, done := e.a.chatWork(t.Context(), agent.Chat{ID: "chat_fix", Title: "Fix", Source: agent.SourceRepair})
+	if _, err := e.a.Agents.Runs.Submit(ctx, runs.Request{Ref: "com-example-shop#visit", Caller: skills.Caller{Kind: "agent", ID: agent.CallerID}, CallerLabel: "Agent"}); err != nil {
+		t.Fatal(err)
+	}
+	e.runIs(runs.StatusDone)
+	e.stays("the repair goes on")
+	done()
+	e.closes("the repair is over")
+}
+
+func TestRunNowStaysLiveAfterAWait(t *testing.T) {
+	t.Parallel()
+	now := func(e openedEnv, task tasks.Task) {
+		e.t.Helper()
+		if _, err := e.a.Agents.Tasks.RunNow(e.t.Context(), auth.Principal{Kind: "owner"}, task.ID); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	t.Run("a skill", func(t *testing.T) {
+		t.Parallel()
+		e := newOpenedEnv(t)
+		now(e, e.task(tasks.Input{Ref: "com-example-shop#waitFirst"}))
+		e.codes(e.runIs(runs.StatusWaiting).ID)
+		e.runIs(runs.StatusDone)
+		e.stays("somebody pressed Run now")
+	})
+	t.Run("an agent", func(t *testing.T) {
+		t.Parallel()
+		e := newOpenedEnv(t)
+		m := e.model()
+		task := e.task(tasks.Input{Kind: tasks.KindAgent, Prompt: "Look at the shop"})
+		m.push(use("ask_owner", map[string]any{"question": "Which size?", "options": []string{"M", "L"}}))
+		now(e, task)
+		c := e.lastChat(task.ID)
+		m.push(use("device_launch_app", map[string]any{"package": ruledApp}))
+		e.reply(e.card(c.ID), `{"q1":"M"}`)
+		e.until("the app is open", func() bool { return e.isOpen(ruledApp) })
+		e.idle(c.ID)
+		e.stays("somebody pressed Run now")
+	})
+}
+
+func TestAPhoneThatDidNotAnswerOnce(t *testing.T) {
+	t.Parallel()
+	t.Run("at the start", func(t *testing.T) {
+		t.Parallel()
+		e := newOpenedEnv(t)
+		hears := e.deaf()
+		e.a.Opened.Begin(t.Context(), "repair:chat_fix", "", 0, false, func() ([]opened.Shown, error) { return e.a.openTasks(t.Context()) })
+		hears()
+		ctx, done := e.a.chatWork(t.Context(), agent.Chat{ID: "chat_fix", Title: "Fix", Source: agent.SourceRepair})
+		dev, _ := e.a.Agents.Devices.(agentDevices)
+		if err := dev.LaunchApp(ctx, 0, ruledApp, 0); err != nil {
+			t.Fatal(err)
+		}
+		done()
+		e.closes("it looked again before it opened the app")
+	})
+	t.Run("at the end", func(t *testing.T) {
+		t.Parallel()
+		e := newOpenedEnv(t)
+		e.ownDisplay()
+		e.task(tasks.Input{Ref: "com-example-shop#wait"})
+		e.fires()
+		r := e.runIs(runs.StatusWaiting)
+		display := e.display()
+		e.dev.Update(func(s *deviceapitest.State) {
+			s.Apps = append(s.Apps, deviceapi.App{Package: "com.example.notes", Label: "Notes"})
+			s.Tasks = append(s.Tasks, deviceapi.Task{TaskID: 90, Display: display, Package: "com.example.notes", Top: "com.example.notes/.Main"})
+		})
+		hears := e.deaf()
+		if _, err := e.a.Agents.Runs.Cancel(t.Context(), r.ID); err != nil {
+			t.Fatal(err)
+		}
+		hears()
+		e.passes()
+		e.closes("the phone answers again")
+		e.until("what it reached through a link closes", func() bool { return !e.isOpen("com.example.notes") })
+	})
+}
+
+func TestTheOwnerKeepsTheAppOfANotificationTheyOpen(t *testing.T) {
+	t.Parallel()
+	e := newOpenedEnv(t)
+	e.task(tasks.Input{Ref: "com-example-shop#wait"})
+	e.fires()
+	r := e.runIs(runs.StatusWaiting)
+	e.dev.Update(func(s *deviceapitest.State) {
+		s.Notifications = append(s.Notifications, deviceapi.Notification{Key: "0|shop|1", Package: ruledApp, ID: 1, Title: "Shipped"})
+	})
+	if code, body := e.send(e.owner, http.MethodPost, "/api/v1/device/notifications/"+url.PathEscape("0|shop|1")+"/open", ""); code >= 300 {
+		t.Fatal(code, body)
+	}
+	if _, err := e.a.Agents.Runs.Cancel(t.Context(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.stays("the owner opened its notification")
+}
+
+func TestAnOrderlyStopClosesNothingThatGoesOn(t *testing.T) {
+	t.Parallel()
+	for name, kind := range map[string]string{"an agent": tasks.KindAgent, "a skill": tasks.KindScript} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newOpenedEnv(t)
+			starts := func() { e.fires(); e.runIs(runs.StatusRunning) }
+			in := tasks.Input{Kind: kind, Ref: "com-example-shop#hold"}
+			if kind == tasks.KindAgent {
+				m := e.model()
+				m.hold = make(chan struct{})
+				m.push(use("device_launch_app", map[string]any{"package": ruledApp}))
+				in = tasks.Input{Kind: kind, Prompt: "Look at the shop"}
+				starts = func() { e.fires(); m.hold <- struct{}{} }
+			}
+			e.task(in)
+			starts()
+			e.until("the app is open", func() bool { return e.isOpen(ruledApp) })
+			if err := e.a.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if !e.isOpen(ruledApp) || slices.Contains(e.state().CloseCalls, ruledApp) {
+				t.Fatal("the stop of the server closed the app")
+			}
+		})
 	}
 }

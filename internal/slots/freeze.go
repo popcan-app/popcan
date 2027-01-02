@@ -174,12 +174,17 @@ func (m *Manager) frozenLocked() bool {
 }
 
 // followLocked says whether it matters what somebody opens by hand.
-func (m *Manager) followLocked() bool { return m.frozenLocked() || m.opened != nil && m.opened.Any() }
+func (m *Manager) followLocked() bool {
+	return m.frozenLocked() || m.opened != nil && m.opened.Follows()
+}
 
 // Touched follows a display for a moment after somebody worked on it by hand: what the owner opens there must run.
 func (m *Manager) Touched(display int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if _, ok := m.taken[display]; ok {
+		m.taken[display] = m.now()
+	}
 	if m.profiles == nil || !m.followLocked() {
 		return
 	}
@@ -208,7 +213,7 @@ func (m *Manager) look(profiles ProfileOps, display int) {
 		if pkg, user, ok := profiles.Shown(ctx, display); ok {
 			m.thaw(ctx, func(a copyOf, _ int) bool { return a == copyOf{pkg, user} }, func(a copyOf) { delete(m.placed, a) })
 			if opened := m.noted(); opened != nil {
-				opened.Touched(ctx, deviceapi.FormatAppTarget(pkg, user))
+				opened.Touched(ctx, deviceapi.FormatAppTarget(pkg, user), display)
 			}
 		}
 		cancel()

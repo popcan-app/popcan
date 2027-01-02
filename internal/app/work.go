@@ -153,7 +153,7 @@ func (a *App) chatWork(ctx context.Context, c agent.Chat) (context.Context, func
 		digest.Of(w).SetMode(m)
 	}
 	a.Works.ForChat(w, c.ID, c.Asked)
-	w.SetChain(a.chatChain(ctx, c))
+	w.SetChain(a.chatChain(ctx, c), c.ID)
 	wctx := work.WithTurn(ctx, w)
 	ended := make(chan struct{})
 	stop := context.AfterFunc(wctx, func() {
@@ -190,8 +190,7 @@ type runLeases struct {
 	sessions *browsersessions.Service
 	// begun hears which run a new work is for, before it has or waits for the phone.
 	begun func(w *work.Work, run string, req runs.Request)
-	// chain names the automation a run belongs to, and leaves says whether its task keeps its app open.
-	chain  func(ctx context.Context, req runs.Request) string
+	// leaves says whether a task keeps its app open.
 	leaves func(ctx context.Context, task string) bool
 }
 
@@ -219,9 +218,7 @@ func (r runLeases) Hold(ctx context.Context, req runs.Request, label string) (co
 		if w, err = r.works.Begin(kind, callerKey(req.Caller.Kind, req.Caller.ID), label, 0); err != nil {
 			return nil, "", nil, err
 		}
-		if r.chain != nil {
-			w.SetChain(r.chain(ctx, req))
-		}
+		w.SetChain(req.Chain, req.ChainChat)
 		acquire, release = r.works.Acquire, func() { r.works.Finish(w) }
 		if r.begun != nil {
 			r.begun(w, label, req)
