@@ -21,7 +21,7 @@ The main disk is the one the server starts from, and its id is empty. Every othe
 ## For the rest of Popcan
 
 - `Ready` before anything is read or written on another disk. It asks the kernel and the mark on the disk, since a folder alone proves nothing, and answers the folder of the disk.
-- `Rooms` where somebody chooses a disk: every disk of every server, with the reason one cannot be taken. Closed disks and those that come and go are left out. [rooms](rooms/README.md) makes the list for an app or for files out of it.
+- `Rooms` where somebody chooses a disk: every disk of every server, with the reason one cannot be taken. Closed disks and those that come and go are left out. What is free on a disk of this server is the smaller of what root said and what its file system says now (`Options.Left`); root looks every 30 seconds while little is left. [rooms](rooms/README.md) makes the list for an app or for files out of it.
 - `Eyes` for a process without a database, such as the helper on another machine: which disks are there now, seen the same way as `Ready`.
 - `UsedBy` before a disk is taken out. Each part that keeps something on disks gives a `Holder`; an error of one keeps the disk in.
 - `SharesDrive` instead of comparing devices: two parts of one drive are lost together. When it does not know, the answer is yes.
