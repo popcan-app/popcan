@@ -210,6 +210,8 @@
   "events": [
     "a11y.changed",
     "appdata.audit",
+    "apps.ended",
+    "apps.started",
     "autofill.cancel",
     "autofill.done",
     "autofill.get",
@@ -278,6 +280,7 @@
     "appClose",
     "appColors",
     "appEnabled",
+    "appEnded",
     "appFreeze",
     "appFrozen",
     "appPermissions",

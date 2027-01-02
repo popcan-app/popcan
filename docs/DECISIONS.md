@@ -6880,6 +6880,16 @@ Decided by the owner. After its sign-in page Wise protects its window (`FLAG_SEC
 - **Older phones go on as before.** Without the feature `protectedWindows` such a window is black, and recognising it answers `secure`, whose words now name the way out: update the phone's software. With the feature a dark picture is a dark app and goes to the model.
 - **The text view no longer offers a helper there.** On an older phone the helper would see black as well.
 
+## 651. An app that closes itself at the start is told plainly (2027-01-02)
+
+Some apps end within a second of their start, some of them because they do not run on a phone they cannot check. The screen showed nothing or a frozen splash, and an agent took the start for a good one. The phone now says how each start went and takes the dead window away (device DECISIONS 188, feature `appEnded`).
+
+- **Popcan says what Android recorded and no more.** An error in the app, a missing part, no memory, no answer, an end of its own. Whether an app refused the phone is not known, so the words say so. Only an app the store lists under finance gets the sentence about banks; there is no list of banks.
+- **Nothing gets around such a check.** Popcan does not hide the phone, root or itself from an app and offers no setting for it. The way out is the maker's website, shown when the store knows it.
+- **The notice** is beside the phone's screen and on the app's page: what happened, try again, the website, close. Trying again is off while an agent works on that screen. It goes away with a good start, when the owner has the app in front of them again, with another version or a new installation, or with a start of the phone, and is kept in memory only; the app's history keeps a line.
+- **Agents hear of it from the call that starts the app**, which waits up to six seconds for the phone's word. A good start answers after about a second. An end after that answer is told once, with the next step. The error tells the agent not to try again and again and not to look for a way around, and it is no passing error, so a skill run ends instead of repeating the start.
+- **Older phones go on as before**: without the feature nothing waits and nothing is told.
+
 ## 660. Apps that do the same job name each other (2027-01-02, ordered by the owner)
 
 The owner asked that alternatives such as Papra and Paperless-ngx name each other in the shop, for every pack. How it works was decided by the agent and may be revisited.

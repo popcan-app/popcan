@@ -79,6 +79,7 @@ type Service struct {
 	frontAt   time.Time
 	tried     time.Time
 	seen      map[string]seen
+	closed    map[string]AppClosed
 }
 
 // seen is who a work belongs to and the app it acted in last.
@@ -88,7 +89,7 @@ type seen struct {
 }
 
 func New(o Options) *Service {
-	return &Service{o: o, seen: map[string]seen{}}
+	return &Service{o: o, seen: map[string]seen{}, closed: map[string]AppClosed{}}
 }
 
 const (
@@ -157,6 +158,7 @@ type AppRow struct {
 	VersionCode int64              `json:"versionCode"`
 	VersionName string             `json:"versionName,omitempty"`
 	LastUse     *AppLast           `json:"lastUse,omitempty"`
+	Closed      *AppClosed         `json:"closed,omitempty" doc:"The last start, when the app ended right after it"`
 }
 
 type AppPhone struct {
@@ -497,6 +499,7 @@ func (s *Service) Overview(ctx context.Context, inbox bool) (AppOverview, error)
 	}
 	for _, f := range rows {
 		r := l.row(f, base[f.Package])
+		r.Closed = s.closedOf(r.App, r.VersionCode, base[f.Package].UpdatedAt)
 		if u, ok := last[f.App]; ok {
 			r.LastUse = &AppLast{u.At, u.Kind, u.Label}
 		}
@@ -566,6 +569,7 @@ func (s *Service) Get(ctx context.Context, app string, inbox bool) (AppDetail, e
 	}
 	b := base[rows[i].Package]
 	out := AppDetail{AppRow: l.row(rows[i], b), Installer: b.Installer, Signers: signersOf(b.Signers), InstalledAt: rows[i].InstalledAt, UpdatedAt: b.UpdatedAt, Copies: []string{}}
+	out.Closed = s.closedOf(out.App, out.VersionCode, b.UpdatedAt)
 	for _, r := range rows {
 		if r.Package == b.Package {
 			out.Copies = append(out.Copies, r.App)
@@ -691,6 +695,13 @@ func (s *Service) UpdateList(ctx context.Context) (AppUpdates, error) {
 	return out, nil
 }
 
+func (s *Service) seeOwner(ctx context.Context) {
+	if f := s.Front(ctx); f != "" {
+		_ = s.o.History.Use(ctx, f, apphistory.Who{Kind: apphistory.KindOwner, Actor: apphistory.KindOwner})
+		s.stays(f)
+	}
+}
+
 // Run records what the owner has in front of them and keeps the list fresh.
 func (s *Service) Run(ctx context.Context) {
 	use, prune := time.NewTicker(ownerEvery), time.NewTicker(pruneEvery)
@@ -703,9 +714,7 @@ func (s *Service) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-use.C:
-			if f := s.Front(ctx); f != "" {
-				_ = s.o.History.Use(ctx, f, apphistory.Who{Kind: apphistory.KindOwner, Actor: apphistory.KindOwner})
-			}
+			s.seeOwner(ctx)
 		case <-prune.C:
 			_ = s.Refresh(ctx)
 			_ = s.o.History.Prune(ctx)

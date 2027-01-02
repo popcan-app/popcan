@@ -95,6 +95,7 @@ import { ScreenFrame } from "../screen-frame"
 import { ScreenGestures } from "../screen-gestures"
 import { stageSaid, type StageSaid } from "../stage-said"
 import { ChatVoice } from "../voice-bar"
+import { AppClosedNote } from "./closed"
 import { lookOf } from "./look"
 import { AppSkills } from "./skills"
 import { ErrorLine, useAct, type Act } from "../../lib/act"
@@ -579,6 +580,7 @@ export function NowTab(props: TabProps & { draft: Draft }) {
     <div className="grid min-w-0 items-start gap-6 p-5 @5xl/phone-layout:grid-cols-[21rem_minmax(0,1fr)]">
       <Screen row={row} phone={phone} main={main} reload={reload} />
       <div className="grid min-w-0 content-start gap-3">
+        <AppClosedNote row={row} held={main === "agent"} open={() => openOnPhone(row, main)} reload={reload} />
         <Side row={row} stamp={stamp} reload={reload} draft={draft} />
         {stateOf(row) === "installing" ? null : (
           <LinkRowList>

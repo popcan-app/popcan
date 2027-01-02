@@ -86,6 +86,8 @@ type agentDevices struct {
 	log   *slog.Logger
 	// drove hears of every display the work of ctx is about to use.
 	drove func(ctx context.Context, display int)
+	// starts is told of apps that end after their start was answered.
+	starts *appStarts
 	// kept puts the owner's list of apps kept from agents on the phone before a call.
 	kept func(ctx context.Context, c *deviceapi.Client) error
 }
@@ -118,6 +120,9 @@ func (d agentDevices) noteTyped(ctx context.Context, text string, err error) err
 }
 
 func (d agentDevices) top(ctx context.Context, display int, all, need bool) (string, error) {
+	if err := d.starts.ended(ctx); err != nil {
+		return "", err
+	}
 	var guarded map[string]bool
 	if d.policy != nil {
 		var err error
@@ -787,7 +792,7 @@ func (d agentDevices) launch(ctx context.Context, display int, pkg string, profi
 			return fmt.Errorf("%w: the owner is using this app on the main screen, so it is not stopped; try again later", agenttools.ErrUnavailable)
 		}
 	}
-	return d.opened(ctx, pkg, user, d.do(ctx, func(c *deviceapi.Client) error {
+	return d.opened(ctx, pkg, user, d.startApp(ctx, pkg, user, func(c *deviceapi.Client) error {
 		if fresh {
 			if err := c.StopAppUser(ctx, pkg, user); err != nil {
 				return err
@@ -839,7 +844,7 @@ func (d agentDevices) Open(ctx context.Context, display int, o agenttools.Open) 
 	if err != nil {
 		return err
 	}
-	err = d.opened(ctx, o.Package, user, d.do(ctx, func(c *deviceapi.Client) error {
+	err = d.opened(ctx, o.Package, user, d.startApp(ctx, o.Package, user, func(c *deviceapi.Client) error {
 		if use.Name != "" {
 			return openIn(ctx, c, display, o.URI, use.Profile)
 		}

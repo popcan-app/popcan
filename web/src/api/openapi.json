@@ -1492,6 +1492,44 @@
         ],
         "type": "object"
       },
+      "AppClosed": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "display": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "description": "The class of the exception, without its message",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "crash",
+              "missing",
+              "memory",
+              "silent",
+              "quit",
+              "ended"
+            ],
+            "type": "string"
+          },
+          "own": {
+            "description": "The exception is the app's own, neither Android's nor a common library's",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "display",
+          "at"
+        ],
+        "type": "object"
+      },
       "AppDetail": {
         "additionalProperties": false,
         "properties": {
@@ -1505,6 +1543,10 @@
               "$ref": "#/components/schemas/AppAsk"
             },
             "type": "array"
+          },
+          "closed": {
+            "$ref": "#/components/schemas/AppClosed",
+            "description": "The last start, when the app ended right after it"
           },
           "colour": {
             "type": "string"
@@ -1631,7 +1673,8 @@
               "copied",
               "switched",
               "permissions",
-              "rules"
+              "rules",
+              "closed"
             ],
             "type": "string"
           },
@@ -1648,7 +1691,7 @@
             "type": "string"
           },
           "code": {
-            "description": "Why an install failed, or the version that was installed",
+            "description": "Why an install failed, the version that was installed, or how the app ended",
             "type": "string"
           },
           "id": {
@@ -2520,6 +2563,10 @@
               "$ref": "#/components/schemas/AppAsk"
             },
             "type": "array"
+          },
+          "closed": {
+            "$ref": "#/components/schemas/AppClosed",
+            "description": "The last start, when the app ended right after it"
           },
           "colour": {
             "type": "string"
@@ -49792,6 +49839,53 @@
           }
         ],
         "summary": "One app: what the list shows and where it came from",
+        "tags": [
+          "Apps"
+        ]
+      }
+    },
+    "/api/v1/apps/workspaces/{app}/closed": {
+      "delete": {
+        "operationId": "apps-closed-forget",
+        "parameters": [
+          {
+            "description": "The package, with @user for a copy in an Android profile",
+            "in": "path",
+            "name": "app",
+            "required": true,
+            "schema": {
+              "description": "The package, with @user for a copy in an Android profile",
+              "maxLength": 260,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "devices.write"
+            ]
+          }
+        ],
+        "summary": "Forget that an app ended right after its start",
         "tags": [
           "Apps"
         ]

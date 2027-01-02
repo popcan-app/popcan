@@ -801,6 +801,14 @@ const EVENTS: Record<AppEvent["action"], MessageKey> = {
   switched: "apps.event.switched",
   permissions: "apps.event.permissions",
   rules: "apps.event.rules",
+  closed: "apps.event.closed",
+}
+
+const ENDED: Partial<Record<string, MessageKey>> = {
+  crash: "apps.closed.why.crash",
+  missing: "apps.closed.why.missing",
+  memory: "apps.closed.why.memory",
+  silent: "apps.closed.why.silent",
 }
 
 export interface EventText {
@@ -816,7 +824,10 @@ export function eventText(e: AppEvent): EventText {
   if (e.kind !== "owner" && e.kind !== "popcan") detail.push(e.label || t(`apps.actor.${e.kind}`))
   if (e.startedBy) detail.push(t(STARTED[e.startedBy], { time: "none" }))
   if (e.action === "install-failed") detail.push(failText(e.code))
-  else if (e.code && (e.action === "installed" || e.action === "updated"))
+  else if (e.action === "closed") {
+    const why = ENDED[e.code ?? ""]
+    if (why) detail.push(t(why))
+  } else if (e.code && (e.action === "installed" || e.action === "updated"))
     detail.push(t("apps.event.version", { version: e.code }))
   if (e.action === "used" && e.until - e.at >= 60) detail.push(t("apps.event.until", { time: clock(e.until) }))
   return {

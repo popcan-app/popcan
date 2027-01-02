@@ -49,9 +49,10 @@ const (
 	Switched     = "switched"
 	Permissions  = "permissions"
 	Rules        = "rules"
+	Closed       = "closed"
 )
 
-var actions = []string{Used, Opened, Stopped, DataCleared, CacheCleared, Removed, Installed, Updated, Failed, Copied, Switched, Permissions, Rules}
+var actions = []string{Used, Opened, Stopped, DataCleared, CacheCleared, Removed, Installed, Updated, Failed, Copied, Switched, Permissions, Rules, Closed}
 
 // What began a run or a chat.
 const (
@@ -106,7 +107,7 @@ type AppEvent struct {
 	At     int64  `json:"at"`
 	Until  int64  `json:"until" doc:"When the use was last seen; the same as at for other events"`
 	App    string `json:"app" doc:"The package, with @user for a copy in an Android profile"`
-	Action string `json:"action" enum:"used,opened,stopped,data-cleared,cache-cleared,removed,installed,updated,install-failed,copied,switched,permissions,rules"`
+	Action string `json:"action" enum:"used,opened,stopped,data-cleared,cache-cleared,removed,installed,updated,install-failed,copied,switched,permissions,rules,closed"`
 	Kind   string `json:"kind" enum:"owner,agent,skill,client,popcan"`
 	Label  string `json:"label,omitempty" doc:"The name of the agent, skill or client"`
 	Task   string `json:"task,omitempty" doc:"The scheduled task it was part of, as an id"`
@@ -114,7 +115,7 @@ type AppEvent struct {
 	Run    string `json:"run,omitempty" doc:"The skill run it was part of, as an id"`
 	// StartedBy tells a run of a hook from one of a page or an agent.
 	StartedBy string `json:"startedBy,omitempty" enum:"owner,agent,client,task,hook,widget,page,wallet" doc:"What began the run or the chat, when it is known"`
-	Code      string `json:"code,omitempty" doc:"Why an install failed, or the version that was installed"`
+	Code      string `json:"code,omitempty" doc:"Why an install failed, the version that was installed, or how the app ended"`
 }
 
 type LastUse struct {

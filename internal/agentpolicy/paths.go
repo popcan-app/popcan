@@ -152,6 +152,7 @@ var steps = map[string]Act{
 	"agent-file-delete":             Work,
 	"agent-sign-in-cancel":          Work,
 	"agentdata-reset":               Work,
+	"apps-closed-forget":            Work,
 	"apps-files-delete":             Work,
 	"apps-jobs-cancel":              Work,
 	"apps-update-sources-delete":    Work,

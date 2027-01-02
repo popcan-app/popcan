@@ -1044,6 +1044,21 @@ export type MessageKey =
   | "apps.before.me"
   | "apps.before.profileText"
   | "apps.before.title"
+  | "apps.closed.bank"
+  | "apps.closed.details"
+  | "apps.closed.ended"
+  | "apps.closed.error"
+  | "apps.closed.memory"
+  | "apps.closed.missing"
+  | "apps.closed.silent"
+  | "apps.closed.title.itself"
+  | "apps.closed.title.was"
+  | "apps.closed.unknown"
+  | "apps.closed.website"
+  | "apps.closed.why.crash"
+  | "apps.closed.why.memory"
+  | "apps.closed.why.missing"
+  | "apps.closed.why.silent"
   | "apps.contacts.chosen"
   | "apps.contacts.edit"
   | "apps.contacts.empty"
@@ -1072,6 +1087,7 @@ export type MessageKey =
   | "apps.empty.title"
   | "apps.error.right"
   | "apps.event.cacheCleared"
+  | "apps.event.closed"
   | "apps.event.copied"
   | "apps.event.dataCleared"
   | "apps.event.installFailed"
@@ -14622,6 +14638,9 @@ export interface MessageArgs {
   "apps.about.fromSource": { day: string | number; source: string | number }
   "apps.about.since": { day: string | number }
   "apps.about.version": { version: string | number }
+  "apps.closed.title.itself": { name: string | number }
+  "apps.closed.title.was": { name: string | number }
+  "apps.closed.website": { name: string | number }
   "apps.contacts.chosen": { count: number }
   "apps.contacts.picked": { count: number }
   "apps.copy.name": { id: string | number; name: string | number }

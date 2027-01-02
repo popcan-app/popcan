@@ -10,6 +10,7 @@ The Apps section's list (DECISIONS 159): every app of the phone as a workspace, 
 - **Updates.** `GET /api/v1/apps/updates/list` joins what the sources have with the jobs under way and the last failure of the same version. `files` are the apps whose version came from a file and that no source has a newer one for: the owner brings their updates.
 - **Events.** `GET /api/v1/apps/events` sends `changed` and nothing else. While a panel listens, the list is compared with itself every 2 seconds, without the phone; time alone is not a change. At most 64 listeners, 15 minutes each.
 - **Asks.** Requests name their app when a skill run, or an agent that works in an app, makes them. An approval inside a chat is shown at the app that chat acted in last.
+- **Ends at the start.** `closed` is what the phone said of the last start when the app ended right after it (`apps.ended`): what Android recorded, never a guess at the reason. It is kept in memory only and goes with a good start, another version of the app, a start of the phone, or `DELETE /api/v1/apps/workspaces/{app}/closed`. The history keeps a line.
 - `Busy` and `Anyone` tell the installs who must not be disturbed. While the owner is there and the phone does not say in which app, every app counts as theirs.
 - `store` of the update list says when Google Play was last asked about the apps that came from it and why that did not work. It is missing while none did.
 

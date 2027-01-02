@@ -110,6 +110,7 @@ type App struct {
 	pileMu   sync.Mutex
 	tidyApps chan struct{}
 	drives   drives
+	starts   appStarts
 	Works    *work.Service
 	// Sessions are the separate sessions of the phone's browser.
 	Sessions *browsersessions.Service

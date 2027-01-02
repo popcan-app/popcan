@@ -26,6 +26,9 @@ var ErrReadingOff = fmt.Errorf("%w: the owner turned reading the screen off (Set
 // ErrNoField is ErrRejected for text while no text field of the display has the focus.
 var ErrNoField = fmt.Errorf("%w: no text field has the focus on this display, so nothing was typed. Tap the field first and type again. An app that reads keys itself, such as a terminal or a game, takes no text: press its keys with device_key (devices.key in a skill)", ErrRejected)
 
+// ErrAppClosed is ErrRejected for an app that ended right after its start.
+var ErrAppClosed = fmt.Errorf("%w: the app ended right after it opened", ErrRejected)
+
 const MaxProfileUser = 999
 
 func ValidProfile(user int) bool {

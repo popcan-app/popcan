@@ -134,9 +134,21 @@ func (b *bridge) event(ctx context.Context, ev deviceapi.Event) {
 			}
 			b.ended(ctx, key)
 		}
+	case deviceapi.EventAppStarted:
+		if s, err := deviceapi.DecodeAppStarted(ev.Data); err == nil && b.a.Workspaces != nil {
+			b.a.Workspaces.Forget(s.Target())
+		}
+	case deviceapi.EventAppEnded:
+		if c, err := deviceapi.DecodeAppEnded(ev.Data); err == nil && b.a.Workspaces != nil {
+			b.a.starts.closed(c)
+			b.a.Workspaces.Closed(ctx, c)
+		}
 	case deviceapi.EventFilesSaved:
 		b.a.wakeFiles()
 	case fleet.EventReconnected, deviceapi.EventDeviceReady, deviceapi.EventNotificationReady:
+		if ev.Name == deviceapi.EventDeviceReady && b.a.Workspaces != nil {
+			b.a.Workspaces.Forget("")
+		}
 		b.a.wakeFiles()
 		b.resync(ctx)
 	}

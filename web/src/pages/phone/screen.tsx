@@ -85,6 +85,7 @@ import { ScreenGestures } from "../screen-gestures"
 import { stageSaid, type StageSaid } from "../stage-said"
 import { useVoiceReady, VoiceBar, VoiceSetUp } from "../voice-bar"
 import { ErrorLine, useAct } from "../../lib/act"
+import { AppClosedNote } from "../apps/closed"
 import { Page, Title, useGoOn, useReloadOn } from "../apps/parts"
 import { DeviceBrowser } from "./browser"
 import { Confirm, PhoneHead, type PhoneProps } from "./parts"
@@ -545,8 +546,21 @@ export function PhoneScreen({
       onInput={present}
     />
   ) : null
+  const ended = live
+    ? overview.apps
+        .filter((a) => a.closed?.display === display)
+        .toSorted((a, b) => (b.closed?.at ?? 0) - (a.closed?.at ?? 0))[0]
+    : undefined
   const beside = (
     <>
+      {ended ? (
+        <AppClosedNote
+          row={ended}
+          held={!yours}
+          open={() => devicesAppsLaunch({ package: ended.package }, { display, user: ended.user })}
+          reload={reload}
+        />
+      ) : null}
       <ErrorLine text={error ?? soundProblem ?? prefsError} />
       {stream.reduced ? <Callout tone="neutral" title={t("devices.stage.reduced")} /> : null}
       {view === "text" ? null : <HelperBanner />}

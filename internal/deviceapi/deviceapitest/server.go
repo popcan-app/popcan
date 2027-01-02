@@ -66,7 +66,9 @@ type State struct {
 	// apps it was asked about.
 	Kept       map[string]string
 	CloseCalls []string
-	Profiles   []deviceapi.AndroidProfile
+	// Ends are the apps that end right after their start, by package, told with the feature appEnded. An empty kind says nothing at all.
+	Ends     map[string]deviceapi.AppEnded
+	Profiles []deviceapi.AndroidProfile
 	// StorageFails is how many starts of a profile leave it without shared storage.
 	StorageFails int
 	// Stopping is how often the apps of a profile are still there after its stop.

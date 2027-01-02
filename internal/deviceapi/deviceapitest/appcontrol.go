@@ -99,6 +99,8 @@ func (s *Server) appControl() {
 		if err == nil {
 			var p struct {
 				Package string `json:"package"`
+				User    int    `json:"user"`
+				Display int    `json:"display"`
 			}
 			if decode(c, &p) == nil && p.Package != "" {
 				s.mu.Lock()
@@ -106,7 +108,18 @@ func (s *Server) appControl() {
 					s.st.Running = map[string]bool{}
 				}
 				s.st.Running[p.Package] = true
+				end, ends := s.st.Ends[p.Package]
+				tells := slices.Contains(s.st.Features, deviceapi.FeatureAppEnded)
 				s.mu.Unlock()
+				start := deviceapi.AppStarted{Package: p.Package, User: p.User, Display: p.Display}
+				switch {
+				case !tells || ends && end.Kind == "":
+				case ends:
+					end.AppStarted = start
+					c.After(func() { s.Emit(deviceapi.EventAppEnded, end) })
+				default:
+					c.After(func() { s.Emit(deviceapi.EventAppStarted, start) })
+				}
 			}
 		}
 		return out, err

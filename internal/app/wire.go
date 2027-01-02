@@ -37,6 +37,7 @@ func (a *App) wire(ctx context.Context) error {
 	dev.opening = a.openingApp
 	dev.used, dev.updating = a.usedApps, a.Installs.Installing
 	dev.mask, dev.drove = a.Surfaces.Secrets, a.drives.noteWork
+	dev.starts = &a.starts
 	if a.a11y != nil {
 		dev.kept = a.a11y.kept
 	}

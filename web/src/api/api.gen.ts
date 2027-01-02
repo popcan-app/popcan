@@ -427,11 +427,23 @@ export type AppAsk = {
   who?: string
 }
 
+export type AppClosed = {
+  at: number
+  display: number
+  /** The class of the exception, without its message */
+  error?: string
+  kind: "crash" | "missing" | "memory" | "silent" | "quit" | "ended"
+  /** The exception is the app's own, neither Android's nor a common library's */
+  own?: boolean
+}
+
 export type AppDetail = {
   /** The package, with @user for a copy in an Android profile */
   app: string
   /** What waits for the owner, only for a session or token that may read Inbox */
   asks: AppAsk[]
+  /** The last start, when the app ended right after it */
+  closed?: AppClosed
   colour?: string
   /** Every profile's copy Popcan knows of, this one included */
   copies: string[]
@@ -462,13 +474,13 @@ export type AppDetail = {
 }
 
 export type AppEvent = {
-  action: "used" | "opened" | "stopped" | "data-cleared" | "cache-cleared" | "removed" | "installed" | "updated" | "install-failed" | "copied" | "switched" | "permissions" | "rules"
+  action: "used" | "opened" | "stopped" | "data-cleared" | "cache-cleared" | "removed" | "installed" | "updated" | "install-failed" | "copied" | "switched" | "permissions" | "rules" | "closed"
   /** The package, with @user for a copy in an Android profile */
   app: string
   at: number
   /** The chat it was part of, as an id */
   chat?: string
-  /** Why an install failed, or the version that was installed */
+  /** Why an install failed, the version that was installed, or how the app ended */
   code?: string
   id: string
   kind: "owner" | "agent" | "skill" | "client" | "popcan"
@@ -714,6 +726,8 @@ export type AppRow = {
   app: string
   /** What waits for the owner, only for a session or token that may read Inbox */
   asks: AppAsk[]
+  /** The last start, when the app ended right after it */
+  closed?: AppClosed
   colour?: string
   enabled: boolean
   job?: AppJob
@@ -12702,6 +12716,11 @@ export function appPostsShow(params: { id: string }, options?: RequestOptions): 
 /** Say whose an unknown address is, for this mail and every later one of the app (owner only) */
 export function appPostsWhose(params: { id: string }, body: AppPostsWhoseRequest, options?: RequestOptions): Promise<AppPost> {
   return request<AppPost>("POST", `/api/v1/app-posts/${encodeURIComponent(String(params.id))}/whose`, undefined, body, options)
+}
+
+/** Forget that an app ended right after its start */
+export function appsClosedForget(params: { app: string }, options?: RequestOptions): Promise<void> {
+  return request<void>("DELETE", `/api/v1/apps/workspaces/${encodeURIComponent(String(params.app))}/closed`, undefined, undefined, options)
 }
 
 /** Drop an uploaded app file */

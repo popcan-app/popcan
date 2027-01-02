@@ -93,6 +93,15 @@ func Register(a *api.Server, s *Service) {
 			}
 			return &struct{ Body AppDetail }{out}, nil
 		})
+	api.Register(a, op("apps-closed-forget", http.MethodDelete, "/api/v1/apps/workspaces/{app}/closed", "Forget that an app ended right after its start", "devices.write"),
+		func(_ context.Context, in *AppPath) (*struct{}, error) {
+			app, err := in.target()
+			if err != nil {
+				return nil, err
+			}
+			s.Forget(app)
+			return nil, nil
+		})
 	api.Register(a, op("apps-history", http.MethodGet, "/api/v1/apps/workspaces/{app}/history", "Who used or changed an app and when, newest first", "devices.read"),
 		func(ctx context.Context, in *struct {
 			AppPath
